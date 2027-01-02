@@ -389,7 +389,7 @@ for (const [angle, expected] of rotationCorners) {
     await browserSession.run(async (session) => {
       const page = new WebDriverPage(session);
       await page.goto(`${origin}/`);
-      await loadFixture(page, {}, `/rotation/clockwise-${angle}-avc.mp4`, 640, "single");
+      await loadFixture(page, { "ui.size.mode": "fixed" }, `/rotation/clockwise-${angle}-avc.mp4`, 640, "single");
       await page.waitForFunction(() => {
         const button = globalThis.fixture.element.shadowRoot.querySelector("[data-control=play_pause]");
         return button && !button.hidden && !button.disabled;
@@ -461,7 +461,9 @@ if (releaseBrowser) {
             context.skip(`${browser} ${browserVersion} cannot decode ${unsupportedCodecs.join(", ")} through WebCodecs`);
             return;
           }
-          await loadFixture(page, { "engine.output_path": "webcodecs" }, clip.source, 640, "single");
+          await loadFixture(page, {
+            "engine.output_path": "webcodecs", "ui.size.mode": "fixed",
+          }, clip.source, 640, "single");
           await page.evaluate(() => {
             const fixture = globalThis.fixture;
             fixture.presented = [];
@@ -475,7 +477,7 @@ if (releaseBrowser) {
             const play = element.shadowRoot.querySelector("[data-control=play_pause]");
             if (player.error) throw new Error(player.error.message);
             const rect = play?.getBoundingClientRect();
-            return rect?.width > 0 && rect.height > 0 && !play.disabled;
+            return player.duration > 0 && rect?.width > 0 && rect.height > 0 && !play.disabled;
           });
           await page.clickCentre(playButton);
           const ended = await page.waitForFunction(() => {

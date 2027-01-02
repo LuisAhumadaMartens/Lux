@@ -2,7 +2,7 @@ import { AmbientFill, ambientEffectRegistration, inlineVideoGeometry } from "./a
 import { GLASS_QUERIES, GLASS_STYLE, GlassSurfaces, glassRecipe } from "./glass_surface.mjs";
 import { CaptionLayer } from "./caption_layer.mjs";
 import { CaptionMirror } from "./caption_mirror.mjs";
-import { fullscreenTurnFrames, playerSpace } from "./fullscreen_geometry.mjs";
+import { elementRect, fullscreenHostScale, fullscreenTurnFrames, playerSpace } from "./fullscreen_geometry.mjs";
 import { LuxCaptions } from "./lux_captions.mjs";
 import { LuxUi, LuxUiEffect, LuxUiSizeSection, LuxUiThemeSection, LuxUiViewSection, luxUiSectionNames } from "./lux_ui.mjs";
 import { resolveSourceUrl } from "./media_output.mjs";
@@ -3715,7 +3715,9 @@ export class LuxPlayerElement extends HTMLElement {
 
   #captionObstacles() {
     const parts = this.#parts;
-    const frame = this.#playerRect(parts.captions);
+    const space = this.#rotationSpace();
+    const rect = this.#rectReader(space);
+    const frame = rect(parts.captions);
     if (frame.width <= 0 || frame.height <= 0) return [];
     const sx = parts.captions.clientWidth / frame.width;
     const sy = parts.captions.clientHeight / frame.height;
@@ -3737,7 +3739,7 @@ export class LuxPlayerElement extends HTMLElement {
       return true;
     };
     const publish = (node) => {
-      if (visible(node)) addBox(this.#playerRect(node));
+      if (visible(node)) addBox(rect(node));
     };
     for (const node of [parts.adBand, parts.spinner, parts.stats, parts.error, this.#notice.card, parts.rotateHint,
       ...(this.#menuMotion.leaving ? [] : [parts.menu])]) {
@@ -3745,7 +3747,7 @@ export class LuxPlayerElement extends HTMLElement {
     }
     if (this.#skipFeedback?.node) publish(this.#skipFeedback.node);
     if (!parts.scrubTime.hidden) {
-      const clearance = captionClearance(this.#playerRect(parts.scrubTime));
+      const clearance = captionClearance(rect(parts.scrubTime));
       if (clearance !== null) addBox(clearance);
     }
     const drop = this.#themeAnimator?.captionDrop();
@@ -3760,7 +3762,7 @@ export class LuxPlayerElement extends HTMLElement {
       const bounds = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
       const include = (node) => {
         if (!visible(node)) return;
-        const box = this.#playerRect(node);
+        const box = rect(node);
         if (box.width <= 0 || box.height <= 0) return;
         bounds.left = Math.min(bounds.left, box.left);
         bounds.top = Math.min(bounds.top, box.top);
@@ -3790,7 +3792,6 @@ export class LuxPlayerElement extends HTMLElement {
     const volume = this.#controlNodes.get("volume");
     if (volume?.input.hasAttribute("data-volume-open")) publish(volume.node);
     for (const node of this.#root.querySelectorAll(".seek-feedback > svg, .decoration-layer > svg")) publish(node);
-    const space = this.#rotationSpace();
     const publishOverlay = (node) => {
       const css = view.getComputedStyle(node);
       if (css.display === "none" || css.opacity === "0") return;
@@ -4195,7 +4196,7 @@ export class LuxPlayerElement extends HTMLElement {
       }
     }, { capture: true });
     root.addEventListener("touchstart", (event) => {
-      if (this.#pointer?.beside && event.cancelable) {
+      if (this.#pointer?.finger && event.cancelable) {
         event.preventDefault();
       }
     }, { passive: false });
@@ -4997,8 +4998,12 @@ export class LuxPlayerElement extends HTMLElement {
       root.style.removeProperty("--lux-ad-controls-inset");
       return;
     }
-    const controls = this.#playerRect(this.#parts.controls);
-    const inset = controls.height > 0 ? Math.max(0, Math.ceil(this.#playerRect(root).bottom - controls.top)) : 0;
+    const bounds = elementRect(root);
+    const space = this.#rotationSpace(bounds);
+    const player = space?.rect(bounds, root) ?? bounds;
+    const controls = this.#rectReader(space)(this.#parts.controls);
+    const distance = player.bottom - controls.top - (space === null ? 0 : .0001);
+    const inset = controls.height > 0 ? Math.max(0, Math.ceil(distance)) : 0;
     root.style.setProperty("--lux-ad-controls-inset", `${inset}px`);
     if (this.#adBar !== null) {
       root.style.setProperty("--ad-bar-spare", `${Math.max(0, this.#adBar.band - inset)}px`);
@@ -5260,6 +5265,7 @@ export class LuxPlayerElement extends HTMLElement {
       this.#adSound.openLabel(adBadge, before.time ? adRemaining : null, {
         long: this.#adText.long, short: this.#adText.short, early,
         radius: Number.parseFloat(getComputedStyle(adBadge).borderTopLeftRadius) || 0,
+        rect: this.#playerRect,
       });
     }
   }
@@ -6502,7 +6508,7 @@ export class LuxPlayerElement extends HTMLElement {
       }));
   }
 
-  #paintSeek() {
+  #paintSeek(previewGeometry) {
     this.#renderAdProgress();
     const range = this.#seekWindow();
     const ui = this.#ui;
@@ -6540,7 +6546,7 @@ export class LuxPlayerElement extends HTMLElement {
     parts.seek.value = String(Math.round(fraction * 10_000) / 10_000);
     const seconds = (seekPosition - range.start) / 1e6;
     parts.seekbar.toggleAttribute("data-finger-scrub", fingerFraction != null);
-    this.#paintSeekPreview(range, fingerFraction);
+    this.#paintSeekPreview(range, fingerFraction, previewGeometry);
     let text;
     let secondary = "";
     if (bar.live) {
@@ -6596,7 +6602,7 @@ export class LuxPlayerElement extends HTMLElement {
     }
   }
 
-  #paintSeekPreview(range, fingerFraction) {
+  #paintSeekPreview(range, fingerFraction, geometry) {
     const parts = this.#parts;
     const node = parts.scrubTime;
     const found = this.#seekPreviewFraction(range, fingerFraction);
@@ -6610,7 +6616,11 @@ export class LuxPlayerElement extends HTMLElement {
     const time = bar.live
       ? this.#text("time.behind_live", { clock: formatClock(Math.round((range.end - position) / 1e6)) })
       : formatClock(Math.round((position - range.start) / 1e6));
-    const line = this.#playerRect(parts.seekbar);
+    if (geometry === undefined) {
+      const rect = this.#rectReader();
+      geometry = { line: rect(parts.seekbar), trackTop: rect(parts.track).top };
+    }
+    const { line, trackTop } = geometry;
     const ad = !bar.live && adMarkAt(bar.ad_markers ?? [], {
       position, playhead: bar.playhead.position_us, start: range.start, end: range.end, width: line.width,
     });
@@ -6619,7 +6629,7 @@ export class LuxPlayerElement extends HTMLElement {
     placeSeekPreview(node, {
       left: seekPreviewLeft(found.fraction, { width: line.width, rtl: parts.controls.dir === "rtl", tv, finger: found.finger }),
       bottom: seekPreviewBottom({
-        seekbarBottom: line.bottom, lineTop: this.#playerRect(parts.track).top, tv, finger: found.finger,
+        seekbarBottom: line.bottom, lineTop: trackTop, tv, finger: found.finger,
         edge: parts.seekbar.closest('[data-region="edge"]') !== null,
       }),
       tv,
@@ -6669,10 +6679,10 @@ export class LuxPlayerElement extends HTMLElement {
     }
   }
 
-  #pointAtSeek(fraction) {
+  #pointAtSeek(fraction, previewGeometry) {
     if (this.#seekPoint !== fraction) {
       this.#seekPoint = fraction;
-      this.#paintSeek();
+      this.#paintSeek(previewGeometry);
     }
   }
 
@@ -8053,42 +8063,47 @@ export class LuxPlayerElement extends HTMLElement {
     const after = this.#root.getBoundingClientRect();
     if (!before.width || !before.height || !after.width || !after.height || this.#reducesMotion()) return;
     const timing = { duration: 280, easing: "cubic-bezier(.25,.9,.3,1)" };
+    const { x, y } = fullscreenHostScale(after, this.#root.offsetWidth, this.#root.offsetHeight, turned);
     if (wasTurned !== turned) {
-      this.#turnTransition = this.#root.animate(fullscreenTurnFrames(before, after, wasTurned, turned), timing);
+      this.#turnTransition = this.#root.animate(fullscreenTurnFrames(before, after, wasTurned, turned, { x, y }), timing);
     } else if (slide) {
       this.#slideTransition = this.#root.animate([
         {
-          width: `${before.width}px`,
-          height: `${before.height}px`,
-          transform: `translate(${before.left - after.left}px, ${before.top - after.top}px)`,
+          width: `${before.width / x}px`,
+          height: `${before.height / y}px`,
+          transform: `translate(${(before.left - after.left) / x}px, ${(before.top - after.top) / y}px)`,
         },
-        { width: `${after.width}px`, height: `${after.height}px`, transform: "none" },
+        { width: `${after.width / x}px`, height: `${after.height / y}px`, transform: "none" },
       ], timing);
     }
   }
 
-  #rotationSpace() {
+  #rotationSpace(bounds) {
     const root = this.#root;
-    const animating = this.#turnTransition?.playState === "running";
-    if (!animating && !root.hasAttribute("data-turned")) return null;
-    const style = animating ? getComputedStyle(root) : null;
-    const angle = style === null ? 90 : Number.parseFloat(style.rotate.split(" ").at(-1)) || 0;
+    const playState = this.#turnTransition?.playState;
+    const style = playState === "running" || playState === "paused" ? getComputedStyle(root) : null;
+    const angle = style === null ? (root.hasAttribute("data-turned") ? 90 : 0)
+      : Number.parseFloat(style.rotate.split(" ").at(-1)) || 0;
     const scale = style === null ? 1 : Number.parseFloat(style.scale) || 1;
-    return playerSpace(root.getBoundingClientRect(), root.offsetWidth, root.offsetHeight, angle, scale);
+    return playerSpace(bounds ?? root.getBoundingClientRect(), root.offsetWidth, root.offsetHeight, angle, scale);
   }
 
   #playerRect = (node) => {
     const box = node.getBoundingClientRect();
-    return this.#rotationSpace()?.rect(box, node) ?? box;
+    return this.#rotationSpace(node === this.#root ? box : undefined)?.rect(box, node) ?? box;
   };
 
-  #playerPoint = (point) => {
-    const mapped = this.#rotationSpace()?.point(point.clientX, point.clientY);
+  #rectReader(space = this.#rotationSpace()) {
+    return space === null ? elementRect : (node) => space.rect(elementRect(node), node);
+  }
+
+  #playerPoint = (point, space = this.#rotationSpace()) => {
+    const mapped = space?.point(point.clientX, point.clientY);
     return mapped === undefined ? point : { clientX: mapped.x, clientY: mapped.y };
   };
 
   #playerWheel(event) {
-    const mapped = this.#rotationSpace()?.vector(event.deltaX, event.deltaY);
+    const mapped = this.#rotationSpace()?.vector(event.deltaX, event.deltaY, event.deltaMode === 0);
     return mapped === undefined ? event : {
       deltaX: mapped.x, deltaY: mapped.y, deltaMode: event.deltaMode, momentum: event.momentum, timeStamp: event.timeStamp,
     };
@@ -8123,8 +8138,10 @@ export class LuxPlayerElement extends HTMLElement {
       this.#clearProgressPointer();
       return;
     }
-    const player = this.#playerRect(root);
-    const { clientX: x, clientY: y } = this.#playerPoint(event);
+    const bounds = elementRect(root);
+    const space = this.#rotationSpace(bounds);
+    const player = space?.rect(bounds, root) ?? bounds;
+    const { clientX: x, clientY: y } = this.#playerPoint(event, space);
     const nearTop = player.height > player.width ? player.top : player.top + player.height * .66;
     const near = x >= player.left && x <= player.right && y > nearTop && y <= player.bottom;
     this.#markProgressNear(near);
@@ -8132,7 +8149,8 @@ export class LuxPlayerElement extends HTMLElement {
       return;
     }
     const { track, seek, seekbar } = this.#parts;
-    const bar = this.#playerRect(track);
+    const rect = this.#rectReader(space);
+    const bar = rect(track);
     const progress = this.#sections.progress;
     const withinWakeArea = progress.wake === "proximity"
       ? Math.hypot(Math.max(bar.left - x, x - bar.right, 0),
@@ -8141,15 +8159,18 @@ export class LuxPlayerElement extends HTMLElement {
     const over = this.#chromeVisible() && !seek.disabled && bar.width > 0
       && withinWakeArea
       && !event.target.closest?.(".menu, .stats, .volume");
+    const wasOver = seekbar.hasAttribute("data-hover");
     seekbar.toggleAttribute("data-hover", over);
     const onLine = over && x > bar.left - 4 && x < bar.right + 4 && y > bar.top - 14 && y < bar.bottom + 14;
-    const fraction = over ? this.#fractionAt(x) : null;
+    const line = over ? rect(seekbar) : null;
+    const fraction = line === null ? null : this.#fractionAt(x, line);
+    const previewGeometry = onLine && wasOver ? { line, trackTop: bar.top } : undefined;
     const previewChanged = this.#previewPoint !== (onLine ? fraction : null);
     this.#previewPoint = onLine ? fraction : null;
     if (this.#seekPoint === fraction && previewChanged) {
-      this.#paintSeek();
+      this.#paintSeek(previewGeometry);
     }
-    this.#pointAtSeek(fraction);
+    this.#pointAtSeek(fraction, previewGeometry);
   }
 
   #setSeekContact(pointerType) {
@@ -8316,8 +8337,11 @@ export class LuxPlayerElement extends HTMLElement {
   }
 
   #cursorIsElsewhere(event, cursor = this.#cursorMoves.findLast((move) => event.timeStamp - move.time > CURSOR_SETTLE_MS)) {
-    return cursor !== undefined
-      && Math.hypot(cursor.x - event.clientX, cursor.y - event.clientY) > CURSOR_SLOP_PX;
+    if (cursor === undefined) return false;
+    const x = cursor.x - event.clientX;
+    const y = cursor.y - event.clientY;
+    const mapped = this.#rotationSpace()?.vector(x, y);
+    return Math.hypot(mapped?.x ?? x, mapped?.y ?? y) > CURSOR_SLOP_PX;
   }
 
   #onSeekWheel(event) {

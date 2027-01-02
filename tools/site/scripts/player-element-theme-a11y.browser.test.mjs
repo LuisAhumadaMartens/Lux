@@ -220,6 +220,8 @@ function inspectTargets(tab, selector) {
       const styled = panel?.contains(node) === true;
       const row = node.matches("button") ? node.closest(".controls .row") : null;
       const button = spaced !== null && row !== null;
+      const badge = button && node.dataset.control === "live";
+      const edgeBadge = badge && spaced.hasAttribute("data-touch-edge");
       const slider = node === openVolume;
       const [across, down] = [box.width, box.height].map((side) =>
         (styled || button || slider ? Math.min(side, minimum) : minimum) / 2 - 0.5);
@@ -266,12 +268,12 @@ function inspectTargets(tab, selector) {
       const grown = sheet ? Number.parseFloat(getComputedStyle(node).scale) || 1 : 1;
       return {
         label: label(node),
-        part: slider ? "volume" : button ? (node.dataset.control === "live" ? "badge" : "button") : !styled ? null
+        part: slider ? "volume" : button ? (badge ? "badge" : "button") : !styled ? null
           : sheet ? `${panel.dataset.menuStyle} ${kind()}`
             : node.closest('[data-menu-style="list"]') ? "list" : node.matches(".menu-back") ? "header"
               : node.closest(".menu-bars") ? "bar" : node.matches(".menu-pill") ? "pill"
                 : node.closest(".menu-segment") ? "segment" : "row",
-        below: button ? lowest : 0,
+        below: edgeBadge ? Number.parseFloat(getComputedStyle(node).paddingBottom) : button ? lowest : 0,
         besidePlay: node.matches('.slot.leading > [data-control="mute"]:not(:first-child)'),
         stacked: button && (row.hasAttribute("data-wrapped")
           || row.previousElementSibling?.querySelector(":scope > .progress:only-child") != null),
@@ -294,19 +296,24 @@ function inspectTargets(tab, selector) {
   }, { wanted: selector, smallest: smallestTarget });
 }
 
-function buttonArea(theme, density, { stacked, below, besidePlay, part }) {
-  const { icon, above: reach, across, below: under, scale, buttonGap = theme.buttonGap } = buttonAreas[density];
-  const expected = density === "phone" && ["laser", "beam"].includes(theme.name) ? [...under, 3] : under;
-  assert.ok(expected.includes(below), `${theme.name}: ${below} px under the icon`);
-  if (density === "phone" && ["laser", "beam"].includes(theme.name)) {
-    return part === "badge" ? { width: 47.125, height: 40 } : { width: 42, height: 45 };
+function buttonArea({ theme, density, layout }, { stacked, below, besidePlay, part }) {
+  if (density === "phone" && layout === "edge") {
+    if (part === "button") {
+      assert.equal(below, 3, `${theme.name}: bottom touch reach`);
+      return { width: 42, height: 45 };
+    }
+    assert.equal(below, 6, `${theme.name}: live badge bottom touch reach`);
+    return { width: 47.125, height: 40 };
   }
+  const { icon, above: reach, across, below: under, scale, buttonGap = theme.buttonGap } = buttonAreas[density];
+  assert.ok(under.includes(below), `${theme.name}: ${below} px under the icon`);
   const above = stacked && density === "tv" ? Math.min(reach, Math.floor(Math.round(theme.rowGap) * scale / 2)) : reach;
   const room = besidePlay && density === "desktop" ? Math.min(across, theme.gap - across) : across;
   return { width: icon + Math.min(room * 2, buttonGap * scale), height: above + icon + below };
 }
 
-function assertTargets({ minimum, targets, coveredButtons }, { density, theme }, where) {
+function assertTargets({ minimum, targets, coveredButtons }, variant, where) {
+  const { density } = variant;
   assert.ok(minimum >= targetRanges[density].minimum, `${where}: target.minimum is ${minimum}`);
   assert.ok(targets.length > 0, `${where}: has targets`);
   assert.deepEqual(targets.filter((target) => target.name === "").map((target) => target.label), [],
@@ -319,7 +326,7 @@ function assertTargets({ minimum, targets, coveredButtons }, { density, theme },
       : Math.abs(target.height - 40) > 0.5 || target.width < minimum - 0.5)).map(size), [],
   `${where}: the volume slider's grab area`);
   assert.deepEqual(targets.filter(({ part }) => part === "button" || part === "badge").flatMap((target) => {
-    const { width, height } = buttonArea(theme, density, target);
+    const { width, height } = buttonArea(variant, target);
     const wrong = target.part === "badge" ? target.width < width - 0.1 : Math.abs(target.width - width) > 0.1;
     return wrong || Math.abs(target.height - height) > 0.1
       ? [`${size(target)} instead of ${width}x${height}`] : [];
