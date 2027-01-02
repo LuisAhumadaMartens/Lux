@@ -1,3 +1,4 @@
+import { elementRect } from "./fullscreen_geometry.mjs";
 const WIDE = Object.freeze({
   font: 16, "row-gap": 3, "row-y": 4, "row-x": 10, lead: 10, gap: 34, reach: 34, "pad-y": 20, "pad-start": 40, "pad-end": 40,
   width: 200, "min-height": 230, dot: 7, "dot-gap": 9, radius: 11, close: 26, "close-end": 14,
@@ -307,13 +308,13 @@ export function turnList(motion, { scroller, categories, options, past, down, fr
   if (before !== undefined && before !== shown) motion.enter(before, { opacity: 1 }, TURN.category);
 }
 
-export function chosenDot(options) {
+export function chosenDot(options, rect = elementRect) {
   const dot = options.querySelector('[aria-checked="true"] .menu-dot');
-  return dot === null ? null : { dot, top: dot.getBoundingClientRect().top };
+  return dot === null ? null : { dot, top: rect(dot).top };
 }
 
-export function moveDot(motion, options, previous) {
-  const next = chosenDot(options);
+export function moveDot(motion, options, previous, rect = elementRect) {
+  const next = chosenDot(options, rect);
   if (next !== null && previous !== null && Math.abs(previous - next.top) >= 1) {
     motion.enter(next.dot, { translate: `0 ${previous - next.top}px` }, DOT_MS);
   }

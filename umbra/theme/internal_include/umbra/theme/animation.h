@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <map>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -58,6 +59,11 @@ struct ResolvedKeyframe {
   ResolvedEasing easing;
 };
 
+struct BottomTranslationHeight {
+  double desktop_scale = 1;
+  double extra_px = 0;
+};
+
 struct ResolvedTrack {
   std::string target;
   AnimationProperty property = AnimationProperty::kOpacity;
@@ -65,6 +71,7 @@ struct ResolvedTrack {
   int64_t stop = 0;
   int64_t stagger_ms = 0;
   std::vector<ResolvedKeyframe> keyframes;
+  std::optional<BottomTranslationHeight> bottom_height = std::nullopt;
 };
 
 struct ResolvedAnimation {
@@ -74,6 +81,7 @@ struct ResolvedAnimation {
   int64_t duration_ms = 0;
   int64_t delay_ms = 0;
   std::vector<ResolvedTrack> tracks;
+  std::shared_ptr<const ResolvedAnimation> tv = nullptr;
 };
 
 [[nodiscard]] double EvaluateBezier(const std::array<double, 4>& curve,

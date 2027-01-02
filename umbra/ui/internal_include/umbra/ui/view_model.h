@@ -179,6 +179,7 @@ struct AnimationLoop {
   AnimationSlot slot = AnimationSlot::kLoading;
   bool static_icon = false;
   bool reduced = false;
+  bool tv = false;
   friend bool operator==(const AnimationLoop&, const AnimationLoop&) = default;
 };
 
@@ -247,6 +248,7 @@ struct ModesSection {
   std::optional<Notice> notice;
   std::optional<ConnectionLoss> reconnecting;
   bool chrome_visible = false;
+  bool chrome_waiting_for_tv_input = false;
   bool live_ended = false;
   std::optional<std::int64_t> up_next_seconds;
   std::optional<StatisticsView> statistics;
@@ -303,13 +305,13 @@ struct ViewModel {
 [[nodiscard]] std::vector<FocusEdges> BuildFocusEdges(
     const std::vector<ControlView>& controls, bool control_bar_rtl);
 [[nodiscard]] std::vector<FocusEdges> BuildFocusEdges(
-    const std::vector<ControlView>& controls, const UiConfig& config);
+    const std::vector<ControlView>& controls, const UiState& state,
+    const UiConfig& config);
 [[nodiscard]] std::size_t ControlOrderIndex(
     const std::vector<std::string>& control_order, std::string_view name);
 [[nodiscard]] LayoutSection PlaceLayout(
-    const theme::ThemeLayout& layout, const std::vector<ControlView>& controls,
-    const std::vector<std::string>& control_order, bool ads_beside_play = false,
-    bool volume_beside_play = false);
+    const std::vector<ControlView>& controls, const UiState& state,
+    const UiConfig& config);
 [[nodiscard]] std::vector<FocusEdges> BuildLayoutFocusEdges(
     const LayoutSection& layout, const std::vector<ControlView>& controls,
     bool control_bar_rtl);

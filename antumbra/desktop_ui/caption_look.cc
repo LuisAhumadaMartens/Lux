@@ -1,6 +1,8 @@
 #include "lux/desktop_ui/caption_look.h"
 
+#include <algorithm>
 #include <cstdint>
+#include <iterator>
 #include <limits>
 #include <optional>
 
@@ -26,9 +28,8 @@ umbra::text::CaptionAppearance MakeBundledAppearance() {
   if (edge.outline.has_value() && edge.outline->width > 0) {
     appearance.outline = edge.outline;
   }
-  if (edge.shadow.has_value() && (edge.shadow->x != 0 || edge.shadow->y != 0)) {
-    appearance.shadow = edge.shadow;
-  }
+  std::ranges::copy_if(edge.shadows, std::back_inserter(appearance.shadows),
+                       umbra::text::IsVisibleShadow);
   appearance.background = background.colour;
   appearance.background_padding = background.padding.value_or(0);
   appearance.background_radius = background.radius.value_or(0);
@@ -71,13 +72,14 @@ CaptionLook CaptionLookFor(
           .colour = RgbaOf(resolved.outline->colour),
           .width_em = static_cast<float>(resolved.outline->width)};
     }
-    if (resolved.shadow.has_value()) {
-      look.shadow =
-          CaptionLookShadow{.colour = RgbaOf(resolved.shadow->colour),
-                            .x_em = static_cast<float>(resolved.shadow->x),
-                            .y_em = static_cast<float>(resolved.shadow->y)};
+    for (const umbra::text::CaptionShadow& shadow : resolved.shadows) {
+      look.shadows.push_back(
+          CaptionLookShadow{.colour = RgbaOf(shadow.colour),
+                            .x_em = static_cast<float>(shadow.x),
+                            .y_em = static_cast<float>(shadow.y),
+                            .blur_em = static_cast<float>(shadow.blur)});
     }
-    look.styled_edge = look.outline.has_value() || look.shadow.has_value();
+    look.styled_edge = look.outline.has_value() || !look.shadows.empty();
   }
   if (resolved.font_family != penumbra::CaptionFontFamily::kDefault) {
     look.style_font_family = resolved.font_family;

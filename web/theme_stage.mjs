@@ -149,9 +149,11 @@ export class ThemeStage {
     }
     const backdrop = this.#backdrop(region);
     const items = [...region.querySelectorAll(":scope > .row")].flatMap(itemsOfRow);
+    const sharedHeight = definition.tracks.some((track) => track.target === name && track.bottom_height !== undefined);
+    const knobs = sharedHeight ? region.querySelectorAll(".seekbar > .seek-knob") : [];
     return {
       node: region,
-      drawn: [backdrop.node, ...region.querySelectorAll(":scope > .decoration"), ...items.flatMap(contents)],
+      drawn: [backdrop.node, ...region.querySelectorAll(":scope > .decoration"), ...items.flatMap(contents), ...knobs],
       restore: () => {
         backdrop.users -= 1;
         if (backdrop.users === 0) {

@@ -221,7 +221,7 @@ async function withPlayer(options, body) {
         const sections = defaultSections({
           layout: shared.layout, duration: microseconds(shared.duration), position: microseconds(shared.position),
           fraction: shared.position / shared.duration, elapsed: shared.position, total: shared.duration,
-          ...(shared.live ? { live: true, atLiveEdge: false, liveOffset: 93_000_000 } : {}),
+          ...(shared.live ? { live: true, atLiveEdge: shared.atLiveEdge ?? false, liveOffset: shared.liveOffset ?? 93_000_000 } : {}),
         });
         if (shared.liveButton) {
           Object.assign(sections.controls.items.find((item) => item.name === "live"),
@@ -680,6 +680,115 @@ test("draws every official theme in its own font order instead of the page font"
   }
 });
 
+test("remeasures the compact bar when Inter arrives after the first layout", { skip }, async () => {
+  const options = inFrame(frames[0], DAWN);
+  options.size = { width: 400, height: 225 };
+  const inter = (await readFile(fontFile)).toString("base64");
+  await withPlayer(options, async (tab) => {
+    const before = await tab.evaluate(async () => {
+      const { element } = globalThis.fixture;
+      await document.fonts.ready;
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      const clock = [...element.shadowRoot.querySelectorAll(".time")].find((node) =>
+        node.textContent !== "" && node.getBoundingClientRect().width > 0);
+      const row = clock.closest(".row");
+      let measurements = 0;
+      const scrollWidth = Object.getOwnPropertyDescriptor(Element.prototype, "scrollWidth").get;
+      Object.defineProperty(row, "scrollWidth", { get() {
+        measurements += 1;
+        return scrollWidth.call(this);
+      } });
+      const sample = () => {
+        const range = document.createRange();
+        range.selectNodeContents(clock);
+        const font = getComputedStyle(clock);
+        return { width: range.getBoundingClientRect().width, family: font.fontFamily, weight: font.fontWeight,
+          playerWidth: element.getBoundingClientRect().width, measurements };
+      };
+      let firstClockCell = clock.firstChild;
+      globalThis.lateInter = {
+        sample,
+        remeasured: () => clock.firstChild !== firstClockCell,
+        mark() {
+          firstClockCell = clock.firstChild;
+          measurements = 0;
+        },
+      };
+      return sample();
+    });
+    assert.equal(before.family, SYSTEM_FONTS);
+    assert.ok(before.width > 0);
+    await tab.evaluate(async ({ encoded, weight }) => {
+      const bytes = Uint8Array.from(atob(encoded), (byte) => byte.charCodeAt(0));
+      const face = new FontFace("Inter", bytes, { weight });
+      await face.load();
+      globalThis.lateInter.mark();
+      document.fonts.add(face);
+      await document.fonts.ready;
+    }, { encoded: inter, weight: before.weight });
+    await tab.waitForFunction(() => globalThis.lateInter.remeasured() &&
+      globalThis.lateInter.sample().measurements > 0);
+    const after = await tab.evaluate(() => globalThis.lateInter.sample());
+    assert.equal(after.family, before.family);
+    assert.equal(after.playerWidth, before.playerWidth);
+    assert.notEqual(after.width, before.width);
+    assert.deepEqual(await timeFonts(tab), [true]);
+  });
+});
+
+test("registered sheet and drawer themes restyle reconnecting during playback", { skip }, async (t) => {
+  const dawn = await readFile(resolve(repositoryRoot, "themes/dawn.lux"), "utf8");
+  const options = inFrame(frames[0], DAWN);
+  await withPlayer(options, async (tab) => {
+    await tab.evaluate(() => globalThis.fixture.ui.update({ modes: {
+      phase: "buffering", spinner: true, reconnecting: { attempt: 2, attempts: 3 },
+    } }));
+    const status = tab.locator("lux-player [part=reconnecting]");
+    const card = status.locator(".reconnecting-body");
+    await status.getByText("Reconnecting…", { exact: true }).waitFor();
+    const weight = () => status.evaluate((node) => getComputedStyle(node).fontWeight);
+    const look = () => card.evaluate((node) => {
+      const style = getComputedStyle(node);
+      return { background: style.backgroundColor, border: style.borderTopStyle, filter: style.backdropFilter };
+    });
+    const plain = await look();
+    assert.equal(plain.background, "rgba(0, 0, 0, 0)");
+    assert.equal(await weight(), "400");
+
+    const looks = [];
+    for (const style of ["sheet", "drawer"]) {
+      const bundle = JSON.parse(dawn);
+      const manifest = bundle.files["theme.json"];
+      Object.assign(manifest, {
+        id: `cat.lux.test.reconnecting.${style}`, settingsMenu: style, reconnecting: "settingsMenu", detailed: true,
+      });
+      const report = await tab.evaluate(({ text, id }) => {
+        const { player } = globalThis.fixture;
+        const registered = player.registerTheme(new TextEncoder().encode(text));
+        player.setSetting("ui.theme.id", id);
+        return registered;
+      }, { text: JSON.stringify(bundle), id: manifest.id });
+      if (report.diagnostics?.some(({ rule }) => rule === "theme.registry.unavailable")) {
+        t.skip("this build has no runtime theme loader");
+        return;
+      }
+      assert.equal(report.registered, true, JSON.stringify(report));
+      await status.getByText("Attempt 2 of 3", { exact: true }).waitFor();
+      await tab.locator(`lux-player .root[data-themed-reconnect][data-theme-style="${style}"] .reconnecting-body`).waitFor();
+      assert.equal(await weight(), "500");
+      looks.push(await look());
+    }
+    const [sheet, drawer] = looks;
+    assert.equal(sheet.border, "solid");
+    assert.match(sheet.filter, /^blur\(/);
+    assert.equal(drawer.border, "none");
+    assert.equal(drawer.filter, "none");
+    assert.notEqual(sheet.background, plain.background);
+    assert.notEqual(drawer.background, plain.background);
+    assert.notEqual(sheet.background, drawer.background);
+  });
+});
+
 test("draws interface text in a bundled font under a policy with no font-src", { skip }, async () => {
   const font = (await readFile(fontFile)).toString("base64");
   await withPlayer({ path: "/fontless", font }, async (tab) => {
@@ -882,6 +991,100 @@ function inFrame(frame, theme, duration = 600) {
     playback: { layout: frame.name, duration, position: duration / 2 },
   };
 }
+
+test("list themes use their time separator beside the live badge", { skip }, async (t) => {
+  for (const [name, mark, rtl = false] of [
+    ["comet", "|"], ["glimmer", "|"], ["eclipse", "/"],
+    ["laser", "\u00b7"], ["meridian", null], ["aurora", "/"],
+    ["comet", "|", true],
+  ]) {
+    await t.test(rtl ? `${name} with mirrored controls` : name, async () => {
+      const options = inFrame(frames[0], `cat.lux.theme.${name}`);
+      Object.assign(options.playback, { live: true, liveButton: true, liveOffset: -93_000_000 });
+      await withPlayer(options, async (tab) => {
+        await tab.addStyleTag({ url: `${origin}/design-tokens.css` });
+        if (rtl) {
+          await tab.evaluate(() => globalThis.fixture.ui.update({ modes: { control_bar_rtl: true } }));
+          await tab.locator("lux-player .controls[dir=rtl]").waitFor();
+        }
+        const liveClock = tab.locator("lux-player .time").filter({ hasText: /1:33/ });
+        await liveClock.waitFor();
+        const { content, gapToBadge, gapToClock } = await liveClock.evaluate((node, mirrored) => {
+          const style = getComputedStyle(node, mirrored ? "::after" : "::before");
+          const badge = node.getRootNode().querySelector('[data-control="live"] .label').getBoundingClientRect();
+          const clock = node.getBoundingClientRect();
+          return {
+            content: style.content,
+            gapToBadge: mirrored ? badge.left - clock.right + parseFloat(style.marginRight)
+              : clock.left - badge.right + parseFloat(style.marginLeft),
+            gapToClock: parseFloat(mirrored ? style.marginLeft : style.marginRight),
+          };
+        }, rtl);
+        if (mark === null) {
+          assert.equal(content, "none");
+        } else {
+          assert.equal(content, `"${mark}" / ""`);
+          assert.ok(Math.abs(gapToBadge - 8) < 0.1, `badge gap: ${gapToBadge}px`);
+          assert.equal(gapToClock, 8);
+        }
+      });
+    });
+  }
+});
+
+test("television keeps list live clocks at their theme size and draws the live badge focus", { skip }, async (t) => {
+  for (const [name, size] of [
+    ["comet", 15.5], ["glimmer", 15.5], ["eclipse", 13.5],
+    ["laser", 14], ["meridian", 14], ["aurora", 13.5],
+  ]) {
+    await t.test(name, async () => {
+      const frame = frames.at(-1);
+      const options = inFrame({
+        ...frame, size: { width: 1920, height: 1080 },
+        context: { viewport: { width: 1920, height: 1080 } },
+      }, `cat.lux.theme.${name}`);
+      Object.assign(options.playback, { live: true, liveButton: true, atLiveEdge: true });
+      await withPlayer(options, async (tab) => {
+        await tab.addStyleTag({ url: `${origin}/design-tokens.css` });
+        const badge = tab.locator('lux-player button[data-control="live"]');
+        const label = badge.locator(".label");
+        await badge.waitFor();
+        const clock = tab.locator("lux-player .time").filter({ hasText: /1:33/ });
+        await clock.waitFor();
+        assert.equal(await clock.evaluate((node) => getComputedStyle(node).fontSize), `${size}px`);
+        await tab.waitForFunction(() => {
+          const edge = globalThis.fixture.element.shadowRoot.querySelector('button[data-control="live"] .label');
+          return getComputedStyle(edge).backgroundColor === "rgba(255, 255, 255, 0.2)";
+        });
+        await tab.keyboard.press("Tab");
+        await badge.focus();
+        await tab.waitForFunction(() => {
+          const button = globalThis.fixture.element.shadowRoot.querySelector('button[data-control="live"]');
+          return getComputedStyle(button.querySelector(".label")).transform === "matrix(1.12, 0, 0, 1.12, 0, 0)";
+        });
+        const focus = await label.evaluate((node) => {
+          const style = getComputedStyle(node);
+          const pixel = document.createElement("canvas").getContext("2d");
+          pixel.fillStyle = getComputedStyle(node, "::before").backgroundColor;
+          pixel.fillRect(0, 0, 1, 1);
+          return { face: [style.backgroundColor, style.color, style.borderRadius], dot: [...pixel.getImageData(0, 0, 1, 1).data] };
+        });
+        assert.deepEqual(focus.face, ["rgb(255, 255, 255)", "rgb(12, 16, 32)", "6px"]);
+        assert.deepEqual(focus.dot, [240, 49, 74, 255]);
+        await tab.evaluate(() => {
+          const { ui } = globalThis.fixture;
+          const items = ui.section("controls").items.map((item) =>
+            item.name === "live" ? { ...item, label_key: "control.go_live" } : item);
+          ui.update({ controls: { items } });
+        });
+        await tab.waitForFunction(() => {
+          const label = globalThis.fixture.element.shadowRoot.querySelector('button[data-control="live"] .label');
+          return getComputedStyle(label, "::before").backgroundColor === "rgb(12, 16, 32)";
+        });
+      });
+    });
+  }
+});
 
 function geometry(tab) {
   return tab.evaluate(async () => {
@@ -1837,6 +2040,19 @@ test("keeps the settings menu of a short wide player inside it", { skip }, async
     assert.ok(measured.above >= 0, `the menu starts ${-measured.above}px above the player`);
     assert.equal(measured.scrolls, true);
     assert.equal(measured.fades, true);
+
+    const scroller = tab.locator("lux-player .menu-scroll");
+    for (const remaining of [7, 6, 0, 7]) {
+      const actual = await scroller.evaluate((node, remaining) => {
+        node.scrollTop = node.scrollHeight - node.clientHeight - remaining;
+        return node.scrollHeight - node.clientHeight - node.scrollTop;
+      }, remaining);
+      assert.equal(actual, remaining);
+      await tab.waitForFunction(({ remaining }) => {
+        const node = globalThis.fixture.element.shadowRoot.querySelector(".menu-scroll");
+        return (getComputedStyle(node).maskImage !== "none") === (remaining > 6);
+      }, { remaining });
+    }
   });
 });
 

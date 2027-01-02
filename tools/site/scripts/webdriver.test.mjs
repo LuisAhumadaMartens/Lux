@@ -517,6 +517,20 @@ test("pressEnter sends the WebDriver Enter key to a shadow element", async () =>
   }]);
 });
 
+test("clickElement leaves geometry to WebDriver when the shadow button can move", async () => {
+  const { page } = await open();
+  globalThis.document = fakeDocument();
+  try {
+    await page.clickElement(["lux-player", "[data-control=play_pause]"]);
+    await assert.rejects(page.clickElement(["lux-player", "[data-control=missing]"]), /No element/);
+  } finally {
+    delete globalThis.document;
+  }
+  assert.deepEqual(requests.filter(({ path }) => path.endsWith("/click") || path.endsWith("/actions")), [{
+    method: "POST", path: "/session/abc/element/play%2Fbutton/click", body: {},
+  }]);
+});
+
 test("the error collector records script errors and unhandled rejections", async () => {
   const listeners = new Map();
   globalThis.addEventListener = (type, listener) => listeners.set(type, listener);

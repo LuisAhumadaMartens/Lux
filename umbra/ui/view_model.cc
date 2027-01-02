@@ -149,7 +149,7 @@ FocusSection FocusOf(const UiState& state,
   } else {
     section.restore = std::get<focus::None>(state.focus).restore;
   }
-  section.edges = BuildFocusEdges(controls, config);
+  section.edges = BuildFocusEdges(controls, state, config);
   return section;
 }
 
@@ -192,6 +192,8 @@ ModesSection ModesOf(const UiState& state, const UiConfig& config) {
         .sequence = state.skip->timer};
   }
   section.chrome_visible = ChromeVisible(state);
+  section.chrome_waiting_for_tv_input =
+      Is<chrome::WaitingForTvInput>(state.chrome);
   if (const auto* adbreak = std::get_if<ad::Break>(&state.ad)) {
     section.ad_active = true;
     section.ad_owner = adbreak->owner;
@@ -306,9 +308,7 @@ ViewModel BuildViewModel(const UiState& state, const UiConfig& config,
   next.menu = MenuOf(state);
   next.seek_bar = SeekBarOf(state);
   if (config.theme_layout != nullptr) {
-    next.layout = PlaceLayout(
-        *config.theme_layout, next.controls.controls, config.control_order,
-        config.control_spacing.has_value(), config.volume_beside_play);
+    next.layout = PlaceLayout(next.controls.controls, state, config);
     next.layout.spacing = config.control_spacing;
     next.layout.shadows = config.control_shadows;
     next.layout.glass = config.control_glass;

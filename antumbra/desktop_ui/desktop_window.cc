@@ -379,6 +379,7 @@ class DesktopWindow::Impl final
           updated.animated_slots = driver_->Config().animated_slots;
           updated.reduced_animation_slots =
               driver_->Config().reduced_animation_slots;
+          updated.tv_animation_slots = driver_->Config().tv_animation_slots;
           driver_->SetConfig(std::move(updated));
         });
     ShareTheme();
@@ -837,6 +838,11 @@ class DesktopWindow::Impl final
                           platform_preferences_, caption_styles_);
     }
     RefreshAppearance();
+#ifdef __APPLE__
+    if (fullscreen_slide_ != nullptr) {
+      ui_->SetSlideChromeOpacity(fullscreen_slide_->ChromeOpacity());
+    }
+#endif
     const std::string density = ui_->Contexts().density;
     frame.animated = ui_->Frame();
     if (gone()) {
