@@ -66,6 +66,7 @@ class DesktopUi {
   DesktopUi(const DesktopUi&) = delete;
   DesktopUi& operator=(const DesktopUi&) = delete;
 
+  bool HandleTouchWheel(const TouchWheel& wheel);
   bool HandleEvent(const SDL_Event& event,
                    std::span<const std::string> seek_devices = {},
                    bool seek_scroll_allowed = false,
@@ -149,6 +150,7 @@ class DesktopUi {
   [[nodiscard]] bool StatisticsMoving() const;
   void AdvanceVolume(LayoutInput& layout_input);
   void UpdateLayout(Size viewport);
+  bool AlignTouchSeek();
   bool ComposeFrame(const PresentationGeometry& geometry);
   void ReportAnimatedSlots();
   [[nodiscard]] float ChromeAlpha();

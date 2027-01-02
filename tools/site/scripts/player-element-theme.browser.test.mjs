@@ -127,8 +127,8 @@ after(async () => {
 async function withPlayer(options, body) {
   const { path = "/", settings = {}, context: contextOptions = {}, emulate = null, attributes = {},
     size = { width: 800, height: 450 }, playback = null, font = null, fontOrder = null, discreteFontTransition = true,
-    reshape = null } = options;
-  const context = await browser.newContext({ colorScheme: "dark", viewport: { width: 1000, height: 700 }, ...contextOptions });
+    reshape = null, client = browser } = options;
+  const context = await client.newContext({ colorScheme: "dark", viewport: { width: 1000, height: 700 }, ...contextOptions });
   try {
     const tab = await context.newPage();
     if (emulate !== null) {
@@ -1783,6 +1783,116 @@ const volumeLooks = [
     checkDock: false,
   },
 ];
+
+for (const engine of ["chromium", "webkit"]) {
+  test(`${engine} keeps the Mac seek head at contact across the official themes and widths`, { skip }, async () => {
+    const client = engine === "chromium" ? browser : await playwright.webkit.launch();
+    try {
+      await withPlayer({ client, playback: { duration: 100, position: 20, layout: "desktop" } }, async (tab) => {
+        const cases = await tab.evaluate(async (themes) => {
+          const { element, player, ui } = globalThis.fixture;
+          const shadow = element.shadowRoot;
+          const track = shadow.querySelector("[part=seekbar-track]");
+          const knob = shadow.querySelector("[part=seekbar-knob]");
+          const frame = () => new Promise((done) => requestAnimationFrame(done));
+          const cases = [];
+          const wheel = (x, y, deltaX, momentum = false) => {
+            const event = new WheelEvent("wheel", {
+              bubbles: true, composed: true, cancelable: true, clientX: x, clientY: y, deltaX, deltaY: 1,
+            });
+            Object.defineProperty(event, "momentum", { value: momentum });
+            track.dispatchEvent(event);
+            return event.defaultPrevented;
+          };
+          for (const rtl of [false, true]) {
+            ui.update({ modes: { control_bar_rtl: rtl } });
+            for (const theme of themes) {
+              player.setSetting("ui.theme.id", theme);
+              for (const width of [960, 560, 390]) {
+                element.style.width = `${width}px`;
+                element.style.height = `${width * 9 / 16}px`;
+                await frame();
+                await frame();
+                const before = track.getBoundingClientRect();
+                const x = before.left + before.width * .64;
+                const y = before.top + before.height / 2;
+                window.dispatchEvent(new PointerEvent("pointermove", { pointerType: "mouse", clientX: 1, clientY: 1 }));
+                await frame();
+                const consumed = wheel(x, y, 0);
+                const errors = [];
+                const sample = (expected) => {
+                  const box = knob.getBoundingClientRect();
+                  errors.push(Math.abs(box.left + box.width / 2 - expected));
+                };
+                sample(x);
+                await frame();
+                sample(x);
+                wheel(x, y, -13);
+                sample(x + 13);
+                await frame();
+                sample(x + 13);
+                wheel(x, y, -100, true);
+                cases.push({ theme, width, rtl, consumed, errors });
+              }
+            }
+          }
+          return cases;
+        }, OFFICIAL);
+        assert.equal(cases.length, 102);
+        for (const { consumed, errors, ...where } of cases) {
+          assert.equal(consumed, true, JSON.stringify(where));
+          assert.ok(errors.every((error) => error <= 1), JSON.stringify({ ...where, errors }));
+        }
+      });
+    } finally {
+      if (client !== browser) await client.close();
+    }
+  });
+}
+
+test("Mac finger scrolling starts at the contact on an open themed volume slider", { skip }, async () => {
+  await withPlayer({ settings: { "ui.theme.id": DAWN }, context: { reducedMotion: "reduce" } }, async (tab) => {
+    const mute = tab.getByRole("button", { name: "Mute", exact: true });
+    await tab.evaluate(() => { globalThis.fixture.player.volume = .25; });
+    await tab.mouse.move(1, 1);
+    await mute.evaluate(async (button) => {
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      const box = button.getBoundingClientRect();
+      const point = { bubbles: true, composed: true, pointerType: "mouse", pointerId: 1,
+        isPrimary: true, button: 0, clientX: box.left + box.width / 2, clientY: box.top + box.height / 2 };
+      button.dispatchEvent(new PointerEvent("pointerdown", { ...point, buttons: 1 }));
+      button.dispatchEvent(new PointerEvent("pointerup", point));
+      button.dispatchEvent(new PointerEvent("click", { ...point, detail: 1 }));
+    });
+    const input = tab.getByRole("slider", { name: "Volume", exact: true });
+    await input.waitFor();
+    await tab.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector("input.volume")
+      .hasAttribute("data-volume-open"));
+    const actual = await input.evaluate(async (node) => {
+      const line = node.parentElement.querySelector(".volume-track").getBoundingClientRect();
+      const { element, player } = globalThis.fixture;
+      window.dispatchEvent(new PointerEvent("pointermove", { pointerType: "mouse", clientX: 1, clientY: 1 }));
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      const fire = (target, deltaX, momentum) => {
+        const event = new WheelEvent("wheel", { bubbles: true, composed: true, cancelable: true, deltaX,
+          clientX: line.left + line.width * .7, clientY: line.top + line.height / 2 });
+        Object.defineProperty(event, "momentum", { value: momentum });
+        target.dispatchEvent(event);
+        return event.defaultPrevented;
+      };
+      const started = fire(node, 0, false);
+      const startLevel = player.volume;
+      const moved = fire(element.shadowRoot.querySelector(".surface"), -line.width * .1, false);
+      const released = fire(element.shadowRoot.querySelector(".surface"), -line.width, true);
+      return { started, moved, released, startLevel, finalLevel: player.volume };
+    });
+    assert.equal(actual.started, true);
+    assert.equal(actual.moved, true);
+    assert.equal(actual.released, true);
+    assert.ok(Math.abs(actual.startLevel - .7) < .005, JSON.stringify(actual));
+    assert.ok(Math.abs(actual.finalLevel - .8) < .005, JSON.stringify(actual));
+  });
+});
 
 for (const { theme, glass, dot, settings, reshape, checkDock } of volumeLooks) {
   test(`renders ${theme}'s upward volume ${glass ? "as a glass capsule" : "as a bare line"}`, { skip }, async () => {

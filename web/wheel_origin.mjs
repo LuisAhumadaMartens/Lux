@@ -18,4 +18,8 @@ export class WheelOrigin {
   allows(owner) {
     return this.#fresh || this.#previous === owner;
   }
+
+  continues(owner) {
+    return !this.#fresh && this.#previous === owner;
+  }
 }

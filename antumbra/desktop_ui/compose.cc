@@ -2708,7 +2708,8 @@ class Painter {
                     : 0.0,
             .pointer = pointing ? track_look_.preview : std::nullopt,
             .held = held,
-            .still = ad || input_.reduced_motion},
+            .still =
+                ad || input_.reduced_motion || (held && input_.touch_input)},
         input_.now_us);
   }
 

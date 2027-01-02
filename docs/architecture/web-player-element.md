@@ -616,8 +616,8 @@ The element translates input into intents and keys and does not decide what they
 - A mouse click on the seek bar sends `SEEK_TO_FRACTION`. A mouse or pen drag of at least three pixels sends
   `SCRUB_BEGIN` from the press position, then `SCRUB_MOVE` for each move. A touch pointer sends `SCRUB_BEGIN`
   on contact within the seek control, even if it stays still or moves vertically. It keeps scrubbing if it
-  leaves the bar. The first pointer keeps control until the drag ends. Release applies the final pointer position
-  before sending `SCRUB_END`. A fraction of zero is at the right edge of a mirrored bar and at the left edge
+  leaves the bar. The first pointer keeps control until the drag ends. Release sends `SCRUB_END` at the last held
+  position. A fraction of zero is at the right edge of a mirrored bar and at the left edge
   otherwise. See [When a drag ends](#when-a-drag-ends).
 - During a finger drag, the player stops pointer and gesture events from bubbling to a page carousel. The first
   finger keeps control while the player ignores other fingers. While a seek or volume drag is active, the player

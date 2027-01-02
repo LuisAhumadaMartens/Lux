@@ -1154,6 +1154,10 @@ TEST(InputTranslatorTest, TouchScrubTracksTheFingerThroughRelease) {
                 .fraction,
             0.25);
   EXPECT_TRUE(translator.Dragging());
+  EXPECT_TRUE(translator.TouchKeepsTrackAwake());
+  layout.controls.front().track = Rect{110.0F, 318.0F, 80.0F, 4.0F};
+  EXPECT_EQ(translator.TouchSeekFraction(layout), 0.5);
+  layout.controls.front().track = seek.track;
 
   SDL_Event motion{};
   motion.type = SDL_EVENT_MOUSE_MOTION;
@@ -1199,14 +1203,10 @@ TEST(InputTranslatorTest, TouchScrubTracksTheFingerThroughRelease) {
   EXPECT_TRUE(translator.Translate(button, layout, true).empty());
   SDL_Event finger{};
   finger.type = SDL_EVENT_FINGER_UP;
-  finger.tfinger.x = 250.0F / layout.viewport.width;
+  finger.tfinger.x = 290.0F / layout.viewport.width;
   finger.tfinger.y = 280.0F / layout.viewport.height;
   const auto released = translator.Translate(finger, layout, true);
-  ASSERT_EQ(released.size(), 2U);
-  EXPECT_EQ(std::get<umbra::ui::ScrubMove>(
-                std::get<umbra::ui::Intent>(released.front()))
-                .fraction,
-            0.75);
+  ASSERT_EQ(released.size(), 1U);
   EXPECT_TRUE(Contains<umbra::ui::ScrubEnd>(released));
   EXPECT_FALSE(translator.Dragging());
   EXPECT_TRUE(translator.UsingTouch());
@@ -1352,6 +1352,34 @@ Layout LayoutWithVolumeButton() {
   mute.hit = Rect{200, 300, 40, 40};
   layout.controls = {mute};
   return layout;
+}
+
+TEST(InputTranslatorTest, MacVolumeWheelClosesFromTheEndOfTheGesture) {
+  using umbra::ui::ControlId;
+  Layout layout = LayoutWithVolumeButton();
+  ControlLayout volume;
+  volume.id = ControlId::kVolume;
+  volume.hit = Rect{245, 300, 96, 40};
+  volume.track = Rect{245, 318, 96, 4};
+  layout.closed_volume = volume;
+  InputTranslator translator;
+  translator.RevealVolume(0);
+  const TouchWheel wheel{.position = {220, 320},
+                         .motion = {24, 0},
+                         .time_ns = 1'000'000'000,
+                         .finger = true,
+                         .lift = false,
+                         .momentum = false};
+  const auto target = translator.TouchWheelTarget(wheel, layout, true);
+  ASSERT_EQ(target, ControlId::kVolume);
+  std::vector<umbra::ui::Input> inputs;
+  ASSERT_TRUE(translator.TranslateTouchWheel(wheel, layout, target, 1'000'000,
+                                             .5, inputs));
+  ASSERT_TRUE(Contains<umbra::ui::SetVolume>(inputs));
+  EXPECT_FALSE(translator.ExpireVolume(1'200'000));
+  translator.EndScroll(inputs, 1'420'000);
+  EXPECT_FALSE(translator.ExpireVolume(3'619'999));
+  EXPECT_TRUE(translator.ExpireVolume(3'620'000));
 }
 
 TEST(InputTranslatorTest, WindowLeaveSignalsPlayerExitFromPictureAndControls) {
@@ -3071,6 +3099,104 @@ class ScrollScrubTest : public LayoutTest {
   InputTranslator translator_;
 };
 
+TEST_F(ScrollScrubTest, MacTouchWheelTakesTheLineFromATrackpadAndEndsAtLift) {
+  const auto initial = Send(Wheel(-12, 0, 0.25, 100));
+  ASSERT_EQ(initial.size(), 2U);
+  EXPECT_NEAR(Fraction<umbra::ui::ScrubBegin>(initial, 0), 0.25, 1e-4);
+  const float contact = seek_.track.x + seek_.track.width * 0.72F;
+  const float delta = seek_.track.width * 0.12F;
+  TouchWheel wheel{.position = {contact, seek_.track.y - 24},
+                   .motion = {0, 20},
+                   .time_ns = 110'000'000,
+                   .finger = true,
+                   .lift = false,
+                   .momentum = false};
+  const auto target = translator_.TouchWheelTarget(wheel, layout_, true);
+  ASSERT_EQ(target, umbra::ui::ControlId::kSeekBar);
+  std::vector<umbra::ui::Input> inputs;
+  ASSERT_TRUE(translator_.TranslateTouchWheel(wheel, layout_, target, 110'000,
+                                              0.5, inputs));
+  ASSERT_EQ(inputs.size(), 2U);
+  EXPECT_TRUE(Only<umbra::ui::ScrubEnd>(Intents({inputs.front()})));
+  EXPECT_NEAR(Fraction<umbra::ui::ScrubBegin>(Intents(inputs), 1), 0.72, 1e-4);
+  EXPECT_TRUE(translator_.UsingTouch());
+
+  inputs.clear();
+  wheel.motion = {delta, 2};
+  wheel.time_ns += 16'000'000;
+  EXPECT_TRUE(translator_.TranslateTouchWheel(wheel, layout_, std::nullopt,
+                                              126'000, 0.5, inputs));
+  EXPECT_NEAR(Fraction<umbra::ui::ScrubMove>(Intents(inputs), 0), 0.84, 1e-4);
+
+  inputs.clear();
+  wheel.time_ns += 16'000'000;
+  wheel.momentum = true;
+  wheel.motion = {400, 0};
+  EXPECT_TRUE(translator_.TranslateTouchWheel(wheel, layout_, std::nullopt,
+                                              142'000, 0.5, inputs));
+  EXPECT_TRUE(Only<umbra::ui::ScrubEnd>(Intents(inputs)));
+  EXPECT_FALSE(translator_.Scrolling());
+  EXPECT_FALSE(translator_.TouchKeepsTrackAwake());
+
+  inputs.clear();
+  wheel.time_ns += 16'000'000;
+  EXPECT_TRUE(translator_.TranslateTouchWheel(wheel, layout_, std::nullopt,
+                                              158'000, 0.5, inputs));
+  EXPECT_TRUE(inputs.empty());
+}
+
+TEST_F(ScrollScrubTest, NativeTrackpadLiftCommitsAndDrainsItsMomentum) {
+  ASSERT_FALSE(translator_.Scrolling());
+  const auto preview = Send(Wheel(-12, 0, 0.7, 100));
+  ASSERT_EQ(preview.size(), 2U);
+  EXPECT_NEAR(Fraction<umbra::ui::ScrubBegin>(preview, 0), 0.25, 1e-4);
+  TouchWheel wheel{.position = seek_.track.Centre(),
+                   .motion = {},
+                   .time_ns = 116'000'000,
+                   .finger = false,
+                   .lift = true,
+                   .momentum = false};
+  std::vector<umbra::ui::Input> inputs;
+  EXPECT_TRUE(translator_.TranslateTouchWheel(wheel, layout_, std::nullopt,
+                                              116'000, 0.5, inputs));
+  EXPECT_TRUE(Only<umbra::ui::ScrubEnd>(Intents(inputs)));
+  EXPECT_FALSE(translator_.Scrolling());
+  inputs.clear();
+  wheel.lift = false;
+  wheel.momentum = true;
+  wheel.motion = {150, 0};
+  wheel.time_ns += 16'000'000;
+  EXPECT_TRUE(translator_.TranslateTouchWheel(wheel, layout_, std::nullopt,
+                                              132'000, 0.5, inputs));
+  EXPECT_TRUE(inputs.empty());
+}
+
+TEST_F(ScrollScrubTest,
+       MacTouchWheelReanchorsOnTheContactAndMirrorsRightToLeft) {
+  for (auto& control : layout_.controls) {
+    if (control.id == umbra::ui::ControlId::kSeekBar) control.rtl = true;
+  }
+  TouchWheel wheel{.position = {seek_.track.x + seek_.track.width * 0.3F,
+                                seek_.track.Centre().y},
+                   .motion = {},
+                   .time_ns = 200'000'000,
+                   .finger = true,
+                   .lift = false,
+                   .momentum = false};
+  std::vector<umbra::ui::Input> inputs;
+  ASSERT_TRUE(translator_.TranslateTouchWheel(
+      wheel, layout_, translator_.TouchWheelTarget(wheel, layout_, true),
+      200'000, 0.5, inputs));
+  EXPECT_NEAR(Fraction<umbra::ui::ScrubBegin>(Intents(inputs), 0), 0.7, 1e-4);
+  inputs.clear();
+  wheel.time_ns += 16'000'000;
+  wheel.position.x = seek_.track.x + seek_.track.width * 0.9F;
+  wheel.motion.x = 200;
+  EXPECT_TRUE(translator_.TranslateTouchWheel(wheel, layout_, std::nullopt,
+                                              216'000, 0.5, inputs));
+  EXPECT_NEAR(Fraction<umbra::ui::ScrubMove>(Intents(inputs), 0), 0.1, 1e-4);
+}
+
 TEST_F(ScrollScrubTest, WheelSeekingIsOffByDefault) {
   const auto across = static_cast<float>(-Units(0.1));
   EXPECT_TRUE(translator_.Translate(Wheel(across, 0, 0.25, 100), layout_, true)
@@ -3105,18 +3231,17 @@ TEST_F(ScrollScrubTest, TheSettingDoesNotAffectAnSdlTouchDrag) {
     motion.motion.which = SDL_TOUCH_MOUSEID;
     motion.motion.x = end;
     motion.motion.y = start.y;
-    EXPECT_TRUE(Only<umbra::ui::ScrubMove>(Send(motion, true, enabled)));
+    const auto moved = Send(motion, true, enabled);
+    ASSERT_TRUE(Only<umbra::ui::ScrubMove>(moved));
+    EXPECT_NEAR(Fraction<umbra::ui::ScrubMove>(moved, 0), 0.75, 1e-4);
 
     press.button.type = SDL_EVENT_MOUSE_BUTTON_UP;
     EXPECT_TRUE(Send(press, true, enabled).empty());
     SDL_Event release{};
     release.tfinger.type = SDL_EVENT_FINGER_UP;
-    release.tfinger.x = end / layout_.viewport.width;
+    release.tfinger.x = 1;
     release.tfinger.y = start.y / layout_.viewport.height;
-    const auto released = Send(release, true, enabled);
-    ASSERT_EQ(released.size(), 2U);
-    EXPECT_NEAR(Fraction<umbra::ui::ScrubMove>(released, 0), 0.75, 1e-4);
-    EXPECT_TRUE(std::holds_alternative<umbra::ui::ScrubEnd>(released.back()));
+    EXPECT_TRUE(Only<umbra::ui::ScrubEnd>(Send(release, true, enabled)));
   }
 }
 
