@@ -726,9 +726,12 @@ test("iPhone WebKit pseudo-fullscreen respects safe areas and restores the host 
     const insets = { top: 47, right: 13, bottom: 34, left: 21 };
     await page.evaluate((insets) => {
       const { element } = globalThis.fixture;
-      const [sheet] = element.shadowRoot.querySelector(".frame").shadowRoot.adoptedStyleSheets;
-      sheet.replaceSync([...sheet.cssRules].map((rule) => rule.cssText).join("\n")
-        .replace(/env\(safe-area-inset-(top|right|bottom|left)\)/g, (_, side) => `${insets[side]}px`));
+      for (const shadow of [element.shadowRoot, element.shadowRoot.querySelector(".frame").shadowRoot]) {
+        for (const sheet of shadow.adoptedStyleSheets) {
+          sheet.replaceSync([...sheet.cssRules].map((rule) => rule.cssText).join("\n")
+            .replace(/env\(safe-area-inset-(top|right|bottom|left)\)/g, (_, side) => `${insets[side]}px`));
+        }
+      }
       document.body.style.cssText = "margin: 0; padding: 400px 0 1000px";
       document.documentElement.style.cssText =
         "overflow-x: clip !important; overflow-y: scroll; overscroll-behavior-y: contain !important";
