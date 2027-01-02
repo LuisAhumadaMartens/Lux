@@ -434,6 +434,52 @@ TEST_P(ThemeMatrixTest, AListThemeUsesItsSeparatorBesideLive) {
   }
 }
 
+TEST_P(ThemeMatrixTest, MeridianLivePlacesTheBadgeAfterSeek) {
+  const absl::StatusOr<DesktopTheme> opened = OpenDesktopTheme(ThemeRequest{
+      .id = "cat.lux.theme.meridian", .options = {}, .layout = {}});
+  ASSERT_TRUE(opened.ok()) << opened.status();
+  const SharedState state = ReadSharedState();
+  const std::string suffix =
+      GetParam() == penumbra::desktop::testing::PresenterBackend::kSdlGpu
+          ? ""
+          : "_" + penumbra::desktop::testing::BackendName(GetParam());
+  constexpr std::array<penumbra::desktop::PixelSize, 4> windows = {
+      {{.width = 960, .height = 540},
+       {.width = 600, .height = 338},
+       {.width = 400, .height = 225},
+       {.width = 390, .height = 693}}};
+  for (const penumbra::desktop::PixelSize window : windows) {
+    const std::optional<RgbaImage> image = RenderFrame(
+        opened->feed, kDesktop, "dark", state, window, nullptr,
+        testing::LiveBehind<testing::DriverHarness>, nullptr, nullptr, false);
+    if (!image.has_value()) {
+      return;
+    }
+    const std::string name = "live_meridian_" + std::to_string(window.width);
+    testing::ExpectGolden(name, *image, suffix, ToleranceFor(*image));
+  }
+  std::optional<Rect> previous_track;
+  for (const auto& [name, scenario] :
+       {std::pair{"live_meridian_tv_edge",
+                  testing::LiveAtEdge<testing::DriverHarness>},
+        std::pair{"live_meridian_tv_focus",
+                  testing::LiveBehindFocused<testing::DriverHarness>}}) {
+    Rect track;
+    const std::optional<RgbaImage> image =
+        RenderFrame(opened->feed, kTv, "dark", state,
+                    penumbra::desktop::PixelSize{.width = 1920, .height = 1080},
+                    &track, scenario, nullptr, nullptr, false);
+    if (!image.has_value()) {
+      return;
+    }
+    if (previous_track.has_value()) {
+      EXPECT_EQ(track, *previous_track);
+    }
+    previous_track = track;
+    testing::ExpectGolden(name, *image, suffix, ToleranceFor(*image));
+  }
+}
+
 umbra::ui::TrackCatalogue PanelTracks() {
   umbra::ui::TrackCatalogue tracks;
   tracks.audio = {

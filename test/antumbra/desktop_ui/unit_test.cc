@@ -2496,6 +2496,22 @@ TEST_F(LayoutTest, AClockBesideTheLiveBadgeKeepsTheSeparatorSpacing) {
   }
 }
 
+TEST_F(LayoutTest, TelevisionPreservesLiveClockSizeAcrossWidths) {
+  configure_ = [](umbra::ui::UiConfig& config) {
+    config.layout = umbra::ui::Layout::kTv;
+    config.control_spacing = umbra::ui::ControlSpacing{};
+  };
+  restyle_ = [](Style& style, const umbra::theme::Selection&) {
+    style.font_body = 21;
+  };
+  const Layout wide = Compute(testing::LiveBehind, Size{1920, 1080});
+  ASSERT_TRUE(wide.time_box.has_value());
+  EXPECT_FLOAT_EQ(wide.time_font_size, 14);
+  EXPECT_FLOAT_EQ(Relayout(Size{650, 365}).time_font_size, 14);
+  EXPECT_FLOAT_EQ(Relayout(Size{600, 338}).time_font_size, 13);
+  EXPECT_FLOAT_EQ(Relayout(Size{400, 225}).time_font_size, 12);
+}
+
 TEST_F(LayoutTest, AdControlsDoNotIntersectTheProviderReservedRegion) {
   harness_ = std::make_unique<umbra::ui::Harness>();
   harness_->Prepare(true);

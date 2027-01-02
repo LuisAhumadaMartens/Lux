@@ -2031,18 +2031,35 @@ class Packer {
     layout_.controls.push_back(std::move(placed));
   }
 
-  [[nodiscard]] float ClockWidth(TimeSide side) const {
+  [[nodiscard]] float ClockWidth(TimeSide side,
+                                 bool clock_in_progress_row) const {
     const std::string text =
         TimeText(view_model_->seek_bar, view_model_->progress.time_mode, side,
                  layout_.combined_time, 0, *input_->catalogue, true,
                  layout_.elapsed_time_only, layout_.time_separator);
-    if (text.empty()) {
-      return 0;
-    }
     const float margins = text.find(layout_.time_separator) == std::string::npos
                               ? 0
                               : 2 * layout_.time_separator_margin;
-    return (input_->shaper->ShapeClock(text).advance * TimeFont()) + margins;
+    const float font = TimeFont();
+    const float measured =
+        text.empty()
+            ? 0.0F
+            : (input_->shaper->ShapeClock(text).advance * font) + margins;
+    const auto& seek = view_model_->seek_bar;
+    if (!seek.live || !clock_in_progress_row || layout_.combined_time ||
+        !spacing_.has_value() || side != TimeSide::kPrimary ||
+        !SplitsTime(view_model_->progress.time_mode)) {
+      return measured;
+    }
+    const auto length = seek.window_end_us - seek.window_start_us;
+    float cells = kLiveClockCells;
+    if (length >= kMicrosecondsPerHour) {
+      cells = kLiveClockHourCells;
+    } else if (length >= kLiveClockTwoDigitMinutes) {
+      cells = kLiveClockLongCells;
+    }
+    return std::max(measured,
+                    cells * input_->shaper->ShapeClock("0").advance * font);
   }
 
   [[nodiscard]] BarSpacing Bar() const {
@@ -2050,6 +2067,19 @@ class Packer {
   }
 
   [[nodiscard]] float TimeFont() const {
+    if (view_model_->seek_bar.live && !view_model_->modes.ad_active &&
+        spacing_.has_value() &&
+        view_model_->modes.layout == umbra::ui::Layout::kTv) {
+      const float font = style_->font_body / kTvControlScale;
+      const float width = ContentWidth();
+      if (width < kSmallBarWidth) {
+        return std::min(font, kSmallBar.text);
+      }
+      if (width < kCompactBarWidth) {
+        return std::min(font, kCompactBar.text);
+      }
+      return font;
+    }
     const float base = view_model_->seek_bar.live && !spacing_.has_value()
                            ? kLiveClockFont
                            : style_->font_body;
@@ -2164,7 +2194,8 @@ class Packer {
             layout_.combined_time || item.kind == LayoutItemKind::kTimePrimary
                 ? TimeSide::kPrimary
                 : TimeSide::kSecondary;
-        const float width = has_clock_ ? ClockWidth(side) : 0.0F;
+        const float width =
+            has_clock_ ? ClockWidth(side, clock_in_progress_row) : 0.0F;
         if (width > 0) {
           elements.push_back(Element{.kind = ElementKind::kTime,
                                      .control = nullptr,
@@ -2559,6 +2590,13 @@ class Packer {
       progress.styled = row.styled;
       lines.push_back(std::move(progress));
       row.flex.reset();
+      if (!layout_.combined_time &&
+          SplitsTime(view_model_->progress.time_mode) && !row.end.empty() &&
+          row.end.front().control != nullptr &&
+          row.end.front().control->id == ControlId::kLive) {
+        row.start.push_back(std::move(row.end.front()));
+        row.end.erase(row.end.begin());
+      }
       if (Shrink(row, budget)) {
         lines.push_back(std::move(row));
         return;
@@ -3099,7 +3137,7 @@ std::string TimeText(const umbra::ui::SeekBarSection& seek_bar,
                      std::string_view separator) {
   const bool primary = side == TimeSide::kPrimary;
   if (seek_bar.live) {
-    if (!combined && !seek_bar.live_offset_us.has_value()) {
+    if (!combined && !seek_bar.live_offset_us.has_value() && !reserve) {
       return {};
     }
     return primary ? LiveClockText(seek_bar, position_us, catalogue, reserve)
