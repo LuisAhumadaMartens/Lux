@@ -500,10 +500,6 @@ class DesktopWindow::Impl final
       const auto completion = fullscreen_slide_->TakeCompletion();
       if (completion &&
           CanSlideFullscreen(completion->origin, completion->fullscreen)) {
-        fullscreen_slide_->Cancel();
-        if (presenter_ != nullptr) {
-          presenter_->SetPictureOffset(0);
-        }
         driver_->Dispatch(umbra::ui::Intent{umbra::ui::ToggleFullscreen {}});
         if (alive.Expired()) {
           return false;
@@ -1218,18 +1214,22 @@ class DesktopWindow::Impl final
 
 #ifdef __APPLE__
   void CancelFullscreenSlideForEvent(const SDL_Event& event) {
-    if (fullscreen_slide_ != nullptr &&
-        (event.type == SDL_EVENT_WINDOW_ENTER_FULLSCREEN ||
-         event.type == SDL_EVENT_WINDOW_LEAVE_FULLSCREEN ||
-         event.type == SDL_EVENT_WINDOW_FOCUS_LOST ||
-         event.type == SDL_EVENT_WINDOW_HIDDEN ||
-         event.type == SDL_EVENT_WINDOW_MINIMIZED ||
-         event.type == SDL_EVENT_WINDOW_MOVED ||
-         event.type == SDL_EVENT_WINDOW_RESIZED ||
-         event.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED ||
-         event.type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
-         event.type == SDL_EVENT_FINGER_DOWN ||
-         event.type == SDL_EVENT_KEY_DOWN)) {
+    if (fullscreen_slide_ == nullptr) {
+      return;
+    }
+    const bool window_changed =
+        event.type == SDL_EVENT_WINDOW_ENTER_FULLSCREEN ||
+        event.type == SDL_EVENT_WINDOW_LEAVE_FULLSCREEN ||
+        event.type == SDL_EVENT_WINDOW_FOCUS_LOST ||
+        event.type == SDL_EVENT_WINDOW_MOVED ||
+        event.type == SDL_EVENT_WINDOW_RESIZED ||
+        event.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED;
+    if ((window_changed && fullscreen_slide_->IsTracking()) ||
+        event.type == SDL_EVENT_WINDOW_HIDDEN ||
+        event.type == SDL_EVENT_WINDOW_MINIMIZED ||
+        event.type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
+        event.type == SDL_EVENT_FINGER_DOWN ||
+        event.type == SDL_EVENT_KEY_DOWN) {
       fullscreen_slide_->Cancel();
       if (presenter_ != nullptr) {
         presenter_->SetPictureOffset(0);

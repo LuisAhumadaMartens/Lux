@@ -89,6 +89,8 @@ class Slide final : public FullscreenSlideMac {
     return motion_enabled_ && (PictureMoving() || chrome_opacity_ < 1);
   }
 
+  [[nodiscard]] bool IsTracking() const override { return tracking_; }
+
   std::optional<FullscreenSlideCompletion> TakeCompletion() override {
     return std::exchange(completed_, std::nullopt);
   }
@@ -96,9 +98,7 @@ class Slide final : public FullscreenSlideMac {
   void Tick() override { TickAt(NSProcessInfo.processInfo.systemUptime); }
 
   void TickAt(double time) {
-    if (tracking_ && time >= last_time_ + 0.420) {
-      Finish();
-    }
+    ExpireContact(time);
     UpdateMotion(time);
     UpdateChrome(time);
   }
@@ -129,7 +129,7 @@ class Slide final : public FullscreenSlideMac {
     if (event.type != NSEventTypeScrollWheel) {
       return HandlePress(event, point);
     }
-    TickAt(event.timestamp);
+    ExpireContact(event.timestamp);
     if ((event.modifierFlags & NSEventModifierFlagControl) != 0) {
       return true;
     }
@@ -140,7 +140,6 @@ class Slide final : public FullscreenSlideMac {
       return true;
     }
     const bool consumed = HandleScroll(event, point, finger);
-    UpdateMotion(event.timestamp);
     UpdateChrome(event.timestamp);
     return consumed;
   }
@@ -296,6 +295,9 @@ class Slide final : public FullscreenSlideMac {
         rejected_ = true;
         return false;
       }
+      if (!PictureMoving()) {
+        motion_time_ = event.timestamp;
+      }
       sliding_ = true;
     }
     armed_ = armed_ ? distance_ > 52 : distance_ >= 72;
@@ -377,6 +379,12 @@ class Slide final : public FullscreenSlideMac {
     armed_ = false;
     horizontal_ = 0;
     distance_ = 0;
+  }
+
+  void ExpireContact(double time) {
+    if (tracking_ && time >= last_time_ + 0.420) {
+      Finish();
+    }
   }
 
   void UpdateMotion(double time) {

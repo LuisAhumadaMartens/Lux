@@ -338,10 +338,14 @@ TEST_F(FullscreenSlideMacTest, PictureFollowsNormalMotionAndReturnsSmoothly) {
   slide_->SetMotionEnabled(true);
   MoveCursor(1, NSMakePoint(10, 10));
   EXPECT_TRUE(Scroll(1.02, 40));
-  EXPECT_LT(slide_->PictureOffset(), 0);
+  EXPECT_FLOAT_EQ(slide_->PictureOffset(), 0.0F);
   TickFullscreenSlideMacForTesting(*slide_, 1.036);
+  const float first = slide_->PictureOffset();
+  EXPECT_LT(first, -10);
   EXPECT_TRUE(Scroll(1.04, 32));
-  EXPECT_LT(slide_->PictureOffset(), -10);
+  EXPECT_FLOAT_EQ(slide_->PictureOffset(), first);
+  TickFullscreenSlideMacForTesting(*slide_, 1.049);
+  EXPECT_LT(slide_->PictureOffset(), first);
   EXPECT_TRUE(slide_->IsAnimating());
   EXPECT_TRUE(Scroll(1.05, -21));
 
@@ -356,6 +360,22 @@ TEST_F(FullscreenSlideMacTest, PictureFollowsNormalMotionAndReturnsSmoothly) {
   }
   EXPECT_FLOAT_EQ(slide_->PictureOffset(), 0.0F);
   EXPECT_FALSE(slide_->IsAnimating());
+}
+
+TEST_F(FullscreenSlideMacTest, ACompletedSlideKeepsTheSpringOnRelease) {
+  slide_->SetMotionEnabled(true);
+  MoveCursor(1, NSMakePoint(10, 10));
+  ASSERT_TRUE(Scroll(1.020, 80));
+  TickFullscreenSlideMacForTesting(*slide_, 1.036);
+  const float held = slide_->PictureOffset();
+  ASSERT_LT(held, 0.0F);
+  ASSERT_TRUE(Scroll(1.040, 0, 0, NSEventPhaseBegan));
+  EXPECT_TRUE(slide_->TakeCompletion());
+  EXPECT_FALSE(slide_->IsTracking());
+  EXPECT_FLOAT_EQ(slide_->PictureOffset(), held);
+  TickFullscreenSlideMacForTesting(*slide_, 1.052);
+  EXPECT_GT(slide_->PictureOffset(), held);
+  EXPECT_LT(slide_->PictureOffset(), 0.0F);
 }
 
 TEST_F(FullscreenSlideMacTest, ReducedMotionKeepsPictureStillButCompletes) {
