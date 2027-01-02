@@ -11,6 +11,7 @@
 #include <utility>
 #include <vector>
 
+#include "lux/desktop_ui/compact_player.h"
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/layout.h"
 #include "lux/desktop_ui/player_widths.h"
@@ -60,7 +61,7 @@ struct CardMetrics {
 CardMetrics MetricsFor(const LayoutInput& input) {
   const float width = input.viewport.width;
   const bool upright = ThemedUpright(input);
-  CardMetrics metrics{.style = CardStyleOf(*input.style),
+  CardMetrics metrics{.style = CardStyleOf(input.style->settings_menu),
                       .small = !upright && width < kSmallPlayerWidth,
                       .narrow = !upright && width < kNarrowPlayerWidth,
                       .minimal = width < kMinimalPlayerWidth,
@@ -224,8 +225,9 @@ class Card {
 
   [[nodiscard]] std::vector<ControlView> Buttons() const {
     std::vector<ControlView> buttons;
-    for (const ControlId id :
-         std::array{ControlId::kUpNextPlay, ControlId::kUpNextCancel}) {
+    for (const ControlId id : umbra::ui::ActionPair(
+             ControlId::kUpNextPlay, ControlId::kUpNextCancel,
+             input_->view_model->modes.main_action_at_start)) {
       const ControlView* control =
           umbra::ui::FindControl(input_->view_model->controls.controls, id);
       if (control != nullptr && control->visible &&
@@ -450,6 +452,12 @@ class Card {
     float pad_inline = kUpNextSmallPaddingInline;
     if (metrics_.narrow) {
       gap = kUpNextNarrowGap;
+    }
+    if (layout_->compact_ending) {
+      bottom = kCompactNextBottom;
+      pad_block = 0;
+      pad_inline = kCompactNextInset;
+      card.title.font_size = kCompactNextTitle;
     }
     if (metrics_.minimal) {
       bottom = kUpNextMinimalBottom;

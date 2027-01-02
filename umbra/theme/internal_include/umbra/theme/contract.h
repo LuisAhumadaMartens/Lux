@@ -47,6 +47,7 @@ struct Contract {
   std::set<std::string> schemes;
   std::set<std::string> settings_menu_styles;
   std::string default_settings_menu;
+  std::set<std::string> card_styles;
   std::set<std::string> statistics_surfaces;
   std::map<std::string, std::string> semantic_tokens;
   std::map<std::string, std::string> component_tokens;

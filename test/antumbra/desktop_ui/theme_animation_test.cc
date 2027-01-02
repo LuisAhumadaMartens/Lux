@@ -243,8 +243,9 @@ DesktopTheme MotionWithLoadingLoop() {
 
 DesktopTheme Unmoving() {
   return LaserWith([](JsonValue::Object& manifest, umbra::theme::ThemeFiles&) {
-    for (const char* member : {"animations", "clock", "icons", "options",
-                               "routeControls", "settingsMenu", "statistics"}) {
+    for (const char* member :
+         {"animations", "cardStyles", "clock", "icons", "options",
+          "routeControls", "settingsMenu", "statistics"}) {
       Remove(manifest, member);
     }
     Set(manifest, "requires", ParsedObject(R"({"contract": 1})"));

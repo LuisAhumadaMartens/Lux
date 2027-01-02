@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <optional>
 
+#include "lux/desktop_ui/compact_player.h"
 #include "lux/desktop_ui/draw_list.h"
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/layout.h"
@@ -15,6 +16,7 @@
 namespace lux::desktop_ui {
 namespace {
 
+constexpr float kCompactRingDisc = 46;
 constexpr float kFullTurn = 360.0F;
 
 const RingTier& TierFor(float across, bool upright) {
@@ -51,11 +53,14 @@ RingPlacement PlaceLoadingRing(const RingConditions& conditions) {
                            ? tier.tall_centre
                            : tier.centre;
   const float span = 2 * (kRingRadius + (kRingLine / 2));
+  const float box = conditions.compact_messages && !conditions.tv
+                        ? kCompactRingDisc
+                        : tier.box;
   return RingPlacement{.centre = Point{width / 2, height * centre},
                        .area = area * scale,
                        .height = area * span / kRingDrawing * scale,
                        .line = area * kRingLine / kRingDrawing * scale,
-                       .disc = disc ? tier.box * scale : 0,
+                       .disc = disc ? box * scale : 0,
                        .gap = kRingTextGap * scale};
 }
 
@@ -87,7 +92,9 @@ std::optional<RingPlacement> ThemedLoadingRing(const LayoutInput& input,
       .upright = upright,
       .edge = edge,
       .tall_bar = TallRingBar(
-          glass, bottom == regions.end() ? 0 : bottom->rows.size(), rewind)});
+          glass, bottom == regions.end() ? 0 : bottom->rows.size(), rewind),
+      .compact_messages = view_model.modes.compact_messages &&
+                          IsNarrowLandscape(input.viewport)});
 }
 
 SpinnerLayout RingSpinner(const RingPlacement& ring) {

@@ -185,9 +185,11 @@ class ThemeAuditTest : public ::testing::Test {
     style_ = *style;
   }
 
-  void Enter(const State& state, Locale locale, float width = 640) {
+  void Enter(const State& state, Locale locale, float width = 640,
+             bool focus_ring = false) {
     umbra::ui::UiConfig config;
     config.rtl = locale == Locale::kPseudoMirrored;
+    config.focus_ring = focus_ring;
     config.theme_layout = theme_.layout;
     config.viewport_controls = ViewportControlsFor(Size{width, 0}, false);
     if (style_.settings_menu == "sheet" || style_.settings_menu == "drawer") {
@@ -781,7 +783,7 @@ TEST_F(ThemeAuditTest, TheFocusedControlShowsARingThatStandsOutFromTheBar) {
       ExpectRingContrast();
       for (const State& state : kStates) {
         SCOPED_TRACE(state.name);
-        Enter(state, Locale::kEnglish);
+        Enter(state, Locale::kEnglish, kRingWindow.width, true);
         for (const ControlId id : Focusable()) {
           SCOPED_TRACE(static_cast<int>(id));
           ExpectRing(id);

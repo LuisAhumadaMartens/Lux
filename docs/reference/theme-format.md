@@ -23,6 +23,13 @@ at the location where they appear.
 | `#/allOf/0` |  |  |
 | `#/allOf/0/anyOf/0` |  | `required` `["clock"]` |
 | `#/allOf/0/anyOf/1` |  | [`legacyClockSettings`](#definition-legacyclocksettings) |
+| `#/allOf/1` |  |  |
+| `#/allOf/1/anyOf/0` |  |  |
+| `#/allOf/1/anyOf/0/properties/requires` |  |  |
+| `#/allOf/1/anyOf/0/properties/requires/properties/contract` |  | `minimum` `3` |
+| `#/allOf/1/anyOf/1` |  |  |
+| `#/allOf/1/anyOf/1/properties/icons` |  |  |
+| `#/allOf/1/anyOf/1/properties/icons/properties/replay` |  | `false` |
 | `#/properties/$schema` |  | `type` `"string"` |
 | `#/properties/format` | Major version of the theme format. A player rejects a format it does not know. | Required<br>`const` `1` |
 | `#/properties/id` | Reverse-DNS identifier, unique among the themes a player holds. It never changes for the life of a theme. | Required<br>`type` `"string"`<br>`pattern` `"^[a-z][a-z0-9]*(\\.[a-z][a-z0-9_]*){2,7}$"`<br>`maxLength` `128` |
@@ -62,6 +69,9 @@ at the location where they appear.
 | `#/properties/fonts/additionalProperties` |  | [`font`](#definition-font) |
 | `#/properties/settingsMenu` | Presentation style for settings and other player menu pages. | `type` `"string"`<br>`enum` `["panel", "list", "sheet", "drawer"]`<br>`default` `"panel"` |
 | `#/properties/reconnecting` | Presentation of the reconnecting label. Use the plain label or give it the settings menu's notice treatment. | `type` `"string"`<br>`enum` `["plain", "settingsMenu"]`<br>`default` `"plain"` |
+| `#/properties/cardStyles` | Overrides for playback card styles. An omitted card follows the settings menu style or the built-in panel. | `type` `"object"`<br>`additionalProperties` `false` |
+| `#/properties/cardStyles/properties/error` |  | `type` `"string"`<br>`enum` `["panel", "list", "sheet", "drawer"]` |
+| `#/properties/cardStyles/properties/notice` |  | `type` `"string"`<br>`enum` `["panel", "list", "sheet", "drawer"]` |
 | `#/properties/detailed` | Whether the theme shows technical details: the code of a notice and the number of the attempt to reconnect. | `type` `"boolean"`<br>`default` `false` |
 | `#/properties/statistics` | How the playback statistics look and where else the theme offers them. Every theme shows the same rows and graphs and opens them by holding the settings button. | `type` `"object"`<br>`additionalProperties` `false` |
 | `#/properties/statistics/properties/surface` | What the statistics panel sits on: `bare` text over a soft shade, a `box`, a `glass` panel, or a flat panel in the top left `corner`. | `type` `"string"`<br>`enum` `["bare", "box", "glass", "corner"]`<br>`default` `"box"` |
@@ -102,21 +112,26 @@ at the location where they appear.
 | `#/properties/preview` |  | [`svgPath`](#definition-svgpath) |
 | `#/anyOf/0` |  |  |
 | `#/anyOf/0/properties/requires` |  |  |
-| `#/anyOf/0/properties/requires/properties/contract` |  | `minimum` `2` |
+| `#/anyOf/0/properties/requires/properties/contract` |  | `minimum` `3` |
 | `#/anyOf/1` |  |  |
-| `#/anyOf/1/properties/settingsMenu` |  | `false` |
-| `#/anyOf/1/properties/statistics` |  | `false` |
-| `#/anyOf/1/properties/detailed` |  | `false` |
-| `#/anyOf/1/properties/reconnecting` |  | `false` |
-| `#/anyOf/1/properties/clock` |  | `false` |
-| `#/anyOf/1/properties/options` |  |  |
-| `#/anyOf/1/properties/options/additionalProperties` |  |  |
-| `#/anyOf/1/properties/options/additionalProperties/properties/clock` |  | `false` |
-| `#/anyOf/1/properties/animations` |  |  |
-| `#/anyOf/1/properties/animations/patternProperties/^menu\.` |  | `false` |
-| `#/anyOf/1/properties/icons` |  |  |
-| `#/anyOf/1/properties/icons/propertyNames` |  |  |
-| `#/anyOf/1/properties/icons/propertyNames/not` |  | `enum` `["arrow_down", "arrow_left", "arrow_right", "arrow_up", "back", "captions_on", "check", "chevron", "close", "copy", "stats"]` |
+| `#/anyOf/1/properties/requires` |  |  |
+| `#/anyOf/1/properties/requires/properties/contract` |  | `minimum` `2` |
+| `#/anyOf/1/properties/cardStyles` |  | `false` |
+| `#/anyOf/2` |  |  |
+| `#/anyOf/2/properties/settingsMenu` |  | `false` |
+| `#/anyOf/2/properties/cardStyles` |  | `false` |
+| `#/anyOf/2/properties/statistics` |  | `false` |
+| `#/anyOf/2/properties/detailed` |  | `false` |
+| `#/anyOf/2/properties/reconnecting` |  | `false` |
+| `#/anyOf/2/properties/clock` |  | `false` |
+| `#/anyOf/2/properties/options` |  |  |
+| `#/anyOf/2/properties/options/additionalProperties` |  |  |
+| `#/anyOf/2/properties/options/additionalProperties/properties/clock` |  | `false` |
+| `#/anyOf/2/properties/animations` |  |  |
+| `#/anyOf/2/properties/animations/patternProperties/^menu\.` |  | `false` |
+| `#/anyOf/2/properties/icons` |  |  |
+| `#/anyOf/2/properties/icons/propertyNames` |  |  |
+| `#/anyOf/2/properties/icons/propertyNames/not` |  | `enum` `["arrow_down", "arrow_left", "arrow_right", "arrow_up", "back", "captions_on", "check", "chevron", "close", "copy", "stats"]` |
 
 ## Reusable schema definitions
 
@@ -164,7 +179,7 @@ at the location where they appear.
 
 | Location | Description | Constraints |
 | --- | --- | --- |
-| `#` |  | `enum` `["captions", "dot", "error", "fullscreen_enter", "fullscreen_exit", "open_external", "pause", "pip", "play", "seek", "seek_back", "seek_forward", "settings", "skip_ad", "spinner", "volume_low", "volume_off", "volume_on", "arrow_down", "arrow_left", "arrow_right", "arrow_up", "back", "captions_on", "check", "chevron", "close", "copy", "stats"]` |
+| `#` |  | `enum` `["captions", "dot", "error", "fullscreen_enter", "fullscreen_exit", "open_external", "pause", "pip", "play", "seek", "seek_back", "seek_forward", "settings", "skip_ad", "spinner", "volume_low", "volume_off", "volume_on", "arrow_down", "arrow_left", "arrow_right", "arrow_up", "back", "captions_on", "check", "chevron", "close", "copy", "stats", "replay"]` |
 
 ### Definition `memberSetting`
 
@@ -176,7 +191,7 @@ at the location where they appear.
 
 | Location | Description | Constraints |
 | --- | --- | --- |
-| `#` |  | `enum` `["ui.controls.auto_hide_ms", "ui.controls.auto_hide_touch_ms", "ui.controls.auto_hide_tv_ms", "ui.controls.captions_button", "ui.controls.centre_play", "ui.controls.glass", "ui.controls.idle", "ui.controls.shadows", "ui.controls.spacing.bottom_px", "ui.controls.spacing.captions_px", "ui.controls.spacing.button_gap_px", "ui.controls.spacing.gap_px", "ui.controls.spacing.row_gap_px", "ui.controls.spacing.side_px", "ui.controls.quality_menu", "ui.controls.skip_feedback", "ui.controls.volume_direction", "ui.scroll_on_line", "ui.controls.volume_side", "ui.layout.desktop", "ui.layout.mobile", "ui.layout.tv", "ui.progress.ad_marks", "ui.progress.awake_height_px", "ui.progress.knob", "ui.progress.near_opacity", "ui.progress.preview", "ui.progress.proximity_px", "ui.progress.rest", "ui.progress.rest_height_px", "ui.progress.rest_opacity", "ui.progress.segments", "ui.progress.show_buffered", "ui.progress.wake", "ui.size.dynamic.follow_ads", "ui.size.dynamic.max_aspect_ratio", "ui.size.dynamic.min_aspect_ratio", "ui.spinner.delay_ms", "ui.spinner.size_px", "ui.surface.bottom_shade.height", "ui.surface.bottom_shade.near_strength", "ui.surface.bottom_shade.rest_strength", "ui.surface.bottom_shade.smallest_height", "ui.surface.glass.enabled", "ui.time.mode", "ui.time.separator", "ui.time.toggle", "ui.video.fill.color", "ui.video.fill.filter", "ui.video.fill.mode"]` |
+| `#` |  | `enum` `["ui.controls.auto_hide_ms", "ui.controls.auto_hide_touch_ms", "ui.controls.auto_hide_tv_ms", "ui.controls.captions_button", "ui.touch.picture_tap", "ui.touch.play_button", "ui.controls.touch_menu_cover_below_px", "ui.controls.touch_menu_inset_px", "ui.controls.main_action", "ui.focus.style", "ui.compact.replay", "ui.compact.statistics", "ui.compact.settings_menu", "ui.compact.messages", "ui.compact.reconnect_in_bar", "ui.compact.reconnect_bar_bottom_px", "ui.compact.ad_actions", "ui.compact.touch_seek_captions", "ui.controls.centre_play", "ui.controls.glass", "ui.controls.idle", "ui.controls.shadows", "ui.controls.spacing.bottom_px", "ui.controls.spacing.captions_px", "ui.controls.spacing.button_gap_px", "ui.controls.spacing.gap_px", "ui.controls.spacing.row_gap_px", "ui.controls.spacing.side_px", "ui.controls.quality_menu", "ui.controls.skip_feedback", "ui.controls.volume_direction", "ui.scroll_on_line", "ui.controls.volume_side", "ui.layout.desktop", "ui.layout.mobile", "ui.layout.tv", "ui.progress.ad_marks", "ui.progress.awake_height_px", "ui.progress.knob", "ui.progress.near_opacity", "ui.progress.preview", "ui.progress.proximity_px", "ui.progress.rest", "ui.progress.rest_height_px", "ui.progress.rest_opacity", "ui.progress.segments", "ui.progress.show_buffered", "ui.progress.wake", "ui.size.dynamic.follow_ads", "ui.size.dynamic.max_aspect_ratio", "ui.size.dynamic.min_aspect_ratio", "ui.spinner.delay_ms", "ui.spinner.size_px", "ui.surface.bottom_shade.height", "ui.surface.bottom_shade.near_strength", "ui.surface.bottom_shade.rest_strength", "ui.surface.bottom_shade.smallest_height", "ui.surface.glass.enabled", "ui.time.mode", "ui.time.separator", "ui.time.toggle", "ui.video.fill.color", "ui.video.fill.filter", "ui.video.fill.mode"]` |
 
 ### Definition `themeAssetName`
 
@@ -500,6 +515,20 @@ at the location where they appear.
 | --- | --- | --- |
 | `#` |  |  |
 | `#/properties/ui.controls.captions_button` |  | `type` `"boolean"` |
+| `#/properties/ui.touch.picture_tap` |  | `enum` `["controls", "play_pause"]` |
+| `#/properties/ui.touch.play_button` |  | `enum` `["centre", "bar", "both"]` |
+| `#/properties/ui.controls.touch_menu_cover_below_px` |  | `type` `"integer"`<br>`minimum` `0`<br>`maximum` `4096` |
+| `#/properties/ui.controls.touch_menu_inset_px` |  | `type` `"integer"`<br>`minimum` `0`<br>`maximum` `256` |
+| `#/properties/ui.controls.main_action` |  | `enum` `["end", "start"]` |
+| `#/properties/ui.focus.style` |  | `enum` `["fill", "ring"]` |
+| `#/properties/ui.compact.replay` |  | `type` `"boolean"` |
+| `#/properties/ui.compact.statistics` |  | `type` `"boolean"` |
+| `#/properties/ui.compact.settings_menu` |  | `type` `"boolean"` |
+| `#/properties/ui.compact.messages` |  | `type` `"boolean"` |
+| `#/properties/ui.compact.reconnect_in_bar` |  | `type` `"boolean"` |
+| `#/properties/ui.compact.reconnect_bar_bottom_px` |  | `type` `"integer"`<br>`minimum` `0`<br>`maximum` `64` |
+| `#/properties/ui.compact.ad_actions` |  | `type` `"boolean"` |
+| `#/properties/ui.compact.touch_seek_captions` |  | `type` `"boolean"` |
 | `#/properties/ui.controls.centre_play` |  | `enum` `["none", "bare", "disc", "glass"]` |
 | `#/properties/ui.controls.glass` |  | `enum` `["full", "inset", "awake"]` |
 | `#/properties/ui.controls.shadows` |  | `type` `"boolean"` |
@@ -1037,7 +1066,7 @@ Each group lists the identifiers, values and limits declared in `contract.json`.
 | Entry | Value |
 | --- | --- |
 | `/icons/grid` | `24` |
-| `/icons/replaceable` | `"captions"`, `"dot"`, `"error"`, `"fullscreen_enter"`, `"fullscreen_exit"`, `"open_external"`, `"pause"`, `"pip"`, `"play"`, `"seek"`, `"seek_back"`, `"seek_forward"`, `"settings"`, `"skip_ad"`, `"spinner"`, `"volume_low"`, `"volume_off"`, `"volume_on"`, `"arrow_down"`, `"arrow_left"`, `"arrow_right"`, `"arrow_up"`, `"back"`, `"captions_on"`, `"check"`, `"chevron"`, `"close"`, `"copy"`, `"stats"` |
+| `/icons/replaceable` | `"captions"`, `"dot"`, `"error"`, `"fullscreen_enter"`, `"fullscreen_exit"`, `"open_external"`, `"pause"`, `"pip"`, `"play"`, `"seek"`, `"seek_back"`, `"seek_forward"`, `"settings"`, `"skip_ad"`, `"spinner"`, `"volume_low"`, `"volume_off"`, `"volume_on"`, `"arrow_down"`, `"arrow_left"`, `"arrow_right"`, `"arrow_up"`, `"back"`, `"captions_on"`, `"check"`, `"chevron"`, `"close"`, `"copy"`, `"stats"`, `"replay"` |
 | `/icons/route` | `"airplay"`, `"cast"` |
 | `/icons/introduced/arrow_down` | `2` |
 | `/icons/introduced/arrow_left` | `2` |
@@ -1050,6 +1079,7 @@ Each group lists the identifiers, values and limits declared in `contract.json`.
 | `/icons/introduced/close` | `2` |
 | `/icons/introduced/copy` | `2` |
 | `/icons/introduced/stats` | `2` |
+| `/icons/introduced/replay` | `3` |
 
 ### Contract entry `controls`
 
@@ -1092,6 +1122,12 @@ Each group lists the identifiers, values and limits declared in `contract.json`.
 | --- | --- |
 | `/reconnecting/styles` | `"plain"`, `"settingsMenu"` |
 | `/reconnecting/default` | `"plain"` |
+
+### Contract entry `cardStyles`
+
+| Entry | Value |
+| --- | --- |
+| `/cardStyles` | `"error"`, `"notice"` |
 
 ### Contract entry `statistics`
 
@@ -1230,6 +1266,20 @@ Each group lists the identifiers, values and limits declared in `contract.json`.
 | `/settings/themeable/ui.controls.auto_hide_touch_ms` | `"optional"` |
 | `/settings/themeable/ui.controls.auto_hide_tv_ms` | `"optional"` |
 | `/settings/themeable/ui.controls.captions_button` | `"optional"` |
+| `/settings/themeable/ui.touch.picture_tap` | `"optional"` |
+| `/settings/themeable/ui.touch.play_button` | `"optional"` |
+| `/settings/themeable/ui.controls.touch_menu_cover_below_px` | `"optional"` |
+| `/settings/themeable/ui.controls.touch_menu_inset_px` | `"optional"` |
+| `/settings/themeable/ui.controls.main_action` | `"optional"` |
+| `/settings/themeable/ui.focus.style` | `"optional"` |
+| `/settings/themeable/ui.compact.replay` | `"optional"` |
+| `/settings/themeable/ui.compact.statistics` | `"optional"` |
+| `/settings/themeable/ui.compact.settings_menu` | `"optional"` |
+| `/settings/themeable/ui.compact.messages` | `"optional"` |
+| `/settings/themeable/ui.compact.reconnect_in_bar` | `"optional"` |
+| `/settings/themeable/ui.compact.reconnect_bar_bottom_px` | `"optional"` |
+| `/settings/themeable/ui.compact.ad_actions` | `"optional"` |
+| `/settings/themeable/ui.compact.touch_seek_captions` | `"optional"` |
 | `/settings/themeable/ui.controls.centre_play` | `"optional"` |
 | `/settings/themeable/ui.controls.glass` | `"optional"` |
 | `/settings/themeable/ui.controls.idle` | `"optional"` |

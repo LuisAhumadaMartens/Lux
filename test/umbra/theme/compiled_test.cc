@@ -28,6 +28,7 @@
 #include "umbra/theme/options.h"
 #include "umbra/theme/projection.h"
 #include "umbra/theme/resolver.h"
+#include "umbra/theme/section_decode.h"
 #include "umbra/theme/theme_files.h"
 #include "umbra/theme/theme_fonts.h"
 #include "umbra/theme/video_filter.h"
@@ -251,6 +252,35 @@ TEST_F(CompiledThemeTest, PreservesControlAppearanceSettings) {
     ASSERT_NE(member, nullptr) << key;
     EXPECT_EQ(Serialise(*member), Serialise(Parse(value))) << key;
   }
+}
+
+TEST_F(CompiledThemeTest, PreservesIndependentCardStyles) {
+  const auto animation = static_cast<std::size_t>(ThemeSection::kAnimations);
+  const std::unique_ptr<ThemeFeed> defaults = Open(Compiled(), {});
+  ASSERT_NE(defaults, nullptr);
+  const auto omitted = DecodeCardStyles(defaults->Bodies().at(animation));
+  ASSERT_TRUE(omitted.ok());
+  EXPECT_TRUE(omitted->error.empty());
+  EXPECT_TRUE(omitted->notice.empty());
+
+  Edit(manifest_, "set", "/requires/contract", Parse("3"));
+  Edit(manifest_, "set", "/settingsMenu", Parse(R"("list")"));
+  Edit(manifest_, "set", "/cardStyles",
+       Parse(R"({"error":"sheet","notice":"drawer"})"));
+  const std::unique_ptr<ThemeFeed> feed = Open(Compiled(), {});
+  ASSERT_NE(feed, nullptr);
+  const std::string& body = feed->Bodies().at(animation);
+  const auto styles = DecodeCardStyles(body);
+  ASSERT_TRUE(styles.ok());
+  EXPECT_EQ(styles->settings_menu, "list");
+  EXPECT_EQ(styles->error, "sheet");
+  EXPECT_EQ(styles->notice, "drawer");
+
+  const auto resolver = Resolver();
+  ASSERT_NE(resolver, nullptr);
+  const auto resolved = resolver->Resolve(Selection{}, diagnostics_);
+  ASSERT_NE(resolved, nullptr) << Describe(diagnostics_);
+  EXPECT_EQ(ProjectTheme(*resolved).at(animation), body);
 }
 
 TEST_F(CompiledThemeTest, EveryOptionAndPaletteMatchesTheResolver) {

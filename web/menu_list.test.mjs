@@ -12,6 +12,9 @@ test("a list is narrower and tighter in a small or an upright player", () => {
   const small = listSizes({ ...WIDE, small: true });
   assert.equal(small.font, 14);
   assert.equal(small.width, 140);
+  const narrow = listSizes({ ...WIDE, small: true, narrow: true });
+  assert.equal(narrow["category-max"], 90);
+  assert.deepEqual([narrow["pad-start"], narrow.gap, narrow["pad-end"]], [4, 4, 4]);
   const upright = listSizes({ ...WIDE, small: true, portrait: true });
   assert.equal(upright.font, 16);
   assert.equal(upright.width, 140);
@@ -64,8 +67,8 @@ test("both columns of a list come from the trailing side", () => {
 });
 
 test("the shade behind a list eases from its side without an edge", () => {
-  assert.deepEqual(LIST_SHADE[0], [0, .93]);
-  assert.deepEqual(LIST_SHADE.at(-1), [100, .1]);
+  assert.deepEqual(LIST_SHADE,
+    [[0, .93], [20, .925], [30, .905], [40, .85], [50, .76], [62, .62], [75, .42], [88, .22], [100, .1]]);
   const slopes = LIST_SHADE.slice(1).map(([at, opacity], index) => (LIST_SHADE[index][1] - opacity) / (at - LIST_SHADE[index][0]));
   assert.ok(slopes.every((slope) => slope > 0));
   slopes.slice(1).forEach((slope, index) => assert.ok(Math.abs(slope - slopes[index]) <= .006, `step ${index + 1}`));

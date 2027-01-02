@@ -62,6 +62,25 @@
       }
     },
     "settings": { "description": "Style of the settings menu.", "enum": ["panel", "list", "sheet", "drawer"] },
+    "card_styles": {
+      "description": "Independent playback card styles. Each card defaults to the settings menu style.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "error": { "enum": ["panel", "list", "sheet", "drawer"] },
+        "notice": { "enum": ["panel", "list", "sheet", "drawer"] }
+      }
+    },
+    "reconnect_bar_bottom_px": { "type": "integer", "minimum": 0, "maximum": 64 },
+    "touch_menu": {
+      "description": "Landscape touch panel and sheet dimensions in logical pixels.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "cover_below_px": { "type": "integer", "minimum": 0, "maximum": 4096 },
+        "inset_px": { "type": "integer", "minimum": 0, "maximum": 256 }
+      }
+    },
     "skip": { "description": "Look of the skip feedback.", "enum": ["arrow", "number"] },
     "quality": { "description": "How the settings panel draws the quality levels.", "enum": ["list", "bars"] },
     "volume": { "description": "Direction in which the volume slider opens.", "enum": ["sideways", "upwards"] },

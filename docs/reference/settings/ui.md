@@ -2,7 +2,153 @@
 
 > **Generated file. Do not edit.** This page is generated from `settings/schema/*.toml` by `tools/settings/generate.py`. Change the schema and run `python3 tools/settings/generate.py`; hand edits are overwritten and fail the drift check.
 
-80 settings in the `ui` namespace. See the [settings reference index](README.md).
+94 settings in the `ui` namespace. See the [settings reference index](README.md).
+
+<a id="ui.compact.ad_actions"></a>
+
+## `ui.compact.ad_actions`
+
+Keep player-owned ad actions in one row and show Skip as text.
+
+| Field | Value |
+|-------|-------|
+| Type | `boolean` |
+| Default | `false` |
+| Platforms | Linux, macOS, Windows, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `optional` |
+| Owned by the theme | yes |
+
+<a id="ui.compact.messages"></a>
+
+## `ui.compact.messages`
+
+Use compact notices, reconnecting text and a fixed error details heading.
+
+| Field | Value |
+|-------|-------|
+| Type | `boolean` |
+| Default | `false` |
+| Platforms | Linux, macOS, Windows, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `optional` |
+| Owned by the theme | yes |
+
+<a id="ui.compact.reconnect_bar_bottom_px"></a>
+
+## `ui.compact.reconnect_bar_bottom_px`
+
+Bottom inset of the reconnecting label when a compact player places it in the control row.
+
+| Field | Value |
+|-------|-------|
+| Type | `integer` |
+| Default | `22` |
+| Range | `0` to `64` |
+| Unit | `px` |
+| Platforms | Linux, macOS, Windows, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `optional` |
+| Owned by the theme | yes |
+
+<a id="ui.compact.reconnect_in_bar"></a>
+
+## `ui.compact.reconnect_in_bar`
+
+Show reconnecting text in the space between the controls.
+
+| Field | Value |
+|-------|-------|
+| Type | `boolean` |
+| Default | `false` |
+| Platforms | Linux, macOS, Windows, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `optional` |
+| Owned by the theme | yes |
+
+<a id="ui.compact.replay"></a>
+
+## `ui.compact.replay`
+
+Use centred Replay and hide the seek line and control glass at the end of playback.
+
+| Field | Value |
+|-------|-------|
+| Type | `boolean` |
+| Default | `false` |
+| Platforms | Linux, macOS, Windows, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `optional` |
+| Owned by the theme | yes |
+
+<a id="ui.compact.settings_menu"></a>
+
+## `ui.compact.settings_menu`
+
+Use narrower settings categories and align the sheet or drawer heading with Close.
+
+| Field | Value |
+|-------|-------|
+| Type | `boolean` |
+| Default | `false` |
+| Platforms | Linux, macOS, Windows, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `optional` |
+| Owned by the theme | yes |
+
+<a id="ui.compact.statistics"></a>
+
+## `ui.compact.statistics`
+
+Use larger text in the small statistics panel and give later rows the full width in narrow players.
+
+| Field | Value |
+|-------|-------|
+| Type | `boolean` |
+| Default | `false` |
+| Platforms | Linux, macOS, Windows, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `optional` |
+| Owned by the theme | yes |
+
+<a id="ui.compact.touch_seek_captions"></a>
+
+## `ui.compact.touch_seek_captions`
+
+Hide subtitles during a touch seek in a narrow player.
+
+| Field | Value |
+|-------|-------|
+| Type | `boolean` |
+| Default | `false` |
+| Platforms | Linux, macOS, Windows, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `optional` |
+| Owned by the theme | yes |
 
 <a id="ui.controls.auto_hide_ms"></a>
 
@@ -170,6 +316,29 @@ What remains of the control layer after the controls auto-hide.
 |-------|---------|
 | `hidden` | Hide the whole control layer, track included, when the controls hide. |
 | `progress` | Keep the progress track visible when the controls hide. |
+
+<a id="ui.controls.main_action"></a>
+
+## `ui.controls.main_action`
+
+Where the main action appears in a pair of buttons.
+
+| Field | Value |
+|-------|-------|
+| Type | `enum` |
+| Default | `"end"` |
+| Platforms | Linux, macOS, Windows, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `optional` |
+| Owned by the theme | yes |
+
+| Value | Meaning |
+|-------|---------|
+| `end` | Place the main action at the reading end. |
+| `start` | Place the main action at the reading start. |
 
 <a id="ui.controls.order"></a>
 
@@ -414,6 +583,46 @@ Distance in logical pixels from the sides of the player to the controls.
 | Themeable | `optional` |
 | Owned by the theme | yes |
 
+<a id="ui.controls.touch_menu_cover_below_px"></a>
+
+## `ui.controls.touch_menu_cover_below_px`
+
+Exclusive landscape width at which a touch panel or sheet stops covering the playback controls. Zero disables this touch treatment.
+
+| Field | Value |
+|-------|-------|
+| Type | `integer` |
+| Default | `800` |
+| Range | `0` to `4096` |
+| Unit | `px` |
+| Platforms | Linux, macOS, Windows, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `optional` |
+| Owned by the theme | yes |
+
+<a id="ui.controls.touch_menu_inset_px"></a>
+
+## `ui.controls.touch_menu_inset_px`
+
+Vertical inset for a landscape touch panel or sheet while it covers the controls. A full-width menu adds the two insets below the menu to leave the picture visible.
+
+| Field | Value |
+|-------|-------|
+| Type | `integer` |
+| Default | `10` |
+| Range | `0` to `256` |
+| Unit | `px` |
+| Platforms | Linux, macOS, Windows, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `optional` |
+| Owned by the theme | yes |
+
 <a id="ui.controls.volume_direction"></a>
 
 ## `ui.controls.volume_direction`
@@ -536,6 +745,29 @@ Whether the error panel offers More details: the error name and reason, and what
 | Stability | Experimental |
 | Since | 0.1.0 |
 | Themeable | `no` |
+
+<a id="ui.focus.style"></a>
+
+## `ui.focus.style`
+
+How keyboard focus is drawn on a computer.
+
+| Field | Value |
+|-------|-------|
+| Type | `enum` |
+| Default | `"fill"` |
+| Platforms | Linux, macOS, Windows, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `optional` |
+| Owned by the theme | yes |
+
+| Value | Meaning |
+|-------|---------|
+| `fill` | Fill the focused control with white and use dark ink. |
+| `ring` | Draw a two-pixel outline around the focused control. |
 
 <a id="ui.fullscreen.lock_orientation"></a>
 
@@ -1501,6 +1733,53 @@ Legacy clock cycle for older theme manifests. The active theme declares the cycl
 | Since | 0.1.0 |
 | Themeable | `optional` |
 | Owned by the theme | yes |
+
+<a id="ui.touch.picture_tap"></a>
+
+## `ui.touch.picture_tap`
+
+What a single touch tap on the picture does.
+
+| Field | Value |
+|-------|-------|
+| Type | `enum` |
+| Default | `"controls"` |
+| Platforms | Linux, macOS, Windows, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `optional` |
+| Owned by the theme | yes |
+
+| Value | Meaning |
+|-------|---------|
+| `controls` | Show or hide the controls. |
+| `play_pause` | Play or pause the video. |
+
+<a id="ui.touch.play_button"></a>
+
+## `ui.touch.play_button`
+
+Where Play and Pause appear after touch input.
+
+| Field | Value |
+|-------|-------|
+| Type | `enum` |
+| Default | `"centre"` |
+| Platforms | Linux, macOS, Windows, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `optional` |
+| Owned by the theme | yes |
+
+| Value | Meaning |
+|-------|---------|
+| `centre` | Use the centre button when space allows. |
+| `bar` | Use the control bar when space allows. |
+| `both` | Use both buttons when space allows. |
 
 <a id="ui.tv.seek_step_ms"></a>
 

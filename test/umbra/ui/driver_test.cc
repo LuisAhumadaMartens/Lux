@@ -7,6 +7,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -27,6 +28,21 @@
 
 namespace umbra::ui {
 namespace {
+
+const MenuNode* FindMenuNode(const MenuNode* root, std::string_view id) {
+  if (root == nullptr) {
+    return nullptr;
+  }
+  if (root->id == id) {
+    return root;
+  }
+  for (const MenuNode& child : root->children) {
+    if (const MenuNode* found = FindMenuNode(&child, id)) {
+      return found;
+    }
+  }
+  return nullptr;
+}
 
 class UiDriverTest : public testing::Test {
  protected:
@@ -1250,6 +1266,120 @@ TEST_F(UiDriverTest, APictureChoiceUnderAutomaticQualityPinsNothing) {
   PickMenuItem(0, 2);
   EXPECT_EQ(player_.tracks.video.range, RangePreference::kSdr);
   EXPECT_EQ(player_.calls.back(), "video:2,0");
+}
+
+TEST_F(UiDriverTest, DetailedHdrControlReflectsPlaybackAndSelectsSdr) {
+  player_.tracks.quality = {{.id = "sdr",
+                             .label = "",
+                             .height = 1080,
+                             .bitrate_bps = 5'000'000,
+                             .width = 1920,
+                             .frame_rate = 30,
+                             .codec = QualityCodec::kUnknown,
+                             .range = QualityRange::kSdr,
+                             .playable = true,
+                             .current = false},
+                            {.id = "hdr",
+                             .label = "",
+                             .height = 2160,
+                             .bitrate_bps = 6'000'000,
+                             .width = 3840,
+                             .frame_rate = 30,
+                             .codec = QualityCodec::kUnknown,
+                             .range = QualityRange::kPq,
+                             .playable = true,
+                             .current = true}};
+  auto options = Options();
+  options.config.detailed_menu = true;
+  Create(std::move(options));
+  Load();
+  driver_->Dispatch(Intent{ShowControls{}});
+
+  const auto snapshot = driver_->TakeSnapshot();
+  const MenuNode* current =
+      FindMenuNode(snapshot->menu.root.get(), "picture:auto");
+  ASSERT_NE(current, nullptr);
+  ASSERT_TRUE(current->video.has_value());
+  EXPECT_EQ(*current->video, (MenuVideo{.range = QualityRange::kPq}));
+  const ControlView* hdr =
+      FindControl(snapshot->controls.controls, ControlId::kHdr);
+  ASSERT_NE(hdr, nullptr);
+  EXPECT_TRUE(hdr->visible);
+  EXPECT_TRUE(hdr->enabled);
+  EXPECT_TRUE(hdr->pressed.value_or(false));
+
+  driver_->Dispatch(Intent{Activate{.id = ControlId::kHdr}});
+  EXPECT_EQ(player_.tracks.video.range, RangePreference::kSdr);
+  EXPECT_EQ(player_.calls.back(), "video:2,0");
+}
+
+TEST_F(UiDriverTest, DetailedHdrControlReturnsToAutoForSdrPlayback) {
+  player_.tracks.quality = {{.id = "sdr",
+                             .label = "",
+                             .height = 1080,
+                             .bitrate_bps = 5'000'000,
+                             .width = 1920,
+                             .frame_rate = 30,
+                             .codec = QualityCodec::kUnknown,
+                             .range = QualityRange::kSdr,
+                             .playable = true,
+                             .current = true},
+                            {.id = "hdr",
+                             .label = "",
+                             .height = 1080,
+                             .bitrate_bps = 6'000'000,
+                             .width = 1920,
+                             .frame_rate = 30,
+                             .codec = QualityCodec::kUnknown,
+                             .range = QualityRange::kPq,
+                             .playable = true,
+                             .current = false}};
+  auto options = Options();
+  options.config.detailed_menu = true;
+  Create(std::move(options));
+  Load();
+  driver_->Dispatch(Intent{ShowControls{}});
+
+  const auto snapshot = driver_->TakeSnapshot();
+  const ControlView* hdr =
+      FindControl(snapshot->controls.controls, ControlId::kHdr);
+  ASSERT_NE(hdr, nullptr);
+  EXPECT_TRUE(hdr->visible);
+  EXPECT_FALSE(hdr->pressed.value_or(false));
+
+  driver_->Dispatch(Intent{Activate{.id = ControlId::kHdr}});
+  EXPECT_EQ(player_.tracks.video.range, RangePreference::kAuto);
+}
+
+TEST_F(UiDriverTest, HdrControlNeedsDetailedThemeAndBothRanges) {
+  player_.tracks.quality = {{.id = "sdr",
+                             .label = "",
+                             .height = 1080,
+                             .bitrate_bps = 5'000'000,
+                             .width = 1920,
+                             .frame_rate = 30,
+                             .codec = QualityCodec::kUnknown,
+                             .range = QualityRange::kSdr,
+                             .playable = true,
+                             .current = true}};
+  auto options = Options();
+  options.config.detailed_menu = true;
+  Create(std::move(options));
+  Load();
+  driver_->Dispatch(Intent{ShowControls{}});
+  const auto snapshot = driver_->TakeSnapshot();
+  const ControlView* hdr =
+      FindControl(snapshot->controls.controls, ControlId::kHdr);
+  ASSERT_NE(hdr, nullptr);
+  EXPECT_FALSE(hdr->visible);
+}
+
+TEST_F(UiDriverTest, HdrControlIsAbsentFromUndetailedThemes) {
+  Create();
+  Load();
+  EXPECT_EQ(
+      FindControl(driver_->TakeSnapshot()->controls.controls, ControlId::kHdr),
+      nullptr);
 }
 
 TEST_F(UiDriverTest, AnHdrDisplayShowsTheHdrVariantOfARow) {

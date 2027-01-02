@@ -118,8 +118,13 @@ track, not in it, and cuts the gaps out of the track with a mask, so that the pi
 
 `settings_menu.mjs` draws the settings menu in the style that `theme_animations` names. It has the `panel` style: a row
 shows its current value and a chevron, a page has a header with a back arrow, and a check marks the choice. The panel
-rests above the controls, fills the player below 480 pixels and spans the width of an upright player. A row is 29
+rests over the picture, fills a landscape player below 480 pixels with mouse input, and spans the width of an upright
+player. In a landscape player below 480 pixels, a tap opens a full-width panel from the top and leaves 20 pixels of
+picture below. The panel has 12-pixel corners, or 10 below 340 pixels. A row is 29
 pixels high and a page header 32, both 42 on `mobile` and 1.5 times as high on `tv`, whatever `target.minimum` says.
+A tap opens a landscape panel or sheet over the controls and captions below the theme's width cutoff.
+The official themes use a cutoff of 800 pixels and an inset of 10 pixels above and below. Full-width touch menus
+combine the two insets below the menu.
 The panel starts with Quality, then lists Audio, Subtitles and Speed. Picture-in-picture and Mute follow them in a
 small player, and Mute alone in an upright one. `menuRowText` gives each row its text: Quality shows "Auto, 1080p" with an HDR
 tag, Picture shows "Auto, HDR", and the quality page tags 2160p and 1080p with 4K and HD and shows the resolution that
@@ -611,8 +616,8 @@ The element translates input into intents and keys and does not decide what they
 - A mouse click on the seek bar sends `SEEK_TO_FRACTION`. A mouse or pen drag of at least three pixels sends
   `SCRUB_BEGIN` from the press position, then `SCRUB_MOVE` for each move. A touch pointer sends `SCRUB_BEGIN`
   on contact within the seek control, even if it stays still or moves vertically. It keeps scrubbing if it
-  leaves the bar. The first pointer keeps control until the drag ends. Release applies the final pointer position
-  before sending `SCRUB_END`. A fraction of zero is at the right edge of a mirrored bar and at the left edge
+  leaves the bar. The first pointer keeps control until the drag ends. Release sends `SCRUB_END` at the last held
+  position. A fraction of zero is at the right edge of a mirrored bar and at the left edge
   otherwise. See [When a drag ends](#when-a-drag-ends).
 - During a finger drag, the player stops pointer and gesture events from bubbling to a page carousel. The first
   finger keeps control while the player ignores other fingers. While a seek or volume drag is active, the player
@@ -1042,6 +1047,33 @@ box or a flush corner. The frosted box is solid when the browser cannot blur, an
 contrast or forced colours. A player too narrow for graphs uses one plain dark fill in every theme. The desktop renderer
 draws the same four looks. The native and television renderers do not have the panel yet.
 
+### App panels
+
+Call `element.showPanel(page)` after the UI is available. The root has kind `page`, with an `id`, a localised
+`label` and a non-empty `children` array. A page may also have plain-text `body`, a `percentage` from zero to one
+hundred. Each child is another page, a `choice`, a `toggle`, or an `action`. Set `disabled: true` on a child
+to display it without accepting input. Choices can show `answer: "correct"` or `answer: "wrong"` feedback.
+Actions perform a one-shot operation and close the panel. An app can display the available chapters in the same
+menu style as settings.
+
+```js
+element.showPanel({
+  id: "chapters", kind: "page", label: "Chapters",
+  children: [
+    { id: "opening", kind: "choice", label: "Opening", selected: true },
+    { id: "credits", kind: "choice", label: "Credits" },
+  ],
+});
+```
+
+Listen for `uieffect` and read `event.detail.panelChoice` to receive the `panelId` and `itemId`. A choice or action
+closes the panel. A toggle keeps it open, so the handler can update the description and call `showPanel` again with
+the same panel identifier. Back returns to the parent page or closes the panel from the root.
+
+An ad break or picture-in-picture dismisses the panel. `showPanel` returns false during either, or if the UI has
+yet to start. Identifiers must be unique within the panel. Invalid descriptions raise an error. The `LuxUi`
+binding exposes the same operation and sends the choice through its `effect` event.
+
 ### Opening statistics
 
 The control bar has no statistics button. A theme may list Statistics in its settings menu. Holding the settings button for five seconds, by mouse, finger, Enter or
@@ -1158,8 +1190,8 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
   and the ad countdown and skippable states. Every axe violation fails the audit. Every control and settings
   entry has a name, stays inside the player and is not covered. The buttons of the bar must have the exact size that the
   spacing of the theme gives, the live badge that height and at least that width, the rows and headers of a panel the exact height of its style, and everything else is at
-  least `target.minimum` wide and high for the density. The only exception to the 24-pixel minimum is the 21-pixel
-  pointer seek target in Laser and Beam. `Tab` reaches every enabled control and
+  least `target.minimum` wide and high for the density. The Laser and Beam pointer seek targets also meet the
+  24-pixel sweep. `Tab` reaches every enabled control and
   shows a focus outline, and on TV the arrow keys reach every control in the standard playback state. The audit
   also checks the hit target and accessible name of the live badge and the enabled Skip ad button.
 - `web/theme_fonts.test.mjs` (CTest `web_theme_fonts_test`) covers the registration, release and rejection of bundled

@@ -26,7 +26,7 @@
 namespace umbra::theme {
 namespace {
 
-constexpr std::array<std::string_view, 32> kKnownMembers = {
+constexpr std::array<std::string_view, 33> kKnownMembers = {
     "$schema",        "format",        "id",          "name",
     "version",        "description",   "authors",     "licence",
     "requires",       "schemes",       "fit",         "sizing",
@@ -34,7 +34,8 @@ constexpr std::array<std::string_view, 32> kKnownMembers = {
     "icons",          "routeControls", "decorations", "fonts",
     "settingsMenu",   "animations",    "filters",     "surfaces",
     "layoutDefaults", "layouts",       "settings",    "clock",
-    "preview",        "statistics",    "detailed",    "reconnecting"};
+    "preview",        "statistics",    "detailed",    "reconnecting",
+    "cardStyles"};
 
 constexpr std::array<std::string_view, 10> kRequiredMembers = {
     "format",  "id",     "name",    "version",        "requires",
@@ -181,7 +182,7 @@ struct IntegerSetting {
   std::string_view problem;
 };
 
-constexpr std::array<IntegerSetting, 6> kIntegerSettings{{
+constexpr std::array<IntegerSetting, 9> kIntegerSettings{{
     {.key = "ui.progress.rest_height_px",
      .largest = 64,
      .problem = "a progress height is an integer from 0 to 64"},
@@ -197,6 +198,15 @@ constexpr std::array<IntegerSetting, 6> kIntegerSettings{{
     {.key = "ui.spinner.delay_ms",
      .largest = std::numeric_limits<std::int64_t>::max(),
      .problem = "the spinner delay is an integer of at least 0"},
+    {.key = "ui.controls.touch_menu_cover_below_px",
+     .largest = 4096,
+     .problem = "a touch menu dimension is an integer from 0 to 4096"},
+    {.key = "ui.controls.touch_menu_inset_px",
+     .largest = 256,
+     .problem = "a touch menu dimension is an integer from 0 to 256"},
+    {.key = "ui.compact.reconnect_bar_bottom_px",
+     .largest = 64,
+     .problem = "a compact reconnect inset is an integer from 0 to 64"},
     {.key = "ui.spinner.size_px",
      .largest = 256,
      .problem = "the spinner size is an integer from 0 to 256"},
@@ -213,7 +223,22 @@ struct NamedSetting {
   std::string_view problem;
 };
 
-constexpr std::array<NamedSetting, 8> kNamedSettings{{
+constexpr std::array<NamedSetting, 12> kNamedSettings{{
+    {.key = "ui.touch.picture_tap",
+     .names = {"controls", "play_pause"},
+     .problem = "what a single touch tap on the picture does expects controls, "
+                "play_pause"},
+    {.key = "ui.touch.play_button",
+     .names = {"centre", "bar", "both"},
+     .problem = "where play and pause appear after touch input expects centre, "
+                "bar, both"},
+    {.key = "ui.controls.main_action",
+     .names = {"end", "start"},
+     .problem = "where the main action appears in a pair of buttons expects "
+                "end, start"},
+    {.key = "ui.focus.style",
+     .names = {"fill", "ring"},
+     .problem = "how keyboard focus is drawn on a computer expects fill, ring"},
     {.key = "ui.controls.centre_play",
      .names = {"none", "bare", "disc", "glass"},
      .problem = "the centre play button is none, bare, disc or glass"},
@@ -277,6 +302,9 @@ std::optional<std::string> ControlAppearanceSettingProblem(
     if (integer.key == key) {
       return IntegerProblem(integer, value);
     }
+  }
+  if (key.starts_with("ui.compact.") && !AsBool(value).has_value()) {
+    return "a compact player setting is a boolean";
   }
   for (const NamedSetting& named : kNamedSettings) {
     if (named.key == key) {
@@ -689,6 +717,34 @@ void CheckReconnect(ManifestContext& context,
   if (RequiredContract(manifest).value_or(1) < 2) {
     context.Error("theme.contract.requires", "/reconnecting",
                   "reconnecting presentation needs contract 2");
+  }
+}
+
+void CheckCardStyles(ManifestContext& context,
+                     const base::JsonValue::Object& manifest) {
+  const base::JsonValue* cards = Member(manifest, "cardStyles");
+  if (cards == nullptr) {
+    return;
+  }
+  if (RequiredContract(manifest).value_or(1) < 3) {
+    context.Error("theme.contract.requires", "/cardStyles",
+                  "card styles need contract 3");
+  }
+  const auto* members = AsObject(cards);
+  if (members == nullptr) {
+    context.Error("theme.card.style", "/cardStyles", "cardStyles is an object");
+    return;
+  }
+  for (const auto& [name, value] : *members) {
+    const std::string* style = AsString(&value);
+    if (!context.contract->card_styles.contains(name)) {
+      context.Error("theme.card.style", Child("/cardStyles", name),
+                    "unknown playback card");
+    } else if (style == nullptr ||
+               !context.contract->settings_menu_styles.contains(*style)) {
+      context.Error("theme.card.style", Child("/cardStyles", name),
+                    "a card style is panel, list, sheet or drawer");
+    }
   }
 }
 
@@ -1131,6 +1187,7 @@ bool ValidateTheme(const ThemeFiles& files, const Contract& contract,
   CheckLayouts(context, *manifest);
   CheckMenu(context, *manifest);
   CheckStatistics(context, *manifest);
+  CheckCardStyles(context, *manifest);
   CheckDetailed(context, *manifest);
   CheckReconnect(context, *manifest);
   CheckClockContract(context, *manifest);

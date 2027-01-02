@@ -15,6 +15,7 @@ export type UiStringKey =
   | "control.cancel"
   | "control.fullscreen"
   | "control.go_live"
+  | "control.hdr"
   | "control.live"
   | "control.mute"
   | "control.pause"
@@ -69,6 +70,8 @@ export type UiStringKey =
   | "menu.codec"
   | "menu.literal"
   | "menu.picture"
+  | "menu.plugin.correct"
+  | "menu.plugin.wrong"
   | "menu.quality"
   | "menu.quality.auto"
   | "menu.quality.auto_now"
@@ -259,6 +262,14 @@ export const uiStrings = {
     "en-XA": "[Gó tó lívé ~~~]",
     "es": "Ir al vivo",
     "ru": "Перейти в эфир"
+  },
+  "control.hdr": {
+    "ar-XB": "[HDR]",
+    "ca": "HDR",
+    "en": "HDR",
+    "en-XA": "[HDR ~~~]",
+    "es": "HDR",
+    "ru": "HDR"
   },
   "control.live": {
     "ar-XB": "[LIVE]",
@@ -691,6 +702,22 @@ export const uiStrings = {
     "en-XA": "[Píçtúré ~~~]",
     "es": "Imagen",
     "ru": "Изображение"
+  },
+  "menu.plugin.correct": {
+    "ar-XB": "[Correct]",
+    "ca": "Correcta",
+    "en": "Correct",
+    "en-XA": "[Çórréçt ~~~]",
+    "es": "Correcta",
+    "ru": "Верно"
+  },
+  "menu.plugin.wrong": {
+    "ar-XB": "[Incorrect]",
+    "ca": "Incorrecta",
+    "en": "Incorrect",
+    "en-XA": "[Íñçórréçt ~~~]",
+    "es": "Incorrecta",
+    "ru": "Неверно"
   },
   "menu.quality": {
     "ar-XB": "[Quality]",

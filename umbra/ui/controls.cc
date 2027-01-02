@@ -26,7 +26,7 @@ struct Spec {
   Slot slot;
 };
 
-constexpr std::array<Spec, 14> kBuiltIn{{
+constexpr std::array<Spec, 15> kBuiltIn{{
     {.id = ControlId::kReplayCentre,
      .name = "replay_centre",
      .kind = ControlKind::kButton,
@@ -63,6 +63,10 @@ constexpr std::array<Spec, 14> kBuiltIn{{
      .name = "ad_learn_more",
      .kind = ControlKind::kButton,
      .slot = Slot::kLeading},
+    {.id = ControlId::kHdr,
+     .name = "hdr",
+     .kind = ControlKind::kToggleButton,
+     .slot = Slot::kTrailing},
     {.id = ControlId::kCaptions,
      .name = "captions",
      .kind = ControlKind::kToggleButton,
@@ -185,9 +189,42 @@ void FillCaptions(const UiState& state, const UiConfig& config,
   view.icon_token = state.captions ? "icon.captions_on" : "icon.captions";
 }
 
+const MenuNode* FindMenuNode(const MenuNode* root, std::string_view id) {
+  if (root == nullptr) {
+    return nullptr;
+  }
+  if (root->id == id) {
+    return root;
+  }
+  for (const MenuNode& child : root->children) {
+    if (const MenuNode* found = FindMenuNode(&child, id)) {
+      return found;
+    }
+  }
+  return nullptr;
+}
+
+void FillHdr(const UiState& state, const UiConfig& config, ControlView& view) {
+  if (!AllowsViewportControl(config.viewport_controls, view.id) ||
+      (config.viewport_controls == ViewportControls::kUpright &&
+       (state.media.live || (config.theme_layout != nullptr &&
+                             config.theme_layout->name == "inline")))) {
+    return;
+  }
+  const MenuNode* hdr = FindMenuNode(state.menu_root.get(), "picture:hdr");
+  const MenuNode* sdr = FindMenuNode(state.menu_root.get(), "picture:sdr");
+  const MenuNode* current = FindMenuNode(state.menu_root.get(), "picture:auto");
+  view.visible = config.detailed_menu && hdr != nullptr && sdr != nullptr;
+  view.enabled = view.visible && PlaybackAvailable(state);
+  view.pressed = current != nullptr && current->video.has_value() &&
+                 current->video->range != QualityRange::kSdr;
+  view.label_key = "control.hdr";
+}
+
 bool Wanted(const UiConfig& config, ControlId id) {
-  return id != ControlId::kCaptions ||
-         (config.captions_button && config.theme_layout != nullptr);
+  return (id != ControlId::kCaptions ||
+          (config.captions_button && config.theme_layout != nullptr)) &&
+         (id != ControlId::kHdr || config.detailed_menu);
 }
 
 bool IsUpNext(ControlId id) {
@@ -293,6 +330,9 @@ void FillBuiltIn(const UiState& state, const UiConfig& config,
     case ControlId::kCaptions:
       FillCaptions(state, config, view);
       break;
+    case ControlId::kHdr:
+      FillHdr(state, config, view);
+      break;
     case ControlId::kSkipAd: {
       const auto* adbreak = std::get_if<ad::Break>(&state.ad);
       view.visible = adbreak != nullptr && !adbreak->provider_owns_skip &&
@@ -379,6 +419,9 @@ void OrderByLayout(const LayoutSection& section,
 }
 
 bool Offered(const UiState& state, ControlId id) {
+  if (id == ControlId::kHdr) {
+    return !InAdBreak(state);
+  }
   if (id == ControlId::kReplayCentre) {
     return ReplayAvailable(state);
   }

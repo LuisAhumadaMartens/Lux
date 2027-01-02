@@ -199,6 +199,7 @@ public enum ThemeIconId: String, CaseIterable, Sendable {
   case close = "close"
   case copy = "copy"
   case stats = "stats"
+  case replay = "replay"
 }
 
 public enum ThemeControlId: String, CaseIterable, Sendable {

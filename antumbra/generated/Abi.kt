@@ -329,6 +329,7 @@ public enum class LuxUiEffect(public val value: UInt) {
   AdPause(7u),
   AdResume(8u),
   PlayNext(9u),
+  PluginChoice(10u),
 }
 
 public enum class LuxUiIntent(public val value: UInt) {
@@ -394,6 +395,13 @@ public enum class LuxUiIntent(public val value: UInt) {
   ToggleErrorDetails(59u),
   PointerLeftPlayer(60u),
   PointerEnteredPlayer(61u),
+  SetPictureRange(62u),
+}
+
+public enum class LuxUiPictureRange(public val value: UInt) {
+  Auto(0u),
+  Hdr(1u),
+  Sdr(2u),
 }
 
 public sealed interface LuxEvent {

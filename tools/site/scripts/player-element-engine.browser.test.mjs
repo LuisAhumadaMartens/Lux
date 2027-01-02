@@ -663,6 +663,79 @@ test(`${browserName} paints the controls and captions in element fullscreen`, { 
   }
 });
 
+test(`${browserName} completes a Mac picture slide without fullscreen activation`, { skip: skipDesktop }, async (test) => {
+  const { page, failures, close } = await openEngine({
+    "ui.fullscreen.swipe_gesture": true,
+    "ui.fullscreen.mode": "auto",
+  }, "/mse/hls-fmp4.m3u8");
+  try {
+    await ready(page);
+    await fixture(page, ({ element }) => {
+      const shadow = element.shadowRoot;
+      const root = shadow.querySelector(".root");
+      const surface = shadow.querySelector(".surface");
+      const picture = shadow.querySelector(".picture");
+      const frame = () => new Promise((done) => requestAnimationFrame(done));
+      let denied = 0;
+      document.addEventListener("fullscreenerror", () => { denied += 1; }, true);
+      document.addEventListener("webkitfullscreenerror", () => { denied += 1; }, true);
+      globalThis.pictureSlide = async (sign) => {
+        await new Promise((done) => setTimeout(done, 5500));
+        const activation = navigator.userActivation?.isActive ?? null;
+        const wheel = (deltaY, momentum) => {
+          const bounds = surface.getBoundingClientRect();
+          const event = new WheelEvent("wheel", { bubbles: true, composed: true, cancelable: true,
+            deltaY, clientX: bounds.left + bounds.width / 2, clientY: bounds.top + bounds.height / 3 });
+          if (globalThis.pictureSlideMomentum) Object.defineProperty(event, "momentum", { value: momentum });
+          surface.dispatchEvent(event);
+          return event.defaultPrevented;
+        };
+        const consumed = [];
+        const offsets = [];
+        for (const dy of [9, 9, 18, 24, 20]) {
+          consumed.push(wheel(sign * dy, false));
+          await frame();
+          offsets.push(picture.getBoundingClientRect().top - surface.getBoundingClientRect().top);
+        }
+        if (globalThis.pictureSlideMomentum) consumed.push(wheel(sign * 42, true));
+        const expect = sign > 0 ? "fullscreen" : "inline";
+        const end = performance.now() + 2500;
+        while (root.dataset.presentation !== expect && performance.now() < end) await frame();
+        return { activation, consumed, offsets, denied, presentation: root.dataset.presentation,
+          mode: root.dataset.presentation === "fullscreen" ? element.fullscreenMode : null,
+          native: document.fullscreenElement === element || document.webkitFullscreenElement === element,
+          pseudo: shadow.querySelector(".frame").shadowRoot.querySelector("dialog").open };
+      };
+    });
+    await page.evaluate((known) => { globalThis.pictureSlideMomentum = known; }, browserName === "chromium");
+    await page.mouse.move(2, 2);
+    const entered = await page.evaluate(() => globalThis.pictureSlide(1));
+    assert.equal(entered.activation, false);
+    assert.equal(entered.presentation, "fullscreen");
+    assert.equal(entered.mode, entered.native ? "element" : "pseudo");
+    assert.notEqual(entered.native, entered.pseudo);
+    assert.ok(entered.consumed.every(Boolean));
+    assert.ok(entered.offsets[0] > -1);
+    assert.ok(entered.offsets[2] < -6);
+    assert.ok(entered.offsets[4] < entered.offsets[2]);
+    test.diagnostic(`Fullscreen from wheel only: ${entered.mode}, native rejections: ${entered.denied}`);
+    const left = await page.evaluate(() => globalThis.pictureSlide(-1));
+    assert.equal(left.activation, false);
+    assert.equal(left.presentation, "inline");
+    assert.ok(left.consumed.every(Boolean));
+    assert.ok(left.offsets[2] > 6);
+    assert.equal(left.native, false);
+    assert.equal(left.pseudo, false);
+    const enteredAgain = await page.evaluate(() => globalThis.pictureSlide(1));
+    assert.equal(enteredAgain.presentation, "fullscreen");
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector(".root").dataset.presentation === "inline");
+    assert.deepEqual(failures, []);
+  } finally {
+    await close();
+  }
+});
+
 test(`${browserName} keeps playback and the host overlay active through pseudo-fullscreen`, { skip: skipDesktop }, async () => {
   const { page, failures, close } = await openEngine({ "ui.fullscreen.mode": "pseudo" }, "/switch/master.m3u8");
   try {
@@ -1068,6 +1141,86 @@ test("the settings menu lists audio and quality, and a choice changes the track 
     await context.close();
   }
 });
+
+for (const [theme, style] of [["dawn", "panel"], ["comet", "list"], ["lantern", "sheet"], ["beam", "drawer"]]) {
+  test(`app panels inherit the ${style} style and deliver choices without invoking settings`, { skip: skipDesktop }, async () => {
+    const { context, page, failures } = await openEngine({ "ui.theme.id": `cat.lux.theme.${theme}` }, "/hls/master.m3u8", undefined, {
+      contextOptions: { reducedMotion: "reduce" },
+    });
+    try {
+      await ready(page);
+      assert.equal(await fixture(page, ({ element }) => {
+        const description = {
+          id: "chapters", kind: "page", label: "Chapters",
+          body: "Select a chapter", percentage: 100,
+          children: [{
+            id: "extras", kind: "page", label: "Extras",
+            body: "Choose how to continue", percentage: 87,
+            children: [
+              { id: "repeat", kind: "toggle", label: "Repeat" },
+              { id: "previous", kind: "choice", label: "Previous answer", answer: "wrong", disabled: true },
+              { id: "submit", kind: "action", label: "Submit" },
+              { id: "control:statistics", kind: "choice", label: "Credits" },
+            ],
+          }],
+        };
+        globalThis.fixture.panel = description;
+        globalThis.fixture.choices = [];
+        element.addEventListener("uieffect", ({ detail }) => {
+          if (detail.panelChoice !== undefined) {
+            globalThis.fixture.choices.push(detail.panelChoice);
+            if (detail.panelChoice.itemId === "repeat") {
+              description.children[0].children[0].selected = true;
+              element.showPanel(description);
+            }
+          }
+        });
+        return element.showPanel(description);
+      }), true);
+      const menu = page.locator(`lux-player .menu[data-plugin][data-menu-style="${style}"]`);
+      await menu.locator(".menu-panel-summary").getByText("Select a chapter").waitFor();
+      await menu.locator(".menu-panel-summary").getByText("100%").waitFor();
+      await menu.getByRole("menuitem", { name: "Extras", exact: true }).click();
+      await menu.locator(".menu-panel-summary").getByText("Choose how to continue").waitFor();
+      await menu.locator(".menu-panel-summary").getByText("87%").waitFor();
+      const repeat = menu.getByRole("menuitemcheckbox", { name: "Repeat", exact: true });
+      await repeat.click();
+      await menu.getByRole("menuitemcheckbox", { name: "Repeat", exact: true, checked: true }).waitFor();
+      const disabled = menu.getByRole("menuitemradio", { name: "Previous answer, Incorrect" });
+      await disabled.waitFor();
+      assert.equal(await disabled.getAttribute("aria-disabled"), "true");
+      assert.equal(await disabled.locator(".menu-answer").textContent(), "Incorrect");
+      await disabled.click({ force: true });
+      assert.equal((await fixture(page, () => globalThis.fixture.choices)).length, 1);
+      await menu.getByRole("menuitem", { name: "Submit", exact: true }).click();
+      await menu.waitFor({ state: "hidden" });
+      assert.deepEqual(await fixture(page, () => globalThis.fixture.choices), [
+        { panelId: "chapters", itemId: "repeat" },
+        { panelId: "chapters", itemId: "submit" },
+      ]);
+      assert.equal(await fixture(page, ({ element, panel }) => element.showPanel(panel)), true);
+      await menu.getByRole("menuitem", { name: "Extras", exact: true }).click();
+      await menu.getByRole("menuitemradio", { name: "Credits", exact: true }).click();
+      await menu.waitFor({ state: "hidden" });
+      assert.deepEqual(await fixture(page, () => globalThis.fixture.choices), [
+        { panelId: "chapters", itemId: "repeat" },
+        { panelId: "chapters", itemId: "submit" },
+        { panelId: "chapters", itemId: "control:statistics" },
+      ]);
+      assert.equal(await fixture(page, ({ element, panel }) => element.showPanel(panel)), true);
+      await menu.waitFor();
+      assert.equal(await fixture(page, ({ element, panel }) => {
+        element.reportAdEvent({ type: "adbreakstart" });
+        return element.showPanel(panel);
+      }), false);
+      await menu.waitFor({ state: "hidden" });
+      assert.deepEqual(failures, []);
+    } finally {
+      await context.close();
+    }
+  });
+
+}
 
 test("the Up next card counts down, takes focus, cancels and plays the next video", { skip: skipChromium }, async () => {
   const { page, failures, close } = await openEngine({}, "/hls/master.m3u8", undefined, { width: 720 });
@@ -2384,7 +2537,7 @@ test(`${browserName} updates fullscreen availability when the primary pointer ch
   }
 });
 
-test(`${browserName} grows a TV player sized by its ratio to hold its wrapped controls`, { skip: skipDesktop }, async () => {
+test(`${browserName} grows a TV player only when its wrapped controls exceed the aspect ratio`, { skip: skipDesktop }, async () => {
   const { page, failures, close } = await openEngine({ "ui.spatial_navigation": "on" },
     "/hls/master.m3u8", undefined, { width: 500 });
   try {
@@ -2411,7 +2564,11 @@ test(`${browserName} grows a TV player sized by its ratio to hold its wrapped co
       });
       const context = `${width}px: ${JSON.stringify(sizes)}`;
       assert.deepEqual([sizes.layout, sizes.sized], ["tv", true], context);
-      assert.ok(sizes.host > sizes.ratio, `The controls do not exceed the ratio box at ${context}`);
+      if (width === 500) {
+        assert.ok(sizes.host > sizes.ratio, `The host leaves no room for the wrapped controls at ${context}`);
+      } else {
+        assert.equal(sizes.host, sizes.ratio, `The host grows even though its controls fit at ${context}`);
+      }
       assert.equal(sizes.host, sizes.root, context);
       assert.ok(sizes.controlsBottom <= sizes.hostBottom, `The host clips its controls at ${context}`);
     }
@@ -2730,9 +2887,10 @@ test("phone touch targets stay inside the player and operate the playback contro
     await openGroup("Speed");
     const menuPanel = page.locator("lux-player [part=menu]");
     const panelBox = await menuPanel.boundingBox();
-    for (const edge of ["x", "y", "width", "height"]) {
+    for (const edge of ["x", "y", "width"]) {
       assert.ok(Math.abs(panelBox[edge] - rootBox[edge]) <= 1, JSON.stringify({ panelBox, rootBox }));
     }
+    assert.equal(rootBox.height - panelBox.height, 20, JSON.stringify({ panelBox, rootBox }));
     const fastest = menu.getByRole("menuitemradio", { name: "2×", exact: true });
     const initialBox = await fastest.boundingBox();
     const panelBottom = panelBox.y + panelBox.height;

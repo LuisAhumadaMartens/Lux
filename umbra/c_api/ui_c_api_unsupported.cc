@@ -103,6 +103,16 @@ lux_status lux_ui_get_time([[maybe_unused]] lux_ui_handle ui,
   return LUX_STATUS_UNSUPPORTED;
 }
 
+lux_status lux_ui_show_panel([[maybe_unused]] lux_ui_handle ui,
+                             [[maybe_unused]] const char* json,
+                             [[maybe_unused]] size_t json_size,
+                             uint8_t* shown) {
+  if (shown != nullptr) {
+    *shown = 0;
+  }
+  return LUX_STATUS_UNSUPPORTED;
+}
+
 lux_status lux_ui_register_control([[maybe_unused]] lux_ui_handle ui,
                                    [[maybe_unused]] const char* name,
                                    [[maybe_unused]] size_t name_size,

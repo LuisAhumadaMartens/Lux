@@ -199,6 +199,7 @@ export const iconIds = [
   "close",
   "copy",
   "stats",
+  "replay",
 ] as const;
 export type IconId = (typeof iconIds)[number];
 

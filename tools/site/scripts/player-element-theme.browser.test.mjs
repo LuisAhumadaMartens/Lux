@@ -37,6 +37,7 @@ const LASER = "cat.lux.theme.laser";
 const DAWN = "cat.lux.theme.dawn";
 const HORIZON = "cat.lux.theme.horizon";
 const FIREFLY = "cat.lux.theme.firefly";
+const WHITE_SERIALIZATIONS = ["rgb(255, 255, 255)", "color(display-p3 1 1 1)"];
 const OFFICIAL = JSON.parse(await readFile(new URL("../../../themes/index.json", import.meta.url), "utf8")).themes
   .map(({ id }) => id);
 const slot = (name, controls) => ({ item: "slot", slot: name, grow: false, controls });
@@ -58,6 +59,8 @@ const DECORATION = {
     { element: "path", parent: 0, attributes: {}, commands: [["M", 0, 0], ["L", 160, 0], ["L", 160, 1], ["L", 0, 1], ["Z"]] },
   ],
 };
+const PANEL_THEMES = ["dawn", "lumen", "daylight", "spectrum", "twilight", "horizon"]
+  .map((name) => `cat.lux.theme.${name}`);
 
 let browser;
 let server;
@@ -73,14 +76,15 @@ before(async () => {
   }
   server = createServer(async (request, response) => {
     const path = decodeURIComponent(new URL(request.url, "http://localhost").pathname);
-    if (path === "/" || path === "/strict" || path === "/fontless") {
+    if (path === "/" || path === "/strict" || path === "/fontless" || path === "/page-styles") {
       const headers = { "content-type": "text/html" };
       if (path === "/strict") {
         headers["content-security-policy"] = contentSecurityPolicy;
       } else if (path === "/fontless") {
         headers["content-security-policy"] = fontlessPolicy;
       }
-      response.writeHead(200, headers).end(page("<link rel=\"icon\" href=\"/web/generated/icons/play.svg\">"));
+      const pageStyles = path === "/page-styles" ? '<link rel="stylesheet" href="/design-tokens.css">' : "";
+      response.writeHead(200, headers).end(page(`<link rel="icon" href="/web/generated/icons/play.svg">${pageStyles}`));
       return;
     }
     if (path === "/design-tokens.css") {
@@ -123,8 +127,8 @@ after(async () => {
 async function withPlayer(options, body) {
   const { path = "/", settings = {}, context: contextOptions = {}, emulate = null, attributes = {},
     size = { width: 800, height: 450 }, playback = null, font = null, fontOrder = null, discreteFontTransition = true,
-    reshape = null } = options;
-  const context = await browser.newContext({ colorScheme: "dark", viewport: { width: 1000, height: 700 }, ...contextOptions });
+    reshape = null, client = browser } = options;
+  const context = await client.newContext({ colorScheme: "dark", viewport: { width: 1000, height: 700 }, ...contextOptions });
   try {
     const tab = await context.newPage();
     if (emulate !== null) {
@@ -227,11 +231,17 @@ async function withPlayer(options, body) {
           fraction: shared.position / shared.duration, elapsed: shared.position, total: shared.duration,
           ...(shared.live ? { live: true, atLiveEdge: shared.atLiveEdge ?? false, liveOffset: shared.liveOffset ?? 93_000_000 } : {}),
         });
+        if (shared.themeLayout !== undefined) {
+          sections.layout = structuredClone(shared.themeLayout);
+        }
         if (shared.liveButton) {
           Object.assign(sections.controls.items.find((item) => item.name === "live"),
             { visible: true, enabled: true, focusable: true });
         }
-        const fixedNames = ["controls", "menu", "seek_bar", "focus", "announcements", "modes"];
+        const fixedNames = [
+          "controls", "menu", "seek_bar", "focus", "announcements", "modes",
+          ...(shared.themeLayout === undefined ? [] : ["layout"]),
+        ];
         class SharedStateUi extends FakeLuxUi {
           constructor(media, uiOptions) {
             super(media, uiOptions, sections);
@@ -742,7 +752,7 @@ test("remeasures the compact bar when Inter arrives after the first layout", { s
 
 test("registered sheet and drawer themes restyle reconnecting during playback", { skip }, async (t) => {
   const dawn = await readFile(resolve(repositoryRoot, "themes/dawn.lux"), "utf8");
-  const options = inFrame(frames[0], DAWN);
+  const options = { ...inFrame(frames[0], DAWN), path: "/page-styles" };
   await withPlayer(options, async (tab) => {
     await tab.evaluate(() => globalThis.fixture.ui.update({ modes: {
       phase: "buffering", spinner: true, reconnecting: { attempt: 2, attempts: 3 },
@@ -1191,6 +1201,160 @@ for (const theme of [DAYLIGHT, COMET, LASER]) {
   }
 }
 
+test("labels the HDR pill and hides it below 620px", { skip }, async () => {
+  await withPlayer({
+    settings: { "ui.theme.id": DAYLIGHT },
+    size: { width: 620, height: 360 },
+    playback: {
+      layout: "desktop",
+      duration: 600,
+      position: 300,
+      themeLayout: {
+        active: true,
+        ad_band: [],
+        regions: [{ region: "bottom", rows: [[{ item: "slot", slot: "trailing", controls: [] }]] }],
+      },
+    },
+  }, async (tab) => {
+    await tab.evaluate(() => {
+      const ui = globalThis.fixture.ui;
+      const controls = ui.section("controls").items;
+      const layout = {
+        active: true,
+        name: "two_rows",
+        ad_band: [],
+        spacing: { gap_px: 10, button_gap_px: 20, row_gap_px: 10, side_px: 18, bottom_px: 20, captions_px: 60 },
+        regions: [{
+          region: "bottom",
+          rows: [[{ item: "slot", slot: "trailing", controls: ["hdr"] }]],
+        }],
+      };
+      ui.update({
+        controls: {
+          items: [...controls, {
+            control_id: 15,
+            name: "hdr",
+            kind: "toggle_button",
+            role: "button",
+            slot: "trailing",
+            label_key: "control.hdr",
+            icon_token: "",
+            visible: true,
+            enabled: true,
+            focusable: true,
+            pressed: true,
+            expanded: null,
+          }],
+        },
+        layout,
+      });
+    });
+    const measure = (width, height = 360) => tab.evaluate(async ({ width, height }) => {
+      const element = globalThis.fixture.element;
+      element.shadowRoot.querySelector(".root").setAttribute("data-controls", "visible");
+      element.style.width = `${width}px`;
+      element.style.height = `${height}px`;
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      const button = element.shadowRoot.querySelector('[data-control="hdr"]');
+      const label = button.querySelector(".label");
+      const style = getComputedStyle(label);
+      return {
+        ariaLabel: button.getAttribute("aria-label"),
+        pressed: button.getAttribute("aria-pressed"),
+        text: label.textContent,
+        visible: button.checkVisibility(),
+        appearance: {
+          background: style.backgroundColor,
+          border: style.borderColor,
+          borderRadius: style.borderRadius,
+          borderWidth: style.borderWidth,
+          stroke: style.getPropertyValue("--hdr-badge-stroke").trim(),
+          color: style.color,
+          fontSize: style.fontSize,
+          fontWeight: style.fontWeight,
+          letterSpacing: style.letterSpacing,
+          lineHeight: style.lineHeight,
+          padding: style.padding,
+          transitionDuration: style.transitionDuration,
+        },
+      };
+    }, { width, height });
+    const wide = await measure(620);
+    assert.deepEqual(wide, {
+      ariaLabel: "HDR", pressed: "true", text: "HDR", visible: true,
+      appearance: {
+        background: "rgb(255, 255, 255)",
+        border: "rgb(255, 255, 255)",
+        borderRadius: "6px",
+        borderWidth: "1px",
+        stroke: "1.5px",
+        color: "rgb(12, 16, 32)",
+        fontSize: "10px",
+        fontWeight: "700",
+        letterSpacing: "0.4px",
+        lineHeight: "10px",
+        padding: "3px 5px",
+        transitionDuration: "0.15s",
+      },
+    });
+    const target = await tab.evaluate(() => {
+      const button = globalThis.fixture.element.shadowRoot.querySelector('[data-control="hdr"]');
+      const { width, height } = button.getBoundingClientRect();
+      const label = button.querySelector(".label").getBoundingClientRect();
+      return { width, height, reachInline: width - label.width, reachBlock: height - label.height };
+    });
+    assert.ok(target.width >= 24 && target.height >= 24, `HDR hit target is ${target.width}x${target.height}`);
+    assert.equal(target.reachInline, 16);
+    assert.equal(target.reachBlock, 24);
+    await tab.getByRole("button", { name: "HDR", exact: true }).click();
+    const activation = await tab.evaluate(() => globalThis.fixture.ui.calls
+      .find(([method, kind, options]) => method === "dispatch" && kind === "ACTIVATE" && options.argument === 15));
+    assert.ok(activation, "the HDR pill sends its shared activation intent");
+    await tab.mouse.move(0, 0);
+    assert.deepEqual(await measure(619), {
+      ariaLabel: "HDR", pressed: "true", text: "HDR", visible: false,
+      appearance: wide.appearance,
+    });
+    assert.equal((await measure(390, 693)).visible, true);
+    await tab.evaluate(() => {
+      const ui = globalThis.fixture.ui;
+      ui.update({ layout: { ...ui.section("layout"), name: "inline" } });
+    });
+    assert.equal((await measure(390, 693)).visible, false);
+    const remoteAppearance = await tab.evaluate(() => {
+      const element = globalThis.fixture.element;
+      const root = element.shadowRoot.querySelector(".root");
+      root.setAttribute("data-layout", "tv");
+      const style = getComputedStyle(root.querySelector('[data-control="hdr"] .label'));
+      return { background: style.backgroundColor, color: style.color };
+    });
+    assert.deepEqual(remoteAppearance, {
+      background: "rgba(255, 255, 255, 0.2)",
+      color: "rgb(255, 255, 255)",
+    });
+    await tab.evaluate(async () => {
+      const ui = globalThis.fixture.ui;
+      const controls = ui.section("controls").items;
+      ui.update({
+        controls: {
+          items: controls.map((control) => control.name === "hdr"
+            ? { ...control, pressed: false } : control),
+        },
+      });
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    });
+    const inactive = await measure(620);
+    assert.equal(inactive.pressed, "false");
+    assert.deepEqual(inactive.appearance, {
+      ...wide.appearance,
+      background: "rgba(0, 0, 0, 0)",
+      border: "rgba(255, 255, 255, 0.62)",
+      color: "rgba(255, 255, 255, 0.78)",
+      transitionDuration: "0.14s, 0.12s, 0.14s, 0.1s, 0.12s",
+    });
+  });
+});
+
 test("folds the centre controls of a short player into the bottom row and restores them", { skip }, async () => {
   const [, mobile] = frames;
   const size = { width: 384, height: 160 };
@@ -1620,6 +1784,116 @@ const volumeLooks = [
   },
 ];
 
+for (const engine of ["chromium", "webkit"]) {
+  test(`${engine} keeps the Mac seek head at contact across the official themes and widths`, { skip }, async () => {
+    const client = engine === "chromium" ? browser : await playwright.webkit.launch();
+    try {
+      await withPlayer({ client, playback: { duration: 100, position: 20, layout: "desktop" } }, async (tab) => {
+        const cases = await tab.evaluate(async (themes) => {
+          const { element, player, ui } = globalThis.fixture;
+          const shadow = element.shadowRoot;
+          const track = shadow.querySelector("[part=seekbar-track]");
+          const knob = shadow.querySelector("[part=seekbar-knob]");
+          const frame = () => new Promise((done) => requestAnimationFrame(done));
+          const cases = [];
+          const wheel = (x, y, deltaX, momentum = false) => {
+            const event = new WheelEvent("wheel", {
+              bubbles: true, composed: true, cancelable: true, clientX: x, clientY: y, deltaX, deltaY: 1,
+            });
+            Object.defineProperty(event, "momentum", { value: momentum });
+            track.dispatchEvent(event);
+            return event.defaultPrevented;
+          };
+          for (const rtl of [false, true]) {
+            ui.update({ modes: { control_bar_rtl: rtl } });
+            for (const theme of themes) {
+              player.setSetting("ui.theme.id", theme);
+              for (const width of [960, 560, 390]) {
+                element.style.width = `${width}px`;
+                element.style.height = `${width * 9 / 16}px`;
+                await frame();
+                await frame();
+                const before = track.getBoundingClientRect();
+                const x = before.left + before.width * .64;
+                const y = before.top + before.height / 2;
+                window.dispatchEvent(new PointerEvent("pointermove", { pointerType: "mouse", clientX: 1, clientY: 1 }));
+                await frame();
+                const consumed = wheel(x, y, 0);
+                const errors = [];
+                const sample = (expected) => {
+                  const box = knob.getBoundingClientRect();
+                  errors.push(Math.abs(box.left + box.width / 2 - expected));
+                };
+                sample(x);
+                await frame();
+                sample(x);
+                wheel(x, y, -13);
+                sample(x + 13);
+                await frame();
+                sample(x + 13);
+                wheel(x, y, -100, true);
+                cases.push({ theme, width, rtl, consumed, errors });
+              }
+            }
+          }
+          return cases;
+        }, OFFICIAL);
+        assert.equal(cases.length, 102);
+        for (const { consumed, errors, ...where } of cases) {
+          assert.equal(consumed, true, JSON.stringify(where));
+          assert.ok(errors.every((error) => error <= 1), JSON.stringify({ ...where, errors }));
+        }
+      });
+    } finally {
+      if (client !== browser) await client.close();
+    }
+  });
+}
+
+test("Mac finger scrolling starts at the contact on an open themed volume slider", { skip }, async () => {
+  await withPlayer({ settings: { "ui.theme.id": DAWN }, context: { reducedMotion: "reduce" } }, async (tab) => {
+    const mute = tab.getByRole("button", { name: "Mute", exact: true });
+    await tab.evaluate(() => { globalThis.fixture.player.volume = .25; });
+    await tab.mouse.move(1, 1);
+    await mute.evaluate(async (button) => {
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      const box = button.getBoundingClientRect();
+      const point = { bubbles: true, composed: true, pointerType: "mouse", pointerId: 1,
+        isPrimary: true, button: 0, clientX: box.left + box.width / 2, clientY: box.top + box.height / 2 };
+      button.dispatchEvent(new PointerEvent("pointerdown", { ...point, buttons: 1 }));
+      button.dispatchEvent(new PointerEvent("pointerup", point));
+      button.dispatchEvent(new PointerEvent("click", { ...point, detail: 1 }));
+    });
+    const input = tab.getByRole("slider", { name: "Volume", exact: true });
+    await input.waitFor();
+    await tab.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector("input.volume")
+      .hasAttribute("data-volume-open"));
+    const actual = await input.evaluate(async (node) => {
+      const line = node.parentElement.querySelector(".volume-track").getBoundingClientRect();
+      const { element, player } = globalThis.fixture;
+      window.dispatchEvent(new PointerEvent("pointermove", { pointerType: "mouse", clientX: 1, clientY: 1 }));
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      const fire = (target, deltaX, momentum) => {
+        const event = new WheelEvent("wheel", { bubbles: true, composed: true, cancelable: true, deltaX,
+          clientX: line.left + line.width * .7, clientY: line.top + line.height / 2 });
+        Object.defineProperty(event, "momentum", { value: momentum });
+        target.dispatchEvent(event);
+        return event.defaultPrevented;
+      };
+      const started = fire(node, 0, false);
+      const startLevel = player.volume;
+      const moved = fire(element.shadowRoot.querySelector(".surface"), -line.width * .1, false);
+      const released = fire(element.shadowRoot.querySelector(".surface"), -line.width, true);
+      return { started, moved, released, startLevel, finalLevel: player.volume };
+    });
+    assert.equal(actual.started, true);
+    assert.equal(actual.moved, true);
+    assert.equal(actual.released, true);
+    assert.ok(Math.abs(actual.startLevel - .7) < .005, JSON.stringify(actual));
+    assert.ok(Math.abs(actual.finalLevel - .8) < .005, JSON.stringify(actual));
+  });
+});
+
 for (const { theme, glass, dot, settings, reshape, checkDock } of volumeLooks) {
   test(`renders ${theme}'s upward volume ${glass ? "as a glass capsule" : "as a bare line"}`, { skip }, async () => {
     await withPlayer({ settings, context: { reducedMotion: "reduce" }, reshape }, async (tab) => {
@@ -1887,8 +2161,8 @@ for (const theme of [DAYLIGHT, COMET, LASER, DAWN]) {
   });
 }
 
-function cramped(tab, width, allowTwentyOnePixelSeek) {
-  return tab.evaluate(async ({ width: wanted, allowTwentyOnePixelSeek }) => {
+function cramped(tab, width) {
+  return tab.evaluate(async (wanted) => {
     const element = globalThis.fixture.element;
     element.style.width = `${wanted}px`;
     element.style.height = "";
@@ -1902,21 +2176,14 @@ function cramped(tab, width, allowTwentyOnePixelSeek) {
         && getComputedStyle(node).pointerEvents !== "none");
     return targets.flatMap((node) => {
       const box = node.getBoundingClientRect();
-      const name = node.dataset.control ?? node.getAttribute("class");
-      const narrowSeek = allowTwentyOnePixelSeek && node.matches(".seekbar");
-      const verticalOffsets = narrowSeek ? [-10, 10] : [-11.5, 11.5];
-      const owned = [-11.5, 11.5].every((across) => verticalOffsets.every((down) => {
+      const owned = [-11.5, 11.5].every((across) => [-11.5, 11.5].every((down) => {
         const hit = shadow.elementFromPoint(box.x + box.width / 2 + across, box.y + box.height / 2 + down);
         return node.contains(hit);
       }));
-      const heightMatchesDesign = narrowSeek
-        ? Math.abs(box.height - 21) < 0.01
-        : box.height >= 24;
-      return owned && box.width >= 24 && heightMatchesDesign
-        ? []
-        : [`${wanted}: ${name} ${box.width}x${box.height}`];
+      const name = node.dataset.control ?? node.getAttribute("class");
+      return owned && box.width >= 24 && box.height >= 24 ? [] : [`${wanted}: ${name} ${box.width}x${box.height}`];
     });
-  }, { width, allowTwentyOnePixelSeek });
+  }, width);
 }
 
 test("has an official theme to sweep", () => {
@@ -1924,7 +2191,7 @@ test("has an official theme to sweep", () => {
 });
 
 for (const theme of OFFICIAL) {
-  test(`keeps every target of ${theme} at its design size from 200 to 700px`, { skip }, async () => {
+  test(`keeps every target of ${theme} at 24px or more from 200 to 700px`, { skip }, async () => {
     const [desktop, mobile] = frames;
     for (const frame of [desktop, mobile]) {
       for (const live of [false, true]) {
@@ -1934,10 +2201,8 @@ for (const theme of OFFICIAL) {
         const viewport = { width: 800, height: 600 };
         await withPlayer({ ...options, size, context: { ...options.context, viewport } }, async (tab) => {
           const found = [];
-          const allowTwentyOnePixelSeek = frame.name === "desktop"
-            && (theme === "cat.lux.theme.laser" || theme === "cat.lux.theme.beam");
           for (const width of SWEPT_WIDTHS) {
-            found.push(...await cramped(tab, width, allowTwentyOnePixelSeek));
+            found.push(...await cramped(tab, width));
           }
           assert.deepEqual(found, [], `${frame.name}, ${live ? "live" : "on demand"}`);
         });
@@ -2144,6 +2409,53 @@ for (const [theme, look] of [["cat.lux.theme.comet", "number"], ["cat.lux.theme.
   });
 }
 
+test("keeps mini list categories padded and gives the remaining width to options", { skip }, async () => {
+  const [desktop] = frames;
+  const size = { width: 240, height: 135 };
+  await withPlayer({ ...inFrame(desktop, "cat.lux.theme.comet"), size, context: { viewport: size } }, async (tab) => {
+    for (const rtl of [false, true]) {
+      const result = await tab.evaluate(async (rtl) => {
+        const { element, ui } = globalThis.fixture;
+        const item = (id, text, kind, children = []) => ({
+          id, label_key: "menu.literal", label_args: { text }, kind, selected: kind === "choice", children,
+        });
+        ui.update({
+          modes: { ...ui.section("modes"), rtl },
+          menu: { open: true, path: [], highlighted: 0, root: item("", "", "submenu", [
+            item("quality", "Quality", "submenu", [item("quality:auto", "Auto, 1440p", "choice")]),
+            item("audio", "Audio", "submenu", [item("en", "English", "choice")]),
+          ]) },
+        });
+        await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+        const menu = element.shadowRoot.querySelector(".menu");
+        await Promise.allSettled(menu.getAnimations({ subtree: true }).map((animation) => animation.finished));
+        const categories = [...menu.querySelectorAll("[data-category]")].map((row) => {
+          const shape = row.getBoundingClientRect();
+          const label = row.querySelector(".menu-label").getBoundingClientRect();
+          const style = getComputedStyle(row, "::before");
+          return {
+            width: shape.width, before: label.left - shape.left, after: shape.right - label.right,
+            reach: rtl ? style.right : style.left,
+          };
+        });
+        const option = menu.querySelector(".menu-options [data-index]");
+        const label = option.querySelector(".menu-label");
+        return { categories, width: option.getBoundingClientRect().width, clipping: label.scrollWidth - label.clientWidth };
+      }, rtl);
+      assert.equal(result.categories.length, 2);
+      assert.notEqual(result.categories[0].width, result.categories[1].width);
+      for (const row of result.categories) {
+        assert.ok(row.width <= 90);
+        assert.ok(Math.abs(row.before - 10) < .1);
+        assert.ok(Math.abs(row.after - 10) < .1);
+        assert.equal(row.reach, "-34px");
+      }
+      assert.ok(result.width > 140);
+      assert.equal(result.clipping, 0);
+    }
+  });
+});
+
 test("keeps the settings menu of a short wide player inside it", { skip }, async () => {
   const [desktop] = frames;
   const size = { width: 640, height: 200 };
@@ -2179,6 +2491,147 @@ test("keeps the settings menu of a short wide player inside it", { skip }, async
         const node = globalThis.fixture.element.shadowRoot.querySelector(".menu-scroll");
         return (getComputedStyle(node).maskImage !== "none") === (remaining > 6);
       }, { remaining });
+    }
+  });
+});
+
+test("a landscape panel covers chrome below 800 px on touch", { skip }, async () => {
+  const cases = [
+    { width: 339, themes: [PANEL_THEMES[0]], expected: "hidden", corner: "10px" },
+    { width: 400, themes: PANEL_THEMES, expected: "hidden", corner: "12px" },
+    { width: 479, themes: [PANEL_THEMES[0]], expected: "hidden", corner: "12px" },
+    { width: 480, themes: [PANEL_THEMES[0]], expected: "hidden" },
+    { width: 400, themes: [PANEL_THEMES[0]], expected: "hidden", touch: false },
+    { width: 620, themes: [PANEL_THEMES[0]], expected: "hidden" },
+    { width: 700, themes: PANEL_THEMES, expected: "hidden" },
+    { width: 799, themes: [PANEL_THEMES[0]], expected: "hidden" },
+    { width: 800, themes: [PANEL_THEMES[0]], expected: "visible" },
+    { width: 700, themes: [PANEL_THEMES[0]], expected: "visible", touch: false },
+  ];
+  for (const { width, themes, expected, touch = true, corner } of cases) {
+    const size = { width, height: Math.max(200, Math.round(width * 9 / 16)) };
+    for (const theme of themes) {
+      await withPlayer({
+        settings: { "ui.theme.id": theme },
+        context: { hasTouch: touch, isMobile: touch, viewport: size, reducedMotion: "reduce" },
+        size,
+      }, async (tab) => {
+        await tab.addStyleTag({ content: "body { margin: 0; }" });
+        const gear = tab.locator("lux-player [data-control=settings]");
+        if (touch) {
+          await gear.tap();
+        } else {
+          await gear.click();
+        }
+        await tab.waitForFunction(({ expected, touch }) => {
+          const shadow = globalThis.fixture.element.shadowRoot;
+          const menu = shadow.querySelector(".menu");
+          const root = shadow.querySelector(".root");
+          return menu !== null && !menu.hidden && root.hasAttribute("data-touch-input") === touch
+            && getComputedStyle(shadow.querySelector(".controls")).visibility === expected
+            && getComputedStyle(shadow.querySelector(".captions")).visibility === expected;
+        }, { expected, touch });
+        const menu = tab.locator("lux-player .menu");
+        const frame = await menu.boundingBox();
+        const player = await tab.locator("lux-player .root").boundingBox();
+        assert.ok(frame && player, `${theme} at ${width}px`);
+        assert.equal(player.x, 0);
+        const bottom = player.y + player.height - frame.y - frame.height;
+        if (width < 480) {
+          assert.equal(frame.x, player.x);
+          assert.equal(frame.y, player.y);
+          assert.equal(frame.width, player.width);
+          assert.equal(bottom, touch ? 20 : 0, `${theme} at ${width}px: ${JSON.stringify({ frame, player })}`);
+          if (corner) assert.equal(await menu.evaluate((node) => getComputedStyle(node).borderRadius), corner);
+        } else if (expected === "hidden") {
+          assert.equal(bottom, 10);
+          assert.ok(frame.y >= player.y + 10);
+          assert.equal(await menu.evaluate((node) => getComputedStyle(node).maxHeight), "calc(100% - 20px)");
+        } else {
+          assert.equal(bottom, 72);
+        }
+        if (touch && width < 480) {
+          await tab.locator("lux-player .menu-close").tap();
+        } else if (touch) {
+          await tab.touchscreen.tap(20, 20);
+        } else {
+          await tab.keyboard.press("Escape");
+        }
+        await menu.waitFor({ state: "hidden" });
+        assert.equal(await tab.locator("lux-player .controls").evaluate((node) => getComputedStyle(node).visibility), "visible");
+      });
+    }
+  }
+});
+
+test("compact settings panels round their corners for mouse input", { skip }, async () => {
+  const cases = [
+    { width: 339, themes: [DAWN], radius: "10px" },
+    { width: 400, themes: PANEL_THEMES, radius: "12px" },
+    { width: 479, themes: [DAWN], radius: "12px" },
+    { width: 480, themes: [DAWN], radius: "16px" },
+  ];
+  for (const { width, themes, radius } of cases) {
+    const size = { width, height: Math.round(width * 9 / 16) };
+    for (const theme of themes) {
+      await withPlayer({
+        settings: { "ui.theme.id": theme },
+        context: { viewport: size, reducedMotion: "reduce" },
+        size,
+      }, async (tab) => {
+        await tab.locator("lux-player [data-control=settings]").click();
+        const menu = tab.locator("lux-player .menu[data-menu-style=panel]");
+        await menu.waitFor({ state: "visible" });
+        assert.equal(await menu.evaluate((node) => getComputedStyle(node).borderRadius), radius, `${theme} at ${width}px`);
+      });
+    }
+  }
+});
+
+test("a theme can choose the landscape touch sheet cutoff and inset", { skip }, async (t) => {
+  const size = { width: 750, height: 420 };
+  const bundle = JSON.parse(await readFile(resolve(repositoryRoot, "themes/dawn.lux"), "utf8"));
+  const manifest = bundle.files["theme.json"];
+  manifest.id = "cat.lux.test.touch.sheet";
+  manifest.settingsMenu = "sheet";
+  manifest.settings["ui.controls.touch_menu_cover_below_px"] = 750;
+  manifest.settings["ui.controls.touch_menu_inset_px"] = 16;
+  await withPlayer({ context: { viewport: size, hasTouch: true, isMobile: true, reducedMotion: "reduce" }, size }, async (tab) => {
+    const report = await tab.evaluate(({ text, id }) => {
+      const { player } = globalThis.fixture;
+      const registered = player.registerTheme(new TextEncoder().encode(text));
+      player.setSetting("ui.theme.id", id);
+      return registered;
+    }, { text: JSON.stringify(bundle), id: manifest.id });
+    if (report.diagnostics?.some(({ rule }) => rule === "theme.registry.unavailable")) {
+      t.skip("this build has no runtime theme loader");
+      return;
+    }
+    assert.equal(report.registered, true, JSON.stringify(report));
+    await tab.locator("lux-player [data-control=settings]").tap();
+    const menu = tab.locator('lux-player .menu[data-menu-style="sheet"]:not([hidden])');
+    await menu.waitFor();
+    const root = tab.locator("lux-player .root");
+    const coverage = () => root.evaluate((node) => getComputedStyle(node.querySelector(".controls")).visibility);
+    assert.equal(await coverage(), "visible");
+    for (const [width, gap] of [[749, 16], [400, 32]]) {
+      await tab.locator("lux-player").evaluate((element, pixels) => {
+        element.style.width = `${pixels}px`;
+        element.style.height = `${Math.round(pixels * 9 / 16)}px`;
+      }, width);
+      await tab.waitForFunction((width) => {
+        const root = globalThis.fixture.element.shadowRoot.querySelector(".root");
+        const menu = root.querySelector(".menu");
+        const small = width < 480;
+        return root.clientWidth === width && root.hasAttribute("data-touch-menu-width")
+          && !root.hasAttribute("data-theme-portrait")
+          && root.hasAttribute("data-width-small") === small
+          && menu.hasAttribute("data-small") === small;
+      }, width);
+      const player = await root.boundingBox();
+      const frame = await menu.boundingBox();
+      assert.equal(player.y + player.height - frame.y - frame.height, gap);
+      assert.equal(await coverage(), "hidden");
     }
   });
 });
@@ -2308,5 +2761,665 @@ test("lets every official theme control be pressed as soon as it starts to show"
       await tab.mouse.click(target.x, target.y);
       assert.equal(await tab.evaluate(() => globalThis.clickedDuringShow), true, `${theme} ${target.control} did not receive click`);
     }
+  });
+});
+
+test("touch, mouse, keyboard and the remote each have one accessible Pause at every width", { skip }, async () => {
+  for (const television of [false, true]) {
+    await withPlayer({
+      context: { hasTouch: true, reducedMotion: "reduce" },
+      settings: { "ui.spatial_navigation": television ? "on" : "off" },
+      playback: { layout: television ? "tv" : "desktop", duration: 180, position: 60 },
+    }, async (tab) => {
+      await tab.evaluate(async () => {
+        const { controlsSection } = await import("/scripts/fake-ui.mjs");
+        globalThis.fixture.ui.update({ controls: controlsSection({ playing: true }),
+          modes: { phase: "playing" } });
+      });
+      const player = tab.locator("lux-player");
+      const root = player.locator(".root");
+      const pause = player.getByRole("button", { name: "Pause", exact: true });
+      const surface = player.locator(".surface");
+      const bar = player.locator('button[data-control="play_pause"]');
+      const centre = player.locator(".centre-play");
+      const activatePause = async (input, width, centreButton, activate) => {
+        await tab.evaluate(() => { globalThis.fixture.ui.calls.length = 0; });
+        await activate();
+        const call = centreButton ? "TOGGLE_PLAY" : "ACTIVATE";
+        const actions = await tab.evaluate((kind) => globalThis.fixture.ui.intents(kind), call);
+        assert.deepEqual(actions, [call], `${input} Pause at ${width}`);
+      };
+      const checkGeometry = async (input, width) => {
+        const { overlaps, covered, clipped } = await root.evaluate((node) => {
+          const shadow = node.getRootNode();
+          const playerBox = shadow.host.getBoundingClientRect();
+          const buttons = [...node.querySelectorAll(".controls button[data-control], .region-host button[data-control], .centre-play")]
+            .map((button) => ({ button, box: button.getBoundingClientRect(), name: button.dataset.control ?? "centre" }))
+            .filter(({ button, box }) => box.width > 0 && !button.disabled && getComputedStyle(button).visibility === "visible");
+          const overlaps = [];
+          const covered = [];
+          const clipped = [];
+          for (const [index, { button, box, name }] of buttons.entries()) {
+            const hit = shadow.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+            if (!button.contains(hit)) covered.push({ name, hit: hit?.className, y: box.top + box.height / 2 });
+            const face = name === "centre" ? box : button.querySelector(".icon").getBoundingClientRect();
+            if (face.left < playerBox.left - .5 || face.right > playerBox.right + .5
+              || face.top < playerBox.top - .5 || face.bottom > playerBox.bottom + .5) {
+              clipped.push({ name, face: face.toJSON(), player: playerBox.toJSON() });
+            }
+            for (const other of buttons.slice(index + 1)) {
+              const mark = other.name === "centre" ? other.box : other.button.querySelector(".icon").getBoundingClientRect();
+              if (Math.min(face.right, mark.right) - Math.max(face.left, mark.left) > .5
+                && Math.min(face.bottom, mark.bottom) - Math.max(face.top, mark.top) > .5) {
+                overlaps.push([name, other.name]);
+              }
+            }
+          }
+          return { overlaps, covered, clipped };
+        });
+        assert.deepEqual(overlaps, [], `${input} overlap at ${width}`);
+        assert.deepEqual(clipped, [], `${input} clipped controls at ${width}`);
+        assert.deepEqual(covered, [], `${input} covered controls at ${width}`);
+      };
+      for (const width of [240, 300, 340, 400, 560, 960]) {
+        await player.evaluate((element, size) => {
+          element.style.width = `${size}px`;
+          element.style.height = `${size * 9 / 16}px`;
+        }, width);
+        await tab.evaluate(() => new Promise((done) =>
+          requestAnimationFrame(() => requestAnimationFrame(done))));
+        const picture = await surface.boundingBox();
+        assert.equal(await root.evaluate((node) => node.clientWidth), width);
+        if (!television) {
+          await tab.touchscreen.tap(picture.x + picture.width / 4, picture.y + 24);
+          assert.equal(await pause.count(), 1, `touch at ${width}`);
+          assert.equal(await centre.isVisible(), width >= 340, `centre at ${width}`);
+          assert.equal(await bar.isVisible(), width < 340, `bar at ${width}`);
+          await checkGeometry("touch", width);
+          await activatePause("touch", width, width >= 340, () => pause.tap());
+          await tab.mouse.move(picture.x + 20, picture.y + 24);
+          await tab.mouse.click(picture.x + 20, picture.y + 24);
+          await checkGeometry("mouse", width);
+          await activatePause("mouse", width, false, () => pause.click());
+        }
+        const input = television ? "TV" : "keyboard";
+        assert.equal(await pause.count(), 1, `${input} at ${width}`);
+        assert.equal(await bar.isVisible(), true);
+        await checkGeometry(input, width);
+        await tab.keyboard.press("Tab");
+        await pause.focus();
+        assert.equal(await root.getAttribute("data-keyboard-focus"), "");
+        const focus = await pause.evaluate((button, white) => {
+          const face = getComputedStyle(button.querySelector(".icon"));
+          return white.includes(face.backgroundColor) || face.outlineStyle === "solid"
+            || getComputedStyle(button).outlineStyle === "solid";
+        }, WHITE_SERIALIZATIONS);
+        assert.ok(focus, `${input} focus at ${width}`);
+        await activatePause(input, width, false, () => tab.keyboard.press("Enter"));
+      }
+    });
+  }
+});
+
+const compactWindows = [[240, 135], [300, 169], [339, 191], [340, 192], [300, 450]];
+const compactLanguages = ["en", "ca", "ar-XB"];
+
+function compactMoment(tab, moment, rtl, code = 1010) {
+  return tab.evaluate(async ({ moment, rtl, code }) => {
+    const { controlsSection, defaultSections } = await import("/scripts/fake-ui.mjs");
+    const { element, ui } = globalThis.fixture;
+    const base = defaultSections({ rtl, layout: ui.section("modes").layout, duration: 600_000_000, position: 228_000_000 });
+    const seek_bar = { ...base.seek_bar, ad: undefined };
+    const modes = { ...base.modes, phase: moment === "paused" ? "paused" : "playing",
+      reconnecting: undefined, notice: undefined };
+    const menu = base.menu;
+    const upNext = moment === "up next" ? { countdown_seconds: 8, label_key: "notice.up_next" } : undefined;
+    element.nextVideo = upNext ? { title: "La pròxima pel·lícula", duration: 600 } : null;
+    element.statsVisible = false;
+    const controls = controlsSection({
+      playing: !["paused", "replay", "up next"].includes(moment),
+      phase: ["replay", "up next"].includes(moment) ? "ended" : "playing", upNext,
+    });
+    if (["replay", "up next"].includes(moment)) {
+      Object.assign(modes, { phase: "ended", up_next: upNext });
+    } else if (moment === "settings") {
+      const choice = (id, label, selected) => ({
+        id, label_key: "menu.literal", label_args: { text: label }, kind: "choice", selected, children: [],
+      });
+      Object.assign(menu, { open: true, root: { children: [
+        { id: "quality", label_key: "menu.quality", kind: "submenu",
+          children: [{ ...choice("quality:auto", "Auto", true), video: { height: 1440 } },
+            choice("v0", "1440p", false)] },
+        { id: "audio", label_key: "menu.audio", kind: "submenu",
+          children: [choice("a0", "Català", true)] },
+      ] } });
+    } else if (moment === "loading" || moment === "reconnecting") {
+      Object.assign(modes, { phase: "buffering", spinner: true,
+        reconnecting: moment === "reconnecting" ? { attempt: 2, attempts: 3 } : undefined });
+    } else if (moment === "notice") {
+      modes.notice = { code: 0, sequence: 1, kind: "connection_lost" };
+    } else if (moment === "error" || moment === "error details") {
+      modes.phase = "error";
+      modes.error = { code, retryable: true, details: { open: moment === "error details",
+        rows: Array.from({ length: 12 }, (_, i) => ({
+          label_key: i % 2 ? "error.detail.reason" : "error.detail.name",
+          value: "Server is temporarily unable to serve the request", limit: 0,
+        })),
+      } };
+    } else if (moment === "muted ad" || moment === "ad") {
+      Object.assign(modes.ad, { active: true, skip: "available", phase: "playing" });
+      seek_bar.ad = { position_us: 6_000_000, duration_us: 15_000_000, anchor_us: 0, rate: 0 };
+      for (const item of controls.items) {
+        if (["seek_bar", "settings", "ad_learn_more", "skip_ad", "mute"].includes(item.name)) {
+          const visible = !["seek_bar", "settings"].includes(item.name)
+            && (item.name !== "mute" || moment === "muted ad");
+          Object.assign(item, { visible, enabled: visible, focusable: visible });
+          if (item.name === "mute") {
+            Object.assign(item, { label_key: "control.unmute", icon_token: "icon.volume_off" });
+          }
+        }
+      }
+    }
+    ui.update({ modes, controls, menu, seek_bar });
+    element.statsVisible = moment === "statistics";
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  }, { moment, rtl, code });
+}
+
+async function compactMeasurements(tab, selectors) {
+  return tab.evaluate((selectors) => {
+    const { element } = globalThis.fixture;
+    const root = element.shadowRoot.querySelector(".root");
+    const frame = root.getBoundingClientRect();
+    const measured = {};
+    for (const selector of selectors) {
+      const node = root.querySelector(selector);
+      if (!node) continue;
+      const box = node.getBoundingClientRect();
+      const style = getComputedStyle(node);
+      measured[selector] = {
+        visible: box.width > 0 && box.height > 0 && style.visibility === "visible" && Number(style.opacity) > 0,
+        top: box.top - frame.top, bottom: frame.bottom - box.bottom,
+        left: box.left - frame.left, right: frame.right - box.right,
+        x: box.x + box.width / 2, y: box.y + box.height / 2,
+        width: box.width, height: box.height, font: style.fontSize, opacity: Number(style.opacity),
+      };
+    }
+    return { nodes: measured, width: frame.width, height: frame.height };
+  }, selectors);
+}
+
+function compactControlsFit(boxes, context) {
+  for (const [index, box] of boxes.entries()) {
+    insideCompactPlayer(box, context);
+    for (const other of boxes.slice(0, index)) {
+      const overlap = Math.abs(box.x - other.x) < (box.width + other.width) / 2 - 0.5
+        && Math.abs(box.y - other.y) < (box.height + other.height) / 2 - 0.5;
+      assert.equal(overlap, false, `${context} ${JSON.stringify({ box, other })}`);
+    }
+  }
+}
+
+function insideCompactPlayer(box, context) {
+  assert.ok(box?.visible, context);
+  for (const edge of ["top", "bottom", "left", "right"]) {
+    assert.ok(box[edge] >= -0.5, `${context} ${edge} ${JSON.stringify(box)}`);
+  }
+}
+
+const pauseWidths = [...compactWindows.slice(0, 4), [400, 225], [560, 315], [960, 540]];
+const COMPACT_SEEK = ".seekbar";
+const COMPACT_CENTRE = '[data-control="replay_centre"]';
+const COMPACT_PLAY = '.controls [data-control="play_pause"]';
+
+for (const theme of OFFICIAL) {
+  test(`pause and focus across player widths in ${theme.split(".").at(-1)}`, { skip }, async () => {
+    for (const television of [false, true]) {
+      await withPlayer({
+        context: { hasTouch: !television, reducedMotion: "reduce" },
+        settings: { "ui.theme.id": theme, "ui.spatial_navigation": television ? "on" : "off" },
+        playback: { layout: television ? "tv" : "desktop", duration: 600, position: 228 },
+      }, async (tab) => {
+        await tab.addStyleTag({ url: `${origin}/design-tokens.css` });
+        const root = tab.locator("lux-player .root");
+        const pause = tab.getByRole("button", { name: "Pause", exact: true });
+        const bar = root.locator(COMPACT_PLAY);
+        const centre = root.locator(".centre-play");
+        const activatePause = async (activate, where) => {
+          await tab.evaluate(() => { globalThis.fixture.ui.calls.length = 0; });
+          await activate();
+          const activated = await tab.evaluate(() => globalThis.fixture.ui.calls.some(
+            ([kind, name, options]) => kind === "dispatch" &&
+              (name === "TOGGLE_PLAY" || (name === "ACTIVATE" && options.argument === 1))));
+          assert.ok(activated, where);
+        };
+        for (const [width, height] of pauseWidths) {
+          await tab.locator("lux-player").evaluate((node, [width, height]) => {
+            node.style.width = `${width}px`;
+            node.style.height = `${height}px`;
+          }, [width, height]);
+          await compactMoment(tab, "playing", false);
+          await root.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+          assert.equal(await root.evaluate((node) => node.clientWidth), width);
+          assert.equal(await root.getAttribute("data-compact-player") !== null, width < 340);
+          const frame = await root.boundingBox();
+          const checkPause = async (input, touchCentre, loading = false) => {
+            const where = `${width} px by ${input}`;
+            assert.equal(await pause.count(), 1, where);
+            assert.equal(await bar.isVisible(), !touchCentre, where);
+            const centreVisible = await centre.isVisible();
+            if (!loading || touchCentre) assert.equal(centreVisible, touchCentre, where);
+            if (loading && centreVisible) {
+              const face = await centre.evaluate((node) => ({
+                icon: getComputedStyle(node.querySelector(".icon")).opacity,
+                accessible: node.getAttribute("aria-hidden") === "false",
+                pointable: getComputedStyle(node).pointerEvents !== "none",
+              }));
+              assert.deepEqual(face, { icon: "0", accessible: touchCentre, pointable: touchCentre }, where);
+            }
+            const failure = await pause.evaluate((button, byPointer) => {
+              const shadow = button.getRootNode();
+              const frame = shadow.querySelector(".root").getBoundingClientRect();
+              const box = button.getBoundingClientRect();
+              if (box.left < frame.left - 0.5 || box.top < frame.top - 0.5 ||
+                  box.right > frame.right + 0.5 || box.bottom > frame.bottom + 0.5) return "outside the player";
+              if (byPointer) {
+                const hit = shadow.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+                if (!button.contains(hit)) return `covered by ${hit?.outerHTML.slice(0, 160)}`;
+              }
+              const icons = [...shadow.querySelectorAll(":is(.controls, .region-host) button[data-control] .icon")];
+              if (button.matches(".centre-play")) icons.push(button);
+              const visible = [];
+              for (const icon of icons) {
+                const face = icon.getBoundingClientRect();
+                if (!face.width || !face.height || getComputedStyle(icon).visibility !== "visible") continue;
+                const name = icon.closest("button").dataset.control ?? "centre";
+                if (face.left < frame.left - 0.5 || face.top < frame.top - 0.5 ||
+                    face.right > frame.right + 0.5 || face.bottom > frame.bottom + 0.5) return `${name} outside the player`;
+                for (const [otherName, other] of visible) {
+                  if (face.left < other.right - 0.5 && face.right > other.left + 0.5 &&
+                      face.top < other.bottom - 0.5 && face.bottom > other.top + 0.5) return `${name} overlaps ${otherName}`;
+                }
+                visible.push([name, face]);
+              }
+              return null;
+            }, input === "touch" || input === "mouse");
+            assert.equal(failure, null, where);
+          };
+          if (!television) {
+            await tab.touchscreen.tap(frame.x + 24, frame.y + 24);
+            await checkPause("touch", width >= 340);
+            await compactMoment(tab, "loading", false);
+            await checkPause("touch", width >= 340, true);
+            await activatePause(() => pause.tap(), `touch Pause while loading at ${width} px`);
+            await compactMoment(tab, "paused", false);
+            const play = tab.getByRole("button", { name: "Play", exact: true });
+            assert.equal(await play.count(), 1, `touch Play at ${width} px`);
+            assert.equal(await bar.isVisible(), width < 340);
+            assert.equal(await centre.isVisible(), width >= 340);
+            await activatePause(() => play.tap(), `touch Play at ${width} px`);
+            await compactMoment(tab, "playing", false);
+            await tab.mouse.click(frame.x + 20, frame.y + 24);
+            await checkPause("mouse", false);
+            await compactMoment(tab, "loading", false);
+            await checkPause("mouse", false, true);
+            await activatePause(() => pause.click(), `mouse Pause while loading at ${width} px`);
+            await compactMoment(tab, "playing", false);
+          }
+          await bar.focus();
+          if (television) {
+            await tab.keyboard.press("ArrowRight");
+            assert.ok(await tab.evaluate(() => globalThis.fixture.ui.calls.some(
+              ([kind, name]) => (kind === "key" && name === "ArrowRight") || name === "NAVIGATE")));
+          } else {
+            await tab.keyboard.press("Tab");
+            await tab.keyboard.press("Shift+Tab");
+          }
+          await checkPause(television ? "TV" : "keyboard", false);
+          assert.equal(await root.getAttribute("data-keyboard-focus"), "");
+          const missingFocus = await root.evaluate((node, white) => {
+            const shadow = node.getRootNode();
+            const original = shadow.activeElement;
+            const buttons = [...node.querySelectorAll(":is(.controls, .region-host) button[data-control]")];
+            const missing = [];
+            for (const button of buttons) {
+              if (button.disabled || button.closest("[hidden], [inert], .parked") ||
+                  !button.getClientRects().length || getComputedStyle(button).visibility !== "visible") continue;
+              button.focus({ preventScroll: true });
+              const face = getComputedStyle(button.querySelector(".icon") ?? button);
+              const body = getComputedStyle(button);
+              if (shadow.activeElement !== button || ![face, body].some((style) =>
+                white.includes(style.backgroundColor) || style.outlineStyle === "solid")) {
+                missing.push(button.dataset.control);
+              }
+            }
+            original?.focus({ preventScroll: true });
+            return missing;
+          }, WHITE_SERIALIZATIONS);
+          assert.deepEqual(missingFocus, [], `focus at ${width} px by ${television ? "TV" : "keyboard"}`);
+          await compactMoment(tab, "loading", false);
+          await checkPause(television ? "TV" : "keyboard", false, true);
+          await activatePause(() => bar.press("Enter"), `Pause by key while loading at ${width} px`);
+          if (!television && width < 340) {
+            await compactMoment(tab, "notice", false);
+            const lines = await root.locator(".notice-text").evaluate((node) => {
+              const range = document.createRange();
+              range.selectNodeContents(node);
+              return new Set([...range.getClientRects()].map(({ top }) => top)).size;
+            });
+            assert.ok(lines > 0 && lines <= 2, `English notice at ${width} px has ${lines} lines`);
+            if (theme.endsWith(".beam")) {
+              const player = tab.locator("lux-player");
+              await player.evaluate((node) => { node.lang = "ca"; });
+              await compactMoment(tab, "error", false, 4001);
+              const offsets = await root.locator(".error-title").evaluate((node) => {
+                const range = document.createRange();
+                range.selectNodeContents(node);
+                const frame = node.getRootNode().querySelector(".root").getBoundingClientRect();
+                return [...range.getClientRects()].map((line) =>
+                  line.left + line.width / 2 - (frame.left + frame.width / 2));
+              });
+              if (width === 240) assert.equal(offsets.length, 2);
+              assert.ok(offsets.every((offset) => Math.abs(offset) <= 0.5), `Beam title at ${width} px`);
+              await player.evaluate((node) => { node.lang = "en"; });
+            }
+          }
+        }
+      });
+    }
+  });
+}
+
+for (const theme of OFFICIAL) {
+  test(`compact playback moments in ${theme.split(".").at(-1)}`, { skip }, async () => {
+    await withPlayer({
+      size: { width: 240, height: 135 }, context: { hasTouch: true, reducedMotion: "reduce" },
+      settings: { "ui.theme.id": theme, "ui.scroll_on_line": "both" },
+      playback: { layout: "desktop", duration: 600, position: 228 },
+    }, async (tab) => {
+      const root = tab.locator("lux-player .root");
+      const session = await tab.context().newCDPSession(tab);
+      const endTouch = () => session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      for (const [width, height] of compactWindows) {
+        const compact = width < 340 && height <= width;
+        for (const lang of compactLanguages) {
+          const rtl = lang === "ar-XB";
+          await tab.evaluate(({ width, height, lang }) => {
+            const { element } = globalThis.fixture;
+            element.lang = lang;
+            element.style.width = `${width}px`;
+            element.style.height = `${height}px`;
+          }, { width, height, lang });
+          await tab.waitForFunction(({ width, height }) => {
+            const root = globalThis.fixture.element.shadowRoot.querySelector(".root");
+            return root.clientWidth === width && root.clientHeight === height &&
+              root.hasAttribute("data-compact-player") === (width < 340 && height <= width);
+          }, { width, height });
+          for (const touch of [false, true]) {
+            const at = `${width}x${height}, ${lang}, ${touch ? "touch" : "mouse"}`;
+            await compactMoment(tab, "playing", rtl);
+            const frame = await root.boundingBox();
+            if (touch) {
+              await tab.touchscreen.tap(frame.x + 24, frame.y + 24);
+            } else {
+              await tab.mouse.move(frame.x + 20, frame.y + 24);
+              await tab.mouse.click(frame.x + 20, frame.y + 24);
+            }
+            assert.equal(await root.getAttribute("data-touch-input") !== null, touch, at);
+            const [settings, fullscreen] = ['[data-control="settings"]', '.controls [data-control="fullscreen"]'];
+            await compactMoment(tab, "replay", rtl);
+            let { nodes, height: actualHeight } = await compactMeasurements(tab,
+              [COMPACT_CENTRE, COMPACT_PLAY, COMPACT_SEEK, settings, fullscreen]);
+            if (compact) {
+              assert.equal(nodes[COMPACT_SEEK].opacity, 0, at);
+              assert.equal(nodes[COMPACT_PLAY].visible, false, at);
+              insideCompactPlayer(nodes[COMPACT_CENTRE], at);
+              assert.ok(Math.abs(nodes[COMPACT_CENTRE].top + nodes[COMPACT_CENTRE].height / 2 - actualHeight / 2) <= 0.5, at);
+              compactControlsFit([nodes[COMPACT_CENTRE], nodes[settings], nodes[fullscreen]], at);
+              if (await root.getAttribute("data-control-glass") !== null) {
+                const panel = await root.locator('.controls .region[data-region="bottom"]').evaluate((node) => {
+                  const style = getComputedStyle(node);
+                  const layers = [...node.querySelectorAll(":scope > :is(.glass, .region-backdrop)")];
+                  return [style.backgroundColor, style.backgroundImage, style.boxShadow, style.backdropFilter,
+                    layers.every((layer) => getComputedStyle(layer).display === "none")];
+                });
+                assert.deepEqual(panel, ["rgba(0, 0, 0, 0)", "none", "none", "none", true], at);
+              }
+              const seek = nodes[COMPACT_SEEK];
+              await tab.evaluate(() => { globalThis.fixture.ui.calls.length = 0; });
+              if (touch) {
+                await session.send("Input.dispatchTouchEvent", {
+                  type: "touchStart", touchPoints: [{ x: seek.x, y: seek.y }],
+                });
+                await session.send("Input.dispatchTouchEvent", {
+                  type: "touchMove", touchPoints: [{ x: seek.x + 12, y: seek.y }],
+                });
+                await endTouch();
+              } else {
+                await tab.mouse.move(seek.x, seek.y);
+                await tab.mouse.wheel(0, 60);
+                await tab.mouse.down();
+                await tab.mouse.move(seek.x + 12, seek.y);
+                await tab.mouse.up();
+              }
+              const calls = await tab.evaluate(() => globalThis.fixture.ui.calls);
+              assert.equal(calls.some((row) => /^(SEEK|SCRUB)/.test(row[1])), false, at);
+            } else {
+              assert.notEqual(await root.getAttribute("data-ending-line-hidden"), "", at);
+            }
+            await compactMoment(tab, "up next", rtl);
+            ({ nodes } = await compactMeasurements(tab, [".up-next", COMPACT_PLAY, COMPACT_SEEK]));
+            if (compact) {
+              assert.equal(nodes[".up-next"].bottom, 44, at);
+              assert.equal(nodes[COMPACT_SEEK].opacity, 0, at);
+              insideCompactPlayer(nodes[COMPACT_PLAY], at);
+            }
+            await compactMoment(tab, "statistics", rtl);
+            const stats = await root.locator(".stats").evaluate((panel) => {
+              const rows = [...panel.querySelectorAll(".stats-row")];
+              const style = getComputedStyle(panel);
+              const before = panel.scrollTop;
+              panel.scrollTop += 30;
+              return {
+                font: style.fontSize, direction: style.direction, padding: [style.paddingTop, style.paddingLeft],
+                column: getComputedStyle(rows[0]).gridTemplateColumns.split(" ")[0],
+                spaces: rows.map((row) => getComputedStyle(row).paddingInlineEnd),
+                scrolled: panel.scrollTop > before,
+                overflow: panel.scrollWidth > panel.clientWidth,
+              };
+            });
+            if (height <= width) {
+              assert.equal(stats.font, "12px", at);
+              assert.equal(stats.scrolled, true, at);
+              assert.equal(stats.overflow, false, at);
+            }
+            if (compact) {
+              assert.deepEqual([stats.direction, stats.padding, stats.column], [rtl ? "rtl" : "ltr", ["10px", "12px"], "86px"], at);
+              assert.deepEqual(stats.spaces, stats.spaces.map((_, index) => index < 3 ? "28px" : "0px"), at);
+            }
+            await compactMoment(tab, "settings", rtl);
+            const menu = root.locator(".menu");
+            if (compact && await menu.getAttribute("data-menu-style") === "list") {
+              const fit = await menu.locator(".menu-options").evaluate((node) => {
+                const category = node.previousElementSibling;
+                const style = getComputedStyle(category);
+                const width = category.getBoundingClientRect().width
+                  - parseFloat(style.paddingInlineStart) - parseFloat(style.paddingInlineEnd);
+                const option = node.querySelector(".menu-label");
+                return [width, option.scrollWidth - option.clientWidth];
+              });
+              assert.ok(fit[0] <= 90 && fit[1] <= 1, `${at} ${fit}`);
+            }
+            if (compact && ["sheet", "drawer"].includes(await menu.getAttribute("data-menu-style"))) {
+              ({ nodes } = await compactMeasurements(tab, [".menu-title", ".menu-close"]));
+              assert.ok(Math.abs(nodes[".menu-title"].y - nodes[".menu-close"].y) <= 0.5, at);
+              const quality = menu.locator(":is(.menu-quality, .menu-quality-line) .menu-lab");
+              assert.equal(await quality.evaluate((node) => getComputedStyle(node).fontSize), "11px", at);
+            }
+
+            for (const [moment, selector] of [["loading", ".spinner"], ["reconnecting", ".reconnecting"], ["notice", ".notice"]]) {
+              await compactMoment(tab, moment, rtl);
+              ({ nodes } = await compactMeasurements(tab, [selector, ".spinner"]));
+              if (compact) {
+                insideCompactPlayer(nodes[selector], `${at} ${moment}`);
+                assert.equal(await root.locator(".captions").evaluate((node) => getComputedStyle(node).visibility), "hidden", at);
+                if (moment === "notice") {
+                  assert.equal(await root.locator(".notice-close").isVisible(), false, at);
+                  assert.equal(await root.locator(".notice > .icon").isVisible(), false, at);
+                }
+                if (moment === "reconnecting") {
+                  if (await root.getAttribute("data-compact-reconnect-in-bar") !== null) {
+                    const inset = theme === DAYLIGHT ? 14 : 22;
+                    assert.equal(nodes[selector].bottom, inset, at);
+                  } else {
+                    const disc = await root.getAttribute("data-ring-disc") !== null;
+                    const middle = nodes[".spinner"].top + nodes[".spinner"].height / 2;
+                    assert.ok(Math.abs(nodes[selector].top - middle - (disc ? 24 : 20)) <= 0.5, at);
+                  }
+                }
+              } else {
+                const unchanged = await root.evaluate((node, selector) => {
+                  const bounds = () => node.querySelector(selector).getBoundingClientRect().toJSON();
+                  const before = bounds();
+                  node.removeAttribute("data-compact-messages");
+                  const after = bounds();
+                  node.setAttribute("data-compact-messages", "");
+                  return JSON.stringify(before) === JSON.stringify(after);
+                }, selector);
+                assert.equal(unchanged, true, `${at} ${moment}`);
+              }
+            }
+            await compactMoment(tab, "error details", rtl);
+            const details = await root.locator(".error").evaluate((panel) => {
+              const back = panel.querySelector(".error-back");
+              const y = back.getBoundingClientRect().y;
+              panel.scrollTop = panel.scrollHeight;
+              const fade = getComputedStyle(panel.querySelector(".error-body"), "::after");
+              return { y, after: back.getBoundingClientRect().y, scrolled: panel.scrollTop > 0,
+                fade: fade.backgroundImage, overlap: fade.marginBlockStart };
+            });
+            if (compact) {
+              assert.equal(details.scrolled, true, at);
+              assert.equal(details.y, details.after, at);
+              assert.match(details.fade, /linear-gradient/, at);
+              assert.equal(details.overlap, "-22px", at);
+              await compactMoment(tab, "error", rtl);
+              assert.equal(await root.locator(".error").evaluate((panel) => panel.scrollTop), 0, at);
+              if (theme.endsWith(".beam")) {
+                ({ nodes } = await compactMeasurements(tab, [".error-title"]));
+                insideCompactPlayer(nodes[".error-title"], at);
+                assert.equal(await root.locator(".error-title").evaluate((node) => getComputedStyle(node).textAlign), "center", at);
+              }
+            }
+
+            const adControls = [COMPACT_PLAY, '.controls [data-control="ad_learn_more"]', '.controls [data-control="skip_ad"]', fullscreen];
+            let muted;
+            for (const moment of ["muted ad", "ad"]) {
+              await compactMoment(tab, moment, rtl);
+              ({ nodes } = await compactMeasurements(tab, [...adControls, ".ad-container"]));
+              if (compact) {
+                compactControlsFit(adControls.map((selector) => nodes[selector]), `${at} ${moment}`);
+                const creative = nodes[".ad-container"];
+                assert.ok(creative.height > 0 && adControls.every((selector) =>
+                  nodes[selector].top >= creative.top + creative.height - 0.5), `${at} ${moment} covers the ad`);
+                const spacing = await root.evaluate((node) => ({
+                  glass: node.hasAttribute("data-control-glass"),
+                  side: node.style.getPropertyValue("--ad-bar-side"),
+                  gap: node.style.getPropertyValue("--ad-bar-button-gap"),
+                }));
+                if (spacing.glass) assert.equal(spacing.side, "8px", at);
+                if (touch || spacing.glass) assert.equal(spacing.gap, touch ? "8px" : "7px", at);
+                assert.ok(adControls.every((selector) => Math.abs(nodes[selector].y - nodes[COMPACT_PLAY].y) <= 0.5), at);
+                assert.equal(await root.locator('[data-control="skip_ad"] .icon').isVisible(), false, at);
+                if (muted !== undefined) assert.equal(nodes[adControls[2]].x, muted, at);
+                muted = nodes[adControls[2]].x;
+              }
+            }
+            await compactMoment(tab, "playing", rtl);
+            if (touch) {
+              const track = await root.locator(".seekbar .track").boundingBox();
+              await session.send("Input.dispatchTouchEvent", {
+                type: "touchStart", touchPoints: [{ x: track.x + track.width / 2, y: track.y + track.height / 2 }],
+              });
+              if (compact && /\.(laser|beam)$/.test(theme)) {
+                assert.equal(await root.locator(".captions").evaluate((node) => getComputedStyle(node).visibility), "hidden", at);
+              }
+              await endTouch();
+              assert.equal(await root.getAttribute("data-ending-line-hidden"), null, at);
+            }
+          }
+        }
+      }
+    });
+  });
+}
+
+test("compact Replay keeps the television button and follows the motion preference", { skip }, async () => {
+  for (const television of [false, true]) {
+    await withPlayer({
+      size: { width: 300, height: 169 }, context: { reducedMotion: "no-preference" },
+      settings: { "ui.theme.id": "cat.lux.theme.opal", "ui.spatial_navigation": television ? "on" : "off" },
+      playback: { layout: television ? "tv" : "desktop", duration: 600, position: 228 },
+    }, async (tab) => {
+      const root = tab.locator("lux-player .root");
+      const seek = root.locator(COMPACT_SEEK);
+      await compactMoment(tab, "replay", false);
+      assert.equal(await seek.evaluate((node) => getComputedStyle(node).transitionDuration), "0.2s");
+      assert.equal(await seek.evaluate((node) => getComputedStyle(node).transitionTimingFunction), "ease");
+      await tab.waitForFunction(() => {
+        const seek = globalThis.fixture.element.shadowRoot.querySelector(".seekbar");
+        return getComputedStyle(seek).opacity === "0";
+      });
+      const { nodes } = await compactMeasurements(tab, [COMPACT_PLAY]);
+      assert.equal(nodes[COMPACT_PLAY].visible, television);
+      assert.equal(await seek.evaluate((node) => node.inert), true);
+      assert.equal(await root.locator('.region[data-region="bottom"]').evaluate((node) => getComputedStyle(node).backgroundColor),
+        "rgba(0, 0, 0, 0)");
+      await compactMoment(tab, "playing", false);
+      await tab.waitForFunction(() => {
+        const seek = globalThis.fixture.element.shadowRoot.querySelector(".seekbar");
+        return getComputedStyle(seek).opacity === "1";
+      });
+      assert.equal(await seek.evaluate((node) => node.inert), false);
+      await tab.emulateMedia({ reducedMotion: "reduce" });
+      assert.equal(await seek.evaluate((node) => getComputedStyle(node).transitionDuration), "0s");
+    });
+  }
+});
+
+test("compact statistics scroll with a wheel and a finger", { skip }, async () => {
+  await withPlayer({
+    size: { width: 240, height: 135 }, context: { hasTouch: true, reducedMotion: "reduce" },
+    settings: { "ui.theme.id": LASER },
+    playback: { layout: "desktop", duration: 600, position: 228 },
+  }, async (tab) => {
+    const player = tab.locator("lux-player");
+    const stats = player.locator(".stats");
+    await compactMoment(tab, "statistics", false);
+    let box = await stats.boundingBox();
+    await tab.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await tab.mouse.wheel(0, 60);
+    await tab.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector(".stats").scrollTop > 0);
+
+    await compactMoment(tab, "playing", false);
+    const frame = await player.boundingBox();
+    await tab.touchscreen.tap(frame.x + 24, frame.y + 24);
+    await compactMoment(tab, "statistics", false);
+    await stats.evaluate((panel) => { panel.scrollTop = 0; });
+    box = await stats.boundingBox();
+    const session = await tab.context().newCDPSession(tab);
+    await session.send("Input.synthesizeScrollGesture", {
+      x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height * 0.85),
+      yDistance: -Math.round(box.height * 0.65), gestureSourceType: "touch", preventFling: true,
+    });
+    const result = await stats.evaluate((panel) => {
+      const box = panel.getBoundingClientRect();
+      return {
+        scroll: panel.scrollTop, height: panel.clientHeight, content: panel.scrollHeight,
+        touch: getComputedStyle(panel).touchAction, overflow: getComputedStyle(panel).overflowY,
+        hit: panel.getRootNode().elementFromPoint(box.x + box.width / 2, box.y + box.height * 0.85)?.className,
+      };
+    });
+    assert.ok(result.scroll > 0, JSON.stringify(result));
   });
 });

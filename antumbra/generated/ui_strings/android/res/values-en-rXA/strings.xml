@@ -16,6 +16,7 @@
   <string name="control_cancel" formatted="false">[Çáñçél ~~~]</string>
   <string name="control_fullscreen" formatted="false">[Fúll sçrééñ ~~~]</string>
   <string name="control_go_live" formatted="false">[Gó tó lívé ~~~]</string>
+  <string name="control_hdr" formatted="false">[HDR ~~~]</string>
   <string name="control_live" formatted="false">[LÍVÉ ~~~]</string>
   <string name="control_mute" formatted="false">[Múté ~~~]</string>
   <string name="control_pause" formatted="false">[Páúsé ~~~]</string>
@@ -70,6 +71,8 @@
   <string name="menu_codec" formatted="false">[Çódéç ~~~]</string>
   <string name="menu_literal" formatted="false">[{text} ~~~]</string>
   <string name="menu_picture" formatted="false">[Píçtúré ~~~]</string>
+  <string name="menu_plugin_correct" formatted="false">[Çórréçt ~~~]</string>
+  <string name="menu_plugin_wrong" formatted="false">[Íñçórréçt ~~~]</string>
   <string name="menu_quality" formatted="false">[Qúálítý ~~~]</string>
   <string name="menu_quality_auto" formatted="false">[Áútó ~~~]</string>
   <string name="menu_quality_auto_now" formatted="false">[Áútó, {value} ~~~]</string>

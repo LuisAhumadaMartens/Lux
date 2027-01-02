@@ -8,6 +8,7 @@ const SMALL = Object.freeze({
   font: 14, "row-gap": 1, "row-y": 3, gap: 18, "pad-y": 12, "pad-start": 14, "pad-end": 44,
   width: 140, "min-height": 0, "close-end": 10, "close-top": 8,
 });
+const NARROW = Object.freeze({ gap: 4, "pad-start": 4, "pad-end": 4, "category-max": 90 });
 const PORTRAIT = Object.freeze({ gap: 20, "pad-start": 20, "pad-end": 20, width: 140 });
 const TOUCH = Object.freeze({ "row-y": 9 });
 const SMALL_TOUCH = Object.freeze({ "row-y": 8 });
@@ -70,11 +71,21 @@ ${ROOT} > .menu-scroll {
   gap: var(--menu-list-gap);
   overflow: hidden;
 }
+${ROOT}[data-list-narrow] > .menu-scroll {
+  justify-content: flex-start;
+}
+${ROOT}[data-list-narrow] ul:not(.menu-options):has(+ .menu-options) {
+  box-sizing: content-box;
+  flex: none;
+  max-width: var(--menu-list-category-max);
+}
+${ROOT}[data-list-narrow] .menu-options {
+  flex: 1;
+  width: auto;
+  margin-inline-end: calc(var(--menu-list-inset) * -1);
+}
 ${ROOT}[hidden] {
   display: none;
-}
-.controls[dir="rtl"] + ${SELECTOR} {
-  direction: rtl;
 }
 ${SELECTOR} ul {
   display: grid;
@@ -114,7 +125,7 @@ ${SELECTOR}[data-plugin] .menu-back .icon {
   width: var(--menu-list-close-icon);
   height: var(--menu-list-close-icon);
 }
-.controls[dir="rtl"] + ${SELECTOR} .menu-back .icon {
+${SELECTOR}[dir="rtl"] .menu-back .icon {
   transform: scaleX(-1);
 }
 ${SELECTOR} .menu-options {
@@ -143,13 +154,13 @@ ${ROOT} :is([role^="menuitem"], .menu-back) {
   text-align: start;
   white-space: nowrap;
 }
-${ROOT} [role="menuitem"]:not([data-index]) {
+${ROOT} :where(ul:has(+ .menu-options)) > [role^="menuitem"] {
   position: relative;
   justify-content: flex-end;
   max-width: 100%;
   opacity: .62;
 }
-${ROOT} [role="menuitem"]:not([data-index])::before {
+${ROOT} :where(ul:has(+ .menu-options)) > [role^="menuitem"]::before {
   content: "";
   position: absolute;
   inset: 0;
@@ -224,7 +235,7 @@ ${SELECTOR} .menu-past {
 .root:not([data-ad]):has(${SELECTOR}:not([hidden], [inert])) :is(.controls, .region-host, .captions, .minimal-chrome) {
   visibility: hidden;
 }
-${TV} [data-highlighted] {
+${TV} [data-highlighted]:focus-visible {
   outline: none;
   background: var(--menu-list-focus-fill);
   color: var(--menu-list-focus-ink);
@@ -234,22 +245,24 @@ ${TV} [data-highlighted] {
 ${TV} [data-shown]:not([data-highlighted]) {
   background: var(--menu-list-shown-fill);
 }
-${TV} [data-highlighted] .menu-dot {
+${TV} [data-highlighted]:focus-visible .menu-dot {
   color: var(--menu-list-focus-ink);
 }
-${TV} [data-highlighted][aria-checked="true"] .menu-dot {
+${TV} [data-highlighted]:focus-visible[aria-checked="true"] .menu-dot {
   background: var(--menu-list-focus-ink);
 }`;
 
-export function listSizes({ tv, touch, portrait, small }) {
+export function listSizes({ tv, touch, portrait, small, narrow }) {
   const compact = small && !portrait;
   const sizes = { ...WIDE, ...(compact ? SMALL : {}), ...(portrait ? PORTRAIT : {}) };
   if (tv) Object.assign(sizes, TELEVISION);
   else if (touch) Object.assign(sizes, compact ? SMALL_TOUCH : TOUCH);
+  if (narrow && !portrait) Object.assign(sizes, NARROW);
   return sizes;
 }
 
 export function applyListMenu(node, context) {
+  node.toggleAttribute("data-list-narrow", context.narrow && !context.portrait);
   for (const [name, value] of Object.entries(listSizes(context))) {
     node.style.setProperty(`--menu-list-${name}`, `${value}px`);
   }

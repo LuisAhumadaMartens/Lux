@@ -11,6 +11,7 @@
 #include "absl/strings/str_cat.h"
 #include "absl/strings/str_join.h"
 #include "lux/desktop_ui/animation.h"
+#include "lux/desktop_ui/compact_player.h"
 #include "lux/desktop_ui/error_style.h"
 #include "lux/desktop_ui/layout.h"
 #include "lux/desktop_ui/notice_style.h"
@@ -165,7 +166,10 @@ RowsBox BoxFor(const ErrorDetailsInput& input, const Metrics& metrics) {
   const float viewport = input.layout->viewport.width;
   RowsBox box;
   if (metrics.page) {
-    box.width = std::max(0.0F, viewport - (2 * input.size.padding));
+    const bool compact = input.layout->view_model->modes.compact_messages &&
+                         IsNarrowLandscape(input.layout->viewport);
+    box.width = std::max(0.0F, viewport - (2 * (compact ? kCompactDetailsInset
+                                                        : input.size.padding)));
     return box;
   }
   switch (input.style) {
@@ -315,6 +319,10 @@ std::vector<Action> Actions(std::optional<ErrorButton> retry,
                                            .text = std::move(label)},
                      .width = width,
                      .height = height});
+  if (actions.size() == 2 &&
+      !input.layout->view_model->modes.main_action_at_start) {
+    std::ranges::reverse(actions);
+  }
   return actions;
 }
 
@@ -481,8 +489,11 @@ void ArrangePage(ErrorLayout& error, const ErrorDetailsInput& input,
   const TextShaper& shaper = *input.layout->shaper;
   const StringCatalogue& catalogue = *input.layout->catalogue;
   const FontMetrics font = shaper.Metrics();
-  const float head = metrics.short_page ? kErrorDetailsPageShortHeadHeight
-                                        : kErrorDetailsPageHeadHeight;
+  const bool compact = input.layout->view_model->modes.compact_messages &&
+                       IsNarrowLandscape(input.layout->viewport);
+  const float head = compact              ? kCompactDetailsHeading
+                     : metrics.short_page ? kErrorDetailsPageShortHeadHeight
+                                          : kErrorDetailsPageHeadHeight;
   TextBlock heading =
       MakeBlock(shaper, catalogue, catalogue.Resolve("error.details_title", {}),
                 metrics.short_page ? kErrorDetailsPageShortHeadSize
@@ -491,7 +502,8 @@ void ArrangePage(ErrorLayout& error, const ErrorDetailsInput& input,
       kErrorDetailsPageIconSize + kErrorDetailsPageHeadGap + Width(heading);
   const float column_width =
       std::min(std::max({box.width, heading_width, Width(*copy.text)}),
-               std::max(0.0F, width - (2 * input.size.padding)));
+               std::max(0.0F, width - (2 * (compact ? kCompactDetailsInset
+                                                    : input.size.padding))));
   box.width = column_width;
   const float code_height = LineHeight(font, copy.text->font_size);
   const float code_gap = kErrorDetailsPageGap + kErrorDetailsPageCodeMargin;
@@ -500,7 +512,7 @@ void ArrangePage(ErrorLayout& error, const ErrorDetailsInput& input,
   const Column column{.x = (width - column_width) / 2,
                       .width = column_width,
                       .align = Align::kStart};
-  float top = std::max(0.0F, (height - total) / 2);
+  float top = compact ? 0.0F : std::max(0.0F, (height - total) / 2);
   const float icon_x = Place(column, kErrorDetailsPageIconSize, error.rtl);
   const Rect icon{icon_x, top + ((head - kErrorDetailsPageIconSize) / 2),
                   kErrorDetailsPageIconSize, kErrorDetailsPageIconSize};
@@ -509,17 +521,32 @@ void ArrangePage(ErrorLayout& error, const ErrorDetailsInput& input,
                 : icon.Right() + kErrorDetailsPageHeadGap;
   heading.origin = {heading_x, BaselineIn(font, heading.font_size, top, head)};
   error.details->heading = std::move(heading);
+  const Rect back = icon.Inflated(kErrorDetailsPageBackInset);
   error.buttons.push_back(
       ErrorButton{.action = ErrorAction::kBack,
-                  .hit = icon.Inflated(kErrorDetailsPageBackInset),
+                  .hit = compact ? back.Intersected({0, 0, width, head}) : back,
                   .text = std::nullopt,
                   .icon = icon});
   error.panel = Rect{column.x, top, column_width, total};
   top += head + kErrorDetailsPageGap;
+  if (compact) {
+    error.details->scroll_area =
+        Rect{0, head, width, std::max(0.0F, height - head)};
+    const float fade_space =
+        kErrorDetailsPageGap + kCompactDetailsFade - kCompactDetailsFadeOverlap;
+    error.details->scroll_limit = std::max(0.0F, total + fade_space - height);
+    error.details->scroll = std::clamp(input.layout->error_details_scroll, 0.0F,
+                                       error.details->scroll_limit);
+    top -= error.details->scroll;
+  }
   const float rows_height = box.height;
   PlaceRows(error, metrics, std::move(box), font, column.x, top, Align::kStart);
   PlaceCode(error, input, std::move(copy), column, top + rows_height + code_gap,
             code_gap);
+  if (compact && error.buttons.back().action == ErrorAction::kCopy) {
+    error.buttons.back().hit =
+        error.buttons.back().hit.Intersected(*error.details->scroll_area);
+  }
   error.style = CardStyle::kPanel;
   error.surface = Rect{};
   error.icon = Rect{};
@@ -749,7 +776,7 @@ void ArrangeErrorDetails(ErrorLayout& error, const ErrorDetailsInput& input) {
   ErrorDetailsLayout& details = error.details.emplace();
   details.open = metrics.open;
   details.rows_enter_from_right =
-      input.layout->style->settings_menu == "list" && !input.portrait;
+      input.layout->style->ErrorCardStyle() == "list" && !input.portrait;
   RowsBox box;
   if (metrics.open) {
     for (const auto& [label, value] : RowTexts(input)) {

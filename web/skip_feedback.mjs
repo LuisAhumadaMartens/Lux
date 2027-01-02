@@ -2,7 +2,6 @@ import { STROKES } from "./generated/icons/strokes.mjs";
 import { SKIP_STYLE as SKIP } from "./generated/skip_style.mjs";
 
 const SVG = "http://www.w3.org/2000/svg";
-const { arc: ARC, tip: TIP } = STROKES.skip_ring_forward;
 const TIERS = Object.freeze([
   { below: 240, size: 40, side: .17 },
   { below: 340, size: 40, side: .2 },
@@ -68,7 +67,6 @@ export const SKIP_FEEDBACK_STYLE = `.skip-feedback {
   overflow: visible;
   translate: 0 -${(SKIP.ringLift * 100).toFixed(4)}%;
 }
-.skip-feedback[data-side="back"] .skip-ring { transform: scaleX(-1); }
 .skip-halo {
   fill: none;
   stroke: var(--lux-skip-halo-color);
@@ -167,10 +165,7 @@ export class SkipFeedback {
     this.#node?.remove();
     this.#node = null;
     this.#sequence = null;
-    for (const { node, timer } of this.#leaving) {
-      this.#document.defaultView.clearTimeout(timer);
-      node.remove();
-    }
+    for (const node of this.#leaving) node.remove();
     this.#leaving.clear();
   }
 
@@ -193,7 +188,7 @@ export class SkipFeedback {
     this.#text.textContent = skipText(look, skip.side, skip.seconds);
     this.#text.toggleAttribute("data-long", skip.seconds > SKIP.longAbove);
     this.place(player, material);
-    if (!arrived && this.#sequence !== skip.sequence) this.#beat(skip.side, look);
+    if (arrived ? look === "arrow" : this.#sequence !== skip.sequence) this.#beat(skip.side, look);
     this.#sequence = skip.sequence;
   }
 
@@ -221,7 +216,8 @@ export class SkipFeedback {
     return node;
   }
 
-  #ring(width) {
+  #ring(width, side) {
+    const { arc, tip } = side === "back" ? STROKES.skip_ring_back : STROKES.skip_ring_forward;
     const svg = this.#document.createElementNS(SVG, "svg");
     svg.setAttribute("viewBox", "0 0 24 24");
     const halo = this.#document.createElementNS(SVG, "g");
@@ -229,16 +225,16 @@ export class SkipFeedback {
     for (let layer = 0; layer < SKIP.halo.layers; layer += 1) {
       halo.append(this.#shape({
         class: "skip-halo",
-        d: `${ARC}${TIP}`,
+        d: `${arc}${tip}`,
         "stroke-width": (width + SKIP.halo.widening - layer * SKIP.halo.step).toFixed(2),
         opacity: (SKIP.halo.opacity + layer * SKIP.halo.opacityStep).toFixed(4),
       }));
     }
     svg.append(
       halo,
-      this.#shape({ d: ARC, fill: "none", stroke: "currentColor", "stroke-width": width, "stroke-linecap": "round" }),
+      this.#shape({ d: arc, fill: "none", stroke: "currentColor", "stroke-width": width, "stroke-linecap": "round" }),
       this.#shape({
-        d: TIP,
+        d: tip,
         fill: "currentColor",
         stroke: "currentColor",
         "stroke-width": (width * .65).toFixed(2),
@@ -254,9 +250,9 @@ export class SkipFeedback {
     });
     this.#face = this.#element("div", { class: "skip-face" });
     if (look === "arrow") {
-      const wrapper = this.#element("div", { class: "skip-ring" });
-      wrapper.append(this.#ring(ring));
-      this.#face.append(wrapper);
+      const turn = this.#element("span", { class: "skip-ring" });
+      turn.append(this.#ring(ring, side));
+      this.#face.append(turn);
     }
     this.#text = this.#element("b", {});
     this.#face.append(this.#text);
@@ -274,8 +270,9 @@ export class SkipFeedback {
     if (this.#reduced()) return;
     const easing = curve("beat");
     if (look === "arrow") {
+      const turn = side === "back" ? -SKIP.turnDegrees : SKIP.turnDegrees;
       this.#face.querySelector(".skip-ring").animate?.(
-        [{ rotate: "0deg" }, { rotate: `${SKIP.turnDegrees}deg`, offset: SKIP.beatPeak }, { rotate: "0deg" }],
+        [{ rotate: "0deg" }, { rotate: `${turn}deg`, offset: SKIP.beatPeak }, { rotate: "0deg" }],
         { duration: SKIP.times.turn, easing });
       return;
     }
@@ -290,11 +287,16 @@ export class SkipFeedback {
     this.#node = null;
     this.#sequence = null;
     node.setAttribute("data-leaving", "");
-    const gone = { node, timer: 0 };
-    gone.timer = this.#document.defaultView.setTimeout(() => {
+    const fade = this.#face.getAnimations?.().find((animation) => animation.transitionProperty === "opacity");
+    if (fade === undefined) {
       node.remove();
-      this.#leaving.delete(gone);
-    }, SKIP.times.leave);
-    this.#leaving.add(gone);
+      return;
+    }
+    this.#leaving.add(node);
+    const remove = () => {
+      node.remove();
+      this.#leaving.delete(node);
+    };
+    fade.finished.then(remove, remove);
   }
 }

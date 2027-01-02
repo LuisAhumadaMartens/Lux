@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "lux/desktop_ui/animation.h"
+#include "lux/desktop_ui/compact_player.h"
 #include "lux/desktop_ui/compose.h"
 #include "lux/desktop_ui/draw_list.h"
 #include "lux/desktop_ui/font_face.h"
@@ -19,6 +20,7 @@
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/layout.h"
 #include "lux/desktop_ui/menu_motion.h"
+#include "lux/desktop_ui/menu_values.h"
 #include "lux/desktop_ui/player_widths.h"
 #include "lux/desktop_ui/strings.h"
 #include "lux/desktop_ui/structure.h"
@@ -39,6 +41,8 @@ constexpr float kNarrowWidth = 340;
 constexpr float kFont = 13.5F;
 constexpr float kSmallFont = 12.5F;
 constexpr float kLabelFont = 11.5F;
+constexpr float kNarrowQualityFont = 11;
+constexpr float kNarrowQualityTracking = -0.01F;
 constexpr float kPortraitSpeedFont = 11.5F;
 constexpr float kTagFont = 10;
 constexpr float kLineHeight = 1.35F;
@@ -175,7 +179,9 @@ class SheetMenu {
                view_model_->modes.layout == umbra::ui::Layout::kMobile),
         portrait_(input.viewport.height > input.viewport.width),
         small_(!portrait_ && input.viewport.width < kSmallPlayerWidth),
-        compact_(!portrait_ && input.viewport.width < kCompactPlayerWidth) {}
+        compact_(!portrait_ && input.viewport.width < kCompactPlayerWidth),
+        narrow_(view_model_->modes.compact_settings_menu &&
+                IsNarrowLandscape(input.viewport)) {}
 
   std::optional<MenuLayout> Place() {
     const umbra::ui::MenuSection& menu = view_model_->menu;
@@ -234,7 +240,7 @@ class SheetMenu {
     }
     if (drawer_) {
       pad_x_ = 12.0F;
-      pad_top_ = 14.0F;
+      pad_top_ = narrow_ ? 5.0F : 14.0F;
       pad_bottom_ = 16.0F;
       return;
     }
@@ -243,7 +249,7 @@ class SheetMenu {
     if (Full()) {
       top = 10.0F;
     }
-    pad_top_ = top;
+    pad_top_ = narrow_ ? 5.0F : top;
     pad_bottom_ = pad_top_;
   }
 
@@ -278,6 +284,16 @@ class SheetMenu {
     return input_->catalogue->Resolve(node.label_key, node.label_args);
   }
 
+  [[nodiscard]] std::string Answer(const MenuNode& node) const {
+    if (node.answer == umbra::ui::MenuAnswerState::kCorrect) {
+      return input_->catalogue->Resolve("menu.plugin.correct", {});
+    }
+    if (node.answer == umbra::ui::MenuAnswerState::kWrong) {
+      return input_->catalogue->Resolve("menu.plugin.wrong", {});
+    }
+    return {};
+  }
+
   [[nodiscard]] std::string ChoiceLabel(const MenuNode& node,
                                         const MenuNode& section) const {
     if (section.id == kQualitySection && node.id != kAutomaticItem &&
@@ -310,6 +326,8 @@ class SheetMenu {
     row.section = where.section;
     row.shape = shape;
     row.selected = node.selected && node.kind == MenuItemKind::kChoice;
+    row.action = node.action;
+    row.disabled = node.disabled;
     row.highlighted = Highlighted(where);
     return row;
   }
@@ -318,13 +336,35 @@ class SheetMenu {
     menu_.plates.push_back({.box = box, .radius = radius, .alpha = alpha});
   }
 
-  void Label(std::string text, float x, float width) {
-    TextBlock block = Text(std::move(text), kLabelFont);
+  void Label(std::string text, float x, float width, float font = kLabelFont,
+             bool emphasis = false) {
+    TextBlock block = Text(std::move(text), font);
     Fit(block, width);
-    const float height = kLabelFont * kLineHeight;
+    if (font == kNarrowQualityFont) {
+      for (ShapedGlyph& glyph : block.shaped.glyphs) {
+        glyph.x_advance += kNarrowQualityTracking;
+        block.shaped.advance += kNarrowQualityTracking;
+      }
+    }
+    const float height = font * kLineHeight;
     Set(block, x, y_, height);
-    menu_.texts.push_back({.text = std::move(block), .alpha = kLabelOpacity});
+    menu_.texts.push_back({.text = std::move(block),
+                           .alpha = kLabelOpacity,
+                           .emphasis = emphasis});
     y_ += height + kLabelGap;
+  }
+
+  void Paragraph(std::string_view text, float x, float width) {
+    const float height = kLabelFont * kLineHeight;
+    for (auto& line : WrapText(*input_->shaper, input_->catalogue->Direction(),
+                               text, kLabelFont, width)) {
+      TextBlock block = Text(std::move(line), kLabelFont);
+      Fit(block, width);
+      Set(block, x, y_, height);
+      menu_.texts.push_back({.text = std::move(block), .alpha = kLabelOpacity});
+      y_ += height;
+    }
+    y_ += kLabelGap;
   }
 
   [[nodiscard]] std::string SectionTitle(const MenuNode& section) const {
@@ -528,7 +568,7 @@ class SheetMenu {
   }
 
   void Header(std::string text, float inset) {
-    const float height = touch_ ? kTouchHeader : kHeader;
+    const float height = narrow_ ? kClose : touch_ ? kTouchHeader : kHeader;
     TextBlock title = Text(std::move(text), kFont);
     Fit(title, Content() - (2 * inset) - kClose);
     Set(title, pad_x_ + inset, y_, height);
@@ -718,7 +758,9 @@ class SheetMenu {
     const auto chips = [&](std::int32_t at) {
       const MenuNode& section = root.children[static_cast<std::size_t>(at)];
       const ChipMetrics chip = ChipsFor(false);
-      Label(SectionTitle(section), pad_x_, Content());
+      Label(SectionTitle(section), pad_x_, Content(),
+            narrow_ && section.id == kQualitySection ? kNarrowQualityFont
+                                                     : kLabelFont);
       Flow(Chips(section, at, chip), pad_x_, Content(), (chip.gap));
       y_ += BlockGap();
     };
@@ -778,6 +820,10 @@ class SheetMenu {
                                            (2 * kTagPaddingX) + kRowContentGap;
     Fit(row.label, room - tagged);
     Set(row.label, box.x + lead, box.y, box.height);
+    if (row.action) {
+      Set(row.label, box.Centre().x - (WidthOf(row.label) / 2), box.y,
+          box.height);
+    }
     if (!tag.empty()) {
       Tag(row, std::move(tag),
           box.x + lead + WidthOf(row.label) + kRowContentGap);
@@ -788,7 +834,8 @@ class SheetMenu {
   void Quality(const MenuNode& section, std::int32_t at) {
     y_ += 6.0F;
     Label(Resolved(section), pad_x_ + kRowPadding,
-          Content() - (2 * kRowPadding));
+          Content() - (2 * kRowPadding),
+          narrow_ ? kNarrowQualityFont : kLabelFont);
     for (std::size_t index = 0; index < section.children.size(); ++index) {
       const MenuNode& node = section.children[index];
       const int height = node.video.has_value() ? node.video->height : 0;
@@ -883,6 +930,13 @@ class SheetMenu {
     Set(header.label, pad_x_ + lead, y_, height);
     menu_.rows.push_back(std::move(header));
     y_ += height + (drawer_ ? 0.0F : 4.0F);
+    if (!page.body.empty()) {
+      Paragraph(page.body, pad_x_, Content());
+    }
+    if (page.percentage.has_value()) {
+      Label(MenuPercent(*input_->catalogue, *page.percentage), pad_x_,
+            Content(), kLabelFont, true);
+    }
     const bool stacked = drawer_ || portrait_;
     const std::size_t columns = stacked ? 1 : 2;
     const float gap = kPageColumnGap;
@@ -897,11 +951,13 @@ class SheetMenu {
       row.shape = MenuRowShape::kRow;
       row.selected = node.selected && (node.kind == MenuItemKind::kChoice ||
                                        node.kind == MenuItemKind::kToggle);
+      row.action = node.action;
+      row.disabled = node.disabled;
       row.highlighted = index == view_model_->menu.highlighted;
       Item(std::move(row),
            {pad_x_ + (static_cast<float>(column) * (width + gap)), y_, width,
             RowHeight()},
-           Resolved(node), "", "");
+           Resolved(node), Answer(node), "");
       if (column == columns - 1 || index + 1 == page.children.size()) {
         y_ += RowHeight() + gap;
       }
@@ -923,8 +979,9 @@ class SheetMenu {
 
   [[nodiscard]] Rect Frame(float content) const {
     const auto [width, height] = input_->viewport;
+    const auto touch_inset = drawer_ ? std::nullopt : TouchMenuInset(*input_);
     if (Full()) {
-      return {0, 0, width, height};
+      return {0, 0, width, height - 2.0F * touch_inset.value_or(0.0F)};
     }
     if (portrait_) {
       const float inset = kPortraitInset;
@@ -937,8 +994,11 @@ class SheetMenu {
     }
     const float bar = television_ ? kTelevisionBar : 1.0F;
     const float end = kSheetEnd * bar;
-    const float rest = compact_ ? kCompactInset : BottomOffset() * bar;
-    const float room = height - rest - (compact_ ? kCompactInset : kSheetTop);
+    const float rest =
+        touch_inset.value_or(compact_ ? kCompactInset : BottomOffset() * bar);
+    const float top =
+        touch_inset.value_or(compact_ ? kCompactInset : kSheetTop);
+    const float room = height - rest - top;
     const float tall = std::min(content, std::max(0.0F, room));
     return {mirrored_ ? end : width - end - width_, height - rest - tall,
             width_, tall};
@@ -1012,10 +1072,17 @@ class SheetMenu {
     if (covers) {
       aside = 0;
     }
+    const bool inset_full =
+        Full() && !drawer_ && TouchMenuInset(*input_).has_value();
+    const auto touch_corner = static_cast<float>(
+        input_->viewport.width < kNarrowPlayerWidth ? kNarrowTouchPanelCorner
+                                                    : kSmallTouchPanelCorner);
     menu_.look = MenuPanelLook{
         .kind = drawer_ ? MenuLookKind::kDrawer : MenuLookKind::kSheet,
         .scale = 1,
-        .corner = Full() || (drawer_ && !portrait_) ? 0 : kCorner,
+        .corner = inset_full                          ? touch_corner
+                  : Full() || (drawer_ && !portrait_) ? 0
+                                                      : kCorner,
         .captions_aside = aside,
         .television = television_};
     if (Headed()) {
@@ -1023,7 +1090,7 @@ class SheetMenu {
       const float icon = kCloseIcon;
       const Rect box{
           mirrored_ ? panel.x + kCloseEnd : panel.Right() - kCloseEnd - side,
-          panel.y + kCloseEnd - scroll, side, side};
+          panel.y + (narrow_ ? pad_top_ : kCloseEnd) - scroll, side, side};
       menu_.close = MenuCloseLayout{.hit = box.Inflated(kCloseReach),
                                     .glyph = {},
                                     .icon = box.Inflated((icon - side) / 2)};
@@ -1039,6 +1106,7 @@ class SheetMenu {
   bool portrait_;
   bool small_;
   bool compact_;
+  bool narrow_;
   float width_ = 0;
   float pad_x_ = 0;
   float pad_top_ = 0;
@@ -1079,11 +1147,17 @@ float Radius(const MenuRowLayout& row, float scale) {
 }
 
 void PaintFill(DrawList& list, const MenuRowLayout& row, const Painting& paint,
-               bool hovered, bool focused) {
+               bool hovered, bool filled_focus) {
   const float radius = Radius(row, paint.look->scale);
-  const float alpha = paint.alpha;
-  if (focused && paint.look->television) {
+  const float alpha =
+      paint.alpha * (row.disabled ? paint.style->disabled_opacity : 1.0F);
+  if (filled_focus) {
     list.FillRoundedRect(row.hit, radius, Scaled(kInk, alpha));
+    return;
+  }
+  if (row.action) {
+    list.StrokeRoundedRect(row.hit, radius, 1,
+                           Scaled(paint.style->accent, alpha));
     return;
   }
   switch (row.shape) {
@@ -1118,8 +1192,11 @@ void PaintRow(DrawList& list, const MenuRowLayout& row, const Painting& paint,
   if (row.hit.Empty()) {
     return;
   }
-  const bool television = paint.look->television;
-  const float alpha = paint.alpha;
+  const bool television =
+      paint.look->television ||
+      (paint.interaction->fill_focus && paint.interaction->keyboard);
+  const float alpha =
+      paint.alpha * (row.disabled ? paint.style->disabled_opacity : 1.0F);
   const float scale = paint.look->scale;
   const bool grows =
       television && focused &&
@@ -1134,7 +1211,7 @@ void PaintRow(DrawList& list, const MenuRowLayout& row, const Painting& paint,
                            .f = centre.y * (1 - kTelevisionGrow)},
                     1);
   }
-  PaintFill(list, row, paint, hovered, focused);
+  PaintFill(list, row, paint, hovered, focused && television);
   const bool filled = (row.shape == MenuRowShape::kChip ||
                        (row.shape == MenuRowShape::kSegment && !television)) &&
                       row.selected;
@@ -1188,7 +1265,9 @@ void PaintContent(DrawList& list, const MenuLayout& menu, const Painting& paint,
                          Scaled(kInk, paint.alpha * plate.alpha));
   }
   for (const MenuText& text : menu.texts) {
-    PaintBlock(list, text.text, Scaled(kInk, paint.alpha * text.alpha));
+    PaintBlock(list, text.text,
+               Scaled(text.emphasis ? paint.style->accent : kInk,
+                      paint.alpha * text.alpha));
   }
   if (menu.title) {
     PaintBlock(list, *menu.title, Scaled(kInk, paint.alpha), true);
@@ -1199,6 +1278,7 @@ void PaintContent(DrawList& list, const MenuLayout& menu, const Painting& paint,
     PaintRow(list, row, paint,
              hovering && *paint.interaction->menu_row == index,
              !hovering && row.highlighted &&
+                 !paint.interaction->pointer_focus_hidden &&
                  (paint.look->television || paint.interaction->keyboard),
              motion);
   }
@@ -1328,6 +1408,7 @@ void PaintSheetMenu(DrawList& list, const MenuLayout& menu, const Style& style,
     Interaction calm = interaction;
     calm.menu_row.reset();
     calm.keyboard = false;
+    calm.pointer_focus_hidden = true;
     list.PushMotion(
         Affine::Translation(motion.past_shift, panel.y - motion.past->panel.y),
         motion.past_opacity);

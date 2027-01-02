@@ -74,6 +74,9 @@ enum class CardStyle { kPanel, kSheet, kDrawer, kList };
 struct ErrorDetailsLayout {
   bool open = false;
   bool rows_enter_from_right = false;
+  float scroll = 0;
+  float scroll_limit = 0;
+  std::optional<Rect> scroll_area;
   Rect box;
   std::optional<Rect> rule = std::nullopt;
   std::optional<TextBlock> heading = std::nullopt;
@@ -205,6 +208,8 @@ struct MenuRowLayout {
   std::int32_t section = -1;
   MenuRowShape shape = MenuRowShape::kRow;
   bool command = false;
+  bool action = false;
+  bool disabled = false;
   bool header = false;
   bool category = false;
   bool selected = false;
@@ -233,6 +238,7 @@ struct MenuPlate {
 struct MenuText {
   TextBlock text;
   float alpha = 1;
+  bool emphasis = false;
 };
 
 struct MenuPanelLook {
@@ -382,7 +388,7 @@ struct AdBarLayout {
 
 struct LayoutInput;
 
-[[nodiscard]] CardStyle CardStyleOf(const Style& style);
+[[nodiscard]] CardStyle CardStyleOf(std::string_view style);
 
 [[nodiscard]] bool ThemedUpright(const LayoutInput& input);
 
@@ -390,6 +396,7 @@ struct Layout {
   Size viewport;
   umbra::ui::ViewportControls viewport_controls =
       umbra::ui::ViewportControls::kWide;
+  bool inset_touch_menu = false;
   Rect band;
   Rect provider_reserved;
   std::vector<SurfaceArea> surfaces;
@@ -407,6 +414,8 @@ struct Layout {
   bool elapsed_time_only = false;
   bool statistics_holding = false;
   bool seek_hidden = false;
+  bool compact_ending = false;
+  std::optional<ControlLayout> fading_seek;
   std::optional<Rect> minimal_track;
   bool resting_seek_visible = false;
   bool clock_cycle = false;
@@ -430,6 +439,7 @@ struct Layout {
   std::optional<SpinnerLayout> spinner;
   std::optional<MenuLayout> menu;
   std::optional<CentrePlayLayout> centre_play;
+  bool touch_picture_play_pause = false;
   std::optional<CaptionPlacement> captions;
   std::optional<Rect> volume_hover;
   std::optional<Rect> volume_body;
@@ -454,6 +464,7 @@ struct LayoutInput {
   const TextShaper* shaper = nullptr;
   const StringCatalogue* catalogue = nullptr;
   bool error_code_copied = false;
+  float error_details_scroll = 0;
   bool volume_open = false;
   bool volume_touch = false;
   std::optional<float> volume_openness = std::nullopt;
@@ -469,6 +480,7 @@ struct LayoutInput {
   const NextVideoCard* next_video = nullptr;
 };
 
+[[nodiscard]] std::optional<float> TouchMenuInset(const LayoutInput& input);
 [[nodiscard]] Layout ComputeLayout(const LayoutInput& input);
 [[nodiscard]] umbra::ui::ViewportControls ViewportControlsFor(Size viewport,
                                                               bool spaced);

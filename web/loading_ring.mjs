@@ -7,6 +7,7 @@ export const RING_FADE_MS = 160;
 export const REDUCED_TURN_MS = 3000;
 export const RING_TEXT_GAP = 10;
 const RING_SPAN = (RING.radius + RING.line / 2) * 2;
+const COMPACT_DISC = 46;
 const DISC_KINDS = new Set(["disc", "glass"]);
 const TIERS = Object.freeze([
   {
@@ -31,7 +32,7 @@ export function ringPath() {
   return `M${DRAWING / 2} ${DRAWING / 2 - RING.radius}A${RING.radius} ${RING.radius} 0 1 1 ${round(x)} ${round(y)}`;
 }
 
-export function loadingRingPlacement(kind, { width, tv = false, upright = false, edge = false, tallBar = false }) {
+export function loadingRingPlacement(kind, { width, tv = false, upright = false, edge = false, tallBar = false, compactMessages = false }) {
   const scale = tv ? TV_SCALE : 1;
   const across = width / scale;
   const tier = upright ? TIERS.at(-1) : TIERS.find(({ below }) => across < below);
@@ -43,7 +44,7 @@ export function loadingRingPlacement(kind, { width, tv = false, upright = false,
     height: (area * RING_SPAN) / DRAWING * scale,
     line: (area * RING.line) / DRAWING * scale,
     top: top / 100,
-    disc: disc ? tier.box * scale : 0,
+    disc: disc ? (compactMessages && !tv ? COMPACT_DISC : tier.box) * scale : 0,
     gap: RING_TEXT_GAP * scale,
   };
 }
@@ -129,6 +130,19 @@ export const LOADING_RING_STYLE = `.root[data-loading-ring] .spinner {
   pointer-events: none;
   transform: translate(-50%, -50%);
   transition: opacity ${RING_FADE_MS}ms linear, visibility ${RING_FADE_MS}ms;
+}
+.root[data-touch-input]:not([data-controls="hidden"], [data-sliding], :has(.seekbar[data-scrub])) .centre-play[data-loading][data-loading] {
+  pointer-events: auto;
+}
+.root[data-motion="reduced"] .centre-play.centre-play[data-loading][data-loading],
+.root[data-motion="reduced"] .centre-play > .icon {
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .root:not([data-motion]) .centre-play.centre-play[data-loading][data-loading],
+  .root:not([data-motion]) .centre-play > .icon {
+    transition: none;
+  }
 }
 @keyframes lux-ring-turn {
   to {

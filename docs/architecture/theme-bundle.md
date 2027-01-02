@@ -153,6 +153,7 @@ token path. It returns false when it reports an error. A warning does not change
 | Filter stacks | `theme.filter.length`, `operation`, `member`, `parameter`, `range`, `colour`, `name`, `limit`, `stack`; `theme.filter.blur.position` and `blur.unit`; `theme.filter.effect.stack`, `nested`, `fallback`, `name` and `parameters`; `theme.filter.unknown` and `ambient` check the stack that `ui.video.fill.filter` names, in `settings` or in an option overlay |
 | Animations | `theme.animation.slot`, `member`, `type`, `timing`, `track`, `target`, `property`, `stop`, `stagger`, `origin`, `keyframe`, `value`, `easing`, `reduced`, `tv`, `bottom_height`, `source`, `topology`, `morph.limit` and `rest` check the structure, the bounds and the references of each slot's animation; the resolver adds `theme.animation.token`, `flash` and `contrast` |
 | Settings menu | `theme.menu.style` reports an unknown or wrongly typed `settingsMenu`. Menu transition tracks follow the slot rules below. |
+| Playback cards | `theme.card.style` reports an unknown slot or wrongly typed value in `cardStyles`. |
 | Statistics | `theme.statistics` reports an unknown or wrongly typed member of `statistics`. |
 | Icons and assets | `theme.icon.unknown` and `route` reject names outside the replaceable set; `theme.icon.omitted` warns when a theme leaves out a replaceable icon in its declared contract version; `theme.icon.required` replaces that warning when `ValidationOptions::official` is set; `theme.icon.token` and `theme.decoration.token` reject a `data-token` that names no colour token of the contract; `theme.surface.*`, `theme.decoration.*` and `theme.route.*` check the other sections |
 | Fonts | `theme.font.name`, `family`, `licence`, `licence_file`, `faces`, `face`, `weight`, `style`, `ranges`, `features`, `member` and `limit` check the `fonts` section against the schema: at most two families and four faces in total, an SPDX licence expression, a licence text file with content, and face files that the theme contains; `theme.file.missing` names a missing file. |
@@ -472,7 +473,8 @@ that the embedded set is exactly the contract's replaceable set and that no rout
 `ResolveIcons` returns one `ResolvedIcon` for every replaceable icon in the contract. An icon the theme declares in the
 `icons` member resolves to the theme's own file and is marked `from_theme`. Every other icon resolves to embedded
 artwork. `ValidateTheme` reports a `theme.icon.omitted` warning for icons in the theme's declared contract version.
-An icon added by a later contract uses the embedded fallback without a warning. The desktop atlas also fills missing
+An icon added by a later contract uses the embedded fallback without a warning.
+Contract 3 lets themes replace the Replay icon used by the centre and bar controls. The desktop atlas also fills missing
 version 2 icons in older compiled themes. Route icons belong to the platform, and `theme.icon.route` rejects a theme
 that supplies one.
 
@@ -493,8 +495,69 @@ clipboard, followed by the rows of the details while they are open.
 
 When the application sets `ui.error.details`, an error with recorded details also offers More details. The rows
 are the error name and reason from the catalogue, then whatever was recorded of the server reply, the server
-host, the attempts and the codec. A path, query, fragment, token or user name never reaches them. The `settingsMenu`
-style shapes errors and playback notices on web and desktop.
+host, the attempts and the codec. A path, query, fragment, token or user name never reaches them.
+
+Contract 3 themes can choose the error and notice presentations independently in `cardStyles`. Each slot
+accepts `panel`, `list`, `sheet` or `drawer`. An omitted slot follows the settings menu style. Contract 1
+themes keep the built-in error panel and notice box. Both the runtime and compiled theme feeds carry explicit
+styles in [`theme_animations`](ui-projection.md#theme_animations).
+
+### Touch, focus and paired actions
+
+`ui.controls.touch_menu_cover_below_px` sets the exclusive landscape
+width below which a touch panel or sheet covers the controls.
+`ui.controls.touch_menu_inset_px` sets its vertical inset. A full-width
+menu leaves twice that inset below it, so the picture remains visible.
+
+`ui.touch.picture_tap` chooses `controls` or `play_pause`. A double tap
+on either side retains the playback state from before the tap. A mouse
+click on the picture toggles playback.
+
+`ui.touch.play_button` chooses `centre`, `bar` or `both` after touch
+input. Players under 240 logical pixels use the centre control. From 240
+through 339 the bar is used. The bar also covers ad breaks, statistics
+and Up next. A theme with `ui.controls.centre_play = "none"` uses the bar
+when space allows. The centre remains actionable under the loading ring
+and the bar supplies the accessible button when both are visible.
+
+`ui.focus.style` chooses `fill` or `ring` for keyboard focus on a
+computer. Tab and arrow navigation in menus reveal focus. Pointer presses
+hide it. Television navigation uses filled focus.
+
+The optional `ui.compact.*` settings let themes choose the compact
+treatments. The official themes enable `replay`, `statistics`,
+`settings_menu`, `messages` and `ad_actions`. At widths from 240 through
+339 pixels these settings apply to landscape players. `statistics`
+also selects 12-pixel text for the landscape statistics panel below
+480 pixels. The player applies the same geometry on web and desktop.
+
+- `replay` centres Replay, fades out the seek line and removes the
+  control glass at the end. Up next and TV retain the bar Replay.
+- `settings_menu` reduces the width of the category column or aligns the
+  sheet or drawer title with Close.
+- `messages` uses text-only notices, holds back subtitles during
+  playback messages and keeps Back visible when error details scroll.
+- `reconnect_in_bar` places reconnecting text between the bar buttons
+  when `messages` is enabled. `reconnect_bar_bottom_px` sets the bottom inset
+  of that row. Daylight uses 14 pixels and Opal uses the 22-pixel default.
+- `ad_actions` keeps the player-owned ad controls in one row and uses
+  text for Skip.
+- `touch_seek_captions` hides subtitles while a finger is on the seek
+  line. Laser and Beam enable it.
+
+Omitting these settings retains the original treatments, including for
+themes written for earlier contracts.
+
+`ui.controls.main_action` chooses the reading `end` or `start` of an
+action pair. The default is `end`. Place the main and quiet buttons in the
+same row, mirror the row with the locale, and give initial focus to the
+main button. Directional focus follows the physical positions. Plug-ins
+drawing their own buttons should read the effective setting each time
+they lay out the pair. On the web, call `orderActionPair(main, quiet)` on
+the player with two sibling buttons in a flex or grid row to apply the
+effective order and keep the main button first in the tab sequence. Native
+player surfaces use the shared action-pair ordering helper before placing
+the row in the locale's reading direction.
 
 ### Notices
 

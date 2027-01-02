@@ -371,6 +371,18 @@ TEST(ManifestTest, ControlSpacingSettingsRejectInvalidValues) {
   }
 }
 
+TEST(ManifestTest, TouchPairedActionsAndFocusRejectInvalidValues) {
+  for (const auto& [pointer, value] : {
+           std::pair{"/settings/ui.touch.picture_tap", "\"seek\""},
+           std::pair{"/settings/ui.touch.play_button", "\"left\""},
+           std::pair{"/settings/ui.controls.main_action", "\"right\""},
+           std::pair{"/settings/ui.focus.style", "true"},
+       }) {
+    const auto diagnostics = ValidateEdited("slate", {{"set", pointer, value}});
+    ExpectRule(diagnostics, "theme.settings.value", pointer);
+  }
+}
+
 TEST(ManifestTest, ProgressAndBottomShadeSettingsRejectInvalidValues) {
   for (const auto& [pointer, value] : {
            std::pair{"/settings/ui.progress.rest_height_px", "-1"},
@@ -503,6 +515,36 @@ TEST(ManifestTest, NewIconOverridesNeedContractTwo) {
   EXPECT_FALSE(HasErrors(ValidateEdited(
       "slate", {{"set", "/requires/contract", "2"},
                 {"set", "/icons/check", R"("icons/play.svg")"}})));
+}
+
+TEST(ManifestTest, CardStylesRequireContractThree) {
+  const EditStep cards{.operation = "set",
+                       .pointer = "/cardStyles",
+                       .value = R"({"error":"sheet","notice":"drawer"})"};
+  ExpectRule(
+      ValidateEdited("slate", {{"set", "/requires/contract", "2"}, cards}),
+      "theme.contract.requires", "/cardStyles");
+  EXPECT_FALSE(HasErrors(
+      ValidateEdited("slate", {{"set", "/requires/contract", "3"}, cards})));
+}
+
+TEST(ManifestTest, CardStylesCheckEveryRoleAndValue) {
+  const EditStep version{
+      .operation = "set", .pointer = "/requires/contract", .value = "3"};
+  ExpectRule(ValidateEdited("slate", {version, {"set", "/cardStyles", "[]"}}),
+             "theme.card.style", "/cardStyles");
+  ExpectRule(
+      ValidateEdited("slate",
+                     {version, {"set", "/cardStyles", R"({"other":"panel"})"}}),
+      "theme.card.style", "/cardStyles/other");
+  for (const std::string_view card : {"error", "notice"}) {
+    for (const std::string_view invalid : {R"("glass")", "2"}) {
+      const std::string json = absl::StrCat("{\"", card, "\":", invalid, "}");
+      ExpectRule(
+          ValidateEdited("slate", {version, {"set", "/cardStyles", json}}),
+          "theme.card.style", absl::StrCat("/cardStyles/", card));
+    }
+  }
 }
 
 TEST(ManifestTest, ClocksNeedContractTwo) {

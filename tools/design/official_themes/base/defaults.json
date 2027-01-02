@@ -1,4 +1,5 @@
 {
+  "touch_menu": { "cover_below_px": 800, "inset_px": 10 },
   "layout": "two_rows",
   "bar": {
     "rest_px": 4,

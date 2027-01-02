@@ -496,7 +496,7 @@ ${ROOT} :is([role^="menuitem"], .menu-back, .menu-close):focus-visible {
 ${ROOT} [data-highlighted]:not(:focus-visible) {
   outline: none;
 }
-${TV} [data-highlighted] {
+${TV} [data-highlighted]:focus-visible {
   outline: none;
   background: var(--sheet-chosen-fill);
   color: var(--sheet-chosen-ink);
@@ -505,10 +505,10 @@ ${TV} .menu-seg [aria-checked="true"]:not([data-highlighted]) {
   background: var(--sheet-tv-chosen-fill);
   color: var(--sheet-ink);
 }
-${TV} :is(.menu-chips, .menu-pills) [data-highlighted] {
+${TV} :is(.menu-chips, .menu-pills) [data-highlighted]:focus-visible {
   scale: 1.07;
 }
-${TV} [data-highlighted] .menu-tag {
+${TV} [data-highlighted]:focus-visible .menu-tag {
   background: var(--sheet-tv-tag-fill);
 }`;
 
@@ -634,12 +634,14 @@ export function sheetContent(root, commands, { style, element, icon, label, text
     }
     return blocks;
   }
-  const chips = (section, heading) => block("menu-chosen", [lab(heading), group(section, "menu-chips")]);
+  const chips = (section, heading, style = "menu-chosen") =>
+    block(style, [lab(heading), group(section, "menu-chips")]);
   if (quality >= 0) {
     const section = root.children[quality];
     const video = section.children[0]?.video;
-    blocks.push(chips(quality, video?.height > 0
-      ? text("menu.quality.now", { value: `${video.height}p ${rangeOf(video)}` }) : label(section)));
+    const heading = video?.height > 0
+      ? text("menu.quality.now", { value: `${video.height}p ${rangeOf(video)}` }) : label(section);
+    blocks.push(chips(quality, heading, "menu-chosen menu-quality-line"));
   }
   for (const pair of PAIRS) {
     const present = pair.map(at).filter((section) => section >= 0);
@@ -660,17 +662,39 @@ export function sheetContent(root, commands, { style, element, icon, label, text
   return blocks;
 }
 
-export function sheetPageContent(node, { element, icon, label }) {
+export function sheetPageContent(node, { element, icon, label, text }) {
   return [element("li", { role: "presentation" }, [element("ul", { role: "group", class: "menu-page menu-rows", "aria-label": label(node) },
     node.children.map((child, index) => {
       const submenu = child.kind === "submenu";
-      return element("li", {
-        role: submenu ? "menuitem" : child.kind === "toggle" ? "menuitemcheckbox" : "menuitemradio",
+      const action = child.action === true;
+      const answer = child.answer === undefined ? [] : [
+        element("span", {
+          class: "menu-answer", "data-answer": child.answer,
+          text: text(`menu.plugin.${child.answer}`),
+        }),
+      ];
+      const properties = {
+        role: submenu || action ? "menuitem" : child.kind === "toggle" ? "menuitemcheckbox" : "menuitemradio",
         tabindex: "-1", "data-index": String(index),
-        ...(submenu ? { "aria-haspopup": "menu" } : { "aria-checked": String(child.selected) }),
+      };
+      if (submenu) {
+        properties["aria-haspopup"] = "menu";
+      } else if (!action) {
+        properties["aria-checked"] = String(child.selected);
+      }
+      if (child.disabled) {
+        properties["aria-disabled"] = "true";
+      }
+      if (child.answer !== undefined) {
+        properties["aria-label"] = `${label(child)}, ${text(`menu.plugin.${child.answer}`)}`;
+      }
+      return element("li", {
+        ...properties,
+        ...(action ? { "data-action": "" } : {}),
       }, [
         element("span", { class: "menu-check", "aria-hidden": "true" }, child.selected ? [icon("icon.check")] : []),
         element("span", { class: "menu-label", text: label(child) }),
+        ...answer,
       ]);
     }))])];
 }

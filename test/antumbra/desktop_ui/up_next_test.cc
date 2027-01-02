@@ -173,7 +173,7 @@ TEST_F(UpNextTest, AFullPlayerShowsThePanelAboveTheBar) {
   ASSERT_NE(cancel, nullptr);
   EXPECT_FLOAT_EQ(play->hit.width, 136);
   EXPECT_FLOAT_EQ(cancel->hit.width, 136);
-  EXPECT_FLOAT_EQ(cancel->hit.x - play->hit.Right(), 8);
+  EXPECT_FLOAT_EQ(play->hit.x - cancel->hit.Right(), 8);
   EXPECT_FLOAT_EQ(play->hit.height, 29);
   EXPECT_EQ(play->label->text, "Play now");
   EXPECT_EQ(cancel->label->text, "Cancel");
@@ -213,7 +213,7 @@ TEST_F(UpNextTest, ASmallPlayerCentresTheTextWithoutAThumbnail) {
   const ControlLayout* cancel = layout.Find(ControlId::kUpNextCancel);
   ASSERT_NE(play, nullptr);
   ASSERT_NE(cancel, nullptr);
-  EXPECT_NEAR((play->hit.x + cancel->hit.Right()) / 2, 200, 0.5);
+  EXPECT_NEAR((cancel->hit.x + play->hit.Right()) / 2, 200, 0.5);
   EXPECT_NE(layout.Find(ControlId::kSeekBar), nullptr);
 }
 
@@ -260,7 +260,7 @@ TEST_F(UpNextTest, RightToLeftPutsThePanelOnTheLeft) {
   const ControlLayout* cancel = layout.Find(ControlId::kUpNextCancel);
   ASSERT_NE(play, nullptr);
   ASSERT_NE(cancel, nullptr);
-  EXPECT_GT(play->hit.x, cancel->hit.x);
+  EXPECT_LT(play->hit.x, cancel->hit.x);
 }
 
 TEST_F(UpNextTest, ThereIsNoCardWithoutANextVideoOrOverAnAd) {
@@ -427,8 +427,8 @@ TEST_F(UpNextTest, AListIsTextAgainstTheEndEdge) {
   const ControlLayout* cancel = layout.Find(ControlId::kUpNextCancel);
   ASSERT_NE(play, nullptr);
   ASSERT_NE(cancel, nullptr);
-  EXPECT_FLOAT_EQ(cancel->hit.Right(), 920);
-  EXPECT_FLOAT_EQ(cancel->hit.x - play->hit.Right(), 20);
+  EXPECT_FLOAT_EQ(play->hit.Right(), 920);
+  EXPECT_FLOAT_EQ(play->hit.x - cancel->hit.Right(), 20);
   EXPECT_FLOAT_EQ(play->label->font_size, 16);
 }
 
@@ -542,7 +542,10 @@ TEST_F(UpNextTest, ANarrowUprightThemedPlayerKeepsThePanelAndReplay) {
   EXPECT_NEAR(card.title.origin.x, 150, 1);
   const ControlLayout* play = layout.Find(ControlId::kUpNextPlay);
   ASSERT_NE(play, nullptr);
-  EXPECT_FLOAT_EQ(play->hit.x, 24);
+  const ControlLayout* cancel = layout.Find(ControlId::kUpNextCancel);
+  ASSERT_NE(cancel, nullptr);
+  EXPECT_FLOAT_EQ(cancel->hit.x, 24);
+  EXPECT_GT(play->hit.x, cancel->hit.Right());
   EXPECT_LT(play->hit.width, 100);
   const ControlLayout* replay = layout.Find(ControlId::kReplayCentre);
   ASSERT_NE(replay, nullptr);
@@ -561,8 +564,8 @@ TEST_F(UpNextTest, ASmallListKeepsTextButtons) {
   const ControlLayout* cancel = layout.Find(ControlId::kUpNextCancel);
   ASSERT_NE(play, nullptr);
   ASSERT_NE(cancel, nullptr);
-  EXPECT_FLOAT_EQ(cancel->hit.x - play->hit.Right(), 20);
-  EXPECT_NEAR((play->hit.x + cancel->hit.Right()) / 2, 200, 0.5);
+  EXPECT_FLOAT_EQ(play->hit.x - cancel->hit.Right(), 20);
+  EXPECT_NEAR((cancel->hit.x + play->hit.Right()) / 2, 200, 0.5);
 }
 
 TEST_F(UpNextTest, ATelevisionDimsPlayNowUntilItHasFocus) {

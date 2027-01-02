@@ -581,7 +581,7 @@ TEST_F(CApiUiTest, InvalidIntentsReduceNothing) {
   const double nan = std::numeric_limits<double>::quiet_NaN();
   const double infinity = std::numeric_limits<double>::infinity();
   const std::vector<lux_ui_intent> invalid = {
-      Intent(LUX_UI_INTENT_POINTER_ENTERED_PLAYER + 1U),
+      Intent(LUX_UI_INTENT_SET_PICTURE_RANGE + 1U),
       Intent(LUX_UI_INTENT_STATISTICS_HOLD_BEGIN, 4),
       Intent(LUX_UI_INTENT_STATISTICS_HOLD_MOVE, 0, nan),
       Intent(LUX_UI_INTENT_STATISTICS_ENTER_CODE, -1),
@@ -602,7 +602,9 @@ TEST_F(CApiUiTest, InvalidIntentsReduceNothing) {
       Intent(LUX_UI_INTENT_SCRUB_MOVE, 0, -infinity),
       Intent(LUX_UI_INTENT_SET_VOLUME, 0, nan),
       Intent(LUX_UI_INTENT_POINTER_TRACK_DISTANCE, 0, nan),
-      Intent(LUX_UI_INTENT_POINTER_TRACK_DISTANCE, 0, infinity)};
+      Intent(LUX_UI_INTENT_POINTER_TRACK_DISTANCE, 0, infinity),
+      Intent(LUX_UI_INTENT_SET_PICTURE_RANGE, LUX_UI_PICTURE_RANGE_AUTO - 1),
+      Intent(LUX_UI_INTENT_SET_PICTURE_RANGE, LUX_UI_PICTURE_RANGE_SDR + 1)};
   for (const lux_ui_intent& intent : invalid) {
     EXPECT_EQ(lux_ui_dispatch(ui, &intent), LUX_STATUS_INVALID_ARGUMENT)
         << intent.kind << " " << intent.argument;
@@ -628,8 +630,7 @@ TEST_F(CApiUiTest, InvalidIntentsReduceNothing) {
 TEST_F(CApiUiTest, EveryIntentKindIsAccepted) {
   const lux_ui_handle ui = CreateUi();
   SetSource();
-  for (uint32_t kind = 0; kind <= LUX_UI_INTENT_POINTER_ENTERED_PLAYER;
-       ++kind) {
+  for (uint32_t kind = 0; kind <= LUX_UI_INTENT_SET_PICTURE_RANGE; ++kind) {
     int32_t argument = 0;
     if (kind == LUX_UI_INTENT_ACTIVATE || kind == LUX_UI_INTENT_FOCUS_CONTROL ||
         kind == LUX_UI_INTENT_ACTIVATE_CUSTOM) {
@@ -639,6 +640,30 @@ TEST_F(CApiUiTest, EveryIntentKindIsAccepted) {
     EXPECT_EQ(lux_ui_dispatch(ui, &intent), LUX_STATUS_OK) << kind;
   }
   Take(ui);
+}
+
+TEST_F(CApiUiTest, SetPictureRangeAcceptsEveryPreference) {
+  const lux_ui_handle ui = CreateUi();
+  SetSource();
+  constexpr std::string_view key = "video.preferred_range";
+  struct Case {
+    int32_t argument;
+    std::string_view setting;
+  };
+  for (const Case test :
+       {Case{.argument = LUX_UI_PICTURE_RANGE_HDR, .setting = "hdr"},
+        Case{.argument = LUX_UI_PICTURE_RANGE_SDR, .setting = "sdr"},
+        Case{.argument = LUX_UI_PICTURE_RANGE_AUTO, .setting = "auto"}}) {
+    const lux_ui_intent intent =
+        Intent(LUX_UI_INTENT_SET_PICTURE_RANGE, test.argument);
+    ASSERT_EQ(lux_ui_dispatch(ui, &intent), LUX_STATUS_OK);
+    std::array<char, 16> value{};
+    std::size_t size = value.size();
+    ASSERT_EQ(lux_settings_get(player_handle_, key.data(), key.size(),
+                               value.data(), &size),
+              LUX_STATUS_OK);
+    EXPECT_EQ((std::string_view{value.data(), size}), test.setting);
+  }
 }
 
 TEST_F(CApiUiTest, IntentsReachThePlayerBeforeDispatchReturns) {
@@ -1341,6 +1366,158 @@ TEST_F(CApiUiTest, ControlRegistrationStopsAtSixtyFourControls) {
                 ui, kExtra.data(), kExtra.size(), LUX_UI_TRISTATE_OFF,
                 LUX_UI_TRISTATE_UNCHANGED, LUX_UI_TRISTATE_UNCHANGED),
             LUX_STATUS_INVALID_ARGUMENT);
+}
+
+TEST_F(CApiUiTest, PluginPanelRoutesChoicesAndYieldsToAds) {
+  constexpr std::string_view kPanel = R"({
+    "id":"chapter\"picker","label":"Chapters","kind":"page","children":[
+      {"id":"repeat","label":"Repeat","kind":"toggle"},
+      {"id":"control:statistics","label":"Credits","kind":"choice"}]
+  })";
+  const lux_ui_handle ui = CreateUi();
+  uint8_t shown = 0;
+  ASSERT_EQ(lux_ui_show_panel(ui, kPanel.data(), kPanel.size(), &shown),
+            LUX_STATUS_OK);
+  ASSERT_EQ(shown, 1U);
+  Take(ui);
+  EXPECT_TRUE(Has(Read(ui, LUX_UI_SECTION_MENU), R"("plugin":true)"));
+  const auto toggle = Intent(LUX_UI_INTENT_MENU_PICK, 0);
+  ASSERT_EQ(lux_ui_dispatch(ui, &toggle), LUX_STATUS_OK);
+  const Polled changed = Poll(ui);
+  EXPECT_EQ(changed.status, LUX_STATUS_OK);
+  ASSERT_TRUE(changed.available);
+  EXPECT_EQ(changed.effect.kind, LUX_UI_EFFECT_PLUGIN_CHOICE);
+  EXPECT_EQ(changed.text, R"({"panelId":"chapter\"picker","itemId":"repeat"})");
+  Take(ui);
+  EXPECT_TRUE(Has(Read(ui, LUX_UI_SECTION_MENU), R"("open":true)"));
+
+  const auto pick = Intent(LUX_UI_INTENT_MENU_PICK, 1);
+  ASSERT_EQ(lux_ui_dispatch(ui, &pick), LUX_STATUS_OK);
+  const Polled picked = Poll(ui);
+  ASSERT_TRUE(picked.available);
+  EXPECT_EQ(picked.effect.kind, LUX_UI_EFFECT_PLUGIN_CHOICE);
+  EXPECT_EQ(picked.text,
+            R"({"panelId":"chapter\"picker","itemId":"control:statistics"})");
+  Take(ui);
+  EXPECT_TRUE(Has(Read(ui, LUX_UI_SECTION_MENU), R"("open":false)"));
+
+  ASSERT_EQ(lux_ui_show_panel(ui, kPanel.data(), kPanel.size(), &shown),
+            LUX_STATUS_OK);
+  const auto ad = AdEvent(LUX_UI_AD_EVENT_BREAK_START);
+  ASSERT_EQ(lux_ui_report_ad_event(ui, &ad), LUX_STATUS_OK);
+  ASSERT_EQ(lux_ui_show_panel(ui, kPanel.data(), kPanel.size(), &shown),
+            LUX_STATUS_OK);
+  EXPECT_EQ(shown, 0U);
+  Take(ui);
+  EXPECT_TRUE(Has(Read(ui, LUX_UI_SECTION_MENU), R"("open":false)"));
+}
+
+TEST_F(CApiUiTest, PluginPanelShowsResultStateAndBlocksDisabledItems) {
+  constexpr std::string_view kPanel = R"({
+    "id":"quiz","label":"Quiz","kind":"page","body":"Try again",
+    "percentage":87,"children":[
+      {"id":"locked","label":"Locked page","kind":"page","disabled":true,
+       "children":[{"id":"child","label":"Child","kind":"choice"}]},
+      {"id":"disabled","label":"Previous answer","kind":"choice",
+       "disabled":true,"answer":"wrong"},
+      {"id":"submit","label":"Submit","kind":"action"},
+      {"id":"accepted","label":"Accepted","kind":"choice",
+       "selected":true,"answer":"correct"}]
+  })";
+  const lux_ui_handle ui = CreateUi();
+  uint8_t shown = 0;
+  ASSERT_EQ(lux_ui_show_panel(ui, kPanel.data(), kPanel.size(), &shown),
+            LUX_STATUS_OK);
+  ASSERT_EQ(shown, 1U);
+  Take(ui);
+  const std::string menu = Read(ui, LUX_UI_SECTION_MENU);
+  EXPECT_TRUE(Has(menu, R"("body":"Try again")"));
+  EXPECT_TRUE(Has(menu, R"("percentage":87)"));
+  EXPECT_TRUE(Has(menu, R"("answer":"wrong")"));
+  EXPECT_TRUE(Has(menu, R"("answer":"correct")"));
+  EXPECT_TRUE(Has(menu, R"("action":true)"));
+  EXPECT_TRUE(Has(menu, R"("disabled":true)"));
+
+  const auto right = Intent(LUX_UI_INTENT_NAVIGATE, LUX_UI_DIRECTION_RIGHT);
+  ASSERT_EQ(lux_ui_dispatch(ui, &right), LUX_STATUS_OK);
+  Take(ui);
+  EXPECT_TRUE(Has(Read(ui, LUX_UI_SECTION_MENU), R"("path":[])"));
+
+  const auto disabled = Intent(LUX_UI_INTENT_MENU_PICK, 1);
+  ASSERT_EQ(lux_ui_dispatch(ui, &disabled), LUX_STATUS_OK);
+  EXPECT_FALSE(Poll(ui).available);
+  Take(ui);
+  EXPECT_TRUE(Has(Read(ui, LUX_UI_SECTION_MENU), R"("open":true)"));
+
+  const auto action = Intent(LUX_UI_INTENT_MENU_PICK, 2);
+  ASSERT_EQ(lux_ui_dispatch(ui, &action), LUX_STATUS_OK);
+  const Polled picked = Poll(ui);
+  ASSERT_TRUE(picked.available);
+  EXPECT_EQ(picked.effect.kind, LUX_UI_EFFECT_PLUGIN_CHOICE);
+  EXPECT_EQ(picked.text, R"({"panelId":"quiz","itemId":"submit"})");
+}
+
+TEST_F(CApiUiTest, PluginPanelRejectsPicksFromAnOlderFrame) {
+  constexpr std::string_view kFirst =
+      R"({"id":"chapters","label":"Chapters","kind":"page","children":[)"
+      R"({"id":"opening","label":"Opening","kind":"choice"}]})";
+  constexpr std::string_view kNext =
+      R"({"id":"chapters","label":"Chapters","kind":"page","children":[)"
+      R"({"id":"credits","label":"Credits","kind":"choice"}]})";
+  const lux_ui_handle ui = CreateUi();
+  uint8_t shown = 0;
+  ASSERT_EQ(lux_ui_show_panel(ui, kFirst.data(), kFirst.size(), &shown),
+            LUX_STATUS_OK);
+  Take(ui);
+  ASSERT_EQ(lux_ui_show_panel(ui, kNext.data(), kNext.size(), &shown),
+            LUX_STATUS_OK);
+  const auto pick = Intent(LUX_UI_INTENT_MENU_PICK);
+  ASSERT_EQ(lux_ui_dispatch(ui, &pick), LUX_STATUS_OK);
+  EXPECT_FALSE(Poll(ui).available);
+  Take(ui);
+  ASSERT_EQ(lux_ui_dispatch(ui, &pick), LUX_STATUS_OK);
+  const Polled picked = Poll(ui);
+  ASSERT_TRUE(picked.available);
+  EXPECT_EQ(picked.text, R"({"panelId":"chapters","itemId":"credits"})");
+}
+
+TEST_F(CApiUiTest, InvalidPluginDescriptionPreservesTheOpenPanel) {
+  constexpr std::string_view kPanel =
+      R"({"id":"chapters","label":"Chapters","kind":"page","children":[)"
+      R"({"id":"credits","label":"Credits","kind":"choice"}]})";
+  const lux_ui_handle ui = CreateUi();
+  uint8_t shown = 0;
+  ASSERT_EQ(lux_ui_show_panel(ui, kPanel.data(), kPanel.size(), &shown),
+            LUX_STATUS_OK);
+  ASSERT_EQ(shown, 1U);
+  for (
+      const std::string_view invalid :
+      {R"({"id":"chapters","label":"Chapters","kind":"page"})",
+       R"({"id":"chapters","label":"Chapters","kind":"page","children":[)"
+       R"({"id":"chapters","label":"Credits","kind":"choice"}]})",
+       R"({"id":"chapters","label":"Chapters","kind":"page","children":[)"
+       R"({"id":"credits","label":"Credits","kind":"toggle","selected":1}]})",
+       R"({"id":"chapters","label":"Chapters","kind":"page","percentage":101,"children":[)"
+       R"({"id":"credits","label":"Credits","kind":"choice"}]})",
+       R"({"id":"chapters","label":"Chapters","kind":"page","children":[)"
+       R"({"id":"credits","label":"Credits","kind":"action","selected":false}]})",
+       R"({"id":"chapters","label":"Chapters","kind":"page","children":[)"
+       R"({"id":"credits","label":"Credits","kind":"choice","answer":"maybe"}]})",
+       R"({"id":"chapters","label":"Chapters","kind":"page","children":[)"
+       R"({"id":"credits","label":"Credits","kind":"choice","body":"No"}]})",
+       R"({"id":"leaf","label":"Leaf","kind":"toggle"})",
+       R"({"id":"bad\u0000id","label":"Leaf","kind":"choice"})"}) {
+    EXPECT_EQ(lux_ui_show_panel(ui, invalid.data(), invalid.size(), &shown),
+              LUX_STATUS_INVALID_ARGUMENT)
+        << invalid;
+  }
+  const std::string oversized(65'537, ' ');
+  EXPECT_EQ(lux_ui_show_panel(ui, oversized.data(), oversized.size(), &shown),
+            LUX_STATUS_INVALID_ARGUMENT);
+  Take(ui);
+  const std::string menu = Read(ui, LUX_UI_SECTION_MENU);
+  EXPECT_TRUE(Has(menu, R"("open":true)"));
+  EXPECT_TRUE(Has(menu, R"("id":"credits")"));
 }
 
 TEST_F(CApiUiTest, AdPlaybackIntentsPollProviderEffectsEvenWithIdleContent) {

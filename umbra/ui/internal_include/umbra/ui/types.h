@@ -1,11 +1,13 @@
 #ifndef UMBRA_UI_TYPES_H_
 #define UMBRA_UI_TYPES_H_
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <variant>
 #include <vector>
 
@@ -76,6 +78,7 @@ enum class ControlId : std::uint16_t {
   kUpNextPlay = 12,
   kUpNextCancel = 13,
   kCaptions = 14,
+  kHdr = 15,
   kFirstCustom = 64,
 };
 
@@ -124,6 +127,12 @@ enum class TimeMode {
 enum class TimeSeparator { kSlash, kBar, kDot };
 enum class ControlGlass { kFull, kInset, kAwake };
 enum class CentrePlay { kNone, kBare, kDisc, kGlass };
+enum class TouchPlayButton { kCentre, kBar, kBoth };
+
+template <typename T>
+constexpr std::array<T, 2> ActionPair(T main, T quiet, bool main_at_start) {
+  return main_at_start ? std::array{main, quiet} : std::array{quiet, main};
+}
 enum class IdleMode { kHidden, kProgress };
 enum class VolumeDirection { kSideways, kUpwards };
 enum class SkipFeedback { kIcon, kNumber, kArrow };
@@ -141,6 +150,7 @@ enum class TimerKind {
   kSkipFeedback
 };
 enum class MenuItemKind { kSubmenu, kChoice, kToggle };
+enum class MenuAnswerState { kNone, kCorrect, kWrong };
 enum class SizeMode { kFixed, kDynamic };
 
 struct AspectRatio {
@@ -264,6 +274,11 @@ struct MenuNode {
   std::vector<TextArg> label_args;
   std::optional<MenuVideo> video = std::nullopt;
   std::string group{std::string_view{}};
+  std::string body{std::string_view{}};
+  std::optional<std::uint8_t> percentage = std::nullopt;
+  MenuAnswerState answer = MenuAnswerState::kNone;
+  bool action = false;
+  bool disabled = false;
   friend bool operator==(const MenuNode&, const MenuNode&) = default;
 };
 
@@ -327,6 +342,10 @@ enum class ViewportControls {
       id == ControlId::kCaptions) {
     return false;
   }
+  if (id == ControlId::kHdr) {
+    return mode == ViewportControls::kWide ||
+           mode == ViewportControls::kUpright;
+  }
   return mode == ViewportControls::kWide || id != ControlId::kPictureInPicture;
 }
 
@@ -389,6 +408,20 @@ struct UiConfig {
   bool control_shadows = false;
   ControlGlass control_glass = ControlGlass::kFull;
   CentrePlay centre_play = CentrePlay::kNone;
+  TouchPlayButton touch_play_button = TouchPlayButton::kCentre;
+  bool touch_picture_play_pause = false;
+  bool main_action_at_start = false;
+  bool focus_ring = false;
+  std::int64_t touch_menu_cover_below_px = 800;
+  std::int64_t touch_menu_inset_px = 10;
+  bool compact_replay = false;
+  bool compact_statistics = false;
+  bool compact_settings_menu = false;
+  bool compact_messages = false;
+  bool compact_reconnect_in_bar = false;
+  std::int64_t compact_reconnect_bar_bottom_px = 22;
+  bool compact_ad_actions = false;
+  bool compact_touch_seek_captions = false;
   VolumeDirection volume_direction = VolumeDirection::kSideways;
   bool volume_beside_play = false;
   SkipFeedback skip_feedback = SkipFeedback::kIcon;

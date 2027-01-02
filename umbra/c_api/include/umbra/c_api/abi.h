@@ -259,6 +259,7 @@ typedef int32_t lux_status;
 #define LUX_UI_EFFECT_AD_PAUSE 7
 #define LUX_UI_EFFECT_AD_RESUME 8
 #define LUX_UI_EFFECT_PLAY_NEXT 9
+#define LUX_UI_EFFECT_PLUGIN_CHOICE 10
 
 #define LUX_UI_INTENT_TOGGLE_PLAY 0
 #define LUX_UI_INTENT_PLAY 1
@@ -322,6 +323,11 @@ typedef int32_t lux_status;
 #define LUX_UI_INTENT_TOGGLE_ERROR_DETAILS 59
 #define LUX_UI_INTENT_POINTER_LEFT_PLAYER 60
 #define LUX_UI_INTENT_POINTER_ENTERED_PLAYER 61
+#define LUX_UI_INTENT_SET_PICTURE_RANGE 62
+
+#define LUX_UI_PICTURE_RANGE_AUTO 0
+#define LUX_UI_PICTURE_RANGE_HDR 1
+#define LUX_UI_PICTURE_RANGE_SDR 2
 
 typedef struct lux_event {
   uint32_t struct_size;

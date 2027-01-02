@@ -17,9 +17,10 @@ struct CaptionLookOutline {
 
 struct CaptionLookShadow {
   Rgba colour;
-  float x_em = 0;
-  float y_em = 0;
-  float blur_em = 0;
+  float x = 0;
+  float y = 0;
+  float blur = 0;
+  bool in_pixels = false;
 };
 
 struct CaptionLook {

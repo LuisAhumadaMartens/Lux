@@ -286,6 +286,9 @@ every theme layout:
   `layout.cc` place them, and the numbers come from `tools/design/error_defaults.py` and `notice_defaults.py`,
   which the web player reads too. A themed error fades in for 160 ms while its card arrives for 220 ms; reduced
   motion shows it at once.
+- A list notice in a landscape player under 480 px has 14 px side insets and a 10 px top inset. Under 340 px
+  the landscape layout hides the diagnostic code and Dismiss button. Portrait list notices use 18 px insets
+  and keep the code and Dismiss button when the theme and input mode allow them.
 - The spinner is eight dots on a circle at the centre of the window. A theme can set its size. A theme with a
   centre play button draws [the loading ring](#the-loading-ring) instead.
 
@@ -408,7 +411,12 @@ A theme whose `settingsMenu` is `panel` gets the panel of the design from the `S
 
 - It has the sizes of the [web player](web-player-element.md): rows of 29 pixels and headers of 32, both 42 with touch and
   1.5 times as high on a television, 286 pixels wide and 16 pixels from the side of the window. Below 480 pixels it fills
-  the window. In an upright window it spans the width, and the controls and the captions are hidden while it is open.
+  the window with mouse input. In a landscape window below 480 pixels, a tap opens a full-width panel from the top
+  and leaves 20 pixels of picture below. The panel has 12-pixel corners, or 10 below 340 pixels. In an upright window,
+  the panel spans the width and hides the controls and captions while open.
+  A tap opens a landscape panel or sheet over the controls and captions below the theme's width cutoff. The official
+  themes use a cutoff of 800 pixels and an inset of 10 pixels above and below. Full-width touch menus combine the
+  two insets below the menu. The theme can set both values.
 - A submenu row shows its value and a chevron icon, a page has a back icon, and a check marks the choice. The icons are
   those of the theme.
 - The panel shows its lower fade when more than 6 pixels of content remain below the visible area.
@@ -590,10 +598,10 @@ needs no conversion.
 | Left button on the seek bar | `ScrubBegin`, then `ScrubMove` on motion and `ScrubEnd` on release |
 | Left button on the volume slider | `SetVolume` on press and on motion |
 | Left click on the video | `TogglePlay` by default |
-| Finger on or near the seek bar | `ScrubBegin` at contact, then `ScrubMove` and a final position before `ScrubEnd` |
+| Finger on or near the seek bar | `ScrubBegin` at contact, `ScrubMove` on motion and `ScrubEnd` at the last held position |
 | Tap on the video | `ToggleControls` on release, or `SeekSteps` for an enabled double tap |
-| Mouse wheel | `VolumeSteps`, or a menu move while the pointer is over the settings panel |
-| Sideways scroll that starts on the seek bar | `ScrubBegin`, `ScrubMove` and `ScrubEnd`, from the pointer |
+| Mouse wheel | `VolumeSteps` or `SeekSteps` on an enabled line, or a menu move over settings |
+| Trackpad scroll that starts on the seek bar | `ScrubBegin`, `ScrubMove` and `ScrubEnd`, from the playhead |
 | Left button on a settings row, released over the same row | `MenuPick`, or `MenuBack` for the back row |
 | Left button on the video or the scrim outside an open settings panel | `OpenMenu`, which closes it, and no `TogglePlay` |
 | Key down | The shared keyboard map (`KeyToIntent`) from the SDL keycode; keys with Ctrl, Alt or Cmd are left to the app |
@@ -621,6 +629,12 @@ cancels the scrub. The bar and its time otherwise follow the finger's horizontal
 throughout the drag, including when the finger leaves the bar. The bar stays awake during the drag and returns
 to the theme's resting behaviour on release. The track height follows the theme throughout.
 The grab area also applies to a visible resting bar when the rest of the chrome is hidden.
+
+On macOS the AppKit bridge reads contact coordinates and lift and momentum phases before SDL translates the wheel
+event. A detached finger contact starts from its place on the seek line, and a trackpad scroll starts from the
+playhead. Lift commits the seek and the ensuing momentum leaves the line in place. A detached right click on
+Settings opens the statistics code. When fullscreen slides are enabled, a vertical finger slide on the picture can
+enter or leave the window's fullscreen presentation.
 Finger contact clears mouse hover. When content is playing, release starts the controls'
 normal auto-hide delay, which defaults to three seconds. The
 renderer selects `tablet` density when the finger lifts. Mouse activity restores desktop density.
@@ -655,11 +669,13 @@ this setting.
 An explicit legacy `ui.seek_on_horizontal_scroll` value maps `true` to `both` and `false` to `volume`, unless
 `ui.scroll_on_line` is explicitly overridden.
 
-On a touchscreen Mac, AppKit can deliver a finger drag as a scroll. SDL skips direct touches in its Cocoa
-backend and forwards finger and trackpad scrolls with the same mouse ID and the last pointer position. The wheel event
-carries neither a fresh contact position nor an end phase. Finger drags that arrive through this path therefore use the
-same setting, hit target and 420 ms idle period as a trackpad. SDL leaves momentum off by default through
-`SDL_MAC_SCROLL_MOMENTUM`. Native finger events on platforms that provide them drag the bar with either setting.
+On a touchscreen Mac, AppKit can deliver a tap as a mouse press and a finger drag as precise scrolling.
+SDL's Cocoa backend omits direct touches and places the last mouse position on its wheel events. It also omits the
+native phase and momentum. Lux reads the contact and phases from AppKit before SDL translates the event.
+When the contact lands away from the settled pointer, the seek head starts at the contact and follows it.
+The seek grab area extends 30 points above and 18 points below the line, with 12 points at each end.
+The volume slider also accepts finger scrolling. These gestures work with every value of `ui.scroll_on_line`.
+Release or momentum ends the drag. A 420 ms pause ends a sequence with no release phase.
 
 With [`ui.fullscreen.swipe_gesture`](../reference/settings/ui.md#ui.fullscreen.swipe_gesture) enabled, slide up on
 the picture to enter real fullscreen on macOS or down to leave it. The picture follows the slide after 14 points

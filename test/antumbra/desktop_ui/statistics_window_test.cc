@@ -550,6 +550,27 @@ TEST_P(DesktopUiStatisticsTest, ASmallPlayerShowsOnlyTheNumbers) {
   EXPECT_FALSE(panel.graphs.has_value());
   EXPECT_FLOAT_EQ(panel.panel.width, 400);
   EXPECT_FLOAT_EQ(panel.panel.height, 225);
+  ASSERT_FALSE(panel.rows.empty());
+  EXPECT_FLOAT_EQ(panel.rows.front().font_size, 12);
+}
+
+TEST_P(DesktopUiStatisticsTest, AVerticalFingerDragScrollsTheSmallPanel) {
+  if (!SetUpPlayer(400, 225)) {
+    return;
+  }
+  OpenPanel();
+  ASSERT_TRUE(Current().statistics_panel.has_value());
+  ASSERT_GT(Current().statistics_panel->content_height,
+            Current().statistics_panel->panel.height);
+  const Point start{160, 140};
+  const Point end{160, 108};
+  EXPECT_TRUE(Handle(Button(SDL_EVENT_MOUSE_BUTTON_DOWN, start, SDL_BUTTON_LEFT,
+                            SDL_TOUCH_MOUSEID)));
+  EXPECT_TRUE(Handle(Motion(end, SDL_TOUCH_MOUSEID)));
+  EXPECT_TRUE(Handle(Button(SDL_EVENT_MOUSE_BUTTON_UP, end, SDL_BUTTON_LEFT,
+                            SDL_TOUCH_MOUSEID)));
+  ASSERT_TRUE(Current().statistics_panel.has_value());
+  EXPECT_FLOAT_EQ(Current().statistics_panel->scroll, 32);
 }
 
 TEST_P(DesktopUiStatisticsTest, AnUprightPlayerKeepsTheGraphsBelowTheRows) {

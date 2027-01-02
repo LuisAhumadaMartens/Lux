@@ -27,6 +27,7 @@ struct UpNextPaint {
   float progress = 0;
   bool counting = false;
   std::optional<umbra::ui::ControlId> focus;
+  bool fill_focus = false;
   float entered = 1.0F;
   bool glass = false;
   bool television = false;

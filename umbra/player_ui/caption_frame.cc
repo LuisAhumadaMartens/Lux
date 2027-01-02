@@ -315,7 +315,7 @@ void WriteStyle(ui::JsonWriter& out, const text::CaptionAppearance& style) {
     out.Null();
   }
   out.Key("shadow");
-  if (!style.shadows.empty()) {
+  if (!style.shadows.empty() && !style.shadows.front().in_pixels) {
     out.Begin('{');
     out.Key("colour");
     out.String(RgbaText(style.shadows.front().colour));
@@ -339,6 +339,14 @@ void WriteStyle(ui::JsonWriter& out, const text::CaptionAppearance& style) {
     out.Double(shadow.y);
     out.Key("blur");
     out.Double(shadow.blur);
+    if (shadow.in_pixels) {
+      out.Key("unit");
+      out.String("px");
+    }
+    if (shadow.opacity != 1.0) {
+      out.Key("opacity");
+      out.Double(shadow.opacity);
+    }
     out.End('}');
   }
   out.End(']');

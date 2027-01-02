@@ -258,6 +258,17 @@
       }
     },
     {
+      "key": "control.hdr",
+      "description": "Accessible label for the HDR range toggle in the control bar.",
+      "arguments": {},
+      "locales": {
+        "en": "HDR",
+        "ru": "HDR",
+        "es": "HDR",
+        "ca": "HDR"
+      }
+    },
+    {
       "key": "control.play",
       "description": "Accessible label for the play control.",
       "arguments": {},
@@ -760,6 +771,28 @@
         "ru": "Закрыть",
         "es": "Cerrar",
         "ca": "Tanca"
+      }
+    },
+    {
+      "key": "menu.plugin.correct",
+      "description": "Feedback that a plug-in panel choice is correct.",
+      "arguments": {},
+      "locales": {
+        "en": "Correct",
+        "ru": "Верно",
+        "es": "Correcta",
+        "ca": "Correcta"
+      }
+    },
+    {
+      "key": "menu.plugin.wrong",
+      "description": "Feedback that a plug-in panel choice is incorrect.",
+      "arguments": {},
+      "locales": {
+        "en": "Incorrect",
+        "ru": "Неверно",
+        "es": "Incorrecta",
+        "ca": "Incorrecta"
       }
     },
     {

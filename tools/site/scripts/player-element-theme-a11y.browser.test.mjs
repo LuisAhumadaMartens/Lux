@@ -70,6 +70,7 @@ const panelTargets = {
 const buttonAreas = {
   desktop: { icon: 24, above: 10, across: 8, below: [10], scale: 1 },
   phone: { icon: 24, above: 10, across: 11, below: [10, 14], scale: 1, buttonGap: 20 },
+  phoneEdge: { icon: 22, above: 20, across: 11, below: [3], scale: 1, buttonGap: 20 },
   tv: { icon: 36, above: 18, across: 18, below: [18], scale: 1.5 },
 };
 
@@ -297,15 +298,13 @@ function inspectTargets(tab, selector) {
 }
 
 function buttonArea({ theme, density, layout }, { stacked, below, besidePlay, part }) {
-  if (density === "phone" && layout === "edge") {
-    if (part === "button") {
-      assert.equal(below, 3, `${theme.name}: bottom touch reach`);
-      return { width: 42, height: 45 };
-    }
+  const phoneEdge = density === "phone" && layout === "edge";
+  if (phoneEdge && part === "badge") {
     assert.equal(below, 6, `${theme.name}: live badge bottom touch reach`);
     return { width: 47.125, height: 40 };
   }
-  const { icon, above: reach, across, below: under, scale, buttonGap = theme.buttonGap } = buttonAreas[density];
+  const area = phoneEdge ? buttonAreas.phoneEdge : buttonAreas[density];
+  const { icon, above: reach, across, below: under, scale, buttonGap = theme.buttonGap } = area;
   assert.ok(under.includes(below), `${theme.name}: ${below} px under the icon`);
   const above = stacked && density === "tv" ? Math.min(reach, Math.floor(Math.round(theme.rowGap) * scale / 2)) : reach;
   const room = besidePlay && density === "desktop" ? Math.min(across, theme.gap - across) : across;
@@ -560,14 +559,21 @@ function focusNode(tab, name) {
 function focused(tab) {
   return tab.evaluate(() => {
     const node = globalThis.fixture.element.shadowRoot.activeElement;
-    const ring = node?.hasAttribute("data-volume-popup") ? node.parentElement.querySelector(".volume-track")
-      : node?.querySelector(":scope:has(> .label:empty) .icon[data-drawn]") ?? node;
-    const style = ring === null ? null : getComputedStyle(ring);
+    const icon = node?.querySelector(":scope:has(> .label:empty) > .icon");
+    const volume = node?.hasAttribute("data-volume-popup") ? node.parentElement.querySelector(".volume-track") : null;
+    const knob = node?.closest(".seekbar")?.querySelector(".seek-knob");
+    const face = icon ?? volume ?? node;
+    const style = face === null ? null : getComputedStyle(face);
+    const outline = style !== null && style.outlineStyle !== "none" && Number.parseFloat(style.outlineWidth) > 0;
+    const fill = style?.backgroundColor === "rgb(255, 255, 255)" && style.color === "rgb(12, 16, 32)";
+    const volumeHalo = volume !== null && volume.getBoundingClientRect().width > 0
+      && getComputedStyle(volume).boxShadow.includes("rgba(255, 255, 255, 0.34)");
+    const seekHalo = knob != null && knob.getBoundingClientRect().width > 0
+      && getComputedStyle(knob).boxShadow.includes("rgba(255, 255, 255, 0.3)");
     return {
       control: node?.dataset.control ?? null,
       node: node?.dataset.control ?? node?.getAttribute("aria-label") ?? null,
-      ringed: style !== null && (style.outlineStyle !== "none" && Number.parseFloat(style.outlineWidth) > 0
-        || (ring !== node && style.boxShadow !== "none" && style.backgroundColor === "rgb(255, 255, 255)")),
+      indicator: outline || fill || volumeHalo || seekHalo,
     };
   });
 }
@@ -575,18 +581,18 @@ function focused(tab) {
 async function reachedByTab(tab, expected) {
   await tab.evaluate(() => globalThis.fixture.element.shadowRoot.querySelector('[part="root"]').focus());
   const reached = new Set();
-  const unringed = new Set();
+  const withoutIndicator = new Set();
   for (let step = 0; step < expected.length * 2 + 4; step += 1) {
     await tab.keyboard.press("Tab");
-    const { control, ringed } = await focused(tab);
+    const { control, indicator } = await focused(tab);
     if (control !== null) {
       reached.add(control);
-      if (!ringed) {
-        unringed.add(control);
+      if (!indicator) {
+        withoutIndicator.add(control);
       }
     }
   }
-  return { reached: [...reached].sort(), unringed: [...unringed] };
+  return { reached: [...reached].sort(), withoutIndicator: [...withoutIndicator] };
 }
 
 async function leaveTheEnd(tab) {
@@ -721,7 +727,7 @@ const adSoundCases = [
   { size: [330, 587], screen: "desktop", links: true, gap: 10 },
   { size: [400, 225], screen: "mobile", links: true, gap: 14, target: [46, 48] },
   { size: [400, 225], screen: "mobile", links: false, gap: 14, target: [38, 48] },
-  { size: [300, 169], screen: "desktop", links: true, gap: 10 },
+  { size: [300, 169], screen: "desktop", links: true, gap: 10, glassGap: 7 },
   { size: [200, 113], screen: "mobile", links: true, gap: 8, target: [39, 48] },
   { size: [200, 113], screen: "mobile", links: false, gap: 8, target: [32, 48] },
   { size: [200, 113], screen: "desktop", links: true, gap: 8 },
@@ -787,12 +793,12 @@ function adBoxes(tab) {
   });
 }
 
-test("a muted ad offers its sound where the volume button has no room", { skip }, async () => {
-  for (const name of ["dawn", "comet", "lantern", "laser"]) {
-    const theme = officialThemes.find((candidate) => candidate.name === name);
-    for (const item of adSoundCases) {
-      const variant = variants(theme).find(({ name: screen }) => screen === item.screen);
-      const where = `${name} ${item.screen} at ${item.size[0]}${item.links ? "" : " with the buttons of the provider"}`;
+for (const name of ["dawn", "comet", "lantern", "laser"]) {
+  const theme = officialThemes.find((candidate) => candidate.name === name);
+  for (const item of adSoundCases) {
+    const variant = variants(theme).find(({ name: screen }) => screen === item.screen);
+    const where = `${name} ${item.screen} at ${item.size[0]}${item.links ? "" : " with the buttons of the provider"}`;
+    test(`a muted ad offers its sound where the volume button has no room: ${where}`, { skip }, async () => {
       await withPlayer(variant, "dark", async (tab) => {
         await startSmallAd(tab, item);
         await unmute(tab).waitFor({ state: "visible", ...stateTimeout });
@@ -800,7 +806,8 @@ test("a muted ad offers its sound where the volume button has no room", { skip }
         assertAdBar(await inspectAdBar(tab), where);
         const next = muted.learnMore ?? muted.skip;
         const nextLeft = next === null ? muted.fullscreen[0] - 1 : next[0];
-        assert.ok(Math.abs(nextLeft - (muted.speaker[0] + 23) - item.gap) <= 0.6, `${where}: gap ${JSON.stringify(muted)}`);
+        const gap = name === "lantern" ? item.glassGap ?? item.gap : item.gap;
+        assert.ok(Math.abs(nextLeft - (muted.speaker[0] + 23) - gap) <= 0.6, `${where}: gap ${JSON.stringify(muted)}`);
         assert.deepEqual(muted.speaker.slice(2), [22, 22], `${where}: icon`);
         assert.equal(muted.learnMore !== null, item.links && item.size[0] >= 240, `${where}: Learn more`);
         if (item.target !== undefined) {
@@ -832,9 +839,9 @@ test("a muted ad offers its sound where the volume button has no room", { skip }
         assert.deepEqual(await adBoxes(tab), muted, `${where}: it comes back`);
         await reportAdEvent(tab, { type: "adbreakend" });
       });
-    }
+    });
   }
-});
+}
 
 test("a television never offers the sound of a muted ad", { skip }, async () => {
   const variant = variants(officialThemes.find((theme) => theme.name === "comet")).find(({ name }) => name === "tv");
@@ -897,6 +904,20 @@ test("the speaker of a muted ad turns on, fades and gives its place to the line"
   });
   await withPlayer(pick("comet", "mobile"), "dark", async (tab) => {
     await startSmallAd(tab, { size: [300, 169], links: true });
+    const line = tab.locator("lux-player .ad-progress");
+    assert.equal(await line.isVisible(), true, "the narrow row has room for the line while muted");
+    const compact = await traceSound(tab);
+    assert.deepEqual(compact.after, [], "the visible line does not grow from nothing");
+    assert.equal(await line.isVisible(), true, "the line stays visible as sound comes on");
+    await reportAdEvent(tab, { type: "adbreakend" });
+
+    await tab.evaluate(() => {
+      const { player } = globalThis.fixture;
+      const getSetting = player.getSetting.bind(player);
+      player.getSetting = (key) => key === "ui.compact.ad_actions" ? false : getSetting(key);
+    });
+    await startSmallAd(tab, { size: [300, 169], links: true });
+    assert.equal(await tab.locator("lux-player .root[data-compact-ad-actions]").count(), 0);
     const { after } = await traceSound(tab);
     assert.deepEqual(after.map(([name, , duration]) => [name, duration]), [["ad-progress", 340]], "the line grows from nothing");
   });
@@ -940,7 +961,7 @@ for (const theme of officialThemes) {
         assert.ok(expected.includes("play_pause") && expected.includes("settings"), `${where}: ${expected}`);
         const byTab = await reachedByTab(tab, expected);
         assert.deepEqual(byTab.reached, expected, `${where}: Tab order`);
-        assert.deepEqual(byTab.unringed, [], `${where}: focus indicator`);
+        assert.deepEqual(byTab.withoutIndicator, [], `${where}: focus indicator`);
         if (variant.name === "tv") {
           assert.ok(!expected.includes("volume"), `${where}: TV omits the volume slider`);
           assert.deepEqual(await reachedByArrows(tab), expected, `${where}: D-pad reach`);

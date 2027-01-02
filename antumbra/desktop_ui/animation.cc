@@ -84,6 +84,10 @@ float ChromeFade::Advance(bool visible, std::int64_t now_us,
   return value_;
 }
 
+ChromeTransition::ChromeTransition() : ChromeTransition(kChromeEase) {}
+
+ChromeTransition::ChromeTransition(CubicBezier easing) : easing_(easing) {}
+
 float ChromeTransition::Advance(float target, std::int64_t now_us,
                                 std::int64_t duration_us) {
   if (!initialised_ || duration_us <= 0) {
@@ -115,7 +119,7 @@ float ChromeTransition::Current(float initial, std::int64_t now_us) const {
   }
   const float fraction =
       static_cast<float>(now_us - start_us_) / static_cast<float>(duration_us_);
-  return std::lerp(from_, target_, EvaluateEasing(kChromeEase, fraction));
+  return std::lerp(from_, target_, EvaluateEasing(easing_, fraction));
 }
 
 }

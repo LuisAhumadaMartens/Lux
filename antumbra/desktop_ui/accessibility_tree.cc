@@ -14,6 +14,7 @@
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/layout.h"
 #include "lux/desktop_ui/menu_list.h"
+#include "lux/desktop_ui/menu_values.h"
 #include "lux/desktop_ui/strings.h"
 #include "umbra/ui/input.h"
 #include "umbra/ui/state.h"
@@ -95,7 +96,13 @@ AccessibleNode ControlNode(const ControlView& control, const Layout& layout,
   if (placed != layout.controls.end()) {
     node.bounds = placed->hit;
   }
-  node.offscreen = hidden || placed == layout.controls.end();
+  const bool centre = control.id == ControlId::kPlayPause &&
+                      placed == layout.controls.end() && layout.centre_play &&
+                      layout.centre_play->pressable;
+  if (centre) {
+    node.bounds = layout.centre_play->box;
+  }
+  node.offscreen = hidden || (placed == layout.controls.end() && !centre);
   if (control.focusable) {
     node.actions |= ActionBits(AccessibleAction::kFocus);
   }
@@ -140,6 +147,10 @@ void DescribeMenuItem(const MenuRowLayout& row, const MenuNode& item,
       node.role = AccessibleRole::kMenuItemCheckbox;
       node.checked = item.selected;
       break;
+  }
+  if (row.action) {
+    node.role = AccessibleRole::kMenuItem;
+    node.checked.reset();
   }
   if (row.command) {
     node.role = AccessibleRole::kMenuItem;
@@ -205,7 +216,9 @@ bool PlaceMenuNode(const umbra::ui::MenuSection& menu, const MenuLayout& placed,
   node.position = index + 1;
   node.set_size = static_cast<std::uint32_t>(column->children.size());
   node.offscreen = row.hit.Empty();
-  DescribeMenuItem(row, column->children[index], node);
+  const MenuNode& item = column->children[index];
+  DescribeMenuItem(row, item, node);
+  node.enabled = !item.disabled;
   return true;
 }
 
@@ -222,6 +235,15 @@ void AddMenu(const umbra::ui::MenuSection& menu, const Layout& layout,
   container.name = IsListLook(*layout.menu) && layout.menu->title.has_value()
                        ? layout.menu->title->text
                        : catalogue.Resolve("control.settings", {});
+  if (!level->body.empty()) {
+    container.description = level->body;
+  }
+  if (level->percentage.has_value()) {
+    if (!container.description.empty()) {
+      container.description += " ";
+    }
+    container.description += MenuPercent(catalogue, *level->percentage);
+  }
   const MenuNode* choices = ChoiceLevel(menu, *layout.menu, level);
   std::vector<AccessibleNode> rows;
   for (const MenuRowLayout& row : layout.menu->rows) {
@@ -231,7 +253,9 @@ void AddMenu(const umbra::ui::MenuSection& menu, const Layout& layout,
     node.name = row.name.empty() ? row.label.text : row.name;
     node.focusable = true;
     node.focused = row.highlighted;
-    node.actions = ActionBits(AccessibleAction::kPress);
+    if (!row.disabled) {
+      node.actions = ActionBits(AccessibleAction::kPress);
+    }
     if (row.header) {
       container.name = row.label.text;
       node.id = kAccessibleMenuHeaderId;
@@ -517,8 +541,8 @@ AccessibilityTree BuildAccessibilityTree(const AccessibilityInput& input) {
   AddStatistics(layout, catalogue, tree);
   AddEnding(layout, tree);
 
-  const bool covered =
-      layout.statistics_panel.has_value() && layout.statistics_panel->small;
+  const bool covered = layout.statistics_panel.has_value() &&
+                       layout.statistics_panel->small && !modes.touch_input;
   if (layout.live_ended.has_value() && !covered) {
     AccessibleNode status;
     status.id = kAccessibleLiveEndedId;

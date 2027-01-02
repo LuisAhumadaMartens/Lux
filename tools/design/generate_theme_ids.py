@@ -13,7 +13,12 @@ REFERENCE_PATH = "docs/api/cpp/lux/design_tokens/theme_ids.md"
 WEB_WIDTHS_PATH = "web/generated/player_widths.mjs"
 DESKTOP_WIDTHS_PATH = (
     "antumbra/desktop_ui/internal_include/lux/desktop_ui/player_widths.h")
-PLAYER_WIDTHS = {"compact": 620, "small": 480, "narrow": 340, "minimal": 240}
+PLAYER_WIDTHS = {
+    "compact": 620,
+    "small": 480,
+    "narrow": 340,
+    "minimal": 240,
+}
 PLAYER_WIDTH_METRICS = {
     "minimalPlaySize": 40,
     "minimalPlayIconSize": 36,
@@ -25,6 +30,8 @@ PLAYER_WIDTH_METRICS = {
     "smallMenuCloseIconSize": 22,
     "smallMenuCloseTop": 8,
     "smallMenuCloseEnd": 10,
+    "smallTouchPanelCorner": 12,
+    "narrowTouchPanelCorner": 10,
     "compactMenuInset": 10,
     "compactMenuWidth": 286,
     "compactMenuEndInset": 16,

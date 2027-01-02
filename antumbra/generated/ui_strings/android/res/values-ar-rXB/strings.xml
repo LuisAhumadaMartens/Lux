@@ -16,6 +16,7 @@
   <string name="control_cancel" formatted="false">[Cancel]</string>
   <string name="control_fullscreen" formatted="false">[Full screen]</string>
   <string name="control_go_live" formatted="false">[Go to live]</string>
+  <string name="control_hdr" formatted="false">[HDR]</string>
   <string name="control_live" formatted="false">[LIVE]</string>
   <string name="control_mute" formatted="false">[Mute]</string>
   <string name="control_pause" formatted="false">[Pause]</string>
@@ -70,6 +71,8 @@
   <string name="menu_codec" formatted="false">[Codec]</string>
   <string name="menu_literal" formatted="false">[{text}]</string>
   <string name="menu_picture" formatted="false">[Picture]</string>
+  <string name="menu_plugin_correct" formatted="false">[Correct]</string>
+  <string name="menu_plugin_wrong" formatted="false">[Incorrect]</string>
   <string name="menu_quality" formatted="false">[Quality]</string>
   <string name="menu_quality_auto" formatted="false">[Auto]</string>
   <string name="menu_quality_auto_now" formatted="false">[Auto, {value}]</string>

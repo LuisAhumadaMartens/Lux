@@ -58,12 +58,12 @@ export const CENTRE_PLAY_STYLE = `.centre-play {
 }
 .root:is([data-controls="hidden"], [data-sliding]) .centre-play,
 .root[data-touch-input]:has(.seekbar[data-scrub]) .centre-play,
-.root:not([data-layout="mobile"]) .centre-play[data-playing] {
+.root:not([data-touch-input]) .centre-play[data-playing] {
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
 }
-.root:not([data-layout="mobile"]) .centre-play[data-playing] {
+.root:not([data-touch-input]) .centre-play[data-playing] {
   transform: translate(-50%, -50%) scale(.85);
 }
 .root:is([data-controls="hidden"], [data-sliding]) .centre-play {
@@ -103,7 +103,8 @@ export class CentrePlay {
   #setIcon;
 
   constructor({ document, setIcon, toggle }) {
-    this.#node = document.createElement("div");
+    this.#node = document.createElement("button");
+    this.#node.type = "button";
     this.#node.setAttribute("class", "centre-play");
     this.#node.setAttribute("part", "centre-play");
     this.#node.setAttribute("aria-hidden", "true");
@@ -136,16 +137,19 @@ export class CentrePlay {
     };
   }
 
-  render({ kind, control, modes, covered, player }) {
+  render({ kind, control, label, modes, covered, player, touch, only }) {
     const sizes = kind === undefined ? null : centrePlaySizes(kind, player);
     const placed = sizes !== null && sizes.box > 0 && !covered && control?.visible === true && control.enabled
       && modes !== undefined && !modes.ad.active && !modes.pip.suspended;
     const disc = kind === "disc" || kind === "glass";
-    const loading = placed && disc && modes.spinner === true && modes.phase !== "error";
-    const waiting = placed && disc && modes.phase === "loading";
+    const loading = placed && (disc || touch) && modes.spinner === true && modes.phase !== "error";
+    const waiting = placed && (disc || touch) && modes.phase === "loading";
     const shown = loading || waiting || (placed && !modes.spinner && !HIDDEN_PHASES.has(modes.phase));
     const node = this.#node;
     node.hidden = !shown;
+    node.setAttribute("aria-hidden", String(!only));
+    node.tabIndex = only ? 0 : -1;
+    node.setAttribute("aria-label", label);
     node.toggleAttribute("data-loading", loading);
     if (!shown) return;
     node.dataset.kind = kind;

@@ -69,7 +69,8 @@ export const LuxUiEffect = Object.freeze({
   AD_CLICK_THROUGH: 6,
   AD_PAUSE: 7,
   AD_RESUME: 8,
-  PLAY_NEXT: 9
+  PLAY_NEXT: 9,
+  PLUGIN_CHOICE: 10
 });
 
 export const LuxUiIntent = Object.freeze({
@@ -134,7 +135,8 @@ export const LuxUiIntent = Object.freeze({
   REPORT_AD_VOLUME: 58,
   TOGGLE_ERROR_DETAILS: 59,
   POINTER_LEFT_PLAYER: 60,
-  POINTER_ENTERED_PLAYER: 61
+  POINTER_ENTERED_PLAYER: 61,
+  SET_PICTURE_RANGE: 62
 });
 
 export const luxUiSectionNames = Object.freeze([
@@ -545,6 +547,28 @@ export class LuxUi extends EventTarget {
     this.finish(status, "UI ad event report");
   }
 
+  showPanel(panel) {
+    this.ensureLive();
+    const module = this.module;
+    if (typeof module._lux_ui_show_panel !== "function") {
+      throw new LuxBindingError(statusUnsupported, "UI plug-in panel");
+    }
+    const json = JSON.stringify(panel);
+    if (json === undefined) {
+      throw new TypeError("Panel must be a page");
+    }
+    const size = module.lengthBytesUTF8(json);
+    if (size > 64 * 1024) {
+      throw new RangeError("Panel description exceeds 64 KiB");
+    }
+    this.reserveText(size + 1);
+    module.stringToUTF8(json, this.textPointer, size + 1);
+    const status = module._lux_ui_show_panel(this.handle, this.textPointer, size, this.flagPointer);
+    const shown = module.HEAPU8[this.flagPointer] !== 0;
+    this.finish(status, "UI plug-in panel");
+    return shown;
+  }
+
   registerControl(control) {
     this.ensureLive();
     const module = this.module;
@@ -690,6 +714,9 @@ export class LuxUi extends EventTarget {
           enabled: module.HEAPU32[base + 5] !== 0,
           text: module.UTF8ToString(this.textPointer, module.HEAPU32[this.sizePointer >>> 2])
         };
+        if (detail.kind === LuxUiEffect.PLUGIN_CHOICE) {
+          detail.panelChoice = JSON.parse(detail.text);
+        }
         this.dispatchEvent(new CustomEvent("effect", { detail }));
       }
     } finally {

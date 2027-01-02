@@ -8,6 +8,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <type_traits>
 #include <utility>
 #include <variant>
@@ -107,6 +108,8 @@ bool IsActivity(const Input& input) {
            std::holds_alternative<ReportAdVolume>(*intent) ||
            std::holds_alternative<UseInput>(*intent) ||
            std::holds_alternative<DismissNotice>(*intent) ||
+           std::holds_alternative<ShowStatisticsCode>(*intent) ||
+           std::holds_alternative<EnterStatisticsCode>(*intent) ||
            std::holds_alternative<PassBack>(*intent));
 }
 
@@ -131,6 +134,11 @@ std::optional<Input> ActivateControl(const ControlView& control) {
       return Input{Intent{OpenMenu{}}};
     case ControlId::kCaptions:
       return Input{Intent{ToggleCaptions{}}};
+    case ControlId::kHdr:
+      return Input{
+          Intent{SetPictureRange{.preference = control.pressed.value_or(false)
+                                                   ? RangePreference::kSdr
+                                                   : RangePreference::kAuto}}};
     case ControlId::kPictureInPicture:
       return Input{Intent{TogglePip{}}};
     case ControlId::kSkipAd:
@@ -704,6 +712,20 @@ void ReduceMediaIntent(Media& media, const View& view, const Input& input,
     ToggleSound(media, fx);
   } else if (As<ToggleCaptions>(input) != nullptr) {
     fx.Emit(PlayerToggleCaptions{});
+  } else if (const auto* picture_range = As<SetPictureRange>(input)) {
+    std::string_view item_id;
+    switch (picture_range->preference) {
+      case RangePreference::kAuto:
+        item_id = "picture:auto";
+        break;
+      case RangePreference::kHdr:
+        item_id = "picture:hdr";
+        break;
+      case RangePreference::kSdr:
+        item_id = "picture:sdr";
+        break;
+    }
+    fx.Emit(MenuChoice{.item_id = std::string(item_id)});
   } else if (As<SeekToLive>(input) != nullptr) {
     fx.Emit(PlayerSeekToLive{});
   }
@@ -1136,7 +1158,8 @@ MenuRegion CloseOrPop(const menu::Open& open) {
 }
 
 MenuRegion EnterSubmenu(const menu::Open& open, const MenuNode& item) {
-  if (item.kind != MenuItemKind::kSubmenu || item.children.empty()) {
+  if (item.disabled || item.kind != MenuItemKind::kSubmenu ||
+      item.children.empty()) {
     return open;
   }
   menu::Open entered = open;
@@ -1174,6 +1197,9 @@ MenuRegion EnterCategory(const menu::Open& open,
 
 MenuRegion ActivateMenuItem(const menu::Open& open, const MenuNode& item,
                             const UiConfig& config, Fx& fx) {
+  if (item.disabled) {
+    return open;
+  }
   if (item.kind == MenuItemKind::kSubmenu) {
     if (ShowsColumns(config, open) && open.path.empty()) {
       menu::Open shown = open;
@@ -1299,7 +1325,8 @@ MenuRegion FollowMenuItems(const menu::Open& open, const MenuNode* before,
     const std::optional<std::uint32_t> moved =
         IndexOfItem(after->children, entered.id);
     if (!moved.has_value() ||
-        after->children[*moved].kind != MenuItemKind::kSubmenu) {
+        after->children[*moved].kind != MenuItemKind::kSubmenu ||
+        after->children[*moved].disabled) {
       return menu::Closed{};
     }
     followed.path.push_back(*moved);
@@ -1618,8 +1645,7 @@ std::optional<ChromeRegion> ReduceAutoHideTimer(const ChromeRegion& region,
 }
 
 bool HoldsChrome(const StatisticsState& statistics) {
-  return statistics.code.has_value() ||
-         (statistics.hold.has_value() && !statistics.hold->completed);
+  return statistics.hold.has_value() && !statistics.hold->completed;
 }
 
 bool PinsChanged(const chrome::Pinned& pins, const chrome::Pinned& before,
@@ -1783,6 +1809,9 @@ std::optional<ControlId> FocusTargetFor(const View& view, const Input& input,
                                         ControlId restore) {
   const std::vector<ControlView>& controls = *view.controls;
   if (As<FocusChrome>(input) != nullptr) {
+    if (Focusable(controls, ControlId::kUpNextPlay)) {
+      return ControlId::kUpNextPlay;
+    }
     return Focusable(controls, restore) ? std::optional<ControlId>(restore)
                                         : Primary(controls);
   }

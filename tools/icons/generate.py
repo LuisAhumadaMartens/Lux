@@ -30,10 +30,10 @@ def load_catalogue(root):
     if not icons or len(icons) > MAX_ICONS:
         raise ValueError('icon count exceeds capacity')
     for icon in icons:
-        if set(icon) - {'name', 'id', 'path', 'aliases', 'svg', 'legacyPath', 'fixed'}:
+        if set(icon) - {'name', 'id', 'path', 'aliases', 'svg', 'legacyPath', 'legacyFallback'}:
             raise ValueError('unknown icon fields')
-        if 'fixed' in icon and icon['fixed'] is not True:
-            raise ValueError('fixed must be true when present')
+        if 'legacyFallback' in icon and icon['legacyFallback'] is not True:
+            raise ValueError('legacyFallback must be true when present')
         if not NAME.fullmatch(icon['name']) or not IDENTIFIER.fullmatch(icon['id']):
             raise ValueError('invalid icon name or identifier')
         if icon['id'] in ids:
@@ -235,7 +235,7 @@ def outputs(icons, web_only=(), theme_glyphs=()):
     files[DESKTOP / 'icon_tokens.inc'] = (''.join('    {.token = "icon.' + name + '", .icon = IconId::k' + ident + '},\n' for name, ident in pairs)).encode()
     files[DESKTOP / 'icon_names.inc'] = (''.join(
         f'    {{.icon = IconId::k{icon["id"]}, .name = "{icon["name"]}", '
-        f'.has_legacy_fallback = {str("svg" in icon or "fixed" in icon).lower()}}},\n'
+        f'.has_legacy_fallback = {str("svg" in icon or "legacyFallback" in icon).lower()}}},\n'
         for icon in desktop
     )).encode()
     files[APPLE / 'Contents.json'] = b'{"info":{"author":"xcode","version":1}}\n'

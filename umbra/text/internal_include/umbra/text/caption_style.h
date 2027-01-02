@@ -49,6 +49,8 @@ struct CaptionShadow {
   double x = 0.0;
   double y = 0.0;
   double blur = 0.0;
+  bool in_pixels = false;
+  double opacity = 1.0;
 
   friend bool operator==(const CaptionShadow&, const CaptionShadow&) = default;
 };

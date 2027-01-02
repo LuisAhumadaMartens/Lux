@@ -14,9 +14,16 @@ export const EDGE_TOUCH_REACH = Object.freeze({
 const EDGE_TOUCH_BUTTON = Object.freeze({ above: 20, across: 11, below: 3 });
 const GLASS_TOP = 12;
 const SEPARATOR_MARGIN = 6;
+export const LIVE_CLOCK_SEPARATOR_MARGIN = 8;
 const EDGE_INSET = 17;
 const PORTRAIT_EDGE_INSET = 23;
-export const CONTROL_FOCUS = Object.freeze({ ring: "2px", gap: "3px", corner: "8px", ink: "#0c1020", shade: "rgb(0 0 0 / 35%)" });
+export const CONTROL_FOCUS = Object.freeze({
+  fill: "#fff", ring: "2px", gap: "3px", corner: "8px", ink: "#0c1020", shade: "rgb(0 0 0 / 35%)",
+  "icon-room": "6px", "small-icon-room": "5px",
+  "shadow-y": "4px", "shadow-wide": "16px", "shadow-small": "14px", "shadow-keyboard": "rgb(0 0 0 / 30%)",
+  "list-corner": "11px", "row-room": "7px", "main-idle": "rgb(255 255 255 / 26%)",
+  "volume-spread": "5px", "volume-halo": "rgb(255 255 255 / 34%)",
+});
 export const TV_LIVE_BADGE = Object.freeze({
   face: "rgb(255 255 255)", edge: "rgb(255 255 255 / 20%)", radius: "6px",
   shadow: "0 0 0 4px rgb(255 255 255), 0 4px 16px 4px rgb(0 0 0 / 30%)",

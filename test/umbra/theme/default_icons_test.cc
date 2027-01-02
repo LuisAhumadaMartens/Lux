@@ -1,5 +1,6 @@
 #include "umbra/theme/default_icons.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <fstream>
 #include <ios>
@@ -41,7 +42,6 @@ TEST(DefaultIconsTest, TheDefaultSetCoversEveryReplaceableIcon) {
   for (const DefaultIcon& icon : EmbeddedIcons()) {
     names.insert(icon.name);
   }
-  EXPECT_EQ(names.erase("replay"), 1U);
   EXPECT_EQ(names, contract.replaceable_icons);
 }
 
@@ -209,7 +209,7 @@ TEST(OfficialThemeTest, AnOfficialThemeMissingAnIconFailsTheStrictCheck) {
                           contract.icon_introduction.size() - 1);
 }
 
-TEST(OfficialThemeTest, ContractTwoRequiresTheNewIconsAndResolvesTheDefaults) {
+TEST(OfficialThemeTest, ContractTwoRequiresItsIconsAndResolvesLaterDefaults) {
   ThemeFiles files = MinimalTheme();
   files["theme.json"] =
       R"({"id":"cat.example.dusk","name":"Dusk","version":"1.0.0",)"
@@ -222,11 +222,15 @@ TEST(OfficialThemeTest, ContractTwoRequiresTheNewIconsAndResolvesTheDefaults) {
   for (const Diagnostic& diagnostic : diagnostics) {
     required += diagnostic.rule == "theme.icon.required" ? 1U : 0U;
   }
-  EXPECT_EQ(required, contract.replaceable_icons.size() - 1);
+  const auto later =
+      std::ranges::count_if(contract.icon_introduction,
+                            [](const auto& entry) { return entry.second > 2; });
+  EXPECT_EQ(required,
+            contract.replaceable_icons.size() - static_cast<size_t>(later) - 1);
   const auto resolved = ResolveIcons(files, contract);
   ASSERT_TRUE(resolved.ok()) << resolved.status();
-  for (const auto& [name, introduced] : contract.icon_introduction) {
-    EXPECT_EQ(introduced, 2);
+  for (const auto& entry : contract.icon_introduction) {
+    const std::string& name = entry.first;
     EXPECT_FALSE(resolved->at(name).from_theme);
     ASSERT_NE(FindDefaultIcon(name), nullptr);
     EXPECT_EQ(resolved->at(name).svg, FindDefaultIcon(name)->svg);

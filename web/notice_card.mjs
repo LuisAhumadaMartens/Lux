@@ -97,7 +97,7 @@ export const NOTICE_STYLE = `
   .notice {
     font-size: var(--lux-notice-short-font-size);
   }
-  .notice button, .notice code {
+  :where(.root:not([data-theme-portrait][data-theme-style="list"])) .notice :is(button, code) {
     display: none;
   }
 }

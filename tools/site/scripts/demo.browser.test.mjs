@@ -834,6 +834,10 @@ async function guideTheme(example) {
     const path = `icons/${icon}`;
     files[path] = await readFile(join(guideExamples, path), "utf8");
   }
+  if (example === "captions-toggle") {
+    const { captions, captions_on: enabledCaptions } = files["theme.json"].icons;
+    files[enabledCaptions] = files[captions];
+  }
   const fragment = JSON.parse(await readFile(join(guideExamples, `${example}.json`), "utf8"));
   const id = "cat.lux.test.guide";
   Object.assign(files["theme.json"], { ...fragment, id });
@@ -996,19 +1000,18 @@ test("the real engine shows a subtitle file entered next to the stream", { skip:
         color: style.color,
         box: style.backgroundImage,
         background: style.backgroundColor,
+        shadow: style.textShadow,
         padding: Number.parseFloat(style.paddingTop),
         radius: Number.parseFloat(style.borderTopLeftRadius),
-        shadow: cue.style.textShadow,
       };
     });
     assert.deepEqual(appearance, {
       color: "rgb(255, 255, 255)",
       box: "linear-gradient(rgba(0, 0, 0, 0), rgba(0, 0, 0, 0))",
       background: "rgba(0, 0, 0, 0)",
+      shadow: "rgba(0, 0, 0, 0.85) 0px 0px 2px, rgba(0, 0, 0, 0.75) 0px 1px 4px, rgba(0, 0, 0, 0.5) 0px 2px 12px",
       padding: 0,
       radius: 0,
-      shadow: "rgba(0, 0, 0, 0.85) 0em 0em 0.111em, " +
-        "rgba(0, 0, 0, 0.75) 0em 0.056em 0.222em, rgba(0, 0, 0, 0.5) 0em 0.111em 0.667em",
     });
     const labels = await page.evaluate(() => document.getElementById("player").player.getTextTracks().map((track) => track.label));
     assert.deepEqual(labels, ["captions.vtt"]);

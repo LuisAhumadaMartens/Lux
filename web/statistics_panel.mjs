@@ -128,6 +128,7 @@ export const STATISTICS_PANEL_STYLE = `
   overflow: auto;
   overflow-wrap: anywhere;
   overscroll-behavior: contain;
+  touch-action: pan-y;
   padding: var(--statistics-panel-padding);
   border-radius: var(--statistics-panel-radius);
   background: var(--statistics-panel-fill);
@@ -482,10 +483,13 @@ export const STATISTICS_PANEL_STYLE = `
   padding: var(--statistics-panel-padding-small);
   border-radius: inherit;
   background: var(--statistics-panel-fill-small);
-  font-size: var(--statistics-panel-font-portrait);
+  font-size: var(--statistics-panel-font);
 }
 .root[data-width-small] .stats[data-more]:not([data-portrait]) {
   mask-image: linear-gradient(var(--statistics-panel-ink) calc(100% - var(--statistics-fade-height)), transparent);
+}
+.root[data-width-small] .stats[data-portrait] {
+  font-size: var(--statistics-panel-font);
 }
 .root[data-width-small] .stats:not([data-portrait]) .stats-list {
   padding-right: var(--statistics-action-space);
@@ -507,8 +511,12 @@ export const STATISTICS_PANEL_STYLE = `
   margin-top: var(--statistics-small-copy-drop);
   margin-bottom: calc((var(--statistics-small-copy-drop) + var(--statistics-action-size)) * -1);
 }
-.root[data-width-small]:has(> .stats:not([hidden], [data-portrait])) :is(.controls, .region-host, .minimal-chrome, .captions, .spinner) {
+.root[data-width-small]:not([data-touch-input]):has(> .stats:not([hidden], [data-portrait])) :is(.controls, .region-host, .minimal-chrome, .captions, .spinner),
+.root[data-width-small][data-touch-input]:has(> .stats:not([hidden], [data-portrait])) :is(.captions, .spinner) {
   visibility: hidden;
+}
+.root[data-width-small][data-touch-input] .stats:not([data-portrait]) {
+  inset-block-end: var(--statistics-touch-bar, var(--lux-target-minimum));
 }
 `;
 
@@ -929,12 +937,15 @@ export class StatisticsPanel {
     if (shape !== this.#shape) {
       this.#shape = shape;
       this.#rows.clear();
+      let rowNumber = 0;
       this.#list.replaceChildren(...filled.map((group) => {
         const section = this.#document.createElement("dl");
         section.className = "stats-group";
         section.append(...group.map((row) => {
           const line = this.#document.createElement("div");
           line.className = "stats-row";
+          line.toggleAttribute("data-action-clearance", rowNumber < 3);
+          rowNumber += 1;
           const term = this.#document.createElement("dt");
           const value = this.#document.createElement("dd");
           line.append(term, value);

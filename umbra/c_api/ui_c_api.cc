@@ -11,6 +11,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <set>
 #include <span>
 #include <string>
 #include <string_view>
@@ -49,6 +50,7 @@
 #include "umbra/ui/driver.h"
 #include "umbra/ui/effect.h"
 #include "umbra/ui/input.h"
+#include "umbra/ui/state.h"
 #include "umbra/ui/types.h"
 #include "umbra/ui/view_model.h"
 #include "umbra/ui/view_model_json.h"
@@ -56,7 +58,7 @@
 namespace {
 
 static_assert(std::variant_size_v<umbra::ui::Intent> ==
-              LUX_UI_INTENT_POINTER_ENTERED_PLAYER + 1);
+              LUX_UI_INTENT_SET_PICTURE_RANGE + 1);
 static_assert(umbra::ui::kSections.size() == LUX_UI_VIEW_MODEL_SECTION_COUNT);
 
 struct TailSection {
@@ -214,6 +216,18 @@ lux_status CopyText(std::string_view text, char* output, size_t* output_size) {
   }
   std::ranges::copy(text, output);
   return LUX_STATUS_OK;
+}
+
+bool CanPickMenu(const UiContext& context) {
+  namespace ui = umbra::ui;
+  const auto* open = std::get_if<ui::menu::Open>(&context.driver->State().menu);
+  const bool plugin = open != nullptr && open->plugin_root != nullptr;
+  const bool presented_plugin = context.frame && context.frame->menu.plugin;
+  if (!plugin || !presented_plugin) {
+    return plugin == presented_plugin;
+  }
+  return open->plugin_root == context.frame->menu.root &&
+         open->path == context.frame->menu.path;
 }
 
 bool ValidBuffer(const char* bytes, const size_t* size) {
@@ -534,6 +548,17 @@ std::optional<umbra::ui::Intent> ToIntent(const lux_ui_intent& intent) {
       return ui::SeekToLive{};
     case LUX_UI_INTENT_AD_CLICK_THROUGH:
       return ui::OpenAdClickThrough{};
+    case LUX_UI_INTENT_SET_PICTURE_RANGE:
+      switch (intent.argument) {
+        case LUX_UI_PICTURE_RANGE_AUTO:
+          return ui::SetPictureRange{.preference = ui::RangePreference::kAuto};
+        case LUX_UI_PICTURE_RANGE_HDR:
+          return ui::SetPictureRange{.preference = ui::RangePreference::kHdr};
+        case LUX_UI_PICTURE_RANGE_SDR:
+          return ui::SetPictureRange{.preference = ui::RangePreference::kSdr};
+        default:
+          return std::nullopt;
+      }
     default:
       return std::nullopt;
   }
@@ -575,8 +600,119 @@ penumbra::TimeDelta ToAdTime(double seconds) {
   return penumbra::TimeDelta::FromMicroseconds(std::llround(seconds * 1e6));
 }
 
+constexpr size_t kMaxPanelBytes = 65'536;
+constexpr size_t kMaxPanelItems = 128;
+constexpr size_t kMaxPanelDepth = 8;
+
+template <typename T>
+const T* PanelField(const umbra::base::JsonValue& item, std::string_view key) {
+  const auto* value = item.Find(key);
+  return value == nullptr ? nullptr : std::get_if<T>(&value->value);
+}
+
+bool IsPanelText(const std::string* text) {
+  return text != nullptr && !text->empty() &&
+         text->find('\0') == std::string::npos;
+}
+
+bool ReadPanelKind(std::string_view kind, umbra::ui::MenuNode& node) {
+  using umbra::ui::MenuItemKind;
+  if (kind == "page") {
+    node.kind = MenuItemKind::kSubmenu;
+  } else if (kind == "toggle") {
+    node.kind = MenuItemKind::kToggle;
+  } else if (kind == "choice" || kind == "action") {
+    node.kind = MenuItemKind::kChoice;
+    node.action = kind == "action";
+  } else {
+    return false;
+  }
+  return true;
+}
+
+bool ReadPanelAnswer(const umbra::base::JsonValue& item,
+                     umbra::ui::MenuNode& node) {
+  const auto* answer = PanelField<std::string>(item, "answer");
+  if (answer == nullptr) {
+    return item.Find("answer") == nullptr;
+  }
+  if (node.kind != umbra::ui::MenuItemKind::kChoice || node.action) {
+    return false;
+  }
+  if (*answer == "correct") {
+    node.answer = umbra::ui::MenuAnswerState::kCorrect;
+  } else if (*answer == "wrong") {
+    node.answer = umbra::ui::MenuAnswerState::kWrong;
+  } else {
+    return false;
+  }
+  return true;
+}
+
+bool ReadPanelDetails(const umbra::base::JsonValue& item,
+                      umbra::ui::MenuNode& node) {
+  const bool page = node.kind == umbra::ui::MenuItemKind::kSubmenu;
+  const auto* body = PanelField<std::string>(item, "body");
+  const auto* percentage_number =
+      PanelField<umbra::base::JsonNumber>(item, "percentage");
+  const auto percentage = percentage_number == nullptr
+                              ? std::nullopt
+                              : percentage_number->AsInt64();
+  const auto* disabled = PanelField<bool>(item, "disabled");
+  if ((body == nullptr && item.Find("body") != nullptr) ||
+      (item.Find("percentage") != nullptr && !percentage.has_value()) ||
+      (disabled == nullptr && item.Find("disabled") != nullptr) ||
+      (body != nullptr && (body->find('\0') != std::string::npos || !page)) ||
+      (percentage.has_value() &&
+       (*percentage < 0 || *percentage > 100 || !page)) ||
+      !ReadPanelAnswer(item, node)) {
+    return false;
+  }
+  node.body = body == nullptr ? "" : *body;
+  if (percentage.has_value()) {
+    node.percentage = static_cast<std::uint8_t>(*percentage);
+  }
+  node.disabled = disabled != nullptr && *disabled;
+  return true;
+}
+
+bool ReadPanelItem(const umbra::base::JsonValue& item, size_t depth,
+                   std::set<std::string>& ids, umbra::ui::MenuNode& node) {
+  const auto* id = PanelField<std::string>(item, "id");
+  const auto* label = PanelField<std::string>(item, "label");
+  const auto* kind = PanelField<std::string>(item, "kind");
+  if (!IsPanelText(id) || !IsPanelText(label) || kind == nullptr ||
+      depth > kMaxPanelDepth || ids.size() >= kMaxPanelItems ||
+      !ids.insert(*id).second || !ReadPanelKind(*kind, node)) {
+    return false;
+  }
+  const bool page = node.kind == umbra::ui::MenuItemKind::kSubmenu;
+  const auto* children =
+      PanelField<umbra::base::JsonValue::Array>(item, "children");
+  const auto* selected = PanelField<bool>(item, "selected");
+  if ((children != nullptr && !children->empty()) != page ||
+      (children == nullptr && item.Find("children") != nullptr) ||
+      (selected == nullptr && item.Find("selected") != nullptr) ||
+      (node.action && selected != nullptr) || !ReadPanelDetails(item, node)) {
+    return false;
+  }
+  node.id = *id;
+  node.label_key = "menu.literal";
+  node.label_args.push_back({.name = "text", .value = *label});
+  node.selected = !page && selected != nullptr && *selected;
+  if (page) {
+    for (const auto& child : *children) {
+      if (!ReadPanelItem(child, depth + 1, ids, node.children.emplace_back())) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
 struct EffectView {
   lux_ui_effect effect{};
+  std::string plugin_text;
   std::string_view text;
 };
 
@@ -599,6 +735,17 @@ EffectView Describe(const umbra::ui::SequencedEffect& sequenced) {
                  std::get_if<ui::MenuChoice>(&sequenced.effect)) {
     view.effect.kind = LUX_UI_EFFECT_MENU_CHOICE;
     view.text = choice->item_id;
+  } else if (const auto* plugin_choice =
+                 std::get_if<ui::PluginChoice>(&sequenced.effect)) {
+    view.effect.kind = LUX_UI_EFFECT_PLUGIN_CHOICE;
+    ui::JsonWriter writer(ui::JsonStyle::kCompact);
+    writer.Begin('{');
+    writer.Key("panelId");
+    writer.String(plugin_choice->panel_id);
+    writer.Key("itemId");
+    writer.String(plugin_choice->item_id);
+    writer.End('}');
+    view.plugin_text = writer.Take();
   } else if (std::holds_alternative<ui::SkipAdRequested>(sequenced.effect)) {
     view.effect.kind = LUX_UI_EFFECT_SKIP_AD;
   } else if (std::holds_alternative<ui::PlayNextRequested>(sequenced.effect)) {
@@ -1284,6 +1431,10 @@ lux_status lux_ui_dispatch(lux_ui_handle ui, const lux_ui_intent* intent) {
   if (!converted) {
     return LUX_STATUS_INVALID_ARGUMENT;
   }
+  if (std::holds_alternative<umbra::ui::MenuPick>(*converted) &&
+      !CanPickMenu(*resolved.ui)) {
+    return LUX_STATUS_OK;
+  }
   resolved.ui->driver->Dispatch(*converted);
   return umbra::c_api::internal::PumpPlayer(resolved.ui->player);
 }
@@ -1536,7 +1687,11 @@ lux_status lux_ui_poll_effect(lux_ui_handle ui, lux_ui_effect* effect,
   }
   *available = 1;
   const EffectView view = Describe(*front);
-  if (const lux_status status = CopyText(view.text, text, text_size);
+  const std::string_view payload =
+      view.effect.kind == LUX_UI_EFFECT_PLUGIN_CHOICE
+          ? std::string_view(view.plugin_text)
+          : view.text;
+  if (const lux_status status = CopyText(payload, text, text_size);
       status != LUX_STATUS_OK) {
     return status;
   }
@@ -1556,6 +1711,35 @@ lux_status lux_ui_get_time(lux_ui_handle ui, int64_t* now_us) {
     return LUX_STATUS_INVALID_ARGUMENT;
   }
   *now_us = resolved.ui->driver->NowMicros();
+  return LUX_STATUS_OK;
+}
+
+lux_status lux_ui_show_panel(lux_ui_handle ui, const char* json,
+                             size_t json_size, uint8_t* shown) {
+  const Resolved resolved = Resolve(ui);
+  if (resolved.status != LUX_STATUS_OK) {
+    return resolved.status;
+  }
+  if (shown == nullptr || json == nullptr || json_size > kMaxPanelBytes) {
+    return LUX_STATUS_INVALID_ARGUMENT;
+  }
+  *shown = 0;
+  const auto description = umbra::base::ParseJson(
+      std::string_view(json, json_size),
+      {.max_nesting = 2 * kMaxPanelDepth, .max_entries = 8 * kMaxPanelItems});
+  auto root = std::make_shared<umbra::ui::MenuNode>();
+  std::set<std::string> ids;
+  if (!description.ok() || !ReadPanelItem(*description, 1, ids, *root) ||
+      root->kind != umbra::ui::MenuItemKind::kSubmenu || root->disabled) {
+    return LUX_STATUS_INVALID_ARGUMENT;
+  }
+  auto& driver = *resolved.ui->driver;
+  if (!umbra::ui::InAdBreak(driver.State()) &&
+      !umbra::ui::InPip(driver.State())) {
+    driver.Dispatch(umbra::ui::CatalogChange{
+        umbra::ui::OpenPluginPanel{.root = std::move(root)}});
+    *shown = 1;
+  }
   return LUX_STATUS_OK;
 }
 

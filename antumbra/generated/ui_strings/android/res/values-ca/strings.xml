@@ -16,6 +16,7 @@
   <string name="control_cancel" formatted="false">Cancel·la</string>
   <string name="control_fullscreen" formatted="false">Pantalla completa</string>
   <string name="control_go_live" formatted="false">Ves al directe</string>
+  <string name="control_hdr" formatted="false">HDR</string>
   <string name="control_live" formatted="false">EN DIRECTE</string>
   <string name="control_mute" formatted="false">Silencia</string>
   <string name="control_pause" formatted="false">Posa en pausa</string>
@@ -70,6 +71,8 @@
   <string name="menu_codec" formatted="false">Còdec</string>
   <string name="menu_literal" formatted="false">{text}</string>
   <string name="menu_picture" formatted="false">Imatge</string>
+  <string name="menu_plugin_correct" formatted="false">Correcta</string>
+  <string name="menu_plugin_wrong" formatted="false">Incorrecta</string>
   <string name="menu_quality" formatted="false">Qualitat</string>
   <string name="menu_quality_auto" formatted="false">Auto</string>
   <string name="menu_quality_auto_now" formatted="false">Auto, {value}</string>

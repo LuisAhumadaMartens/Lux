@@ -195,6 +195,10 @@ class Placer {
 
   std::vector<ControlId> SlotControls(const std::string& name) {
     std::vector<ControlId> result;
+    if (name == "trailing" && name == layout_->rest &&
+        !listed_.contains("hdr")) {
+      Take(Find("hdr"), result);
+    }
     if (const theme::LayoutSlot* slot = layout_->FindSlot(name)) {
       for (const std::string& control : slot->controls) {
         Take(Find(control), result);
@@ -395,10 +399,27 @@ std::vector<FocusEdges> BuildLayoutFocusEdges(
 std::vector<FocusEdges> BuildFocusEdges(
     const std::vector<ControlView>& controls, const UiState& state,
     const UiConfig& config) {
-  if (config.theme_layout == nullptr) {
-    return BuildFocusEdges(controls, config.ControlBarRtl());
+  std::vector<FocusEdges> edges =
+      config.theme_layout == nullptr
+          ? BuildFocusEdges(controls, config.ControlBarRtl())
+          : BuildLayoutFocusEdges(PlaceLayout(controls, state, config),
+                                  controls, config.ControlBarRtl());
+  constexpr auto play = ControlId::kUpNextPlay;
+  constexpr auto cancel = ControlId::kUpNextCancel;
+  const auto main = std::ranges::find(edges, play, &FocusEdges::id);
+  const auto quiet = std::ranges::find(edges, cancel, &FocusEdges::id);
+  if (main != edges.end() && quiet != edges.end()) {
+    const auto [left, right] =
+        ActionPair(play, cancel, config.main_action_at_start != config.rtl);
+    main->left = main->right = quiet->left = quiet->right = std::nullopt;
+    if (left == play) {
+      main->right = right;
+      quiet->left = left;
+    } else {
+      quiet->right = right;
+      main->left = left;
+    }
   }
-  return BuildLayoutFocusEdges(PlaceLayout(controls, state, config), controls,
-                               config.ControlBarRtl());
+  return edges;
 }
 }

@@ -46,8 +46,22 @@ CaptionShadow Shadow(std::uint8_t alpha, double y, double blur) {
 
 const std::vector<CaptionShadow>& SoftShadows() {
   static const auto* const kShadows = new std::vector<CaptionShadow>{
-      Shadow(0xD9, 0.0, 0.111), Shadow(0xBF, 0.056, 0.222),
-      Shadow(0x80, 0.111, 0.667)};
+      {.colour = {.alpha = 255},
+       .y = 0,
+       .blur = 2,
+       .in_pixels = true,
+       .opacity = 0.85},
+      {.colour = {.alpha = 255},
+       .y = 1,
+       .blur = 4,
+       .in_pixels = true,
+       .opacity = 0.75},
+      {.colour = {.alpha = 255},
+       .y = 2,
+       .blur = 12,
+       .in_pixels = true,
+       .opacity = 0.5},
+  };
   return *kShadows;
 }
 
@@ -60,7 +74,28 @@ TEST(CaptionShadowTest, AListOfShadowsIsReadInOrderWithTheirBlur) {
   EXPECT_TRUE(parsed.diagnostics.empty());
   ASSERT_TRUE(parsed.style->edge.has_value());
   EXPECT_FALSE(parsed.style->edge->outline.has_value());
-  EXPECT_EQ(parsed.style->edge->shadows, SoftShadows());
+  EXPECT_EQ(parsed.style->edge->shadows,
+            (std::vector<CaptionShadow>{Shadow(0xD9, 0.0, 0.111),
+                                        Shadow(0xBF, 0.056, 0.222),
+                                        Shadow(0x80, 0.111, 0.667)}));
+}
+
+TEST(CaptionShadowTest, PixelShadowsKeepTheirOwnLimits) {
+  EXPECT_FALSE(
+      ParseCaptionStyle(Style(R"({"colour":"#000000","x":1,"y":0})")).style);
+  EXPECT_FALSE(ParseCaptionStyle(
+                   Style(R"({"colour":"#000000","x":33,"y":0,"unit":"px"})"))
+                   .style);
+  EXPECT_FALSE(
+      ParseCaptionStyle(
+          Style(R"({"colour":"#000000","x":0,"y":0,"blur":65,"unit":"px"})"))
+          .style);
+  EXPECT_FALSE(ParseCaptionStyle(
+                   Style(R"({"colour":"#000000","x":0,"y":0,"unit":"pt"})"))
+                   .style);
+  EXPECT_FALSE(ParseCaptionStyle(
+                   Style(R"({"colour":"#000000","x":0,"y":0,"opacity":2})"))
+                   .style);
 }
 
 TEST(CaptionShadowTest, OneShadowWithoutABlurIsHard) {

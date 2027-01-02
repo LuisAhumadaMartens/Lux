@@ -73,11 +73,14 @@ CaptionLook CaptionLookFor(
           .width_em = static_cast<float>(resolved.outline->width)};
     }
     for (const umbra::text::CaptionShadow& shadow : resolved.shadows) {
+      Rgba colour = RgbaOf(shadow.colour);
+      colour.alpha *= static_cast<float>(shadow.opacity);
       look.shadows.push_back(
-          CaptionLookShadow{.colour = RgbaOf(shadow.colour),
-                            .x_em = static_cast<float>(shadow.x),
-                            .y_em = static_cast<float>(shadow.y),
-                            .blur_em = static_cast<float>(shadow.blur)});
+          CaptionLookShadow{.colour = colour,
+                            .x = static_cast<float>(shadow.x),
+                            .y = static_cast<float>(shadow.y),
+                            .blur = static_cast<float>(shadow.blur),
+                            .in_pixels = shadow.in_pixels});
     }
     look.styled_edge = look.outline.has_value() || !look.shadows.empty();
   }

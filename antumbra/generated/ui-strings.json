@@ -214,6 +214,18 @@
         "ru": "Перейти в эфир"
       }
     },
+    "control.hdr": {
+      "arguments": {},
+      "description": "Accessible label for the HDR range toggle in the control bar.",
+      "locales": {
+        "ar-XB": "[HDR]",
+        "ca": "HDR",
+        "en": "HDR",
+        "en-XA": "[HDR ~~~]",
+        "es": "HDR",
+        "ru": "HDR"
+      }
+    },
     "control.live": {
       "arguments": {},
       "description": "Accessible label and visible text of the live badge while playback is at the live edge.",
@@ -872,6 +884,30 @@
         "en-XA": "[Píçtúré ~~~]",
         "es": "Imagen",
         "ru": "Изображение"
+      }
+    },
+    "menu.plugin.correct": {
+      "arguments": {},
+      "description": "Feedback that a plug-in panel choice is correct.",
+      "locales": {
+        "ar-XB": "[Correct]",
+        "ca": "Correcta",
+        "en": "Correct",
+        "en-XA": "[Çórréçt ~~~]",
+        "es": "Correcta",
+        "ru": "Верно"
+      }
+    },
+    "menu.plugin.wrong": {
+      "arguments": {},
+      "description": "Feedback that a plug-in panel choice is incorrect.",
+      "locales": {
+        "ar-XB": "[Incorrect]",
+        "ca": "Incorrecta",
+        "en": "Incorrect",
+        "en-XA": "[Íñçórréçt ~~~]",
+        "es": "Incorrecta",
+        "ru": "Неверно"
       }
     },
     "menu.quality": {

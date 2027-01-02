@@ -184,6 +184,14 @@ export interface LuxSettingValues {
   "text.window_opacity_percent": number;
   "tracks.audio.prefer_descriptions": boolean;
   "tracks.audio.preferred_languages": readonly string[];
+  "ui.compact.ad_actions": boolean;
+  "ui.compact.messages": boolean;
+  "ui.compact.reconnect_bar_bottom_px": number;
+  "ui.compact.reconnect_in_bar": boolean;
+  "ui.compact.replay": boolean;
+  "ui.compact.settings_menu": boolean;
+  "ui.compact.statistics": boolean;
+  "ui.compact.touch_seek_captions": boolean;
   "ui.controls.auto_hide_ms": number;
   "ui.controls.auto_hide_touch_ms": number;
   "ui.controls.auto_hide_tv_ms": number;
@@ -192,6 +200,7 @@ export interface LuxSettingValues {
   "ui.controls.glass": "full" | "inset" | "awake";
   "ui.controls.hidden": readonly string[];
   "ui.controls.idle": "hidden" | "progress";
+  "ui.controls.main_action": "end" | "start";
   "ui.controls.order": readonly string[];
   "ui.controls.quality_menu": "list" | "bars";
   "ui.controls.rtl_layout": "mirror" | "menus-only";
@@ -204,11 +213,14 @@ export interface LuxSettingValues {
   "ui.controls.spacing.gap_px": number;
   "ui.controls.spacing.row_gap_px": number;
   "ui.controls.spacing.side_px": number;
+  "ui.controls.touch_menu_cover_below_px": number;
+  "ui.controls.touch_menu_inset_px": number;
   "ui.controls.volume_direction": "sideways" | "upwards";
   "ui.controls.volume_side": "layout" | "beside_play";
   "ui.controls.volume_step": number;
   "ui.double_tap_seek.devices": readonly string[];
   "ui.error.details": boolean;
+  "ui.focus.style": "fill" | "ring";
   "ui.fullscreen.lock_orientation": "none" | "landscape" | "content";
   "ui.fullscreen.mode": "auto" | "element" | "pseudo" | "native_video";
   "ui.fullscreen.swipe_gesture": boolean;
@@ -257,6 +269,8 @@ export interface LuxSettingValues {
   "ui.time.mode": "elapsed_total" | "elapsed_remaining" | "split_total" | "split_remaining" | "remaining";
   "ui.time.separator": "slash" | "bar" | "dot";
   "ui.time.toggle": readonly string[];
+  "ui.touch.picture_tap": "controls" | "play_pause";
+  "ui.touch.play_button": "centre" | "bar" | "both";
   "ui.video.fill.color": string;
   "ui.video.fill.filter": string;
   "ui.video.fill.mode": "solid" | "ambient";

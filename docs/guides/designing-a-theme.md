@@ -58,19 +58,24 @@ card and the notice at the top left.
 | `drawer` | A drawer at the end side; a bottom sheet on an upright player | Docked to the end edge | A drawer at the end side |
 | `list` | Plain text at the end side, with a text button and no icon | Plain text with a soft halo, no icon | Plain text at the end side, with text buttons and no picture |
 
+Use `cardStyles` with `requires.contract` set to `3` to pick the error and notice styles separately from
+the menu. For example, `"cardStyles": {"error": "sheet", "notice": "list"}` uses the glass error card and
+plain notice text. Either slot can be omitted to let that card follow the settings menu.
+
 "Reconnecting…" appears below the spinner while playback waits for the connection. Set
 `"reconnecting": "settingsMenu"` in `theme.json` to give the label the menu's notice treatment. A panel uses a dark
 card, a sheet uses glass, a drawer uses a solid card and a list uses plain text with a glow. The default `plain` style
 uses the standard shadowed label. The web player uses the theme's regular font weight for the `settingsMenu` treatment.
 Set `"detailed": true` to add the attempt number and show the code on warning notices. Both members require contract 2.
 
-Players under 480 pixels wide centre every error and "Up next" card and use the compact notice box. Upright players
+Players under 480 pixels wide centre every error and "Up next" card. A list notice keeps its plain text with smaller
+type and insets. The other notice styles use the compact box. Upright players
 keep the full layouts, and the "Up next" card lies along their bottom. The icons of the card are the theme's own `error` and `close` icons.
 
-An application can also offer More details on the card, with `ui.error.details`. The menu style decides how the
-rows open: a dark box under the buttons (`panel`), inside a taller glass card (`sheet`), further down the same
+An application can also offer More details on the card, with `ui.error.details`. The error card style decides how
+the rows open: a dark box under the buttons (`panel`), inside a taller glass card (`sheet`), further down the same
 drawer (`drawer`), or in a second column beside the message (`list`). Under 480 pixels wide they fill the player,
-and under 240 pixels they are not offered. A theme needs nothing for this.
+and under 240 pixels the offer is hidden.
 
 ## Chapters and typography
 
@@ -391,18 +396,19 @@ The first three are members of the manifest. The rest go in `settings`.
 
 ### A caption style to suggest
 
-`captionStyle` names a [caption style](../reference/caption-styles.md) for the theme's captions, such as the soft
-shadows of the official themes:
+Use the manifest's `captionStyle` member to suggest the official themes' soft-shadow
+[caption style](../reference/caption-styles.md).
 
 ```json
 { "captionStyle": "cat.lux.captions.soft" }
 ```
 
-The app or viewer can select a different style, and required device preferences still win one value at a time. The
-suggestion applies when the player holds the named style. A caption style can give each
-of up to three shadows a `blur`, the blur radius of CSS `text-shadow`, so white text with no box stays readable over a
-bright picture. The size and place of captions come from the theme's `player.captions.font_size` and
-`ui.controls.spacing.captions_px`, not from the style.
+A style the app or the viewer selects replaces the suggestion.
+Required device preferences win one value at a time. The player uses the suggestion when it holds the named style.
+
+A caption style can give each of up to three shadows a `blur`, the blur radius of CSS `text-shadow`, so white text
+stays readable over a bright picture. The theme sets caption size with `player.captions.font_size` and placement
+with `ui.controls.spacing.captions_px`.
 
 ### Filters
 

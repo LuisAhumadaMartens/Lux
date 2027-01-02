@@ -363,6 +363,7 @@ value that is not finite or an unknown kind returns `LUX_STATUS_INVALID_ARGUMENT
 | `REPORT_UP_NEXT` | — | Above zero when the host has a next video |
 | `REPORT_AD_VOLUME` | — | Zero when the ad bar has no room for the volume control, above zero when it has |
 | `ENTER_PIP`, `EXIT_PIP`, `TOGGLE_PIP`, `CANCEL_PIP`, `APP_BACKGROUNDED`, `APP_FOREGROUNDED`, `TOGGLE_CAPTIONS`, `SEEK_TO_LIVE`, `AD_CLICK_THROUGH` | — | — |
+| `SET_PICTURE_RANGE` | `LUX_UI_PICTURE_RANGE_AUTO`, `LUX_UI_PICTURE_RANGE_HDR` or `LUX_UI_PICTURE_RANGE_SDR` | — |
 
 The kinds are numbered in the order of the `Intent` variant, and a static assertion ties the last one to the
 variant's size. The machine clamps fractions and volumes and ignores an intent its state does not allow, so a
@@ -822,8 +823,11 @@ decoration, and a `path` or `clip` keyframe can.
 
 ### `theme_animations`
 
-`settings_menu` carries the theme's menu style for both motion contexts: `panel` for a theme on contract 2 that names
+`settings_menu` carries the theme's menu style for both motion contexts: `panel` for a theme on contract 2 or later that names
 no style. The member is absent for a theme on contract 1, which keeps the player's built-in menu.
+`error_style` and `notice_style` carry explicit choices from `cardStyles` in a contract 3 theme. Each accepts
+the same values as `settings_menu`. A renderer uses the menu style when a field is absent and the built-in
+panel when the menu style is also absent.
 `palette` repeats the palette of the snapshot, and `animations` maps the name of each animation slot that the theme fills
 to `{loop, alternate, duration_ms, delay_ms, tracks}`. The animations are those of the active motion context: with reduced
 motion, a slot that the theme gives no reduced form is absent. `slots` lists every slot that the theme fills and
@@ -948,8 +952,8 @@ when that member is not `null`, else from the cue when the author styled it, els
 | `text` | The text colour as `#rrggbbaa` |
 | `edge_style` | `none`, `raised`, `depressed`, `uniform` or `drop_shadow` when the edge is the device's default, else `null` |
 | `outline` | `{colour, width}` with `width` in em of the caption font size, or `null`. Always `null` beside an `edge_style` |
-| `shadow` | The first of `shadows` as `{colour, x, y}` with the offsets in em, right and down, or `null`. Always `null` beside an `edge_style`. Kept for renderers that draw one hard shadow |
-| `shadows` | Up to three `{colour, x, y, blur}`, top first, with lengths in em, or an empty list. Always empty beside an `edge_style` |
+| `shadow` | The first of `shadows` when it uses em, as `{colour, x, y}` with offsets to the right and down. Always `null` beside an `edge_style` or when the first shadow uses pixels. Kept for renderers that draw one hard shadow |
+| `shadows` | Up to three `{colour, x, y, blur}`, top first, or an empty list. Lengths are in em unless `unit` is `px`. Optional `opacity` multiplies the alpha of `colour`. Always empty beside an `edge_style` |
 | `background` | `{colour, padding, radius}`: the box behind the text of a cue, with `padding` and `radius` in em |
 | `window` | The window colour as `#rrggbbaa`; transparent unless the device has a default |
 | `font_family` | One of the family names of `preferences`; `default` unless the device has a default |

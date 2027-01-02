@@ -296,12 +296,21 @@ def settings_menu_errors(contract, schema):
     )
 
 
+def card_style_errors(contract, schema):
+    properties = schema["properties"]["cardStyles"]["properties"]
+    found = sets_differ("playback cards", contract["cardStyles"], properties)
+    for card, card_schema in properties.items():
+        found += sets_differ(f"{card} card styles", contract["settingsMenu"]["styles"], enum_of(card_schema))
+    return found
+
+
 SCHEMA_CHECKS = (
     ("identity", identity_errors),
     ("icons", icon_errors),
     ("controls", control_errors),
     ("layout", layout_errors),
     ("settings menu", settings_menu_errors),
+    ("playback cards", card_style_errors),
     ("animations", animation_errors),
     ("filters", filter_errors),
     ("settings", setting_errors),
@@ -353,7 +362,7 @@ def token_errors(contract, catalogue):
 
 
 def icon_set_errors(contract, icon_document):
-    names = [icon["name"] for icon in icon_document["icons"] if not icon.get("fixed", False)]
+    names = [icon["name"] for icon in icon_document["icons"]]
     return sets_differ("icon set", contract["icons"]["replaceable"], names)
 
 

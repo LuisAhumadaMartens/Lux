@@ -13,6 +13,7 @@
 #include <utility>
 
 #include "lux/desktop_ui/animation.h"
+#include "lux/desktop_ui/input_translator.h"
 
 namespace lux::desktop_ui {
 namespace {
@@ -22,12 +23,19 @@ constexpr CubicBezier kChromeFadeEase{.x1 = 0.25, .y1 = 0.1, .x2 = 0.25, .y2 = 1
 
 class Slide final : public FullscreenSlideMac {
  public:
-  Slide(NSWindow* window, Eligible eligible, bool monitor)
-      : window_(window), eligible_(std::move(eligible)) {
+  Slide(NSWindow* window, Eligible eligible, HandleWheel handle_wheel, HandleButton handle_button,
+        bool monitor)
+      : window_(window),
+        eligible_(std::move(eligible)),
+        handle_wheel_(std::move(handle_wheel)),
+        handle_button_(std::move(handle_button)),
+        monitor_cursor_(monitor) {
     if (window_ != nil && monitor) {
       Slide* const self = this;
       monitor_ = [NSEvent
-          addLocalMonitorForEventsMatchingMask:NSEventMaskMouseMoved | NSEventMaskScrollWheel
+          addLocalMonitorForEventsMatchingMask:NSEventMaskMouseMoved | NSEventMaskScrollWheel |
+                                               NSEventMaskLeftMouseDown | NSEventMaskLeftMouseUp |
+                                               NSEventMaskRightMouseDown
                                        handler:^NSEvent*(NSEvent* event) {
                                          return self->Handle(event) ? nil : event;
                                        }];
@@ -55,8 +63,6 @@ class Slide final : public FullscreenSlideMac {
     distance_ = 0;
     last_delta_ = 0;
     decay_count_ = 0;
-    next_ = 0;
-    count_ = 0;
     offset_ = 0;
     velocity_ = 0;
     magnet_ = 0;
@@ -83,6 +89,8 @@ class Slide final : public FullscreenSlideMac {
     return motion_enabled_ && (PictureMoving() || chrome_opacity_ < 1);
   }
 
+  [[nodiscard]] bool IsTracking() const override { return tracking_; }
+
   std::optional<FullscreenSlideCompletion> TakeCompletion() override {
     return std::exchange(completed_, std::nullopt);
   }
@@ -90,9 +98,7 @@ class Slide final : public FullscreenSlideMac {
   void Tick() override { TickAt(NSProcessInfo.processInfo.systemUptime); }
 
   void TickAt(double time) {
-    if (tracking_ && time >= last_time_ + 0.420) {
-      Finish();
-    }
+    ExpireContact(time);
     UpdateMotion(time);
     UpdateChrome(time);
   }
@@ -114,17 +120,26 @@ class Slide final : public FullscreenSlideMac {
     }
     const Point point{static_cast<float>(location.x), static_cast<float>(location.y)};
     if (event.type == NSEventTypeMouseMoved) {
+      if (monitor_cursor_ && event.deltaX == 0 && event.deltaY == 0) return false;
       history_.at(next_) = {.point = point, .time = event.timestamp};
       next_ = (next_ + 1) % history_.size();
       count_ = std::min(count_ + 1, history_.size());
       return false;
     }
     if (event.type != NSEventTypeScrollWheel) {
-      return false;
+      return HandlePress(event, point);
     }
-    TickAt(event.timestamp);
-    const bool consumed = HandleScroll(event, point);
-    UpdateMotion(event.timestamp);
+    ExpireContact(event.timestamp);
+    if ((event.modifierFlags & NSEventModifierFlagControl) != 0) {
+      return true;
+    }
+    const bool finger = Elsewhere(point, event.timestamp);
+    if (event.phase == NSEventPhaseBegan) draining_ = false;
+    if (!tracking_ && !draining_ && !unmarked_glide_ && handle_wheel_ &&
+        event.hasPreciseScrollingDeltas && handle_wheel_(MakeTouchWheel(event, point, finger))) {
+      return true;
+    }
+    const bool consumed = HandleScroll(event, point, finger);
     UpdateChrome(event.timestamp);
     return consumed;
   }
@@ -141,7 +156,43 @@ class Slide final : public FullscreenSlideMac {
     bool armed = false;
   };
 
-  bool HandleScroll(NSEvent* event, Point point) {
+  static Uint64 TimeNs(NSEvent* event) {
+    return static_cast<Uint64>(std::llround(event.timestamp * 1'000'000'000));
+  }
+
+  bool HandlePress(NSEvent* event, Point point) {
+    if (!handle_button_ || (event.modifierFlags & NSEventModifierFlagControl) != 0) return false;
+    if (event.type == NSEventTypeLeftMouseDown) {
+      touch_pressed_ = Elsewhere(point, event.timestamp);
+      if (!touch_pressed_) return false;
+      handle_button_(point, TimeNs(event), TouchButton::kDown);
+      return true;
+    }
+    if (event.type == NSEventTypeLeftMouseUp && std::exchange(touch_pressed_, false)) {
+      handle_button_(point, TimeNs(event), TouchButton::kUp);
+      return true;
+    }
+    if (event.type == NSEventTypeRightMouseDown && Elsewhere(point, event.timestamp)) {
+      handle_button_(point, TimeNs(event), TouchButton::kContextMenu);
+      return true;
+    }
+    return false;
+  }
+
+  static TouchWheel MakeTouchWheel(NSEvent* event, Point point, bool finger) {
+    const double direction = event.directionInvertedFromDevice ? 1.0 : -1.0;
+    return {
+        .position = point,
+        .motion = {static_cast<float>(event.scrollingDeltaX * direction),
+                   static_cast<float>(event.scrollingDeltaY * direction)},
+        .time_ns = TimeNs(event),
+        .finger = finger,
+        .lift = event.phase == NSEventPhaseEnded || event.phase == NSEventPhaseCancelled,
+        .momentum = event.momentumPhase != NSEventPhaseNone,
+    };
+  }
+
+  bool HandleScroll(NSEvent* event, Point point, bool finger) {
     if (draining_ && event.momentumPhase != NSEventPhaseNone) {
       if (event.momentumPhase == NSEventPhaseEnded ||
           event.momentumPhase == NSEventPhaseCancelled) {
@@ -168,6 +219,11 @@ class Slide final : public FullscreenSlideMac {
       Cancel();
       return consumed;
     }
+    if (tracking_ && event.phase == NSEventPhaseEnded) {
+      Finish();
+      draining_ = true;
+      return true;
+    }
     if (event.momentumPhase != NSEventPhaseNone) {
       if (!tracking_) {
         return false;
@@ -176,13 +232,13 @@ class Slide final : public FullscreenSlideMac {
       draining_ = event.momentumPhase != NSEventPhaseEnded;
       return true;
     }
-    if (!tracking_ && !BeginTracking(event, point)) {
+    if (!tracking_ && !BeginTracking(event, point, finger)) {
       return false;
     }
     return ApplyDelta(event);
   }
 
-  bool BeginTracking(NSEvent* event, Point point) {
+  bool BeginTracking(NSEvent* event, Point point, bool finger) {
     if (rejected_ && event.timestamp < last_time_ + 0.420 && event.phase != NSEventPhaseBegan) {
       last_time_ = event.timestamp;
       return false;
@@ -191,8 +247,7 @@ class Slide final : public FullscreenSlideMac {
     draining_ = false;
     if (!event.hasPreciseScrollingDeltas ||
         (event.modifierFlags & NSEventModifierFlagControl) != 0 ||
-        (event.scrollingDeltaX == 0 && event.scrollingDeltaY == 0) ||
-        !Elsewhere(point, event.timestamp)) {
+        (event.scrollingDeltaX == 0 && event.scrollingDeltaY == 0) || !finger) {
       return false;
     }
     const bool inline_ok = eligible_(point, false);
@@ -239,6 +294,9 @@ class Slide final : public FullscreenSlideMac {
         tracking_ = false;
         rejected_ = true;
         return false;
+      }
+      if (!PictureMoving()) {
+        motion_time_ = event.timestamp;
       }
       sliding_ = true;
     }
@@ -291,11 +349,23 @@ class Slide final : public FullscreenSlideMac {
   }
 
   [[nodiscard]] bool Elsewhere(Point point, double time) const {
+    const auto detached = [point](Point cursor) {
+      return std::hypot(point.x - cursor.x, point.y - cursor.y) > 4;
+    };
+    if (count_ > 0 && !detached(history_[(next_ + history_.size() - 1) % history_.size()].point)) {
+      return false;
+    }
     for (std::size_t i = 0; i < count_; ++i) {
       const Cursor& cursor = history_.at((next_ + history_.size() - 1 - i) % history_.size());
       if (time - cursor.time > 0.008) {
-        return std::hypot(point.x - cursor.point.x, point.y - cursor.point.y) > 4;
+        return detached(cursor.point);
       }
+    }
+    if (count_ == 0 && monitor_cursor_) {
+      NSView* const view = window_.contentView;
+      NSPoint cursor = [view convertPoint:window_.mouseLocationOutsideOfEventStream fromView:nil];
+      if (!view.isFlipped) cursor.y = NSHeight(view.bounds) - cursor.y;
+      return detached({static_cast<float>(cursor.x), static_cast<float>(cursor.y)});
     }
     return false;
   }
@@ -309,6 +379,12 @@ class Slide final : public FullscreenSlideMac {
     armed_ = false;
     horizontal_ = 0;
     distance_ = 0;
+  }
+
+  void ExpireContact(double time) {
+    if (tracking_ && time >= last_time_ + 0.420) {
+      Finish();
+    }
   }
 
   void UpdateMotion(double time) {
@@ -358,6 +434,10 @@ class Slide final : public FullscreenSlideMac {
   __weak NSWindow* window_ = nil;
   id __strong monitor_ = nil;
   Eligible eligible_;
+  HandleWheel handle_wheel_;
+  HandleButton handle_button_;
+  bool monitor_cursor_;
+  bool touch_pressed_ = false;
   std::array<Cursor, 12> history_{};
   std::array<Decay, 13> decay_{};
   std::size_t next_ = 0;
@@ -388,7 +468,8 @@ class Slide final : public FullscreenSlideMac {
 }
 
 std::unique_ptr<FullscreenSlideMac> CreateFullscreenSlideMac(
-    SDL_Window* window, FullscreenSlideMac::Eligible eligible) {
+    SDL_Window* window, FullscreenSlideMac::Eligible eligible,
+    FullscreenSlideMac::HandleWheel handle_wheel, FullscreenSlideMac::HandleButton handle_button) {
   if (window == nullptr) {
     return nullptr;
   }
@@ -397,12 +478,15 @@ std::unique_ptr<FullscreenSlideMac> CreateFullscreenSlideMac(
   if (native == nil) {
     return nullptr;
   }
-  return std::make_unique<Slide>(native, std::move(eligible), true);
+  return std::make_unique<Slide>(native, std::move(eligible), std::move(handle_wheel),
+                                 std::move(handle_button), true);
 }
 
 std::unique_ptr<FullscreenSlideMac> CreateFullscreenSlideMacForTesting(
-    NSWindow* window, FullscreenSlideMac::Eligible eligible) {
-  return std::make_unique<Slide>(window, std::move(eligible), false);
+    NSWindow* window, FullscreenSlideMac::Eligible eligible,
+    FullscreenSlideMac::HandleWheel handle_wheel, FullscreenSlideMac::HandleButton handle_button) {
+  return std::make_unique<Slide>(window, std::move(eligible), std::move(handle_wheel),
+                                 std::move(handle_button), false);
 }
 
 bool HandleFullscreenSlideMacForTesting(FullscreenSlideMac& slide, NSEvent* event) {

@@ -119,7 +119,8 @@
     "close": "icons/close.svg",
     "copy": "icons/copy.svg",
     "captions_on": "icons/captions-on.svg",
-    "stats": "icons/stats.svg"
+    "stats": "icons/stats.svg",
+    "replay": "icons/replay.svg"
   },
   "animations": {
     "controls.show": {
@@ -460,6 +461,10 @@
     }
   },
   "settingsMenu": "sheet",
+  "cardStyles": {
+    "error": "sheet",
+    "notice": "sheet"
+  },
   "detailed": true,
   "statistics": {
     "surface": "glass",
@@ -557,6 +562,20 @@
     "ui.controls.spacing.captions_px": 104,
     "ui.controls.shadows": true,
     "ui.time.separator": "slash",
+    "ui.touch.picture_tap": "controls",
+    "ui.touch.play_button": "centre",
+    "ui.controls.touch_menu_cover_below_px": 800,
+    "ui.controls.touch_menu_inset_px": 10,
+    "ui.controls.main_action": "end",
+    "ui.focus.style": "fill",
+    "ui.compact.replay": true,
+    "ui.compact.statistics": true,
+    "ui.compact.settings_menu": true,
+    "ui.compact.messages": true,
+    "ui.compact.reconnect_in_bar": true,
+    "ui.compact.reconnect_bar_bottom_px": 22,
+    "ui.compact.ad_actions": true,
+    "ui.compact.touch_seek_captions": false,
     "ui.controls.centre_play": "glass",
     "ui.controls.volume_direction": "sideways",
     "ui.controls.volume_side": "layout",

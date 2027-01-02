@@ -63,6 +63,14 @@ export const SETTINGS_MENU_STYLE = `.menu[data-menu-style="panel"] {
   max-height: var(--menu-portrait-height);
   border-radius: var(--menu-corner-radius);
 }
+.root[data-touch-input][data-touch-menu-width]:not([data-ad]):has(.menu:is([data-menu-style="panel"], [data-menu-style="sheet"]):not([hidden], [inert], [data-portrait])) :is(.controls, .region-host, .captions, .minimal-chrome) {
+  visibility: hidden;
+}
+.root[data-touch-input][data-touch-menu-width]:not([data-ad]) .menu:is([data-menu-style="panel"], [data-menu-style="sheet"]):not([data-portrait]) {
+  bottom: var(--touch-menu-inset);
+  max-height: calc(100% - var(--touch-menu-inset) * 2);
+  z-index: calc(var(--lux-layer-controls) + 1);
+}
 .menu[data-menu-style="panel"] :is([role^="menuitem"], .menu-back) {
   gap: var(--menu-gap);
   justify-content: flex-start;
@@ -168,6 +176,15 @@ export const SETTINGS_MENU_STYLE = `.menu[data-menu-style="panel"] {
 .root[data-width-small] .menu[data-menu-style="panel"]:not([data-portrait]) {
   background-image: linear-gradient(var(--menu-small-fill), var(--menu-small-fill));
 }
+.root[data-width-small]:not([data-ad]) .menu[data-menu-style="panel"]:not([data-portrait]),
+.root[data-width-small][data-touch-input][data-touch-menu-width]:not([data-ad]) .menu[data-menu-style="sheet"]:not([data-portrait]) {
+  --menu-corner-radius: var(--lux-width-small-touch-panel-corner);
+  border-radius: var(--menu-corner-radius);
+}
+.root[data-width-small][data-width-narrow]:not([data-ad]) .menu[data-menu-style="panel"]:not([data-portrait]),
+.root[data-width-small][data-width-narrow][data-touch-input][data-touch-menu-width]:not([data-ad]) .menu[data-menu-style="sheet"]:not([data-portrait]) {
+  --menu-corner-radius: var(--lux-width-narrow-touch-panel-corner);
+}
 .root[data-width-compact] .menu[data-menu-style="panel"] .menu-close .icon {
   width: var(--lux-width-small-menu-close-icon-size);
   height: var(--lux-width-small-menu-close-icon-size);
@@ -176,12 +193,12 @@ export const SETTINGS_MENU_STYLE = `.menu[data-menu-style="panel"] {
 .root[data-width-compact]:not([data-ad]) .menu[data-menu-style="panel"][data-portrait] .menu-close {
   display: none;
 }
-.root[data-layout="tv"] .menu[data-menu-style="panel"] [data-highlighted] {
+.root[data-layout="tv"][data-keyboard-focus] .menu[data-menu-style="panel"] [data-highlighted] {
   outline: none;
   background: var(--menu-focus-fill);
   color: var(--menu-focus-ink);
 }
-.root[data-layout="tv"] .menu[data-menu-style="panel"] [data-highlighted] .menu-tag {
+.root[data-layout="tv"][data-keyboard-focus] .menu[data-menu-style="panel"] [data-highlighted] .menu-tag {
   background: var(--menu-tag-focus-fill);
 }
 .root[data-layout="tv"] .menu[data-menu-style="panel"] .menu-back:focus-visible {
@@ -193,7 +210,7 @@ export const SETTINGS_MENU_STYLE = `.menu[data-menu-style="panel"] {
   color: var(--menu-focus-ink);
   box-shadow: 0 0 0 var(--menu-back-ring) var(--menu-focus-fill);
 }
-.root[data-layout="tv"] .menu[data-menu-style="panel"] [data-highlighted] .menu-value {
+.root[data-layout="tv"][data-keyboard-focus] .menu[data-menu-style="panel"] [data-highlighted] .menu-value {
   opacity: .8;
 }
 ${MENU_GROUPS_STYLE}`;

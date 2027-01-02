@@ -6,7 +6,15 @@
   "type": "object",
   "additionalProperties": false,
   "required": ["format", "id", "name", "version", "requires", "schemes", "tokens", "layouts", "layoutDefaults", "settings"],
-  "allOf": [{ "anyOf": [{ "required": ["clock"] }, { "$ref": "#/$defs/legacyClockSettings" }] }],
+  "allOf": [
+    { "anyOf": [{ "required": ["clock"] }, { "$ref": "#/$defs/legacyClockSettings" }] },
+    {
+      "anyOf": [
+        { "properties": { "requires": { "properties": { "contract": { "minimum": 3 } } } } },
+        { "properties": { "icons": { "properties": { "replay": false } } } }
+      ]
+    }
+  ],
   "properties": {
     "$schema": { "type": "string" },
     "format": {
@@ -133,6 +141,15 @@
       "enum": ["plain", "settingsMenu"],
       "default": "plain"
     },
+    "cardStyles": {
+      "description": "Overrides for playback card styles. An omitted card follows the settings menu style or the built-in panel.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "error": { "type": "string", "enum": ["panel", "list", "sheet", "drawer"] },
+        "notice": { "type": "string", "enum": ["panel", "list", "sheet", "drawer"] }
+      }
+    },
     "detailed": {
       "description": "Whether the theme shows technical details: the code of a notice and the number of the attempt to reconnect.",
       "type": "boolean",
@@ -230,10 +247,17 @@
     "preview": { "$ref": "#/$defs/svgPath" }
   },
   "anyOf": [
-    { "properties": { "requires": { "properties": { "contract": { "minimum": 2 } } } } },
+    { "properties": { "requires": { "properties": { "contract": { "minimum": 3 } } } } },
+    {
+      "properties": {
+        "requires": { "properties": { "contract": { "minimum": 2 } } },
+        "cardStyles": false
+      }
+    },
     {
       "properties": {
         "settingsMenu": false,
+        "cardStyles": false,
         "statistics": false,
         "detailed": false,
         "reconnecting": false,
@@ -300,7 +324,8 @@
         "chevron",
         "close",
         "copy",
-        "stats"
+        "stats",
+        "replay"
       ]
     },
     "memberSetting": { "enum": ["ui.video.fit", "ui.size.mode", "ui.size.aspect_ratio", "text.caption_style.id"] },
@@ -310,6 +335,20 @@
         "ui.controls.auto_hide_touch_ms",
         "ui.controls.auto_hide_tv_ms",
         "ui.controls.captions_button",
+        "ui.touch.picture_tap",
+        "ui.touch.play_button",
+        "ui.controls.touch_menu_cover_below_px",
+        "ui.controls.touch_menu_inset_px",
+        "ui.controls.main_action",
+        "ui.focus.style",
+        "ui.compact.replay",
+        "ui.compact.statistics",
+        "ui.compact.settings_menu",
+        "ui.compact.messages",
+        "ui.compact.reconnect_in_bar",
+        "ui.compact.reconnect_bar_bottom_px",
+        "ui.compact.ad_actions",
+        "ui.compact.touch_seek_captions",
         "ui.controls.centre_play",
         "ui.controls.glass",
         "ui.controls.idle",
@@ -752,6 +791,20 @@
     "typedSettings": {
       "properties": {
         "ui.controls.captions_button": { "type": "boolean" },
+        "ui.touch.picture_tap": { "enum": ["controls", "play_pause"] },
+        "ui.touch.play_button": { "enum": ["centre", "bar", "both"] },
+        "ui.controls.touch_menu_cover_below_px": { "type": "integer", "minimum": 0, "maximum": 4096 },
+        "ui.controls.touch_menu_inset_px": { "type": "integer", "minimum": 0, "maximum": 256 },
+        "ui.controls.main_action": { "enum": ["end", "start"] },
+        "ui.focus.style": { "enum": ["fill", "ring"] },
+        "ui.compact.replay": { "type": "boolean" },
+        "ui.compact.statistics": { "type": "boolean" },
+        "ui.compact.settings_menu": { "type": "boolean" },
+        "ui.compact.messages": { "type": "boolean" },
+        "ui.compact.reconnect_in_bar": { "type": "boolean" },
+        "ui.compact.reconnect_bar_bottom_px": { "type": "integer", "minimum": 0, "maximum": 64 },
+        "ui.compact.ad_actions": { "type": "boolean" },
+        "ui.compact.touch_seek_captions": { "type": "boolean" },
         "ui.controls.centre_play": { "enum": ["none", "bare", "disc", "glass"] },
         "ui.controls.glass": { "enum": ["full", "inset", "awake"] },
         "ui.controls.shadows": { "type": "boolean" },

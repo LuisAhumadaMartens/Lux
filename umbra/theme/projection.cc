@@ -392,8 +392,14 @@ base::JsonValue AnimationsBody(const ResolvedTheme& theme) {
   }
   ObjectBuilder body;
   body.Add("palette", Text(PaletteIdentifier(theme.palette)));
-  if (!theme.settings_menu.empty()) {
-    body.Add("settings_menu", Text(theme.settings_menu));
+  if (!theme.card_styles.settings_menu.empty()) {
+    body.Add("settings_menu", Text(theme.card_styles.settings_menu));
+  }
+  if (!theme.card_styles.error.empty()) {
+    body.Add("error_style", Text(theme.card_styles.error));
+  }
+  if (!theme.card_styles.notice.empty()) {
+    body.Add("notice_style", Text(theme.card_styles.notice));
   }
   if (!theme.statistics.surface.empty()) {
     body.Add("statistics_surface", Text(theme.statistics.surface));

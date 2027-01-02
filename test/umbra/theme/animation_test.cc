@@ -132,11 +132,11 @@ class AnimationTest : public testing::Test {
 TEST_F(AnimationTest, SettingsMenuStyleDefaultsAndAcceptsEveryStyle) {
   const auto default_theme = Resolve();
   ASSERT_NE(default_theme, nullptr);
-  EXPECT_TRUE(default_theme->settings_menu.empty());
+  EXPECT_TRUE(default_theme->card_styles.settings_menu.empty());
   Set("/requires/contract", "2");
   const auto unnamed = Resolve();
   ASSERT_NE(unnamed, nullptr);
-  EXPECT_EQ(unnamed->settings_menu, "panel");
+  EXPECT_EQ(unnamed->card_styles.settings_menu, "panel");
   Set("/requires/contract", "1");
   Set("/settingsMenu", R"("panel")");
   EXPECT_NE(Rejected("theme.contract.requires").find("/settingsMenu"),
@@ -146,7 +146,7 @@ TEST_F(AnimationTest, SettingsMenuStyleDefaultsAndAcceptsEveryStyle) {
     Set("/settingsMenu", Quote(std::string(style)));
     const auto theme = Resolve();
     ASSERT_NE(theme, nullptr);
-    EXPECT_EQ(theme->settings_menu, style);
+    EXPECT_EQ(theme->card_styles.settings_menu, style);
   }
   for (const std::string_view style : {R"("grid")", "true", "null"}) {
     Set("/settingsMenu", std::string(style));

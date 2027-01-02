@@ -495,6 +495,39 @@ ui::UiConfig UiConfigFromSettings(const player::Player& player,
       ToControlGlass(snapshot.Get(settings::kUiControlsGlass));
   config.centre_play =
       ToCentrePlay(snapshot.Get(settings::kUiControlsCentrePlay));
+  switch (snapshot.Get(settings::kUiTouchPlayButton)) {
+    case settings::UiTouchPlayButton::kCentre:
+      config.touch_play_button = ui::TouchPlayButton::kCentre;
+      break;
+    case settings::UiTouchPlayButton::kBar:
+      config.touch_play_button = ui::TouchPlayButton::kBar;
+      break;
+    case settings::UiTouchPlayButton::kBoth:
+      config.touch_play_button = ui::TouchPlayButton::kBoth;
+      break;
+  }
+  config.touch_picture_play_pause =
+      snapshot.Get(settings::kUiTouchPictureTap) ==
+      settings::UiTouchPictureTap::kPlayPause;
+  config.main_action_at_start = snapshot.Get(settings::kUiControlsMainAction) ==
+                                settings::UiControlsMainAction::kStart;
+  config.focus_ring =
+      snapshot.Get(settings::kUiFocusStyle) == settings::UiFocusStyle::kRing;
+  config.touch_menu_cover_below_px =
+      snapshot.Get(settings::kUiControlsTouchMenuCoverBelowPx);
+  config.touch_menu_inset_px =
+      snapshot.Get(settings::kUiControlsTouchMenuInsetPx);
+  config.compact_replay = snapshot.Get(settings::kUiCompactReplay);
+  config.compact_statistics = snapshot.Get(settings::kUiCompactStatistics);
+  config.compact_settings_menu = snapshot.Get(settings::kUiCompactSettingsMenu);
+  config.compact_messages = snapshot.Get(settings::kUiCompactMessages);
+  config.compact_reconnect_in_bar =
+      snapshot.Get(settings::kUiCompactReconnectInBar);
+  config.compact_reconnect_bar_bottom_px =
+      snapshot.Get(settings::kUiCompactReconnectBarBottomPx);
+  config.compact_ad_actions = snapshot.Get(settings::kUiCompactAdActions);
+  config.compact_touch_seek_captions =
+      snapshot.Get(settings::kUiCompactTouchSeekCaptions);
   config.volume_direction =
       snapshot.Get(settings::kUiControlsVolumeDirection) ==
               settings::UiControlsVolumeDirection::kUpwards

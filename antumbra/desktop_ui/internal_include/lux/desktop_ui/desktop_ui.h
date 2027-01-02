@@ -66,6 +66,7 @@ class DesktopUi {
   DesktopUi(const DesktopUi&) = delete;
   DesktopUi& operator=(const DesktopUi&) = delete;
 
+  bool HandleTouchWheel(const TouchWheel& wheel);
   bool HandleEvent(const SDL_Event& event,
                    std::span<const std::string> seek_devices = {},
                    bool seek_scroll_allowed = false,
@@ -149,6 +150,7 @@ class DesktopUi {
   [[nodiscard]] bool StatisticsMoving() const;
   void AdvanceVolume(LayoutInput& layout_input);
   void UpdateLayout(Size viewport);
+  bool AlignTouchSeek();
   bool ComposeFrame(const PresentationGeometry& geometry);
   void ReportAnimatedSlots();
   [[nodiscard]] float ChromeAlpha();
@@ -232,8 +234,11 @@ class DesktopUi {
   bool window_focused_ = true;
   bool animating_ = false;
   std::optional<ErrorAction> error_focus_;
+  bool error_focus_hidden_ = false;
   std::optional<ErrorAction> error_hover_;
   std::optional<ErrorAction> error_press_;
+  bool error_touch_scroll_ = false;
+  float error_details_scroll_ = 0;
 
   enum class StatisticsPress { kPanel, kClose, kCopy };
 
@@ -243,6 +248,7 @@ class DesktopUi {
   std::optional<int> statistics_last_code_;
   std::optional<StatisticsPress> statistics_press_;
   SDL_MouseID statistics_press_device_ = 0;
+  std::optional<float> statistics_touch_y_;
   float statistics_scroll_ = 0;
   std::int64_t statistics_copied_until_ = 0;
 };

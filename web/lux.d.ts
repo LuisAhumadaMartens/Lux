@@ -457,6 +457,7 @@ export interface LuxModule {
   readonly _lux_ui_read_section?: (ui: bigint, section: number, json: number, size: number) => number;
   readonly _lux_ui_poll_effect?: (ui: bigint, effect: number, text: number, size: number, available: number) => number;
   readonly _lux_ui_get_time?: (ui: bigint, now: number) => number;
+  readonly _lux_ui_show_panel?: (ui: bigint, json: number, jsonSize: number, shown: number) => number;
   readonly _lux_ui_register_control?: (ui: bigint, name: number, nameSize: number, labelKey: number, labelKeySize: number, iconToken: number, iconTokenSize: number, slot: number, controlId: number) => number;
   readonly _lux_ui_update_control?: (ui: bigint, name: number, nameSize: number, visible: number, enabled: number, pressed: number) => number;
   readonly _lux_theme_register?: (handle: bigint, registration: number, registered: number) => number;

@@ -129,6 +129,9 @@ struct CloseStatistics {};
 struct ReportAdVolume {
   bool fits = true;
 };
+struct SetPictureRange {
+  RangePreference preference = RangePreference::kAuto;
+};
 
 using Intent = std::variant<
     TogglePlay, Play, Pause, SeekSteps, SeekToFraction, ScrubBegin, ScrubMove,
@@ -143,7 +146,7 @@ using Intent = std::variant<
     BeginStatisticsHold, MoveStatisticsHold, EndStatisticsHold,
     CancelStatisticsHold, ShowStatisticsCode, EnterStatisticsCode,
     CloseStatistics, ReportAdVolume, ToggleErrorDetails, PointerLeftPlayer,
-    PointerEnteredPlayer>;
+    PointerEnteredPlayer, SetPictureRange>;
 
 struct KeyboardInput {
   Intent intent;

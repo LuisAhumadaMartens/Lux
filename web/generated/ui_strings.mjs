@@ -127,6 +127,14 @@ export const uiStrings = {
     "es": "Ir al vivo",
     "ru": "Перейти в эфир"
   },
+  "control.hdr": {
+    "ar-XB": "[HDR]",
+    "ca": "HDR",
+    "en": "HDR",
+    "en-XA": "[HDR ~~~]",
+    "es": "HDR",
+    "ru": "HDR"
+  },
   "control.live": {
     "ar-XB": "[LIVE]",
     "ca": "EN DIRECTE",
@@ -558,6 +566,22 @@ export const uiStrings = {
     "en-XA": "[Píçtúré ~~~]",
     "es": "Imagen",
     "ru": "Изображение"
+  },
+  "menu.plugin.correct": {
+    "ar-XB": "[Correct]",
+    "ca": "Correcta",
+    "en": "Correct",
+    "en-XA": "[Çórréçt ~~~]",
+    "es": "Correcta",
+    "ru": "Верно"
+  },
+  "menu.plugin.wrong": {
+    "ar-XB": "[Incorrect]",
+    "ca": "Incorrecta",
+    "en": "Incorrect",
+    "en-XA": "[Íñçórréçt ~~~]",
+    "es": "Incorrecta",
+    "ru": "Неверно"
   },
   "menu.quality": {
     "ar-XB": "[Quality]",

@@ -95,6 +95,7 @@ export declare const LuxUiEffect: Readonly<{
   AD_PAUSE: 7;
   AD_RESUME: 8;
   PLAY_NEXT: 9;
+  PLUGIN_CHOICE: 10;
 }>;
 
 export declare const LuxUiIntent: Readonly<{
@@ -160,6 +161,7 @@ export declare const LuxUiIntent: Readonly<{
   TOGGLE_ERROR_DETAILS: 59;
   POINTER_LEFT_PLAYER: 60;
   POINTER_ENTERED_PLAYER: 61;
+  SET_PICTURE_RANGE: 62;
 }>;
 
 export type LuxUiIntentName = keyof typeof LuxUiIntent;
@@ -185,6 +187,42 @@ export type LuxUiTextArgs = Readonly<Record<string, number | string>>;
 export type LuxUiControlKind = "button" | "toggle_button" | "slider" | "menu_button" | "custom";
 export type LuxUiControlRole = "button" | "slider" | "menu" | "menuitem" | "menuitemradio" | "menuitemcheckbox";
 export type LuxUiControlSlot = "progress" | "leading" | "trailing";
+
+export interface LuxUiPanelPage {
+  readonly kind: "page";
+  readonly id: string;
+  readonly label: string;
+  readonly body?: string;
+  readonly percentage?: number;
+  readonly disabled?: boolean;
+  readonly children: readonly (LuxUiPanelPage | LuxUiPanelOption)[];
+}
+
+export interface LuxUiPanelChoice {
+  readonly kind: "choice";
+  readonly id: string;
+  readonly label: string;
+  readonly selected?: boolean;
+  readonly answer?: "correct" | "wrong";
+  readonly disabled?: boolean;
+}
+
+export interface LuxUiPanelToggle {
+  readonly kind: "toggle";
+  readonly id: string;
+  readonly label: string;
+  readonly selected?: boolean;
+  readonly disabled?: boolean;
+}
+
+export interface LuxUiPanelAction {
+  readonly kind: "action";
+  readonly id: string;
+  readonly label: string;
+  readonly disabled?: boolean;
+}
+
+export type LuxUiPanelOption = LuxUiPanelChoice | LuxUiPanelToggle | LuxUiPanelAction;
 
 export interface LuxUiCustomControl {
   readonly name: string;
@@ -602,6 +640,7 @@ export interface LuxUiEffectDetail {
   readonly presentation: (typeof LuxUiPresentation)[keyof typeof LuxUiPresentation];
   readonly enabled: boolean;
   readonly text: string;
+  readonly panelChoice?: Readonly<{ panelId: string; itemId: string }>;
 }
 
 export interface LuxUiEventMap {
@@ -643,6 +682,7 @@ export declare class LuxUi extends EventTarget {
   reportGamut(gamut: LuxUiGamutKind): void;
   reportContexts(contexts: LuxUiContexts): void;
   reportAdEvent(event: LuxUiAdReport): void;
+  showPanel(panel: LuxUiPanelPage): boolean;
   registerControl(control: LuxUiCustomControl): number;
   updateControl(name: string, changes?: LuxUiControlChanges): void;
   takeFrame(): LuxUiFrame;

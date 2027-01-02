@@ -568,7 +568,8 @@
       "chevron",
       "close",
       "copy",
-      "stats"
+      "stats",
+      "replay"
     ],
     "route": [
       "airplay",
@@ -585,7 +586,8 @@
       "chevron": 2,
       "close": 2,
       "copy": 2,
-      "stats": 2
+      "stats": 2,
+      "replay": 3
     }
   },
   "controls": {
@@ -662,6 +664,7 @@
     "styles": ["plain", "settingsMenu"],
     "default": "plain"
   },
+  "cardStyles": ["error", "notice"],
   "statistics": {
     "surfaces": ["bare", "box", "glass", "corner"],
     "default": "box"
@@ -972,6 +975,20 @@
       "ui.controls.auto_hide_touch_ms": "optional",
       "ui.controls.auto_hide_tv_ms": "optional",
       "ui.controls.captions_button": "optional",
+      "ui.touch.picture_tap": "optional",
+      "ui.touch.play_button": "optional",
+      "ui.controls.touch_menu_cover_below_px": "optional",
+      "ui.controls.touch_menu_inset_px": "optional",
+      "ui.controls.main_action": "optional",
+      "ui.focus.style": "optional",
+      "ui.compact.replay": "optional",
+      "ui.compact.statistics": "optional",
+      "ui.compact.settings_menu": "optional",
+      "ui.compact.messages": "optional",
+      "ui.compact.reconnect_in_bar": "optional",
+      "ui.compact.reconnect_bar_bottom_px": "optional",
+      "ui.compact.ad_actions": "optional",
+      "ui.compact.touch_seek_captions": "optional",
       "ui.controls.centre_play": "optional",
       "ui.controls.glass": "optional",
       "ui.controls.idle": "optional",

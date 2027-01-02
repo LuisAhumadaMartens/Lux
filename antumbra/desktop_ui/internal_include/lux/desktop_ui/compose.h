@@ -20,6 +20,7 @@
 #include "lux/desktop_ui/line_pointing.h"
 #include "lux/desktop_ui/menu_motion.h"
 #include "lux/desktop_ui/skip_feedback.h"
+#include "lux/desktop_ui/statistics.h"
 #include "lux/desktop_ui/strings.h"
 #include "lux/desktop_ui/style.h"
 #include "lux/desktop_ui/text_shaper.h"
@@ -38,11 +39,14 @@ struct Interaction {
   std::optional<std::size_t> menu_row;
   std::optional<Point> pointer;
   bool keyboard = false;
+  bool pointer_focus_hidden = false;
+  bool fill_focus = false;
 };
 
 struct ThemedChromeMotion {
   ChromeTransition track_height;
   ChromeTransition rail_opacity;
+  ChromeTransition ending_track;
   ChromeTransition knob_scale;
   ChromeTransition shade_strength;
   ChromeTransition centre_play;
@@ -55,17 +59,19 @@ struct ThemedChromeMotion {
   LineMotion volume_line;
   ChromeTransition ring;
   ChromeTransition centre_icon;
+  ChromeTransition statistics_code{kStatisticsCodeGlide};
   std::optional<SpinnerLayout> last_ring;
   ChromeFade captions_pop;
   std::optional<bool> captions_on;
 
   [[nodiscard]] bool Active() const {
     return track_height.Active() || rail_opacity.Active() ||
-           knob_scale.Active() || shade_strength.Active() ||
-           centre_play.Active() || glass_presence.Active() ||
-           glass_fullness.Active() || ad_dots.Active() || seek_line.Active() ||
-           seek_preview.Active() || volume_line.Active() || ring.Active() ||
-           centre_icon.Active() || !captions_pop.Settled();
+           ending_track.Active() || knob_scale.Active() ||
+           shade_strength.Active() || centre_play.Active() ||
+           glass_presence.Active() || glass_fullness.Active() ||
+           ad_dots.Active() || seek_line.Active() || seek_preview.Active() ||
+           volume_line.Active() || ring.Active() || centre_icon.Active() ||
+           !captions_pop.Settled();
   }
 };
 
@@ -87,6 +93,7 @@ struct FrameInput {
   float chrome_alpha = 0;
   float slide_chrome_opacity = 1;
   bool touch_input = false;
+  bool touch_seek_down = false;
   bool volume_touch = false;
   bool volume_held = false;
   bool glass_surfaces = false;

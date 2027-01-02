@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "lux/desktop_ui/animation.h"
+#include "lux/desktop_ui/compact_player.h"
 #include "lux/desktop_ui/compose.h"
 #include "lux/desktop_ui/draw_list.h"
 #include "lux/desktop_ui/font_face.h"
@@ -54,6 +55,9 @@ constexpr float kDotGap = 9;
 constexpr float kRadius = 11;
 constexpr float kRing = 2;
 constexpr float kCategoryReach = 34;
+constexpr float kNarrowInset = 4;
+constexpr float kNarrowColumnGap = 4;
+constexpr float kNarrowCategories = 90;
 constexpr float kClose = 26;
 constexpr float kCloseIcon = 22;
 constexpr float kCloseReach = 10;
@@ -172,6 +176,15 @@ class ListMenu {
         sizes_(SizesFor(input.viewport, television_,
                         input.volume_touch || view_model_->modes.layout ==
                                                   umbra::ui::Layout::kMobile)) {
+    narrow_ = view_model_->modes.compact_settings_menu &&
+              IsNarrowLandscape(input.viewport) && !view_model_->menu.plugin;
+    if (narrow_) {
+      sizes_.pad_end = 4;
+      sizes_.column_gap = 4;
+      sizes_.width =
+          input.viewport.width - 2 * sizes_.pad_end - 90 - sizes_.column_gap;
+      sizes_.lead = 0;
+    }
   }
 
   std::optional<MenuLayout> Place() {
@@ -194,7 +207,7 @@ class ListMenu {
     menu_.panel = {0, 0, input_->viewport.width, input_->viewport.height};
     menu_.look = MenuPanelLook{
         .kind = MenuLookKind::kList, .scale = 1, .television = television_};
-    const float choices_x =
+    float choices_x =
         input_->viewport.width - sizes_.pad_end - sizes_.width - sizes_.lead;
     const float categories_end =
         choices_x + (2 * sizes_.lead) - sizes_.column_gap;
@@ -203,7 +216,15 @@ class ListMenu {
       PlaceChoices(*level, choices_x, menu.highlighted, true);
     } else {
       const std::uint32_t shown = ShownCategory(menu);
-      PlaceCategories(categories_end, shown);
+      if (input_->viewport.width < kNarrowPlayerWidth &&
+          input_->viewport.height <= input_->viewport.width) {
+        const float end =
+            PlaceCategories(kNarrowCategories, shown, kNarrowInset);
+        choices_x = end + kNarrowColumnGap - (2 * sizes_.lead);
+        sizes_.width = input_->viewport.width - choices_x - kNarrowInset;
+      } else {
+        PlaceCategories(categories_end, shown);
+      }
       if (shown < menu.root->children.size()) {
         const MenuNode& category = menu.root->children[shown];
         const bool inside = !menu.path.empty();
@@ -230,8 +251,9 @@ class ListMenu {
     return block;
   }
 
-  void Fit(TextBlock& block, float budget) const {
-    if (WidthOf(block) > budget + kFitTolerance) {
+  void Fit(TextBlock& block, float budget,
+           float tolerance = kFitTolerance) const {
+    if (WidthOf(block) > budget + tolerance) {
       block.shaped =
           ElideToWidth(*input_->shaper, input_->catalogue->Direction(),
                        block.text, block.font_size, budget);
@@ -285,16 +307,25 @@ class ListMenu {
     return std::max(sizes_.pad_y, (input_->viewport.height - height) / 2);
   }
 
-  void PlaceCategories(float right, std::uint32_t shown) {
+  float PlaceCategories(float right, std::uint32_t shown,
+                        std::optional<float> left = std::nullopt) {
     const MenuNode& root = *view_model_->menu.root;
     const bool focused = view_model_->menu.path.empty();
     const std::size_t anchor = focused ? view_model_->menu.highlighted : shown;
     const auto [first, last] = Window(root.children.size(), Capacity(), anchor);
     std::vector<TextBlock> labels;
+    float widest = 0;
     for (std::size_t index = first; index < last; ++index) {
       TextBlock label = Text(LabelOf(root.children[index], root));
-      Fit(label, std::max(0.0F, right - (2 * sizes_.row_x)));
+      Fit(label,
+          std::max(0.0F,
+                   right - (narrow_ ? sizes_.pad_end : 0) - (2 * sizes_.row_x)),
+          left.has_value() ? 0 : kFitTolerance);
+      widest = std::max(widest, WidthOf(label));
       labels.push_back(std::move(label));
+    }
+    if (left.has_value()) {
+      right = *left + widest + (2 * sizes_.row_x);
     }
     float top = ColumnTop(last - first);
     for (std::size_t index = first; index < last; ++index) {
@@ -308,13 +339,15 @@ class ListMenu {
       row.highlighted = focused && index == view_model_->menu.highlighted;
       row.label = std::move(labels[index - first]);
       const float width = WidthOf(row.label) + (2 * sizes_.row_x);
-      row.hit = Placed(right - width, top, width, RowHeight(sizes_));
-      row.press = Placed(right - width - kCategoryReach, top,
-                         width + kCategoryReach, RowHeight(sizes_));
+      const float start = narrow_ ? sizes_.pad_end : right - width;
+      row.hit = Placed(start, top, width, RowHeight(sizes_));
+      row.press = Placed(start - kCategoryReach, top, width + kCategoryReach,
+                         RowHeight(sizes_));
       SetText(row, sizes_.row_x);
       top += RowHeight(sizes_) + sizes_.row_gap;
       menu_.rows.push_back(std::move(row));
     }
+    return right;
   }
 
   void PlaceChoices(const MenuNode& level, float x, std::size_t anchor,
@@ -329,6 +362,8 @@ class ListMenu {
       row.item = static_cast<std::int32_t>(index);
       row.target = Shared(node);
       row.selected = node.selected;
+      row.action = node.action;
+      row.disabled = node.disabled;
       row.highlighted = focused && index == view_model_->menu.highlighted;
       row.hit = Placed(x, top, sizes_.width, RowHeight(sizes_));
       const float label = sizes_.row_x + kDot + kDotGap;
@@ -336,8 +371,33 @@ class ListMenu {
                                     : row.hit.x + sizes_.row_x;
       row.check = Rect{dot_x, row.hit.Centre().y - (kDot / 2), kDot, kDot};
       row.label = Text(LabelOf(node, level));
-      Fit(row.label, std::max(0.0F, sizes_.width - label - sizes_.row_x));
+      if (node.answer != umbra::ui::MenuAnswerState::kNone) {
+        row.value = Text(input_->catalogue->Resolve(
+            node.answer == umbra::ui::MenuAnswerState::kCorrect
+                ? "menu.plugin.correct"
+                : "menu.plugin.wrong",
+            {}));
+        Fit(*row.value, sizes_.width / 2);
+      }
+      const float value_width = row.value.has_value() ? WidthOf(*row.value) : 0;
+      const float suffix =
+          row.value.has_value() ? value_width + sizes_.row_gap : 0;
+      Fit(row.label,
+          std::max(0.0F, sizes_.width - label - sizes_.row_x - suffix));
       SetText(row, label);
+      if (row.value.has_value()) {
+        const FontMetrics font = input_->shaper->Metrics();
+        const float line = (font.ascent + font.descent) * row.value->font_size;
+        row.value->origin = {mirrored_
+                                 ? row.hit.x + sizes_.row_x
+                                 : row.hit.Right() - sizes_.row_x - value_width,
+                             row.hit.y + ((row.hit.height - line) / 2) +
+                                 (font.ascent * row.value->font_size)};
+      }
+      if (row.action) {
+        row.check.reset();
+        row.label.origin.x = row.hit.Centre().x - (WidthOf(row.label) / 2);
+      }
       top += RowHeight(sizes_) + sizes_.row_gap;
       menu_.rows.push_back(std::move(row));
     }
@@ -356,10 +416,48 @@ class ListMenu {
     const float width = WidthOf(row.label) + (2 * sizes_.row_x);
     row.hit = Placed(right - width, ColumnTop(1), width, RowHeight(sizes_));
     SetText(row, sizes_.row_x);
+    const float summary_top = row.hit.Bottom() + sizes_.row_gap;
     if (nested) {
       menu_.rows.push_back(std::move(row));
     } else {
       menu_.title = std::move(row.label);
+    }
+    AddPluginSummary(level, right, summary_top);
+  }
+
+  void AddPluginSummary(const MenuNode& node, float right, float top) {
+    const float left = sizes_.row_x;
+    const float width = std::max(0.0F, right - (2 * sizes_.row_x));
+    const FontMetrics font = input_->shaper->Metrics();
+    const float line_height = (font.ascent + font.descent) * sizes_.font;
+    const auto add = [&](std::string value, float y, bool emphasis) {
+      TextBlock block = Text(std::move(value));
+      Fit(block, width);
+      block.origin = {mirrored_ ? right - sizes_.row_x - WidthOf(block) : left,
+                      y + (font.ascent * sizes_.font)};
+      menu_.texts.push_back(
+          {.text = std::move(block), .alpha = 1, .emphasis = emphasis});
+    };
+    const float result_height =
+        node.percentage.has_value() ? line_height + sizes_.row_gap : 0;
+    const auto capacity = static_cast<std::size_t>(std::max(
+        0.0F, std::floor((input_->viewport.height - top - result_height) /
+                         line_height)));
+    if (capacity > 0 && !node.body.empty()) {
+      auto lines = WrapText(*input_->shaper, input_->catalogue->Direction(),
+                            node.body, sizes_.font, width);
+      if (lines.size() > capacity) {
+        lines.resize(capacity);
+        lines.back() += "…";
+      }
+      for (auto& line : lines) {
+        add(std::move(line), top, false);
+        top += line_height;
+      }
+      top += sizes_.row_gap;
+    }
+    if (node.percentage.has_value()) {
+      add(MenuPercent(*input_->catalogue, *node.percentage), top, true);
     }
   }
 
@@ -377,6 +475,7 @@ class ListMenu {
   bool television_;
   bool mirrored_;
   ListSizes sizes_;
+  bool narrow_ = false;
   MenuLayout menu_;
 };
 
@@ -430,21 +529,27 @@ struct RowPaint {
   MenuPanelLook look;
   Rgba focus_ring;
   Rgba accent;
+  float disabled_opacity = 1;
   float alpha = 1;
   bool focus = false;
+  bool fill_focus = false;
   float dot_travel = 0;
 };
 
 void PaintRow(DrawList& list, const MenuRowLayout& row, const RowPaint& paint) {
-  const auto& [look, focus_ring, accent, alpha, focus, dot_travel] = paint;
+  const auto& [look, focus_ring, accent, disabled_opacity, alpha, focus,
+               fill_focus, dot_travel] = paint;
+  const bool fill = look.television || fill_focus;
   const float corner = kRadius * look.scale;
+  const float row_alpha = alpha * (row.disabled ? disabled_opacity : 1.0F);
   Rgba ink = kInk;
   float opacity = row.category ? kCategoryOpacity : kChoiceOpacity;
   if (row.selected) {
     opacity = 1;
   }
-  if (look.television && focus) {
-    list.FillRoundedRect(row.hit, corner, Scaled(kFocusFill, alpha));
+  if (fill && focus) {
+    list.FillRoundedRect(look.television ? row.hit : row.hit.Inflated(7),
+                         corner, Scaled(kFocusFill, alpha));
     ink = kFocusInk;
     opacity = 1;
   } else if (look.television && row.category && row.selected) {
@@ -452,15 +557,23 @@ void PaintRow(DrawList& list, const MenuRowLayout& row, const RowPaint& paint) {
   } else if (focus) {
     list.StrokeRoundedRect(row.hit, corner, kRing, Scaled(focus_ring, alpha));
   }
+  if (row.action && !(fill && focus)) {
+    list.StrokeRoundedRect(row.hit, corner, 1, Scaled(accent, row_alpha));
+    ink = accent;
+    opacity = 1;
+  }
   if (row.check.has_value() && row.selected) {
     Rect dot = *row.check;
     dot.y += dot_travel;
-    list.FillRoundedRect(
-        dot, dot.width / 2,
-        Scaled(look.television && focus ? ink : accent, alpha));
+    list.FillRoundedRect(dot, dot.width / 2,
+                         Scaled(fill && focus ? ink : accent, row_alpha));
   }
-  PaintBlock(list, row.label, Scaled(ink, alpha * opacity),
-             row.selected || (look.television && focus));
+  PaintBlock(list, row.label, Scaled(ink, row_alpha * opacity),
+             row.selected || (fill && focus));
+  if (row.value.has_value()) {
+    PaintBlock(list, *row.value,
+               Scaled(fill && focus ? ink : kInk, row_alpha * kChoiceOpacity));
+  }
 }
 
 struct ColumnPaint {
@@ -468,13 +581,14 @@ struct ColumnPaint {
   MenuPanelLook look;
   Rgba focus_ring;
   Rgba accent;
+  float disabled_opacity = 1;
   const Interaction* interaction = nullptr;
   float alpha = 1;
 };
 
 bool Focused(const ColumnPaint& paint, std::size_t index) {
   const MenuRowLayout& row = paint.menu->rows[index];
-  return row.highlighted &&
+  return row.highlighted && !paint.interaction->pointer_focus_hidden &&
          (paint.look.television || paint.interaction->keyboard);
 }
 
@@ -495,12 +609,19 @@ void PaintCategories(DrawList& list, const ColumnPaint& paint) {
                RowPaint{.look = paint.look,
                         .focus_ring = paint.focus_ring,
                         .accent = paint.accent,
+                        .disabled_opacity = paint.disabled_opacity,
                         .alpha = paint.alpha,
-                        .focus = Focused(paint, index)});
+                        .focus = Focused(paint, index),
+                        .fill_focus = paint.interaction->fill_focus});
     }
   }
   if (menu.title) {
     PaintBlock(list, *menu.title, Scaled(kInk, paint.alpha));
+  }
+  for (const MenuText& text : menu.texts) {
+    PaintBlock(
+        list, text.text,
+        Scaled(text.emphasis ? paint.accent : kInk, paint.alpha * text.alpha));
   }
 }
 
@@ -540,8 +661,10 @@ void PaintChoices(DrawList& list, const ColumnPaint& paint,
         RowPaint{.look = paint.look,
                  .focus_ring = paint.focus_ring,
                  .accent = paint.accent,
+                 .disabled_opacity = paint.disabled_opacity,
                  .alpha = paint.alpha * BelowFade(menu, paint.look.scale, row),
                  .focus = Focused(paint, index),
+                 .fill_focus = paint.interaction->fill_focus,
                  .dot_travel = motion.dot_travel});
     list.PopMotion();
   }
@@ -613,6 +736,7 @@ void PaintListMenu(DrawList& list, const MenuLayout& menu, const Style& style,
                           .look = menu.look.value_or(MenuPanelLook{}),
                           .focus_ring = style.focus_ring,
                           .accent = style.accent,
+                          .disabled_opacity = style.disabled_opacity,
                           .interaction = &interaction,
                           .alpha = alpha};
   list.PushMotion(Affine::Translation(motion.categories_shift, 0),
@@ -622,6 +746,7 @@ void PaintListMenu(DrawList& list, const MenuLayout& menu, const Style& style,
   if (motion.past != nullptr && motion.past->look.has_value()) {
     Interaction calm = interaction;
     calm.keyboard = false;
+    calm.pointer_focus_hidden = true;
     list.PushMotion(Affine::Translation(0, motion.past_shift),
                     motion.past_opacity);
     PaintChoices(list,
@@ -629,6 +754,7 @@ void PaintListMenu(DrawList& list, const MenuLayout& menu, const Style& style,
                              .look = *motion.past->look,
                              .focus_ring = style.focus_ring,
                              .accent = style.accent,
+                             .disabled_opacity = style.disabled_opacity,
                              .interaction = &calm,
                              .alpha = alpha},
                  MenuPageMotion{});

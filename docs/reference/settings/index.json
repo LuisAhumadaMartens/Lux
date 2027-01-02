@@ -1184,6 +1184,54 @@
       "type": "string_list",
       "url": "reference/settings/tracks/#tracks.audio.preferred_languages"
     },
+    "ui.compact.ad_actions": {
+      "default": false,
+      "themeable": "optional",
+      "type": "boolean",
+      "url": "reference/settings/ui/#ui.compact.ad_actions"
+    },
+    "ui.compact.messages": {
+      "default": false,
+      "themeable": "optional",
+      "type": "boolean",
+      "url": "reference/settings/ui/#ui.compact.messages"
+    },
+    "ui.compact.reconnect_bar_bottom_px": {
+      "default": 22,
+      "themeable": "optional",
+      "type": "integer",
+      "url": "reference/settings/ui/#ui.compact.reconnect_bar_bottom_px"
+    },
+    "ui.compact.reconnect_in_bar": {
+      "default": false,
+      "themeable": "optional",
+      "type": "boolean",
+      "url": "reference/settings/ui/#ui.compact.reconnect_in_bar"
+    },
+    "ui.compact.replay": {
+      "default": false,
+      "themeable": "optional",
+      "type": "boolean",
+      "url": "reference/settings/ui/#ui.compact.replay"
+    },
+    "ui.compact.settings_menu": {
+      "default": false,
+      "themeable": "optional",
+      "type": "boolean",
+      "url": "reference/settings/ui/#ui.compact.settings_menu"
+    },
+    "ui.compact.statistics": {
+      "default": false,
+      "themeable": "optional",
+      "type": "boolean",
+      "url": "reference/settings/ui/#ui.compact.statistics"
+    },
+    "ui.compact.touch_seek_captions": {
+      "default": false,
+      "themeable": "optional",
+      "type": "boolean",
+      "url": "reference/settings/ui/#ui.compact.touch_seek_captions"
+    },
     "ui.controls.auto_hide_ms": {
       "default": 3000,
       "themeable": "optional",
@@ -1230,6 +1278,12 @@
       "themeable": "optional",
       "type": "enum",
       "url": "reference/settings/ui/#ui.controls.idle"
+    },
+    "ui.controls.main_action": {
+      "default": "end",
+      "themeable": "optional",
+      "type": "enum",
+      "url": "reference/settings/ui/#ui.controls.main_action"
     },
     "ui.controls.order": {
       "default": [],
@@ -1300,6 +1354,18 @@
       "type": "integer",
       "url": "reference/settings/ui/#ui.controls.spacing.side_px"
     },
+    "ui.controls.touch_menu_cover_below_px": {
+      "default": 800,
+      "themeable": "optional",
+      "type": "integer",
+      "url": "reference/settings/ui/#ui.controls.touch_menu_cover_below_px"
+    },
+    "ui.controls.touch_menu_inset_px": {
+      "default": 10,
+      "themeable": "optional",
+      "type": "integer",
+      "url": "reference/settings/ui/#ui.controls.touch_menu_inset_px"
+    },
     "ui.controls.volume_direction": {
       "default": "sideways",
       "themeable": "optional",
@@ -1333,6 +1399,12 @@
       "default": false,
       "type": "boolean",
       "url": "reference/settings/ui/#ui.error.details"
+    },
+    "ui.focus.style": {
+      "default": "fill",
+      "themeable": "optional",
+      "type": "enum",
+      "url": "reference/settings/ui/#ui.focus.style"
     },
     "ui.fullscreen.lock_orientation": {
       "default": "content",
@@ -1609,6 +1681,18 @@
       "themeable": "optional",
       "type": "string_list",
       "url": "reference/settings/ui/#ui.time.toggle"
+    },
+    "ui.touch.picture_tap": {
+      "default": "controls",
+      "themeable": "optional",
+      "type": "enum",
+      "url": "reference/settings/ui/#ui.touch.picture_tap"
+    },
+    "ui.touch.play_button": {
+      "default": "centre",
+      "themeable": "optional",
+      "type": "enum",
+      "url": "reference/settings/ui/#ui.touch.play_button"
     },
     "ui.tv.seek_step_ms": {
       "default": 10000,

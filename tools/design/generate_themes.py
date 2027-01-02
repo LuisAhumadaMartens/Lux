@@ -299,6 +299,11 @@ def manifest_of(template, recipe, layout):
         document["filters"] = surface["filters"]
     document["surfaces"] = surface["surfaces"]
     document["settingsMenu"] = recipe["settings"]
+    document["cardStyles"] = {
+        "error": recipe["settings"],
+        "notice": recipe["settings"],
+        **recipe.get("card_styles", {}),
+    }
     document["animations"] = {
         **controls_animations(recipe, layout),
         **document["animations"],
@@ -315,6 +320,20 @@ def manifest_of(template, recipe, layout):
         **shade_settings(recipe["shade"]),
         **spacing_settings(recipe["spacing"]),
         "ui.time.separator": SEPARATORS[recipe["time"]["separator"]],
+        "ui.touch.picture_tap": "controls",
+        "ui.touch.play_button": "centre",
+        "ui.controls.touch_menu_cover_below_px": recipe["touch_menu"]["cover_below_px"],
+        "ui.controls.touch_menu_inset_px": recipe["touch_menu"]["inset_px"],
+        "ui.controls.main_action": "end",
+        "ui.focus.style": "fill",
+        "ui.compact.replay": True,
+        "ui.compact.statistics": True,
+        "ui.compact.settings_menu": True,
+        "ui.compact.messages": True,
+        "ui.compact.reconnect_in_bar": name == "two_rows" and recipe["play_button"] in ("disc", "glass"),
+        "ui.compact.reconnect_bar_bottom_px": recipe.get("reconnect_bar_bottom_px", 22),
+        "ui.compact.ad_actions": True,
+        "ui.compact.touch_seek_captions": name == "edge",
         "ui.controls.centre_play": recipe["play_button"],
         "ui.controls.volume_direction": recipe["volume"],
         "ui.controls.volume_side": recipe["volume_side"],

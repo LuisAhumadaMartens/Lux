@@ -132,6 +132,13 @@ MenuRowText MenuRowTextOf(const MenuNode& item, const MenuNode& level,
   return text;
 }
 
+std::string MenuPercent(const StringCatalogue& catalogue, std::uint8_t value) {
+  return catalogue.Resolve(
+      "value.percent",
+      {umbra::ui::TextArg{.name = "percent",
+                          .value = static_cast<std::int64_t>(value)}});
+}
+
 std::string MegabitsText(std::int64_t bits_per_second) {
   if (bits_per_second <= 0) {
     return {};

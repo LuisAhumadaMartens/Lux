@@ -16,7 +16,7 @@ struct Message {
   std::string_view pseudo_mirrored;
 };
 
-inline constexpr std::array<Message, 131> kMessages{{
+inline constexpr std::array<Message, 134> kMessages{{
     {.key = "ad.countdown",
      .english = "{seconds, plural, one {Skip in # second} other {Skip in # seconds}}",
      .russian = "{seconds, plural, one {\u041f\u0440\u043e\u043f\u0443\u0441\u0442\u0438\u0442\u044c \u0447\u0435\u0440\u0435\u0437 # \u0441\u0435\u043a\u0443\u043d\u0434\u0443} few {\u041f\u0440\u043e\u043f\u0443\u0441\u0442\u0438\u0442\u044c \u0447\u0435\u0440\u0435\u0437 # \u0441\u0435\u043a\u0443\u043d\u0434\u044b} many {\u041f\u0440\u043e\u043f\u0443\u0441\u0442\u0438\u0442\u044c \u0447\u0435\u0440\u0435\u0437 # \u0441\u0435\u043a\u0443\u043d\u0434} other {\u041f\u0440\u043e\u043f\u0443\u0441\u0442\u0438\u0442\u044c \u0447\u0435\u0440\u0435\u0437 # \u0441\u0435\u043a\u0443\u043d\u0434\u044b}}",
@@ -129,6 +129,13 @@ inline constexpr std::array<Message, 131> kMessages{{
      .catalan = "Ves al directe",
      .pseudo_accented = "[G\u00f3 t\u00f3 l\u00edv\u00e9 ~~~]",
      .pseudo_mirrored = "[Go to live]"},
+    {.key = "control.hdr",
+     .english = "HDR",
+     .russian = "HDR",
+     .spanish = "HDR",
+     .catalan = "HDR",
+     .pseudo_accented = "[HDR ~~~]",
+     .pseudo_mirrored = "[HDR]"},
     {.key = "control.live",
      .english = "LIVE",
      .russian = "\u0412 \u042d\u0424\u0418\u0420\u0415",
@@ -507,6 +514,20 @@ inline constexpr std::array<Message, 131> kMessages{{
      .catalan = "Imatge",
      .pseudo_accented = "[P\u00ed\u00e7t\u00far\u00e9 ~~~]",
      .pseudo_mirrored = "[Picture]"},
+    {.key = "menu.plugin.correct",
+     .english = "Correct",
+     .russian = "\u0412\u0435\u0440\u043d\u043e",
+     .spanish = "Correcta",
+     .catalan = "Correcta",
+     .pseudo_accented = "[\u00c7\u00f3rr\u00e9\u00e7t ~~~]",
+     .pseudo_mirrored = "[Correct]"},
+    {.key = "menu.plugin.wrong",
+     .english = "Incorrect",
+     .russian = "\u041d\u0435\u0432\u0435\u0440\u043d\u043e",
+     .spanish = "Incorrecta",
+     .catalan = "Incorrecta",
+     .pseudo_accented = "[\u00cd\u00f1\u00e7\u00f3rr\u00e9\u00e7t ~~~]",
+     .pseudo_mirrored = "[Incorrect]"},
     {.key = "menu.quality",
      .english = "Quality",
      .russian = "\u041a\u0430\u0447\u0435\u0441\u0442\u0432\u043e",
