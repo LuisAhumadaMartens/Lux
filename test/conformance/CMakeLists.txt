@@ -143,7 +143,7 @@ if(LUX_CONFORMANCE_ASSETS AND TARGET lux-cli AND LUX_PORT STREQUAL "desktop"
   lux_add_test(NAME conformance.dash_playback.lux-dash-audio-segment-base
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/dash_playback.py"
       "${_assets}" "$<TARGET_FILE:lux-cli>" lux-dash-audio-segment-base
-      --duration 653.781333 --audio-only
+      --duration 656 --audio-only
       --output "${CMAKE_CURRENT_BINARY_DIR}/evidence-runs/dash.lux-dash-audio-segment-base"
     LABELS conformance
     PROPERTIES FIXTURES_REQUIRED "conformance.asset.lux-dash-audio-segment-base" TIMEOUT 750)

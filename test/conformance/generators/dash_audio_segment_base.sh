@@ -6,11 +6,14 @@ if [ "$#" -ne 1 ]; then
 fi
 
 output="$1"
+sample_rate=48000
+duration=656
+samples_without_aac_priming=$((sample_rate * duration - 1024))
 
 "${FFMPEG:-ffmpeg}" -nostdin -hide_banner -loglevel error -y \
-  -f lavfi -i "sine=frequency=997:sample_rate=48000:duration=653.781333" \
+  -f lavfi -i "sine=frequency=997:sample_rate=$sample_rate:duration=$duration" \
   -map 0:a -ac 2 -c:a aac -b:a 64k \
-  -af atrim=end_sample=31381504 -bsf:a setts=ts=TS-STARTPTS \
+  -af "atrim=end_sample=$samples_without_aac_priming" -bsf:a setts=ts=TS-STARTPTS \
   -fflags +bitexact -flags:a +bitexact -map_metadata -1 \
   -f dash -seg_duration 2 -use_template 0 -use_timeline 0 \
   -single_file 1 -global_sidx 1 "$output"

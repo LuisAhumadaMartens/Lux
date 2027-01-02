@@ -320,8 +320,8 @@ entries:
     expected:
       outcome: plays
       duration:
-        value: 6538
-        timescale: 10
+        value: 656
+        timescale: 1
       tracks:
         - type: audio
           codec: mp4a.40.2
