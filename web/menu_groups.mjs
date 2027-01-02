@@ -20,6 +20,7 @@ export const GROUP_COLOURS = Object.freeze({
   "--menu-segment-fill": "rgb(255 255 255 / 10%)",
   "--menu-segment-remote": "rgb(255 255 255 / 30%)",
   "--menu-pill-fill": "rgb(255 255 255 / 14%)",
+  "--menu-pill-remote": "rgb(255 255 255 / 26%)",
 });
 
 export const MENU_GROUPS_STYLE = `${PANEL_MENU} :is(.menu-segment, .menu-bars, .menu-now) {
@@ -119,8 +120,13 @@ ${PANEL_MENU} .menu-now {
   opacity: .7;
 }
 .root[data-layout="tv"] ${PANEL_MENU} :is(.menu-segment ${CHOICE}, .menu-pill)[aria-checked="true"]:not([data-highlighted]) {
-  background: var(--menu-segment-remote);
   color: inherit;
+}
+.root[data-layout="tv"] ${PANEL_MENU} .menu-segment ${CHOICE}[aria-checked="true"]:not([data-highlighted]) {
+  background: var(--menu-segment-remote);
+}
+.root[data-layout="tv"] ${PANEL_MENU} .menu-pill[aria-checked="true"]:not([data-highlighted]) {
+  background: var(--menu-pill-remote);
 }
 .root[data-layout="tv"] ${PANEL_MENU} :is(.menu-segment ${CHOICE}, .menu-pill)[data-highlighted] {
   background: var(--menu-focus-fill);

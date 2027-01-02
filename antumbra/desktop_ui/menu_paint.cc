@@ -108,7 +108,10 @@ GroupInk PaintChoiceFill(DrawList& list, const MenuRowLayout& row,
     list.FillRoundedRect(row.hit, corner, Scaled(kPanelFocusFill, alpha));
     return {.text = kPanelFocusInk, .marked = true};
   }
-  const float fill = row.selected ? kSegmentRemoteOpacity : rest;
+  const float selected = row.shape == MenuRowShape::kPill
+                             ? kPillRemoteOpacity
+                             : kSegmentRemoteOpacity;
+  const float fill = row.selected ? selected : rest;
   if (fill > 0) {
     list.FillRoundedRect(row.hit, corner,
                          Scaled(style.text_primary, alpha * fill));
