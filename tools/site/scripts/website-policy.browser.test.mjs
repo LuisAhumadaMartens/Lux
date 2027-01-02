@@ -954,12 +954,11 @@ test("the homepage show moves through its steps without moving the page", { skip
     await serveHomeFilm(page);
     await page.goto(`${origin}/es/`);
     await page.locator("#show").evaluate((show) => show.scrollIntoView({ block: "start", behavior: "instant" }));
-    await untilShow(page, { state: "showing", step: "look" });
+    await untilShow(page, { state: "showing", step: "subtitles" });
     const place = () => page.locator("#show .stage").evaluate((stage) => Math.round(stage.getBoundingClientRect().top + scrollY));
     await page.waitForTimeout(600);
     const first = await place();
-    await untilShow(page, { state: "showing", step: "subtitles" });
-    for (const [step, size] of [["screens", "phone"], ["remote", "tv"], ["quality", "large"], ["ads", "large"]]) {
+    for (const [step, size] of [["remote", "tv"], ["quality", "large"], ["ads", "large"]]) {
       await page.locator(`#show [data-step="${step}"] > button`).click();
       const strayed = await page.locator("#show .stage").evaluate((stage, wanted) => new Promise((resolve) => {
         const end = performance.now() + 900;
@@ -984,18 +983,23 @@ test("the homepage show moves through its steps without moving the page", { skip
 
 test("the homepage show gives way to the visitor, goes on five seconds later and can be paused", { skip: skip || !withDemoEngine, timeout: 60_000 }, async () => {
   const { context, page, violations, errors } = await watched();
-  const theme = () => page.locator("#show-player").evaluate((element) => element.player.getSetting("ui.theme.id"));
+  const subtitles = () => page.locator("#show-player").evaluate((element) => {
+    const tracks = [...element.player.getTextTracks()];
+    const shown = tracks.filter((track) => track.mode === 2).map((track) => track.language);
+    for (const track of tracks) track.dispose();
+    return shown;
+  });
   try {
     await page.setViewportSize({ width: 1280, height: 800 });
     await serveHomeFilm(page);
     await page.goto(`${origin}/`);
     await page.locator("#show").evaluate((show) => show.scrollIntoView({ block: "start", behavior: "instant" }));
-    await untilShow(page, { state: "showing", step: "look" });
-    await page.locator('#show input[value="laser"]').check();
+    await untilShow(page, { state: "showing", step: "subtitles" });
+    await page.locator('#show input[value="es"]').check();
     const taken = Date.now();
     await untilShow(page, { state: "yours" }, 2000);
     await page.waitForTimeout(2000);
-    assert.equal(await theme(), "cat.lux.theme.laser");
+    assert.deepEqual(await subtitles(), ["es"]);
     assert.equal(await showIs(page, { state: "yours" }), true);
     assert.match((await page.locator("#show-pause").textContent()).replace(/\s+/g, " ").trim(), /^Continue the tour ?[1-4] s$/);
     const ring = () => page.locator("#show-pause .left").evaluate((circle) => getComputedStyle(circle).opacity);
@@ -1027,7 +1031,7 @@ test("the homepage show stays still when the visitor asks for less motion", { sk
     await page.locator("#show").evaluate((show) => show.scrollIntoView({ block: "start", behavior: "instant" }));
     await page.locator("#show .cover.gone").waitFor({ state: "attached" });
     await page.waitForTimeout(1500);
-    assert.equal(await showIs(page, { state: "idle", step: "look" }), true);
+    assert.equal(await showIs(page, { state: "idle", step: "subtitles" }), true);
     assert.equal((await page.locator("#show-pause").textContent()).trim(), "Play the tour");
     assert.equal(await page.locator("#show-player").evaluate((element) => element.player.paused), true);
     assertPreviewPolicy(violations, errors);
@@ -1197,7 +1201,7 @@ test("the homepage show ends its ad when the visitor leaves and plays it again o
     await serveHomeFilm(page);
     await page.goto(`${origin}/`);
     await inView(page, "#show");
-    await untilShow(page, { state: "showing", step: "look" });
+    await untilShow(page, { state: "showing", step: "subtitles" });
     await page.locator('#show [data-step="ads"] > button').click();
     await untilAds(1);
     await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
@@ -1222,7 +1226,7 @@ test("the homepage show closes its menu when another step is chosen", { skip: sk
     await serveHomeFilm(page);
     await page.goto(`${origin}/`);
     await inView(page, "#show");
-    await untilShow(page, { state: "showing", step: "look" });
+    await untilShow(page, { state: "showing", step: "subtitles" });
     await page.locator('#show [data-step="subtitles"] > button').click();
     for (const end = Date.now() + 15_000; !await menu();) {
       assert.ok(Date.now() < end, "the menu never opened");
@@ -1245,16 +1249,11 @@ test("the homepage show keeps its screen and follows the subtitles when the lang
     await serveHomeFilm(page);
     await page.goto(`${origin}/`);
     await inView(page, "#show");
-    await untilShow(page, { state: "showing", step: "look" });
-    await page.locator('#show [data-step="screens"] > button').click();
-    await page.locator('#show input[value="phone"]').check();
-    await untilShow(page, { state: "yours", size: "phone" });
-    await page.locator("#show-pause").click();
+    await untilShow(page, { state: "showing", step: "subtitles" });
+    await page.locator('#show [data-step="remote"] > button').click();
+    await untilShow(page, { state: "showing", step: "remote", size: "tv" });
     await page.locator("#show-pause").click();
     await untilShow(page, { state: "idle" });
-    const before = await page.locator("#show .stage").getAttribute("data-size");
-    const place = await page.locator('#show input[name="show-place"]:checked').inputValue();
-    assert.equal(place, before);
     for (const [tag, language] of [["es-CL", "es"], ["ca", "ca"]]) {
       await page.evaluate((wanted) => document.querySelector(`#languages a[lang="${wanted}"]`).click(), tag);
       const end = Date.now() + 10_000;
@@ -1262,8 +1261,7 @@ test("the homepage show keeps its screen and follows the subtitles when the lang
         assert.ok(Date.now() < end, `the page never changed to ${tag}`);
         await page.waitForTimeout(50);
       }
-      assert.equal(await page.locator("#show .stage").getAttribute("data-size"), before);
-      assert.equal(await page.locator('#show input[name="show-place"]:checked').inputValue(), before);
+      assert.equal(await page.locator("#show .stage").getAttribute("data-size"), "tv");
       assert.equal(await page.locator('#show input[name="show-track"]:checked').inputValue(), language);
     }
     assertPreviewPolicy(violations, errors);
@@ -1279,15 +1277,15 @@ test("the homepage show waits while the keyboard is inside a step", { skip: skip
     await serveHomeFilm(page);
     await page.goto(`${origin}/`);
     await inView(page, "#show");
-    await untilShow(page, { state: "showing", step: "look" });
-    await page.locator('#show [data-step="look"] > button').press("Enter");
+    await untilShow(page, { state: "showing", step: "subtitles" });
+    await page.locator('#show [data-step="subtitles"] > button').press("Enter");
     await page.keyboard.press(browserName === "webkit" ? "Alt+Tab" : "Tab");
     const focused = () => page.evaluate(() => document.activeElement.name);
-    assert.equal(await focused(), "show-theme");
+    assert.equal(await focused(), "show-track");
     await untilShow(page, { state: "yours" }, 2000);
     await page.waitForTimeout(9000);
-    assert.equal(await focused(), "show-theme");
-    assert.equal(await showIs(page, { state: "yours", step: "look" }), true);
+    assert.equal(await focused(), "show-track");
+    assert.equal(await showIs(page, { state: "yours", step: "subtitles" }), true);
     await page.locator("#show-pause").focus();
     await untilShow(page, { state: "showing" }, 8000);
     assertPreviewPolicy(violations, errors);
@@ -1411,7 +1409,7 @@ test("the homepage scenes offer Play again when the browser refuses to start the
     assert.equal(await showIs(page, { state: "idle" }), true);
     await page.evaluate(() => window.allowPlay = true);
     await button.click();
-    await untilShow(page, { state: "showing", step: "look" });
+    await untilShow(page, { state: "showing", step: "subtitles" });
     await untilRunning(page, ["show-player"]);
     assertPreviewPolicy(violations, errors);
   } finally {

@@ -54,8 +54,6 @@ const menu = createMenu(() => ui);
 
 class Interrupted extends Error {}
 
-const chosen = name => show.querySelector(`input[name="show-${name}"]:checked`)?.value;
-
 function mark(name, value) {
   const input = show.querySelector(`input[name="show-${name}"][value="${value}"]`);
   if (!input) return;
@@ -77,7 +75,6 @@ const change = {
   track: value => withTracks(tracks => {
     for (const track of tracks) track.mode = track.language === value ? captionMode.showing : captionMode.disabled;
   }),
-  place: value => places.show(value),
   height(value) {
     if (value === "auto") return player.clearVideoTrackSelection();
     const tracks = player.getVideoTracks();
@@ -109,56 +106,34 @@ function closeMenu() {
 }
 
 const steps = {
-  look: {
-    time: 7600,
-    async play(wait) {
-      reveal = true;
-      for (const theme of ["dawn", "opal", "laser", "beam"]) {
-        choose("theme", theme);
-        await wait(1900);
-      }
-    },
-  },
   subtitles: {
     time: 15400,
     async play(wait) {
-      const theme = name => change.theme(name);
       choose("track", document.documentElement.lang.split("-")[0]);
       reveal = true;
       await wait(1600);
       reveal = false;
       await wait(3800);
       reveal = true;
-      theme("opal");
+      change.theme("opal");
       element.showControls();
       await wait(1900);
       openMenu();
       await wait(2300);
       closeMenu();
       await wait(1300);
-      theme("beam");
+      change.theme("beam");
       await wait(1300);
       openMenu();
       await wait(2200);
       closeMenu();
-      theme("dawn");
+      change.theme("dawn");
       await wait(1000);
     },
     leave() {
       closeMenu();
       change.theme("dawn");
     },
-  },
-  screens: {
-    time: 7800,
-    async play(wait) {
-      reveal = true;
-      for (const place of ["medium", "phone", "tv"]) {
-        choose("place", place);
-        await wait(2600);
-      }
-    },
-    place: "medium",
   },
   remote: {
     time: 8850,
@@ -232,11 +207,10 @@ function open(index) {
   });
   show.style.setProperty("--time", step.time + "ms");
   if (!player) return;
-  if (step.place) mark("place", step.place);
   const place = step.place ?? "large";
   player.setSetting("ui.theme.options", items[index].dataset.step === "subtitles" ? [] : ["controls=always"]);
   if (stage.dataset.size !== place) places.show(place);
-  if (items[index].dataset.step !== "look" && chosen("theme") !== "dawn") choose("theme", "dawn");
+  change.theme("dawn");
   window.dispatchEvent(new Event("luxchoices"));
 }
 

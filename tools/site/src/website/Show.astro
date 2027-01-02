@@ -7,9 +7,7 @@ const t = translator(lang);
 const tag = languages.find(item => item.id === lang).tag;
 const still = sitePath+"films/moment-shore.webp";
 const steps = [
-  ["look", "Change its look", "Change the theme while the film plays. Nothing stops.", "theme", [["dawn","Dawn"],["opal","Opal"],["laser","Laser"],["beam","Beam"]]],
   ["subtitles", "Subtitles make room", "They move up for the controls, then settle back down.", "track", languages.map(item => [item.id, item.label])],
-  ["screens", "At home on every screen", "The same player in a page, on a phone and on a television.", "place", [["medium",t("Page")],["phone",t("Phone")],["tv",t("TV")]]],
   ["remote", "No mouse needed", "A remote or a keyboard reaches every control. Try this one."],
   ["quality", "Quality without stops", "Go from 360p to 1080p while the film keeps playing.", "height", [["auto",t("Automatic")],["1080","1080p"],["360","360p"]]],
   ["ads", "Ads in the same look", "The film pauses, the ad plays, and the film goes on."],
@@ -23,7 +21,7 @@ const steps = [
   <div class="show-body">
     <div class="frame">
       <div class="stage" data-size="large">
-        <Places lang={lang}/>
+        <Places lang={lang} only="tv"/>
         <div class="screen"><lux-player id="show-player" controls lang={tag} poster={still}></lux-player></div>
         <div class="cover">
           <img src={still} width="1280" height="720" alt="" loading="lazy"/>

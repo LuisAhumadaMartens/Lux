@@ -137,10 +137,10 @@ h1 em{display:block;width:fit-content;max-width:100%;margin-inline:auto;padding:
 #show-pause b{min-width:1.6em;color:var(--link);font-variant-numeric:tabular-nums}
 @property --cut{syntax:"<percentage>";inherits:true;initial-value:100%}
 .show-body .stage{--cut:100%;mask-image:linear-gradient(#000 var(--cut),transparent)}
-.show-body .stage[data-size=phone]{--cut:78%}.show-body .stage[data-size=tv][data-narrow]{--cut:88%}
-.show-body [data-place=medium]{display:block}.show-body :is([data-place=phone],[data-place=tv]){display:grid;place-items:center}
+.show-body .stage[data-size=tv][data-narrow]{--cut:88%}
+.show-body [data-place=tv]{display:grid;place-items:center}
 .show-body .place{opacity:0;transition:opacity .25s}
-.show-body :is([data-size=medium] [data-place=medium],[data-size=phone] [data-place=phone],[data-size=tv] [data-place=tv]){opacity:1;transition:opacity .45s .35s}
+.show-body [data-size=tv] [data-place=tv]{opacity:1;transition:opacity .45s .35s}
 .show-body .stage:not([data-size=tv]) .remote{visibility:hidden}
 @media(prefers-reduced-motion:no-preference){
   .show-body .stage{transition:--cut .7s}
