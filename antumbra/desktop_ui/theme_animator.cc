@@ -510,7 +510,8 @@ std::optional<float> ThemeAnimator::TvCaptionDrop(std::int64_t now_us) const {
       continue;
     }
     for (const auto& track : playback->animation->tracks) {
-      if (track.target == "region.bottom" && track.bottom_height.has_value()) {
+      if (track.target == kBottomAnimationTarget &&
+          track.bottom_height.has_value()) {
         return static_cast<float>(
             std::clamp(Value(*playback, track).numbers[1], 0.0, 1.0));
       }

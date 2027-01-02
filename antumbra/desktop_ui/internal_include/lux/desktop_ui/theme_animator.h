@@ -22,6 +22,12 @@
 
 namespace lux::desktop_ui {
 
+inline constexpr char kMenuOpenAnimation[] = "menu.open";
+inline constexpr char kMenuCloseAnimation[] = "menu.close";
+inline constexpr char kMenuPageAnimation[] = "menu.page";
+inline constexpr char kMenuChoiceAnimation[] = "menu.choice";
+inline constexpr std::string_view kBottomAnimationTarget = "region.bottom";
+
 struct Pose {
   float opacity = 1;
   Point translate;
