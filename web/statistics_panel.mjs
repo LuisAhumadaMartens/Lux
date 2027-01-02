@@ -933,12 +933,15 @@ export class StatisticsPanel {
     if (shape !== this.#shape) {
       this.#shape = shape;
       this.#rows.clear();
+      let rowNumber = 0;
       this.#list.replaceChildren(...filled.map((group) => {
         const section = this.#document.createElement("dl");
         section.className = "stats-group";
         section.append(...group.map((row) => {
           const line = this.#document.createElement("div");
           line.className = "stats-row";
+          line.toggleAttribute("data-action-clearance", rowNumber < 3);
+          rowNumber += 1;
           const term = this.#document.createElement("dt");
           const value = this.#document.createElement("dd");
           line.append(term, value);

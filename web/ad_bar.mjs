@@ -12,6 +12,8 @@ const TOUCH_EDGE_LIFT = 32;
 const ONE_ROW_BOTTOM = 18;
 const LINE_HEIGHT = 1.35;
 const ROUNDING = 0.01;
+const NARROW_GLASS = Object.freeze({ side: 8, gap: 7 });
+const NARROW_TOUCH_GAP = 8;
 const FLOATING = Object.freeze({ side: 10, bottom: 8, border: 1 });
 const SMALL_GAPS = Object.freeze({ gap: 9, buttons: 10 });
 const UPRIGHT_GAPS = Object.freeze({ gap: 8, buttons: 10 });
@@ -21,6 +23,7 @@ const PILL = Object.freeze({
   small: Object.freeze({ text: 12, block: 5, inline: 10 }),
   touch: Object.freeze({ text: 12.5, block: 11, inline: 14 }),
   compactTouch: Object.freeze({ text: 12.5, block: 9, inline: 11 }),
+  narrowTouch: Object.freeze({ text: 12, block: 8, inline: 9 }),
   smallTouch: Object.freeze({ text: 12, block: 9, inline: 11 }),
   icon: Object.freeze({ block: 6, inline: 8 }),
   touchIcon: Object.freeze({ block: 9, inline: 11 }),
@@ -71,7 +74,7 @@ function pillShape({ touch, compact, small }) {
 }
 
 export function adBarSpacing(spacing, player) {
-  const { glass = "full", edge, rows, track, pills, target } = player;
+  const { glass = "full", edge, rows, track, pills, target, compactActions } = player;
   const size = measures(player);
   const { scale, touch, upright, compact, small, narrow, thin } = size;
   const floating = glass !== "full" && !thin;
@@ -85,13 +88,15 @@ export function adBarSpacing(spacing, player) {
   if (touch && compact) {
     buttonGap = COMPACT_TOUCH_BUTTON_GAP;
   }
+  if (compactActions && floating) gap = buttonGap = NARROW_GLASS.gap;
+  if (compactActions && touch) buttonGap = NARROW_TOUCH_GAP;
   if (thin) {
     ({ gap, buttons: buttonGap } = THIN);
   }
   const bottom = thin ? THIN.bottom
     : floating || stacked ? usual.bottom / scale : ONE_ROW_BOTTOM + (edge && touch ? TOUCH_EDGE_LIFT : 0);
   const thinShape = THIN[touch ? "touch" : "mouse"];
-  const shape = thin ? { text: THIN.text, inline: thinShape.inline } : pillShape(size);
+  const shape = thin ? { text: THIN.text, inline: thinShape.inline } : compactActions && touch ? PILL.narrowTouch : pillShape(size);
   const iconShape = touch ? PILL.touchIcon : PILL.icon;
   const height = ({ block }, content) => Math.max(content + block * 2, touch ? TOUCH_TARGET : 0);
   const pillHeight = thin ? thinShape.height : height(shape, shape.text * LINE_HEIGHT);
@@ -111,14 +116,15 @@ export function adBarSpacing(spacing, player) {
   const button = reach(CONTROL_BOX);
   const [pill, iconPill] = [pillHeight, iconPillHeight].map((box) =>
     thin ? { over: THIN.reach, under: THIN.reach } : reach(box));
+  const soundAcross = compactActions ? across : SOUND_TOUCH.across;
   const sound = touch
-    ? { ...reach(CONTROL_BOX, SOUND_TOUCH.height), before: SOUND_TOUCH.across,
-      after: pills ? (thin ? THIN.across : SOUND_TOUCH.across) : buttonGap - SOUND_TOUCH.across,
-      screen: pills ? across : SOUND_TOUCH.across }
+    ? { ...reach(CONTROL_BOX, SOUND_TOUCH.height), before: soundAcross,
+      after: pills ? (thin ? THIN.across : soundAcross) : buttonGap - soundAcross,
+      screen: pills ? across : soundAcross }
     : { ...button, before: across, after: across, screen: across };
   const pixels = {
     band, gap, "button-gap": buttonGap, "row-gap": usual.rowGap / scale, bottom,
-    side: thin ? THIN.side : usual.side / scale, "edge-inset": usual.edgeInset / scale,
+    side: thin ? THIN.side : compactActions && floating ? NARROW_GLASS.side : usual.side / scale, "edge-inset": usual.edgeInset / scale,
     box: CONTROL_BOX, across,
     "button-over": button.over, "button-under": button.under,
     "sound-over": sound.over, "sound-under": sound.under, "sound-before": sound.before, "sound-after": sound.after,
@@ -151,7 +157,7 @@ export function adBarContent(player) {
     fit: upright && !thin && !player.edge && player.rows < 2 ? ["track"] : [], thin,
     inLine: !thin && !player.edge && player.rows < 2,
     volume: showsAdVolume(player), badge: !thin && (upright || !narrow), shortBadge: compact,
-    learnMoreText: !compact && !upright, skipIcon: !upright,
+    learnMoreText: !compact && !upright, skipIcon: !upright && !player.compactActions,
   };
 }
 
