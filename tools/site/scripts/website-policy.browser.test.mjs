@@ -877,6 +877,163 @@ test("the homepage has the real player ready and changes language without leavin
   }
 });
 
+const showIs = (page, wanted) => page.evaluate(({ state, step, size }) => {
+  const show = document.getElementById("show");
+  return (!state || show.dataset.state === state) && (!step || show.querySelector(".active").dataset.step === step)
+    && (!size || show.querySelector(".stage").dataset.size === size);
+}, wanted);
+
+async function untilShow(page, wanted, limit = 20_000) {
+  const end = Date.now() + limit;
+  while (!await showIs(page, wanted)) {
+    assert.ok(Date.now() < end, `the show never reached ${JSON.stringify(wanted)}`);
+    await page.waitForTimeout(100);
+  }
+}
+
+test("the homepage show moves through its steps without moving the page", { skip: skip || !withDemoEngine, timeout: 120_000 }, async () => {
+  const { context, page, violations, errors } = await watched();
+  try {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await serveHomeFilm(page);
+    await page.goto(`${origin}/es/`);
+    await page.locator("#show").evaluate((show) => show.scrollIntoView({ block: "start", behavior: "instant" }));
+    await untilShow(page, { state: "showing", step: "look" });
+    const place = () => page.locator("#show .stage").evaluate((stage) => Math.round(stage.getBoundingClientRect().top + scrollY));
+    await page.waitForTimeout(600);
+    const first = await place();
+    await untilShow(page, { state: "showing", step: "subtitles" });
+    for (const [step, size] of [["screens", "phone"], ["remote", "tv"], ["quality", "large"], ["ads", "large"]]) {
+      await page.locator(`#show [data-step="${step}"] > button`).click();
+      await untilShow(page, { state: "showing", step, size });
+      await page.waitForTimeout(600);
+      assert.ok(Math.abs(await place() - first) <= 1, `${step} moved the player`);
+    }
+    assertPreviewPolicy(violations, errors);
+  } finally {
+    await context.close();
+  }
+});
+
+test("the homepage show gives way to the visitor, goes on ten seconds later and can be paused", { skip: skip || !withDemoEngine, timeout: 60_000 }, async () => {
+  const { context, page, violations, errors } = await watched();
+  const theme = () => page.locator("#show-player").evaluate((element) => element.player.getSetting("ui.theme.id"));
+  try {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await serveHomeFilm(page);
+    await page.goto(`${origin}/`);
+    await page.locator("#show").evaluate((show) => show.scrollIntoView({ block: "start", behavior: "instant" }));
+    await untilShow(page, { state: "showing", step: "look" });
+    await page.locator('#show input[value="laser"]').check();
+    const taken = Date.now();
+    await untilShow(page, { state: "yours" }, 2000);
+    await page.waitForTimeout(6000);
+    assert.equal(await theme(), "cat.lux.theme.laser");
+    assert.equal(await showIs(page, { state: "yours" }), true);
+    await untilShow(page, { state: "showing" }, 12_000);
+    assert.ok(Date.now() - taken >= 9500);
+    const pause = page.locator("#show-pause");
+    await pause.press("Enter");
+    assert.equal(await pause.getAttribute("aria-pressed"), "true");
+    await untilShow(page, { state: "idle" }, 2000);
+    assert.equal(await page.locator("#show-player").evaluate((element) => element.player.paused), true);
+    await pause.press("Enter");
+    await untilShow(page, { state: "showing" });
+    await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
+    await untilShow(page, { state: "idle" }, 5000);
+    assertPreviewPolicy(violations, errors);
+  } finally {
+    await context.close();
+  }
+});
+
+test("the homepage show stays still when the visitor asks for less motion", { skip: skip || !withDemoEngine, timeout: 60_000 }, async () => {
+  const { context, page, violations, errors } = await watched({ reducedMotion: "reduce" });
+  try {
+    await serveHomeFilm(page);
+    await page.goto(`${origin}/`);
+    await page.locator("#show").evaluate((show) => show.scrollIntoView({ block: "start", behavior: "instant" }));
+    await page.locator("#show .cover.gone").waitFor({ state: "attached" });
+    await page.waitForTimeout(1500);
+    assert.equal(await showIs(page, { state: "idle", step: "look" }), true);
+    assert.equal(await page.locator("#show-pause").getAttribute("aria-pressed"), "true");
+    assert.equal(await page.locator("#show-player").evaluate((element) => element.player.paused), true);
+    assertPreviewPolicy(violations, errors);
+  } finally {
+    await context.close();
+  }
+});
+
+test("scrolling takes one real player through every theme and screen and back", { skip: skip || !withDemoEngine, timeout: 120_000 }, async () => {
+  const { context, page, violations, errors } = await watched();
+  const now = () => page.evaluate(() => {
+    const element = document.getElementById("journey-player");
+    return {
+      theme: element.player?.getThemeReport().id, density: element.getAttribute("data-lux-density") ?? "desktop",
+      title: document.querySelector(".titles .now strong").textContent,
+      focused: document.activeElement === document.body ? "nothing" : document.activeElement.textContent.trim(), pinned: Math.round(document.querySelector(".pin").getBoundingClientRect().top),
+    };
+  });
+  const until = async (wanted) => {
+    const end = Date.now() + 15_000;
+    for (let state = await now(); ; state = await now()) {
+      if (Object.entries(wanted).every(([key, value]) => state[key] === value)) return state;
+      assert.ok(Date.now() < end, `wanted ${JSON.stringify(wanted)}, found ${JSON.stringify(state)}`);
+      await page.waitForTimeout(100);
+    }
+  };
+  try {
+    await serveHomeFilm(page);
+    await page.goto(`${origin}/`);
+    const stops = await page.evaluate(() => {
+      const top = document.querySelector(".track").getBoundingClientRect().top + scrollY;
+      const [first] = document.querySelectorAll(".road i");
+      return [...document.querySelectorAll(".road i")].map((stop) => ({
+        y: top + stop.offsetTop - first.offsetTop + stop.offsetHeight * 0.1, device: stop.dataset.device, theme: stop.dataset.theme,
+      }));
+    });
+    const names = await page.locator(".titles strong").allTextContents();
+    assert.equal(stops.length, names.length);
+    const densities = { laptop: "desktop", tv: "tv", tablet: "tablet", phone: "phone", wide: "desktop" };
+    let focused = "nothing";
+    const order = [...stops.keys()];
+    const back = [...order].reverse().filter((index) => index % 4 === 0);
+    for (const [step, i] of [...order, ...back].entries()) {
+      if (step === order.length) {
+        focused = await page.locator(".rail button").first().evaluate((button) => {
+          button.focus({ preventScroll: true });
+          return button.textContent;
+        });
+      }
+      await page.evaluate((y) => scrollTo({ top: y, behavior: "instant" }), stops[i].y);
+      const state = await until({ theme: stops[i].theme, title: names[i], density: densities[stops[i].device], focused });
+      assert.equal(state.pinned, 0);
+    }
+    await page.locator(".rail button", { hasText: names.at(-1) }).evaluate((button) => button.click());
+    await until({ title: names.at(-1) });
+    assertPreviewPolicy(violations, errors);
+  } finally {
+    await context.close();
+  }
+});
+
+test("the code box changes its height to fit each example", { skip }, async () => {
+  const { context, page, violations, errors } = await watched({ reducedMotion: "reduce" });
+  try {
+    await page.goto(`${origin}/`);
+    const heights = [];
+    for (const button of await page.locator(".options button").all()) {
+      await button.click();
+      assert.equal(await page.locator(".example:visible").count(), 1);
+      heights.push(await page.locator(".guide").evaluate((guide) => guide.offsetHeight));
+    }
+    assert.ok(Math.max(...heights) - Math.min(...heights) > 100, heights.join(" "));
+    assertPreviewPolicy(violations, errors);
+  } finally {
+    await context.close();
+  }
+});
+
 test("the homepage waits for Play when the visitor saves data", { skip, timeout: 60_000 }, async () => {
   const { context, page, violations, errors } = await watched();
   const requests = [];

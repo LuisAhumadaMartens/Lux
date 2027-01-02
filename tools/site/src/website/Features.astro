@@ -1,91 +1,11 @@
 ---
-import { repository, sitePath } from "../site.mjs";
-import Devices from "./Devices.astro";
-import Live from "./Live.astro";
-import Themes from "./Themes.astro";
-import { guidePath } from "./guides.mjs";
-import { localeRoot, translator } from "./languages.mjs";
+import Journey from "./Journey.astro";
+import Show from "./Show.astro";
 const { lang } = Astro.props;
-const root = localeRoot(lang);
-const t = translator(lang);
-const issue = number => repository+"/issues/"+number;
-const details = [
-  ["Exact seeking","Jump to any moment and you get that exact frame. Tests check 200 jumps in each format.",repository+"/pull/2470"],
-  ["No mouse needed","It works with a keyboard, a television remote and a screen reader.",root+guidePath("accessibility")],
-  ["Your subtitle files","WebVTT, SubRip, TTML, CEA-608 and 708, and the common parts of ASS.",root+guidePath("text-and-captions")],
-  ["Live streams","HLS and DASH, with a button that returns to live.",root+guidePath("live-streaming")],
-];
-const next = [
-  ["Plug-ins","A quiz or a card over the film, with the look of the theme.",2876],
-  ["Theme marketplace","Try themes made by others on a real film, and publish your own.",2475],
-  ["Subtitle styles","A look for subtitles, apart from the player theme.",2465],
-];
 ---
 <section id="features">
-  <div class="themes wrap">
-    <h2>{t("Themes")}</h2>
-    <p>{t("Every picture here is the real player. Use a theme as it is, or design your own.")} <a href={root+guidePath("designing-a-theme")}>{t("Design your own theme")}</a></p>
-  </div>
-  <Themes lang={lang}/>
-
-  <div class="wrap">
-    <div class="feature-row tracks">
-      <div class="feature-copy">
-        <h2>{t("Subtitles")}</h2>
-        <p>{t("When the controls appear, the subtitles move up. When the controls leave, they settle back down. Point at the film to see it.")}</p>
-        <div class="words" role="group" aria-label={t("Subtitles")}>
-          <label lang="en-GB"><input type="radio" name="track" value="en" checked={lang==="en"}/>English</label>
-          <label lang="es"><input type="radio" name="track" value="es" checked={lang==="es"}/>Español</label>
-          <label lang="ca"><input type="radio" name="track" value="ca" checked={lang==="ca"}/>Català</label>
-        </div>
-      </div>
-      <Live id="live-subtitles" moment="shore" start="14" lang={lang}/>
-    </div>
-
-    <div class="feature-row adaptive">
-      <div class="feature-copy">
-        <h2>{t("Quality")}</h2>
-        <p>{t("Lux changes the quality while it plays, without stopping. Pick one yourself and watch the numbers change.")}</p>
-        <div class="words" role="group" aria-label={t("Quality")}>
-          <label><input type="radio" name="height" value="auto" checked/>{t("Automatic")}</label>
-          {["1080","360"].map(height => <label><input type="radio" name="height" value={height}/>{height}p</label>)}
-        </div>
-      </div>
-      <Live id="live-quality" moment="street" start="37" lang={lang}>
-        <dl class="readings">
-          <div><dt>{t("On screen")}</dt><dd id="reading-size">–</dd></div>
-          <div><dt>{t("Loaded")}</dt><dd id="reading-ahead">–</dd></div>
-          <div><dt>{t("Stops")}</dt><dd id="reading-stops">–</dd></div>
-        </dl>
-      </Live>
-    </div>
-
-    <div class="feature-row breaks">
-      <div class="feature-copy">
-        <h2>{t("Ads")}</h2>
-        <p>{t("The film pauses, the ad plays with its own controls, and the film returns to where it was.")}</p>
-        <button type="button" id="ad-toggle">{t("Play an ad")}</button>
-      </div>
-      <Live id="live-ads" moment="strait" start="46" lang={lang}/>
-    </div>
-
-    <div class="device-group">
-      <h2>{t("One player. Every screen.")}</h2>
-      <Devices lang={lang}/>
-      <p class="platforms">{t("Web, Mac and Linux play today. Phone, tablet and television apps are in development.")} <a href={sitePath+"compatibility/"}>{t("Platform support")} ↗</a></p>
-    </div>
-  </div>
+  <Show lang={lang}/>
+  <Journey lang={lang}/>
 </section>
 
 <slot/>
-
-<section id="more" class="wrap">
-  <div>
-    <h2>{t("Also in Lux")}</h2>
-    <dl>{details.map(([title,text,href]) => <div><dt><a href={href}>{t(title)}</a></dt><dd>{t(text)}</dd></div>)}</dl>
-  </div>
-  <div>
-    <h2>{t("Coming next")}</h2>
-    <dl>{next.map(([title,text,number]) => <div><dt><a href={issue(number)}>{t(title)}</a></dt><dd>{t(text)}</dd></div>)}</dl>
-  </div>
-</section>

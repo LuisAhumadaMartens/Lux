@@ -41,10 +41,10 @@ const lines = count => Array.from({ length: count }, (_, i) => i % 4 === 3 ? "sh
       <div class="app">
         <div class="status"><b></b><i></i><b></b></div>
         <div class="slot"></div>
-        <div class="about">
+        <div class="under">
           <b class="title most"></b><b class="short"></b>
           <div class="channel"><i></i><div><b></b><b></b></div><u></u></div>
-          <div class="actions"><u></u><u></u><u></u><u></u></div>
+          <div class="pills"><u></u><u></u><u></u><u></u></div>
           <div class="comments"><b class="short"></b><div><i></i><b></b></div></div>
         </div>
         {lines(2).map(() => <div class="next"><em></em><div><i></i><div><b></b><b class="short"></b></div></div></div>)}
