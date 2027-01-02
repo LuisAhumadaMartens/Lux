@@ -9,8 +9,8 @@ const device = journey.querySelector(".device");
 const body = journey.querySelector(".body");
 const film = journey.querySelector(".film");
 const page = journey.querySelector(".page");
-const deck = journey.querySelector(".deck");
-const stand = journey.querySelector(".stand");
+const neck = journey.querySelector(".neck");
+const foot = journey.querySelector(".foot");
 const island = journey.querySelector(".island");
 const element = document.getElementById("journey-player");
 const cover = journey.querySelector(".cover");
@@ -60,15 +60,15 @@ function shape(name, grown) {
     const w = Math.min(width * wide, height * tall * ratio) * mix(0.86, 1, grown);
     return { width: w, height: w / ratio };
   };
-  const whole = (box, real, rest) => ({ ...box, film: [0, 0, box.width, box.height], real, deck: 0, stand: 0, page: 0, ...rest });
+  const whole = (box, real, rest) => ({ ...box, film: [0, 0, box.width, box.height], real, neck: 0, foot: [20, 0], page: 0, ...rest });
   switch (name) {
-    case "laptop": return whole(fit(1.6, 0.8, 0.94), narrow ? 560 : 1024, { bezel: 9, round: 7, deck: 1 });
-    case "tv": return whole(fit(16 / 9, 0.94, 0.95), narrow ? 960 : 1280, { bezel: 5, round: 3, stand: 1 });
+    case "laptop": return whole(fit(1.6, 0.8, 0.94), narrow ? 560 : 1024, { bezel: 9, round: 7, foot: [114, 13] });
+    case "tv": return whole(fit(16 / 9, 0.94, 0.95), narrow ? 960 : 1280, { bezel: 5, round: 3, neck: 15, foot: [34, 5] });
     case "tablet": return whole(fit(1.43, 0.84, 0.97), narrow ? 620 : 1024, { bezel: 13, round: 14 });
     case "phone": {
       const box = fit(390 / 800, 0.8, 0.99);
       const scale = box.width / 390;
-      return { ...box, film: [0, 54 * scale, box.width, 219.375 * scale], real: 390, bezel: 7, round: 44 * scale, deck: 0, stand: 0, page: 1 };
+      return { ...box, film: [0, 54 * scale, box.width, 219.375 * scale], real: 390, bezel: 7, round: 44 * scale, neck: 0, foot: [20, 0], page: 1 };
     }
     default: {
       const small = Math.min(width * 0.8, height * 0.8 * 16 / 9);
@@ -79,29 +79,41 @@ function shape(name, grown) {
 }
 
 function blend(a, b, part) {
-  const made = { real: part < 0.5 ? a.real : b.real, film: a.film.map((value, i) => mix(value, b.film[i], part)) };
-  for (const key of ["width", "height", "bezel", "round", "deck", "stand", "page"]) made[key] = mix(a[key], b[key], part);
+  const each = key => a[key].map((value, i) => mix(value, b[key][i], part));
+  const made = { film: each("film"), foot: each("foot") };
+  for (const key of ["width", "height", "real", "bezel", "round", "neck", "page"]) made[key] = mix(a[key], b[key], part);
   return made;
 }
 
-function draw(now, turn) {
-  device.style.width = now.width + now.bezel * 2 + "px";
-  device.style.height = now.height + now.bezel * 2 + "px";
-  body.style.setProperty("--bezel", now.bezel + "px");
+const pixel = value => Math.round(value * devicePixelRatio) / devicePixelRatio;
+
+function draw(now, shown) {
+  const bezel = pixel(now.bezel);
+  const width = pixel(now.width);
+  const height = pixel(now.height);
+  const corner = space.getBoundingClientRect();
+  const left = pixel(corner.left + (room.width - width) / 2 - bezel) - corner.left;
+  const top = pixel(corner.top + (room.height - height) / 2 - bezel) - corner.top;
+  device.style.width = width + bezel * 2 + "px";
+  device.style.height = height + bezel * 2 + "px";
+  device.style.transform = `translate(${left}px,${top}px)`;
+  body.style.setProperty("--bezel", bezel + "px");
   body.style.setProperty("--round", now.round + "px");
-  body.style.setProperty("--turn", turn * 16 + "deg");
-  body.style.setProperty("--lean", Math.abs(turn) * 5 + "deg");
-  pin.style.setProperty("--rise", -Math.max(0, (room.height - now.height) / 2 - 34) * 0.8 + "px");
-  const [x, y, width, height] = now.film;
+  pin.style.setProperty("--rise", -Math.max(0, (room.height - height) / 2 - 34) * 0.8 + "px");
   const scale = width / now.real;
+  const tall = pixel(now.film[3]);
   film.style.width = now.real + "px";
-  film.style.height = height / scale + "px";
-  film.style.transform = `translate(${x}px,${y}px) scale(${scale})`;
-  page.style.opacity = within(now.page * 2 - 1, 0, 1);
-  page.style.transform = `scale(${now.width / 390},${now.height / 800})`;
-  island.style.opacity = page.style.opacity;
-  deck.style.opacity = within(now.deck * 2 - 1, 0, 1);
-  stand.style.opacity = within(now.stand * 2 - 1, 0, 1);
+  film.style.height = tall / scale + "px";
+  film.style.transform = `translate(0,${pixel(now.film[1])}px) scale(${scale})`;
+  page.style.opacity = now.page;
+  page.style.transform = `scale(${width / 390},${height / 800})`;
+  island.style.opacity = now.page;
+  neck.style.height = now.neck + "px";
+  foot.style.width = now.foot[0] + "%";
+  foot.style.height = now.foot[1] + "px";
+  foot.style.transform = `translateY(${now.neck}px)`;
+  element.toggleAttribute("data-morph", shown < 1);
+  element.style.setProperty("--ui", shown);
 }
 
 function measure() {
@@ -187,7 +199,7 @@ function arrive(next) {
 
 function place(at, now) {
   if (calm.matches) {
-    draw(shape("laptop", 1), 0);
+    draw(shape("laptop", 1), 1);
     return;
   }
   const end = road.at(-1).top + road.at(-1).height;
@@ -197,7 +209,7 @@ function place(at, now) {
   arrive(next);
   const all = spans();
   const here = all.findIndex(span => y < span.end);
-  const reach = innerHeight * 0.2;
+  const reach = innerHeight * 0.28;
   const grown = (span, where) => ease(within((where - span.start) / (span.end - span.start), 0, 1));
   const span = all[here];
   let other = null;
@@ -211,7 +223,7 @@ function place(at, now) {
   }
   const mine = shape(span.name, grown(span, y));
   const forward = other && all.indexOf(other) > here;
-  draw(other ? blend(mine, shape(other.name, forward ? 0 : 1), blended) : mine, other ? (forward ? -1 : 1) * Math.sin(blended * Math.PI) : 0);
+  draw(other ? blend(mine, shape(other.name, forward ? 0 : 1), blended) : mine, other ? within((0.44 - blended) / 0.24, 0, 1) : 1);
   setDevice(span.name);
   setTheme(now);
   act(part);
@@ -306,11 +318,11 @@ for (const type of ["pointerdown", "keydown"]) {
 }
 
 
-new ResizeObserver(() => {
+new ResizeObserver(() => requestAnimationFrame(now => {
   measure();
   seen = null;
-  place(calm.matches ? 0 : target(), performance.now());
-}).observe(space);
+  place(calm.matches ? 0 : target(), now);
+})).observe(space);
 window.addEventListener("scroll", () => {
   if (visible && !calm.matches) follow();
 }, { passive: true });

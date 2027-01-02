@@ -9,6 +9,7 @@ const { lang } = Astro.props;
 const t = translator(lang);
 import { guidePath } from "./guides.mjs";
 import { examples } from "./examples.mjs";
+import { highlight } from "./highlight.mjs";
 import { defaultTheme } from "./themes.mjs";
 const root = localeRoot(lang);
 const assets = sitePath;
@@ -51,9 +52,9 @@ const description = t("Lux is a free, open-source video player for HLS, DASH, MP
           <div class="options" role="group" aria-label={t("Choose a platform")}>
             {samples.map(({label},i) => <button aria-pressed={i===0 ? "true" : "false"}>{t(label)}</button>)}
           </div>
-          {samples.map(({code,description,status,guide,href},i) => <div class="example" hidden={i!==0}>
+          {samples.map(({label,code,description,status,guide,href},i) => <div class="example" hidden={i!==0}>
             <div class="about"><span>{t(status)}</span><button class="copy-code">{t("Copy")}</button></div>
-            <pre tabindex="0"><code>{code.split("\n").map(line => <span>{line+"\n"}</span>)}</code></pre>
+            <pre tabindex="0"><code>{code.split("\n").map(line => <span>{highlight(line, label).map(({ text, kind }) => kind ? <b class={"ink-"+kind}>{text}</b> : text)}{"\n"}</span>)}</code></pre>
             <p>{t(description)}</p>
             <p class="links"><a href={href}>{t("Open the full example")} ↗</a>{guide && <a href={root+guidePath(guide)}>{t("Read the guide")} ↗</a>}</p>
           </div>)}

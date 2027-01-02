@@ -118,7 +118,7 @@
     const main = document.getElementById("main");
     main.tabIndex = -1;
     main.focus({ preventScroll:true });
-    const heading = url.hash && document.getElementById(decodeURIComponent(url.hash.slice(1)));
+    const heading = url.hash && document.getElementById(window.luxAnchor(url.hash));
     if (place === undefined && heading) heading.scrollIntoView({ behavior:"instant" });
     else scrollTo({ top:place ?? 0, behavior:"instant" });
   }

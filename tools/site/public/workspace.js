@@ -78,7 +78,7 @@ function docs() {
     box.append(bar,pre);
   }
   const outline = Array.from(document.querySelectorAll(".outline a[href^='#']"));
-  const headings = outline.map(a => byId(decodeURIComponent(a.hash.slice(1))));
+  const headings = outline.map(a => byId(window.luxAnchor(a.hash)));
   function highlight() {
     const active = headings.findLastIndex(h => h && h.getBoundingClientRect().top <= 100);
     outline.forEach((a,i) => {

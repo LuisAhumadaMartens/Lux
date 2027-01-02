@@ -106,7 +106,21 @@ export function createPlaces({ stage, element, player, ui, rebuild, steady = fal
     return true;
   }
 
+  let still;
+
+  function move(size) {
+    if (!steady || stage.dataset.size === size) return;
+    clearTimeout(still);
+    stage.classList.add("moving");
+    element.toggleAttribute("data-morph", true);
+    still = setTimeout(() => {
+      stage.classList.remove("moving");
+      element.removeAttribute("data-morph");
+    }, 920);
+  }
+
   function show(size) {
+    move(size);
     stage.dataset.size = size;
     element.setAttribute("data-lux-density", realSizes[size]?.[2] ?? "desktop");
     settle();

@@ -175,6 +175,49 @@ test("the published demo lists the current themes and offers each film in both f
   }
 });
 
+test("choosing DASH for one film leaves the other films on HLS", { skip, timeout: 60_000 }, async () => {
+  const { context, page } = await watched();
+  try {
+    await page.goto(`${origin}/demo/`);
+    await page.locator("html[data-demo=ready]").waitFor({ timeout: 15_000 });
+    const films = JSON.parse(await readFile(join(siteDirectory, "demo/films.json"), "utf8"));
+    const chosen = await page.evaluate(([first, second]) => {
+      const clicked = [];
+      const list = document.getElementById("preset-list");
+      list.addEventListener("click", (event) => {
+        const preset = event.target.closest("button[data-preset]")?.dataset.preset;
+        if (preset) clicked.push(preset);
+      }, true);
+      list.querySelector(`button[data-preset="${first}-dash"]`).click();
+      list.querySelector(`[data-film="${second}"] .film-play`).click();
+      list.querySelector(`[data-film="${first}"] .film-play`).click();
+      return clicked;
+    }, films.map(({ id }) => id));
+    assert.deepEqual(chosen, [`${films[0].id}-dash`, `${films[1].id}-hls`, `${films[0].id}-dash`]);
+  } finally {
+    await context.close();
+  }
+});
+
+test("an address with a broken anchor still changes the page in place", { skip, timeout: 60_000 }, async () => {
+  const { context, page, errors } = await watched();
+  try {
+    await page.goto(`${origin}/guides/web/`);
+    await page.evaluate(() => {
+      globalThis.sameDocument = true;
+      const link = document.querySelector('a[href$="/guides/live-streaming/"]');
+      link.href += "#100%";
+      link.click();
+    });
+    await page.waitForURL("**/guides/live-streaming/#100%");
+    await page.waitForFunction(() => document.activeElement?.id === "main");
+    assert.equal(await page.evaluate(() => globalThis.sameDocument), true);
+    assert.deepEqual(errors, []);
+  } finally {
+    await context.close();
+  }
+});
+
 test("the published demo previews and resets theme options in each language", { skip }, async () => {
   const { context, page, violations, errors } = await watched({ viewport: { width: 390, height: 844 } });
   try {
@@ -905,6 +948,17 @@ test("the homepage show moves through its steps without moving the page", { skip
     await untilShow(page, { state: "showing", step: "subtitles" });
     for (const [step, size] of [["screens", "phone"], ["remote", "tv"], ["quality", "large"], ["ads", "large"]]) {
       await page.locator(`#show [data-step="${step}"] > button`).click();
+      const strayed = await page.locator("#show .stage").evaluate((stage, wanted) => new Promise((resolve) => {
+        const end = performance.now() + 900;
+        let worst = 0;
+        const look = () => {
+          worst = Math.max(worst, Math.abs(stage.getBoundingClientRect().top + scrollY - wanted));
+          if (performance.now() < end) requestAnimationFrame(look);
+          else resolve(worst);
+        };
+        look();
+      }), first);
+      assert.ok(strayed <= 2, `the player strayed ${strayed} px on the way to ${step}`);
       await untilShow(page, { state: "showing", step, size });
       await page.waitForTimeout(600);
       assert.ok(Math.abs(await place() - first) <= 1, `${step} moved the player`);
@@ -930,11 +984,12 @@ test("the homepage show gives way to the visitor, goes on ten seconds later and 
     await page.waitForTimeout(6000);
     assert.equal(await theme(), "cat.lux.theme.laser");
     assert.equal(await showIs(page, { state: "yours" }), true);
+    assert.match((await page.locator("#show-pause").textContent()).replace(/\s+/g, " ").trim(), /^Continue the tour ?[2-5] s$/);
     await untilShow(page, { state: "showing" }, 12_000);
     assert.ok(Date.now() - taken >= 9500);
     const pause = page.locator("#show-pause");
     await pause.press("Enter");
-    assert.equal(await pause.getAttribute("aria-pressed"), "true");
+    assert.equal((await pause.textContent()).trim(), "Play the tour");
     await untilShow(page, { state: "idle" }, 2000);
     assert.equal(await page.locator("#show-player").evaluate((element) => element.player.paused), true);
     await pause.press("Enter");
@@ -956,7 +1011,7 @@ test("the homepage show stays still when the visitor asks for less motion", { sk
     await page.locator("#show .cover.gone").waitFor({ state: "attached" });
     await page.waitForTimeout(1500);
     assert.equal(await showIs(page, { state: "idle", step: "look" }), true);
-    assert.equal(await page.locator("#show-pause").getAttribute("aria-pressed"), "true");
+    assert.equal((await page.locator("#show-pause").textContent()).trim(), "Play the tour");
     assert.equal(await page.locator("#show-player").evaluate((element) => element.player.paused), true);
     assertPreviewPolicy(violations, errors);
   } finally {
@@ -1012,6 +1067,36 @@ test("scrolling takes one real player through every theme and screen and back", 
     await page.locator(".rail button", { hasText: names.at(-1) }).evaluate((button) => button.click());
     await until({ title: names.at(-1) });
     assertPreviewPolicy(violations, errors);
+  } finally {
+    await context.close();
+  }
+});
+
+test("the screen changes its shape without a jump between two devices", { skip, timeout: 60_000 }, async () => {
+  const { context, page } = await watched();
+  try {
+    await serveHomeFilm(page);
+    await page.goto(`${origin}/`);
+    const edges = await page.evaluate(() => {
+      const top = document.querySelector(".track").getBoundingClientRect().top + scrollY;
+      const stops = [...document.querySelectorAll(".road i")];
+      return stops.filter((stop, i) => i && stop.dataset.device !== stops[i - 1].dataset.device).map((stop) => top + stop.offsetTop - stops[0].offsetTop);
+    });
+    assert.equal(edges.length, 4);
+    const shape = async (y) => {
+      await page.evaluate((to) => scrollTo({ top: to, behavior: "instant" }), y);
+      await page.waitForTimeout(900);
+      return page.evaluate(() => [".body", ".film", ".foot"].flatMap((name) => {
+        const { x, y, width, height } = document.querySelector(name).getBoundingClientRect();
+        return [x, y, width, height];
+      }));
+    };
+    for (const edge of edges) {
+      const before = await shape(edge - 2);
+      const after = await shape(edge + 2);
+      const worst = Math.max(...before.map((value, i) => Math.abs(value - after[i])));
+      assert.ok(worst < 30, `the screen jumped ${worst} px`);
+    }
   } finally {
     await context.close();
   }

@@ -8,6 +8,8 @@ const element = document.getElementById("show-player");
 const cover = show.querySelector(".cover");
 const problem = show.querySelector(".problem");
 const pause = document.getElementById("show-pause");
+const words = pause.querySelector("span");
+const count = pause.querySelector("b");
 const reading = document.getElementById("show-size");
 const items = [...show.querySelectorAll("[data-step]")];
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
@@ -28,6 +30,7 @@ let stopped = calm.matches;
 let current = 0;
 let turn = 0;
 let back = 0;
+let until = 0;
 let reveal = false;
 let giveBack;
 
@@ -229,6 +232,7 @@ function open(index) {
 
 function state(name) {
   show.dataset.state = name;
+  label();
 }
 
 async function run(from) {
@@ -268,10 +272,22 @@ function yours() {
   if (!player || stopped) return;
   if (show.dataset.state !== "yours") halt("yours");
   clearTimeout(back);
+  until = performance.now() + yoursMs;
+  label();
   back = setTimeout(() => {
     if (ad?.active || ui.section("menu").open && stage.matches(":hover")) yours();
     else resume();
   }, yoursMs);
+}
+
+function label() {
+  const waiting = show.dataset.state === "yours";
+  const left = Math.max(0, until - performance.now());
+  show.classList.toggle("show-rest", stopped || waiting);
+  const text = window.luxText(stopped ? "Play the tour" : waiting ? "Continue the tour" : "Pause the tour");
+  if (words.textContent !== text) words.textContent = text;
+  count.textContent = waiting ? Math.ceil(left / 1000) + " s" : "";
+  pause.style.setProperty("--spent", waiting ? 100 - left / yoursMs * 100 : 100);
 }
 
 async function load() {
@@ -346,14 +362,20 @@ stage.addEventListener("pointermove", () => {
 cover.querySelector("button").addEventListener("click", () => run(0).catch(() => {}));
 
 pause.addEventListener("click", () => {
+  if (show.dataset.state === "yours") {
+    run(current).catch(() => {});
+    return;
+  }
   stopped = !stopped;
-  pause.setAttribute("aria-pressed", String(stopped));
   if (stopped) {
     halt("idle");
     player?.pause();
   } else run(current).catch(() => {});
 });
-pause.setAttribute("aria-pressed", String(stopped));
+label();
+setInterval(() => {
+  if (show.dataset.state === "yours") label();
+}, 250);
 
 new IntersectionObserver(([entry]) => {
   visible = entry.isIntersecting;
@@ -378,6 +400,7 @@ setInterval(() => {
 places.watch();
 
 window.addEventListener("luxlanguage", () => {
+  label();
   if (!player) return;
   element.labels = {};
   withTracks(tracks => followLanguage(tracks, document.documentElement.lang));

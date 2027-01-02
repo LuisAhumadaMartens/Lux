@@ -5,6 +5,13 @@
   if (accent === "solid" || accent === "all") document.documentElement.dataset.accent = accent;
   let strings;
   let source;
+  window.luxAnchor = hash => {
+    try {
+      return decodeURIComponent(hash.slice(1));
+    } catch {
+      return hash.slice(1);
+    }
+  };
   window.luxText = value => {
     const ui = document.body?.dataset?.ui;
     if (ui && ui !== source) {

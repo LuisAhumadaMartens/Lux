@@ -17,8 +17,8 @@ const steps = [
 ---
 <section id="show" class="wrap" data-state="idle" aria-labelledby="show-title">
   <div class="show-head">
-    <h2 id="show-title">{t("Watch what it can do")}</h2>
-    <p>{t("One real player shows itself. Touch anything and it is yours.")}</p>
+    <h2 id="show-title">{t("Sit back. Or take over.")}</h2>
+    <p>{t("This is the real player, giving its own tour. Touch it at any moment and you are in control.")}</p>
   </div>
   <div class="show-body">
     <div class="frame">
@@ -45,7 +45,10 @@ const steps = [
           </div></div>
         </li>)}
       </ol>
-      <p class="show-state"><button type="button" id="show-pause" aria-pressed="false" aria-label={t("Pause the show")}><svg viewBox="0 0 24 24" aria-hidden="true"><path class="pause" d="M8 5v14M16 5v14"/><path class="play" d="M8 5 19 12 8 19Z"/></svg></button><span class="yours">{t("It is yours. The show goes on when you stop.")}</span></p>
+      <p class="show-state"><button type="button" id="show-pause" data-live>
+        <svg viewBox="0 0 44 44" aria-hidden="true"><circle class="rim" cx="22" cy="22" r="20"/><circle class="left" cx="22" cy="22" r="20" pathLength="100"/><path class="pause" d="M17.500 15v14M26.500 15v14"/><path class="play" d="M17 14 31 22 17 30Z"/></svg>
+        <span>{t("Pause the tour")}</span><b aria-hidden="true"></b>
+      </button></p>
     </div>
   </div>
 </section>
