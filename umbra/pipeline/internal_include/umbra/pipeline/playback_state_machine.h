@@ -402,6 +402,7 @@ class PlaybackStateMachine {
   [[nodiscard]] bool PlaybackAllowed() const;
 
   absl::Status CreatePort();
+  [[nodiscard]] bool RetryStartupVideo(const absl::Status& status);
   [[nodiscard]] absl::Status SeekPortToJoin(penumbra::MediaTime position);
   absl::Status IssueSeek(penumbra::MediaTime position,
                          SeekMode mode = SeekMode::kAccurate,
@@ -433,6 +434,8 @@ class PlaybackStateMachine {
   [[nodiscard]] bool NotifyOutputSelection(bool selected,
                                            penumbra::MediaTime duration);
   void OnSourceOpened(SourceDescription description);
+  absl::Status SeekToSourceStart(
+      std::optional<penumbra::MediaTime> start_position);
   void OnSourceTracks(const std::vector<umbra::player::AudioTrack>& audio,
                       const std::vector<umbra::player::VideoTrack>& video);
   void OnSourceFailed(base::ErrorDetail detail);
@@ -520,6 +523,7 @@ class PlaybackStateMachine {
   std::weak_ptr<void> stopping_output_;
   std::optional<SourceDescription> pending_description_;
   std::optional<penumbra::MediaTime> pending_url_start_;
+  std::optional<penumbra::MediaTime> startup_retry_position_;
   uint64_t source_generation_ = 0;
   uint64_t no_source_generation_ = 0;
   std::unique_ptr<penumbra::Player> player_;
@@ -604,6 +608,7 @@ class PlaybackStateMachine {
   bool data_since_stall_check_ = false;
   bool stalled_fired_ = false;
   bool scrub_held_ = false;
+  bool video_decoded_ = false;
   double playback_rate_ = 1.0;
   std::optional<penumbra::TimeDelta> enqueue_ahead_;
   bool preserves_pitch_ = true;

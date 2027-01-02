@@ -228,6 +228,9 @@ class RoutedSource final : public pipeline::SampleSource {
   [[nodiscard]] bool SelectVideoTrack(std::string_view id) override {
     return impl_->SelectVideoTrack(id);
   }
+  [[nodiscard]] bool RetryStartupVideo(penumbra::MediaTime position) override {
+    return impl_->RetryStartupVideo(position);
+  }
   [[nodiscard]] bool ClearVideoTrackSelection() override {
     return impl_->ClearVideoTrackSelection();
   }
@@ -1868,6 +1871,10 @@ class RoutedSource final : public pipeline::SampleSource {
 
     bool SelectVideoTrack(std::string_view id) const {
       return active_ != nullptr && active_->SelectVideoTrack(id);
+    }
+
+    bool RetryStartupVideo(penumbra::MediaTime position) const {
+      return active_ != nullptr && active_->RetryStartupVideo(position);
     }
 
     bool ClearVideoTrackSelection() const {

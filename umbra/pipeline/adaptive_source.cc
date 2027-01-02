@@ -1139,6 +1139,61 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     return StartPlayback();
   }
 
+  std::shared_ptr<Impl> RetryStartupVideo(penumbra::MediaTime position) {
+    if (closed_ || sink_ == nullptr || config_.capabilities == nullptr ||
+        config_.presentation->protocol != manifest::Protocol::kDash) {
+      return nullptr;
+    }
+    const auto* period = config_.presentation->FindPeriod(position);
+    if (!startup_video_set_.has_value() || period == nullptr) {
+      return nullptr;
+    }
+
+    AdaptiveSourceConfig config = config_;
+    config.initial_position = position;
+    if (audio_track_ != nullptr) {
+      config.initial_audio_track = audio_track_->id;
+    }
+    auto retry = std::make_shared<Impl>(std::move(config));
+    retry->utc_offset_ = utc_offset_;
+    retry->dash_refresh_base_ = dash_refresh_base_;
+    retry->media_loading_ = media_loading_;
+    retry->rejected_video_sets_ = rejected_video_sets_;
+    retry->rejected_video_sets_.push_back(*startup_video_set_);
+
+    const auto* set = retry->PreferredVideoSet(*period, nullptr);
+    if (set == nullptr) {
+      return nullptr;
+    }
+    retry->retry_video_track_ =
+        retry->PreferredVideoTrack(*set, set->tracks.front());
+    if (retry->RankVideo(retry->retry_video_track_) ==
+            VideoCapabilityRank::kUnsupported ||
+        !config_.runner->PostTask(
+            [weak = std::weak_ptr<Impl>(retry), sink = sink_] {
+              const auto owner = weak.lock();
+              if (owner != nullptr && !owner->closed_) {
+                owner->StartVideoRetry(sink);
+              }
+            })) {
+      return nullptr;
+    }
+    return retry;
+  }
+
+  void StartVideoRetry(const std::shared_ptr<SampleSink>& sink) {
+    sink_ = sink;
+    deliver_rendition_provenance_ = sink_->WantsRenditionProvenance();
+    if (!StartPlayback().ok() || closed_) {
+      return;
+    }
+    PublishDashPresentation();
+    if (config_.presentation->type == manifest::PresentationType::kDynamic) {
+      StartDashRefresher();
+      ScheduleLiveTimelineTick();
+    }
+  }
+
   void StartDashLive(absl::Duration utc_offset) {
     utc_offset_ = utc_offset;
     const absl::Time now = WallClockNow();
@@ -1736,8 +1791,10 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
       automatic_video_track_.reset();
       return absl::InvalidArgumentError("initial DASH position has no period");
     }
-    video_track_ =
-        TrackForPeriod(*period, video_track_, penumbra::StreamType::kVideo);
+    const bool retrying = retry_video_track_ != nullptr;
+    video_track_ = retrying ? std::move(retry_video_track_)
+                            : TrackForPeriod(*period, video_track_,
+                                             penumbra::StreamType::kVideo);
     RememberAudioPreference(audio_track_);
     audio_track_ =
         TrackForPeriod(*period, audio_track_, penumbra::StreamType::kAudio);
@@ -1745,7 +1802,11 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
       RememberAudioPreference(audio_track_);
     }
     automatic_video_track_ = video_track_;
-    ChooseStartupRendition();
+    if (retrying) {
+      CommitOutputMode();
+    } else {
+      ChooseStartupRendition();
+    }
     recovery_provider_->SetActivePeriods(period);
     if (video_track_ == nullptr && audio_track_ == nullptr) {
       return absl::InvalidArgumentError(
@@ -2610,6 +2671,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     for (const auto& candidate : set.tracks) {
       if (candidate == nullptr ||
           candidate->type() != penumbra::StreamType::kVideo ||
+          VideoTrackRejected(candidate) ||
           (audio != nullptr && AudioForVideo(*config_.presentation, *candidate,
                                              audio) == nullptr) ||
           (keep_muxed_audio_group &&
@@ -2739,6 +2801,9 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
 
   bool PlaysInOutputMode(fetch::StreamKind kind,
                          const std::shared_ptr<const manifest::Track>& track) {
+    if (kind == fetch::StreamKind::kVideo && VideoTrackRejected(track)) {
+      return false;
+    }
     if (!output_mode_.has_value() || track == nullptr) {
       return true;
     }
@@ -5750,6 +5815,24 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
 
   enum class VideoCapabilityRank { kCertain, kUnknown, kUnsupported };
 
+  bool VideoSetRejected(const manifest::Period& period,
+                        const manifest::SwitchingSet& set) const {
+    return std::ranges::find(rejected_video_sets_,
+                             std::pair(period.id, set.id)) !=
+           rejected_video_sets_.end();
+  }
+
+  bool VideoTrackRejected(
+      const std::shared_ptr<const manifest::Track>& track) const {
+    if (rejected_video_sets_.empty()) {
+      return false;
+    }
+    const auto* period = OwningPeriod(track);
+    const auto* set = OwningSet(track);
+    return period != nullptr && set != nullptr &&
+           VideoSetRejected(*period, *set);
+  }
+
   VideoCapabilityRank RankVideo(
       const std::shared_ptr<const manifest::Track>& track) const {
     const auto& capability = RenditionCapabilityOf(track);
@@ -5803,7 +5886,8 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     const manifest::SwitchingSet* first = nullptr;
     bool multiple = false;
     for (const auto& set : period.switching_sets) {
-      if (set->type != penumbra::StreamType::kVideo || set->tracks.empty()) {
+      if (set->type != penumbra::StreamType::kVideo || set->tracks.empty() ||
+          VideoSetRejected(period, *set)) {
         continue;
       }
       if (first != nullptr) {
@@ -5812,7 +5896,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
       }
       first = set.get();
     }
-    if (preferred == nullptr) {
+    if (preferred == nullptr || VideoSetRejected(period, *preferred)) {
       preferred = first;
     }
     if (!multiple) {
@@ -5827,7 +5911,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
         break;
       }
       if (set.get() == preferred || set->type != penumbra::StreamType::kVideo ||
-          set->tracks.empty()) {
+          set->tracks.empty() || VideoSetRejected(period, *set)) {
         continue;
       }
       const auto rank = rank_set(*set);
@@ -5847,7 +5931,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
         remembered.has_value() && remembered->chosen &&
         remembered->period == period.id) {
       if (auto chosen = PeriodTrack(period, type, remembered->track);
-          chosen != nullptr) {
+          chosen != nullptr && !VideoTrackRejected(chosen)) {
         return chosen;
       }
     }
@@ -5870,7 +5954,10 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     }
     if (type == penumbra::StreamType::kVideo) {
       const auto* preferred_set = PreferredVideoSet(period, selected_set);
-      if (preferred_set != nullptr && preferred_set != selected_set) {
+      if (preferred_set == nullptr) {
+        return nullptr;
+      }
+      if (preferred_set != selected_set) {
         return PreferredVideoTrack(*preferred_set,
                                    preferred_set->tracks.front());
       }
@@ -6529,6 +6616,14 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     return audio_track_ != nullptr || video_kind_audio_only_ || muxed_audio_;
   }
 
+  void RememberStartupVideoSet() {
+    const auto* set = OwningSet(video_track_);
+    const auto* period = OwningPeriod(video_track_);
+    if (set != nullptr && period != nullptr) {
+      startup_video_set_.emplace(period->id, set->id);
+    }
+  }
+
   void MaybeOpen() {
     if (opened_ || sink_ == nullptr) {
       return;
@@ -6575,6 +6670,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     if (!published_video_ && !published_audio_) {
       published_video_ = video_info.has_value() && video_expected;
       published_audio_ = audio_info.has_value() && HasAudioOutput();
+      RememberStartupVideoSet();
     }
     description.duration = PresentationDuration();
     description.seekable_on_resume = !config_.presentation->live.has_value() &&
@@ -6671,7 +6767,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
            .frame_rate = 0,
            .codec_family = umbra::player::VideoCodecFamily::kUnknown,
            .dynamic_range = umbra::player::VideoDynamicRange::kSdr,
-           .playable = playable[index]});
+           .playable = playable[index] && !VideoTrackRejected(track)});
       DescribeManifestVideo(*track, description.video_tracks.back());
     }
   }
@@ -6996,6 +7092,11 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
   std::optional<penumbra::MediaTime> audio_join_;
   bool dash_at_end_ = false;
   bool closed_ = false;
+  std::optional<std::pair<manifest::PeriodId, manifest::SwitchingSetId>>
+      startup_video_set_;
+  std::shared_ptr<const manifest::Track> retry_video_track_;
+  std::vector<std::pair<manifest::PeriodId, manifest::SwitchingSetId>>
+      rejected_video_sets_;
   bool media_loading_ = true;
   bool playhead_poll_armed_ = false;
 };
@@ -7082,6 +7183,19 @@ void AdaptiveSource::Open(std::shared_ptr<SampleSink> sink) {
   if (!status.ok()) {
     impl->Close();
   }
+}
+
+bool AdaptiveSource::RetryStartupVideo(penumbra::MediaTime position) {
+  if (impl_ == nullptr) {
+    return false;
+  }
+  auto retry = impl_->RetryStartupVideo(position);
+  if (retry == nullptr) {
+    return false;
+  }
+  impl_->Close();
+  impl_ = std::move(retry);
+  return true;
 }
 
 void AdaptiveSource::RequestSamples(penumbra::SeekTicket ticket,
