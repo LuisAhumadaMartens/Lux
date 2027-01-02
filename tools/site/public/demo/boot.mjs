@@ -205,9 +205,10 @@ async function boot() {
       wrong.focus();
       return;
     }
-    own.add({ url: player.getAttribute("src"), sub: get("subtitle-input").value.trim() || undefined });
+    const saved = own.add({ url: player.getAttribute("src"), sub: get("subtitle-input").value.trim() || undefined });
     mark();
     openOwn(false);
+    saved.focus({ preventScroll: true });
     revealPlayer();
   });
 }

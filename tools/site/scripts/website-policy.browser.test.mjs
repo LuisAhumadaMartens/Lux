@@ -393,53 +393,65 @@ test("the inspector opens on a size that is easy to tap on a phone and remembers
 
 test("the remote beside the TV drives the player", { skip: skip || !withDemoEngine, timeout: 60_000 }, async () => {
   const { context, page, violations, errors } = await watched({ reducedMotion: "reduce" });
-  const inside = (read) => page.evaluate(`(() => { const element = document.querySelector("#player"); const root = element.shadowRoot; return (${read})(element, root); })()`);
+  const state = () => page.locator("#player").evaluate((element) => {
+    const { player, shadowRoot: root } = element;
+    const active = root.activeElement;
+    return {
+      layout: root.querySelector(".root").dataset.layout,
+      activeTag: active?.localName,
+      activeLabel: active?.getAttribute("aria-label"),
+      activeText: active?.textContent,
+      menuVisible: root.querySelector(".menu").checkVisibility(),
+      backVisible: root.querySelector(".menu-back")?.checkVisibility(),
+      paused: player.paused,
+      muted: player.muted,
+      volume: player.volume,
+    };
+  });
   const until = async (read) => {
-    for (const end = Date.now() + 10_000; !await inside(read);) {
+    for (const end = Date.now() + 10_000; !read(await state());) {
       assert.ok(Date.now() < end, `still waiting for ${read}`);
       await page.waitForTimeout(50);
     }
   };
   const press = (key) => page.locator(`[data-remote=${key}]`).click();
-  const label = "(element, root) => root.activeElement?.getAttribute('aria-label')";
-  const menu = "(element, root) => root.querySelector('.menu').checkVisibility()";
   try {
     await serveHomeFilm(page);
     await page.goto(`${origin}/inspect/#size=tv`);
     await page.locator("html[data-inspect=ready]").waitFor();
-    assert.equal(await inside("(element, root) => root.querySelector('.root').dataset.layout"), "tv");
+    assert.equal((await state()).layout, "tv");
     for (const name of ["Picture in picture", "Full screen"]) assert.equal(await page.locator("#player").getByRole("button", { name }).count(), 0, name);
     await press("right");
-    await until("(element, root) => root.activeElement?.localName === 'button'");
-    const first = await inside(label);
+    await until(({ activeTag }) => activeTag === "button");
+    const first = (await state()).activeLabel;
     await press("right");
-    await until(`(element, root) => root.activeElement?.localName === "button" && root.activeElement.getAttribute("aria-label") !== ${JSON.stringify(first)}`);
+    await until(({ activeTag, activeLabel }) => activeTag === "button" && activeLabel !== first);
     await press("settings");
-    await until(menu);
-    const row = await inside("(element, root) => root.activeElement.textContent");
+    await until(({ menuVisible }) => menuVisible);
+    const row = (await state()).activeText;
     await press("down");
-    await until(`(element, root) => root.activeElement.textContent !== ${JSON.stringify(row)}`);
+    await until(({ activeText }) => activeText !== undefined && activeText !== row);
     await press("ok");
-    await until("(element, root) => root.querySelector('.menu-back')?.checkVisibility()");
+    await until(({ backVisible }) => backVisible);
     await press("back");
     await press("back");
-    await until("(element, root) => !root.querySelector('.menu').checkVisibility()");
+    await until(({ menuVisible }) => !menuVisible);
     await press("play");
-    await until("(element) => !element.player.paused");
+    await until(({ paused }) => !paused);
     await page.locator("[data-remote=play]").focus();
     await page.keyboard.press("Enter");
-    await until("(element) => element.player.paused");
+    await until(({ paused }) => paused);
     assert.equal(await page.evaluate(() => document.activeElement.dataset.remote), "play");
     await press("mute");
-    await until("(element) => !element.player.muted");
+    await until(({ muted }) => !muted);
     await press("quieter");
-    await until("(element) => element.player.volume < 1");
+    await until(({ volume }) => volume < 1);
     await page.locator('a[hreflang^="es"]').first().evaluate((link) => link.click());
     await page.locator('.remote[aria-label="Control remoto"]').waitFor();
     assert.equal(await page.locator("[data-remote=back]").getAttribute("aria-label"), "Volver");
-    assert.equal(await inside("(element, root) => root.querySelector('.root').dataset.layout"), "tv");
+    assert.equal((await state()).layout, "tv");
     await page.locator("input[name=size][value=medium]").check();
-    await until("(element, root) => root.querySelector('.root').dataset.layout !== 'tv'");
+    await until(({ layout }) => layout !== "tv");
     assert.equal(await page.locator(".remote").isVisible(), false);
     assertPreviewPolicy(violations, errors);
   } finally {
@@ -488,6 +500,7 @@ test("the demo keeps a visitor's own videos until they are removed", { skip: ski
     await mine.waitFor();
     assert.equal(await mine.getAttribute("aria-pressed"), "true");
     assert.equal(await form.isVisible(), false);
+    assert.equal(await mine.evaluate(button => button === document.activeElement), true);
     await page.goto(`${origin}/es/demo/?preset=av-markers-ts`);
     await page.locator("html[data-demo=ready]").waitFor({ timeout: 15_000 });
     await page.getByRole("button", { name: "Reproducir mine", exact: true }).waitFor();
