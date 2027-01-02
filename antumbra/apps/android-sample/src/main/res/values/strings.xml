@@ -3,6 +3,8 @@
     <item name="presets_button" type="id" />
     <item name="open_file_button" type="id" />
     <item name="add_subtitles_button" type="id" />
+    <item name="settings_button" type="id" />
+    <item name="statistics_button" type="id" />
     <string name="app_name">Lux sample</string>
     <string name="stream_url">Stream URL</string>
     <string name="play_stream">Play stream</string>

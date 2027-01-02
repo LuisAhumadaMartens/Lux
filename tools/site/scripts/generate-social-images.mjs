@@ -62,7 +62,7 @@ export async function generateSocialImages(root) {
       const screens = await Promise.all(pictures[kind].map((name) => dataUrl(`themes/${name}.webp`, 'image/webp')));
       for (const { id, tag } of languages) {
         const t = translator(id);
-        await page.setContent(card({ font, logo, cat, screens, kind, tag, headline: t(headline), line: t(line), badge: preRelease && t('Pre-release') }));
+        await page.setContent(card({ font, logo, cat, screens, kind, tag, headline: t(headline), line: t(line), badge: preRelease && t('preRelease') }));
         await page.evaluate(async () => {
           await document.fonts.ready;
           await Promise.all([...document.images].map((image) => image.decode()));

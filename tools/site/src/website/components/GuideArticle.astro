@@ -1,0 +1,19 @@
+---
+import { repository, siteLanguage, sitePath } from "../../site.mjs";
+import { guidePath } from "../guides.mjs";
+const { t, page, action, sample, directory } = Astro.props;
+const { slug, label, root, title, group, article } = page;
+const i = directory.findIndex(item => item.slug === slug);
+const neighbours = [directory[i-1], directory[i+1]];
+---
+<main id="main">
+  <div class="trail">{t(group)} <span>/</span> <b>{label}</b><a class="shortcut" href={sample}>{t(action)} ↗</a></div>
+  <h1>{slug === "web" ? <>{t("webGuideHeading")}<em>web</em></> : title}</h1>
+  {page.fallback && <p class="english">{page.intro} <span>{t("fallbackGuideNotice")}</span></p>}
+  <article lang={page.fallback ? siteLanguage : undefined} set:html={article}/>
+  <div class="end">
+    <img src={sitePath+"walk.svg"} alt="" width="92"/>
+    <a href={repository+"/blob/main/docs/guides/"+slug+".md"}>{t("viewSource")} ↗</a>
+  </div>
+  <div class="neighbours">{neighbours.map((item,index)=>item && <a href={root+guidePath(item.slug)}>{index ? item.label+" →" : "← "+item.label}</a>)}</div>
+</main>

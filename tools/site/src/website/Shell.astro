@@ -1,18 +1,16 @@
 ---
-import { WEBSITE_ICONS } from "../../public/generated/icons/icons.mjs";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import GitHub from "./GitHub.astro";
+import SiteHeader from "./components/SiteHeader.astro";
+import SiteFooter from "./components/SiteFooter.astro";
 import { repositoryRoot } from "../docs.mjs";
-import { marketplaceOpen, repository, sitePath, siteUrl } from "../site.mjs";
+import { marketplaceOpen, sitePath } from "../site.mjs";
 import { jsonLd } from "./structured-data.mjs";
-import { markSvg } from "./marks.mjs";
 import { moduleGraph } from "./modules.mjs";
 import { languages, localeRoot, runtime, translator } from "./languages.mjs";
-import { guideFallbacks, guidePath } from "./guides.mjs";
+import { guideFallbacks } from "./guides.mjs";
 import { alternates, pageMetadata } from "./metadata.mjs";
-import { policyLinks } from "./policies.mjs";
 
 const { title, description, page = "docs", lang, path, original = false, data } = Astro.props;
 const metadata = pageMetadata({ lang, path, title, description, original });
@@ -27,13 +25,6 @@ const home = page === "home";
 const branding = page === "branding";
 const player = demo || home || page === "inspect";
 const scripted = demo || home || page === "docs";
-const section = ["inspect", "marketplace"].includes(page) ? "demo" : page;
-const mark = markSvg("white").replace(/<metadata>.*?<\/metadata>/s, "").replace(/<svg [^>]*>/, '<svg viewBox="211 225 546 546" width="36" height="36" aria-hidden="true">').replace('fill="#FFFFFF"', 'class="play"');
-const links = [
-  { text: "Home", href: root, page: "home" },
-  { text: "Docs", href: root + guidePath("start"), page: "docs" },
-  { text: "Demo", href: root + "demo/", page: "demo" }
-];
 const entries = {
   demo: ["demo/boot.mjs", "demo/engine.mjs", "demo/demo.mjs", "lux/fetch-transport"],
   inspect: ["demo/inspect.mjs", "demo/engine.mjs", "lux/player-element", "lux/fetch-transport"]
@@ -91,37 +82,11 @@ const policy = [
   {player && <link rel="preconnect" crossorigin href="https://media.lux.cat"/>}
 </head>
 <body class={page} data-ui={JSON.stringify(runtime(lang))}>
-  <a class="skip" href="#main">{t("Skip to content")}</a>
+  <a class="skip" href="#main">{t("skipToContent")}</a>
   <div class="sky" aria-hidden="true"></div>
-  <header class="wrap">
-    <a class="brand" href={root}>
-      <Fragment set:html={mark}/>
-      <span class="wordmark">L<span>u</span>x</span>
-    </a>
-    <nav aria-label={t("Main")}>
-      {links.map(link => <a href={link.href} aria-current={link.page === section ? "page" : undefined}>
-        {t(link.text)}
-      </a>)}
-      <GitHub/>
-      <button id="language" aria-label={t("Language")} title={t("Language")} popovertarget="languages">
-        <Fragment set:html={WEBSITE_ICONS.language}/>
-      </button>
-      <div id="languages" popover="auto">
-        {languages.map(item => <a href={assets+item.dir+(missing ? "" : path)} lang={item.tag} hreflang={item.tag} aria-current={item.id===lang && !missing ? "true" : undefined}>{item.label}</a>)}
-      </div>
-      <button id="scheme" aria-label={t("Switch to light mode")} title={t("Switch to light mode")}>
-        <Fragment set:html={WEBSITE_ICONS.colour_scheme}/>
-      </button>
-    </nav>
-  </header>
+  <SiteHeader t={t} lang={lang} root={root} page={page} path={path} missing={missing}/>
   <slot/>
-  <footer class="wrap">
-    <img src={assets+"sphinx.svg"} width="114" alt=""/>
-    <span class="wordmark">L<span>u</span>x</span>
-    {policyLinks.map(([slug, label]) => <a href={root+slug+"/"} aria-current={path === slug+"/" ? "page" : undefined}>{t(label)}</a>)}
-    <a href={sitePath+"roadmap/"}>{t("Roadmap")}</a>
-    <GitHub/>
-  </footer>
+  <SiteFooter t={t} root={root} path={path}/>
   {demo && <div id="select-menu" popover="auto" role="listbox" data-live></div>}
   <div id="hint" popover="manual" role="tooltip" data-live></div>
   <canvas id="focus-dots" width="0" height="0" aria-hidden="true" data-live></canvas>

@@ -582,7 +582,15 @@ test("the emulation profiles describe a desktop, an iPhone and an Android phone"
 
 test("the published page has every element the demo looks up", () => {
   const script = readFileSync(join(demoRoot, "demo.mjs"), "utf8");
-  const page = ["Demo", "ThemeList"].map((name) => readFileSync(join(demoRoot, `../src/website/${name}.astro`), "utf8")).join("");
+  const files = new Set();
+  function markup(file) {
+    if (files.has(file)) return "";
+    files.add(file);
+    const source = readFileSync(file, "utf8");
+    const components = [...source.matchAll(/^import .+ from "(\.[^"]+\.astro)";$/gm)];
+    return source + components.map(([, path]) => markup(resolve(dirname(file), path))).join("");
+  }
+  const page = markup(resolve(demoRoot, "../src/website/Demo.astro"));
   const ids = [...new Set([...script.matchAll(/\bpart\("([^"]+)"\)/g)].map(([, id]) => id))];
   assert.ok(ids.includes("ad-play"));
   const onlyInPlainDemo = ["copy-link", "permalink", "theme-select", "theme-previous", "theme-next", "theme-announcement"];

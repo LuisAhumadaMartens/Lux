@@ -1,0 +1,11 @@
+---
+import { repository, repositoryBranch } from "../../site.mjs";
+import { themeFacts } from "../theme-facts.mjs";
+const { theme, t, inspect = false, hidden } = Astro.props;
+const address = inspect ? { "data-facts": theme.path } : { "data-theme": theme.id };
+const href = repository+"/blob/"+repositoryBranch+"/themes/"+theme.path+"/theme.json";
+---
+<div class="facts" {...address} hidden={hidden}>
+  <dl class="fields">{themeFacts(theme,t).map(([name,value]) => <div class="theme-field"><dt>{name}</dt><dd>{value}</dd></div>)}</dl>
+  <a href={href}>{t("openTheFileOfThisTheme")} ↗</a>
+</div>

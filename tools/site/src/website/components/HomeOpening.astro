@@ -1,0 +1,21 @@
+---
+import Icon from "./Icon.astro";
+import PlayerFrame from "./PlayerFrame.astro";
+import { sitePath as assets } from "../../site.mjs";
+import { languages, translator } from "../languages.mjs";
+import { defaultTheme } from "../themes.mjs";
+const { lang } = Astro.props;
+const t = translator(lang);
+const { tag } = languages.find(item => item.id === lang);
+const still = assets+"films/golden-gate.webp";
+---
+<section class="opening wrap" aria-label={t("player")}>
+  <img class="perch" src={assets+"perch.svg"} alt=""/>
+  <PlayerFrame tag={tag} screenId="screen" theme={defaultTheme} poster={still}>
+    <div id="poster">
+      <img src={still} width="1280" height="720" alt=""/>
+      <button id="centre" aria-label={t("playPreview")} disabled><Icon name="play"/></button>
+    </div>
+    <Fragment slot="after"><p id="message" role="alert" data-live hidden></p></Fragment>
+  </PlayerFrame>
+</section>

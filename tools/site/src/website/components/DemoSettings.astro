@@ -1,0 +1,21 @@
+---
+import ResetButton from "./ResetButton.astro";
+import SampleAd from "./SampleAd.astro";
+import ThemeFacts from "./ThemeFacts.astro";
+const { t, themes } = Astro.props;
+---
+<div id="theme-picker" class="desk">
+  <section aria-labelledby="player-title">
+    <h2 id="player-title">{t("player")}</h2>
+    <p>{t("demoPlayerIntroduction")}</p>
+    <div id="theme-settings" class="fields" data-live></div>
+  </section>
+  <section aria-labelledby="theme-title">
+    <h2 id="theme-title">{t("theme")}<span id="theme-name" data-live></span></h2>
+    <p>{t("themeIntroduction")}</p>
+    <div id="theme-options" class="fields" data-live hidden></div>
+    {themes.map(theme => <ThemeFacts theme={theme} t={t} hidden/>)}
+  </section>
+  <SampleAd t={t}/>
+  <ResetButton id="theme-reset" label={t("Reset")}/>
+</div>

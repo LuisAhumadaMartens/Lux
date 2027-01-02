@@ -1,0 +1,13 @@
+---
+import { sitePath } from "../../site.mjs";
+import GitHub from "../GitHub.astro";
+import { policyLinks } from "../policies.mjs";
+const { t, root, path } = Astro.props;
+---
+<footer class="wrap">
+  <img src={sitePath+"sphinx.svg"} width="114" alt=""/>
+  <span class="wordmark">L<span>u</span>x</span>
+  {policyLinks.map(([slug, label]) => <a href={root+slug+"/"} aria-current={path === slug+"/" ? "page" : undefined}>{t(label)}</a>)}
+  <a href={sitePath+"roadmap/"}>{t("roadmap")}</a>
+  <GitHub/>
+</footer>
