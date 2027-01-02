@@ -3012,16 +3012,23 @@ class Painter {
   }
 
   void PaintTvFocusDisc(const Rect& icon, float alpha) {
+    constexpr float kKeyboardWideShadowSigma = 8.0F;
+    constexpr float kKeyboardSmallShadowSigma = 7.0F;
+    constexpr float kKeyboardShadowOpacity = 0.3F;
     const bool tv = view_model_->modes.layout == umbra::ui::Layout::kTv;
-    const float spread = tv ? icon.width * kTvFocusSpread
-                         : layout_->viewport.width < kSmallPlayerWidth
-                             ? kKeyboardFocusSmallIconRoom
-                             : kKeyboardFocusIconRoom;
+    const bool small = layout_->viewport.width < kSmallPlayerWidth;
+    const float room =
+        small ? kKeyboardFocusSmallIconRoom : kKeyboardFocusIconRoom;
+    const float spread =
+        tv ? icon.width * kTvFocusSpread : room * kTvFocusGrowth;
+    const float sigma = tv      ? kTvFocusShadowSigma
+                        : small ? kKeyboardSmallShadowSigma
+                                : kKeyboardWideShadowSigma;
+    const float opacity = tv ? kTvFocusShadowOpacity : kKeyboardShadowOpacity;
     const Rect disc = icon.Inflated(spread);
     Occupy(disc, style_.focus_ring.alpha * alpha);
     PaintBoxShadow(disc, kTvFocusShadowOffset * kTvFocusGrowth,
-                   kTvFocusShadowSigma * kTvFocusGrowth,
-                   kTvFocusShadowOpacity * alpha);
+                   sigma * kTvFocusGrowth, opacity * alpha);
     list_.FillRoundedRect(disc, disc.height / 2,
                           Scaled(style_.focus_ring, alpha));
   }
@@ -3622,7 +3629,7 @@ class Painter {
                       colour, track_look_.tv_focus);
       }
     }
-    if (Focused(control.id) &&
+    if (Focused(control.id) && !track_look_.tv_focus &&
         view_model_->modes.layout != umbra::ui::Layout::kTv) {
       PaintRing(track.Inflated(style_.small), style_.radius_pill);
     }

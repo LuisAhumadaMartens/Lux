@@ -188,7 +188,7 @@ export class SkipFeedback {
     this.#text.textContent = skipText(look, skip.side, skip.seconds);
     this.#text.toggleAttribute("data-long", skip.seconds > SKIP.longAbove);
     this.place(player, material);
-    if (!arrived && this.#sequence !== skip.sequence) this.#beat(skip.side, look);
+    if (arrived ? look === "arrow" : this.#sequence !== skip.sequence) this.#beat(skip.side, look);
     this.#sequence = skip.sequence;
   }
 

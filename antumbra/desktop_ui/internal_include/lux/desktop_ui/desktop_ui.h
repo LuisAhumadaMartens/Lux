@@ -244,6 +244,7 @@ class DesktopUi {
   std::optional<int> statistics_last_code_;
   std::optional<StatisticsPress> statistics_press_;
   SDL_MouseID statistics_press_device_ = 0;
+  std::optional<float> statistics_touch_y_;
   float statistics_scroll_ = 0;
   std::int64_t statistics_copied_until_ = 0;
 };

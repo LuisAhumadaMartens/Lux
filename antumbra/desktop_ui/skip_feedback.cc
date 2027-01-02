@@ -113,7 +113,8 @@ void SkipFeedbackMotion::Follow(const std::optional<umbra::ui::SkipView>& skip,
   if (!shown_.has_value() || leaving_ || look != look_ ||
       shown_->backwards != skip->backwards) {
     arrived_us_ = now_us;
-    beating_ = false;
+    beat_us_ = now_us;
+    beating_ = look == umbra::ui::SkipFeedback::kArrow;
   } else if (shown_->sequence != skip->sequence) {
     beat_us_ = now_us;
     beating_ = true;

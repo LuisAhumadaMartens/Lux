@@ -872,6 +872,7 @@ void DesktopUi::ForgetClosedStatistics() {
   statistics_readings_.reset();
   statistics_reading_.reset();
   statistics_press_.reset();
+  statistics_touch_y_.reset();
   statistics_scroll_ = 0;
   statistics_copied_until_ = 0;
 }
@@ -898,6 +899,10 @@ bool DesktopUi::PressStatisticsPanel(const SDL_MouseButtonEvent& button,
     } else if (panel.copy.has_value() && panel.copy->hit.Contains(point)) {
       statistics_press_ = StatisticsPress::kCopy;
     }
+    if (button.which == SDL_TOUCH_MOUSEID &&
+        panel.content_height > panel.panel.height) {
+      statistics_touch_y_ = point.y;
+    }
     if (panel.graphs.has_value() && panel.graphs->area.Contains(point)) {
       statistics_reading_ = StatisticsReadingAt(
           (point.x - panel.graphs->area.x) / panel.graphs->area.width);
@@ -913,6 +918,7 @@ bool DesktopUi::PressStatisticsPanel(const SDL_MouseButtonEvent& button,
   }
   if (button.which == SDL_TOUCH_MOUSEID) {
     statistics_reading_.reset();
+    statistics_touch_y_.reset();
   }
   if (pressed == StatisticsPress::kClose && panel.close.hit.Contains(point)) {
     DispatchCloseStatistics();
@@ -931,6 +937,17 @@ bool DesktopUi::HandleStatisticsInput(const SDL_Event& event,
         return false;
       }
       const Point point{event.motion.x, event.motion.y};
+      if (event.motion.which == SDL_TOUCH_MOUSEID && statistics_touch_y_) {
+        const float delta = point.y - *statistics_touch_y_;
+        if (statistics_press_ == StatisticsPress::kPanel ||
+            std::abs(delta) >= 6) {
+          statistics_press_ = StatisticsPress::kPanel;
+          statistics_touch_y_ = point.y;
+          statistics_scroll_ = std::max(0.0F, panel.scroll - delta);
+          statistics_reading_.reset();
+          return true;
+        }
+      }
       if (panel.graphs.has_value() && panel.graphs->area.Contains(point)) {
         statistics_reading_ = StatisticsReadingAt(
             (point.x - panel.graphs->area.x) / panel.graphs->area.width);
@@ -953,6 +970,7 @@ bool DesktopUi::HandleStatisticsInput(const SDL_Event& event,
     case SDL_EVENT_FINGER_CANCELED:
       statistics_reading_.reset();
       statistics_press_.reset();
+      statistics_touch_y_.reset();
       return false;
     case SDL_EVENT_KEY_DOWN:
       if (event.key.key == SDLK_C && !event.key.repeat &&

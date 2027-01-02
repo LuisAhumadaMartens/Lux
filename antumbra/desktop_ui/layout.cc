@@ -1772,7 +1772,9 @@ class Packer {
     }
     const auto [width, height] = input_->viewport;
     const bool upright = ThemedUpright(*input_);
-    if (!upright && width < kCompactPlayerWidth && UpNextCardWanted(*input_)) {
+    if ((view_model_->modes.touch_input ||
+         (!upright && width < kCompactPlayerWidth)) &&
+        UpNextCardWanted(*input_)) {
       return;
     }
     const umbra::theme::ReplaySize& size =

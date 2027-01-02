@@ -324,11 +324,14 @@ test("the skip circle stays around its number while it turns", async () => {
     for (const kind of ["bare", "disc"]) {
       for (const side of ["forward", "back"]) {
         await update(page, { layout: { ...layout, centre_play: kind }, modes: { skip: { side, seconds: 5, sequence: sequence += 1 } } });
+        const firstTurn = await player.locator(".skip-ring").evaluate((ring) => ring.getAnimations()
+          .flatMap((animation) => animation.effect.getKeyframes()).find(({ offset, rotate }) => offset === .4 && rotate)?.rotate);
+        assert.equal(firstTurn, side === "back" ? "-48deg" : "48deg");
         await update(page, { modes: { skip: { side, seconds: 10, sequence: sequence += 1 } } });
         const { middles, degrees } = await player.locator(".skip-feedback").evaluate((feedback) => {
           const face = feedback.querySelector(".skip-face");
           const ring = face.querySelector("svg");
-          const turn = ring.parentElement.getAnimations().find((animation) => animation.effect.getKeyframes().some(({ rotate }) => rotate !== undefined));
+          const turn = ring.parentElement.getAnimations().findLast((animation) => animation.effect.getKeyframes().some(({ rotate }) => rotate !== undefined));
           for (const animation of face.getAnimations()) animation.finish();
           turn.pause();
           const around = (selector) => {
@@ -8806,6 +8809,9 @@ test("touch play placement provides a button while loading and with statistics o
     assert.equal(await bar.isVisible(), true);
     assert.equal(await centre.isVisible(), false);
     assert.deepEqual(pageErrors, []);
+    await setPlayerWidth(page, 960, undefined);
+    assert.equal(await player.locator(".up-next").isVisible(), true);
+    assert.equal(await player.locator(".replay-overlay button").isVisible(), false);
   });
 });
 

@@ -625,7 +625,7 @@ const STYLE = `
 }
 .live-ended[data-alone] { top: calc(50% - var(--lux-up-next-notice-alone-rise)); }
 .root[data-width-compact] .live-ended { top: calc(var(--replay-centre, var(--lux-replay-centre)) + var(--lux-up-next-notice-compact-offset)); }
-.root[data-width-compact][data-up-next]:not([data-theme-portrait]) .replay-overlay > button[data-control="replay_centre"] { display: none; }
+.root:is([data-width-compact]:not([data-theme-portrait]), [data-touch-input])[data-up-next] .replay-overlay > button[data-control="replay_centre"] { display: none; }
 ${STACKED_UP_NEXT} .up-next {
   top: 0;
   right: 0;
@@ -2371,8 +2371,14 @@ ${AD_BAR_STYLE}
   background: currentColor;
 }
 .root[data-focus-style="fill"][data-keyboard-focus]:not([data-layout="tv"]) :is(.menu[data-menu-style="list"] [role^="menuitem"], [data-theme-style="list"] .up-next-actions button, [data-theme-style="list"] .error-actions button):focus {
-  border-radius: var(--control-focus-list-corner);
+  border-radius: var(--control-focus-row-room);
   box-shadow: 0 0 0 var(--control-focus-row-room) var(--control-focus-fill);
+}
+.root[data-focus-style="fill"][data-keyboard-focus]:not([data-layout="tv"]) .menu[data-menu-style="list"] [role^="menuitem"]:focus {
+  border-radius: var(--control-focus-list-corner);
+}
+.root[data-focus-style="fill"][data-keyboard-focus]:not([data-layout="tv"]) .menu[data-menu-style="list"] [aria-checked="true"]:focus .menu-dot {
+  background: var(--control-focus-ink);
 }
 .root[data-focus-style="fill"][data-keyboard-focus]:not([data-layout="tv"]):has(:focus) [data-action-pair] [data-main-action]:not(:focus) {
   background: var(--control-focus-main-idle);
@@ -2383,6 +2389,11 @@ ${AD_BAR_STYLE}
 }
 .root[data-focus-style="fill"][data-keyboard-focus]:not([data-layout="tv"]) .volume-frame:has(input:focus) > .volume-track {
   box-shadow: 0 0 0 var(--control-focus-volume-spread) var(--control-focus-volume-halo);
+}
+@media (forced-colors: active) {
+  .root[data-keyboard-focus] :focus {
+    outline: var(--control-focus-ring) solid Highlight !important;
+  }
 }
 `;
 function luxCode(code) {

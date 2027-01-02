@@ -128,6 +128,7 @@ export const STATISTICS_PANEL_STYLE = `
   overflow: auto;
   overflow-wrap: anywhere;
   overscroll-behavior: contain;
+  touch-action: pan-y;
   padding: var(--statistics-panel-padding);
   border-radius: var(--statistics-panel-radius);
   background: var(--statistics-panel-fill);
@@ -482,10 +483,13 @@ export const STATISTICS_PANEL_STYLE = `
   padding: var(--statistics-panel-padding-small);
   border-radius: inherit;
   background: var(--statistics-panel-fill-small);
-  font-size: var(--statistics-panel-font-portrait);
+  font-size: var(--statistics-panel-font);
 }
 .root[data-width-small] .stats[data-more]:not([data-portrait]) {
   mask-image: linear-gradient(var(--statistics-panel-ink) calc(100% - var(--statistics-fade-height)), transparent);
+}
+.root[data-width-small] .stats[data-portrait] {
+  font-size: var(--statistics-panel-font);
 }
 .root[data-width-small] .stats:not([data-portrait]) .stats-list {
   padding-right: var(--statistics-action-space);

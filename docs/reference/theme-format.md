@@ -23,6 +23,13 @@ at the location where they appear.
 | `#/allOf/0` |  |  |
 | `#/allOf/0/anyOf/0` |  | `required` `["clock"]` |
 | `#/allOf/0/anyOf/1` |  | [`legacyClockSettings`](#definition-legacyclocksettings) |
+| `#/allOf/1` |  |  |
+| `#/allOf/1/anyOf/0` |  |  |
+| `#/allOf/1/anyOf/0/properties/requires` |  |  |
+| `#/allOf/1/anyOf/0/properties/requires/properties/contract` |  | `minimum` `3` |
+| `#/allOf/1/anyOf/1` |  |  |
+| `#/allOf/1/anyOf/1/properties/icons` |  |  |
+| `#/allOf/1/anyOf/1/properties/icons/properties/replay` |  | `false` |
 | `#/properties/$schema` |  | `type` `"string"` |
 | `#/properties/format` | Major version of the theme format. A player rejects a format it does not know. | Required<br>`const` `1` |
 | `#/properties/id` | Reverse-DNS identifier, unique among the themes a player holds. It never changes for the life of a theme. | Required<br>`type` `"string"`<br>`pattern` `"^[a-z][a-z0-9]*(\\.[a-z][a-z0-9_]*){2,7}$"`<br>`maxLength` `128` |
@@ -164,7 +171,7 @@ at the location where they appear.
 
 | Location | Description | Constraints |
 | --- | --- | --- |
-| `#` |  | `enum` `["captions", "dot", "error", "fullscreen_enter", "fullscreen_exit", "open_external", "pause", "pip", "play", "seek", "seek_back", "seek_forward", "settings", "skip_ad", "spinner", "volume_low", "volume_off", "volume_on", "arrow_down", "arrow_left", "arrow_right", "arrow_up", "back", "captions_on", "check", "chevron", "close", "copy", "stats"]` |
+| `#` |  | `enum` `["captions", "dot", "error", "fullscreen_enter", "fullscreen_exit", "open_external", "pause", "pip", "play", "seek", "seek_back", "seek_forward", "settings", "skip_ad", "spinner", "volume_low", "volume_off", "volume_on", "arrow_down", "arrow_left", "arrow_right", "arrow_up", "back", "captions_on", "check", "chevron", "close", "copy", "stats", "replay"]` |
 
 ### Definition `memberSetting`
 
@@ -1041,7 +1048,7 @@ Each group lists the identifiers, values and limits declared in `contract.json`.
 | Entry | Value |
 | --- | --- |
 | `/icons/grid` | `24` |
-| `/icons/replaceable` | `"captions"`, `"dot"`, `"error"`, `"fullscreen_enter"`, `"fullscreen_exit"`, `"open_external"`, `"pause"`, `"pip"`, `"play"`, `"seek"`, `"seek_back"`, `"seek_forward"`, `"settings"`, `"skip_ad"`, `"spinner"`, `"volume_low"`, `"volume_off"`, `"volume_on"`, `"arrow_down"`, `"arrow_left"`, `"arrow_right"`, `"arrow_up"`, `"back"`, `"captions_on"`, `"check"`, `"chevron"`, `"close"`, `"copy"`, `"stats"` |
+| `/icons/replaceable` | `"captions"`, `"dot"`, `"error"`, `"fullscreen_enter"`, `"fullscreen_exit"`, `"open_external"`, `"pause"`, `"pip"`, `"play"`, `"seek"`, `"seek_back"`, `"seek_forward"`, `"settings"`, `"skip_ad"`, `"spinner"`, `"volume_low"`, `"volume_off"`, `"volume_on"`, `"arrow_down"`, `"arrow_left"`, `"arrow_right"`, `"arrow_up"`, `"back"`, `"captions_on"`, `"check"`, `"chevron"`, `"close"`, `"copy"`, `"stats"`, `"replay"` |
 | `/icons/route` | `"airplay"`, `"cast"` |
 | `/icons/introduced/arrow_down` | `2` |
 | `/icons/introduced/arrow_left` | `2` |
@@ -1054,6 +1061,7 @@ Each group lists the identifiers, values and limits declared in `contract.json`.
 | `/icons/introduced/close` | `2` |
 | `/icons/introduced/copy` | `2` |
 | `/icons/introduced/stats` | `2` |
+| `/icons/introduced/replay` | `3` |
 
 ### Contract entry `controls`
 

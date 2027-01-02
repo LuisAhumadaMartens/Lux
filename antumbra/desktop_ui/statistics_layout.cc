@@ -161,6 +161,9 @@ std::optional<PanelShape> ShapeOf(const StatisticsInput& input) {
   } else if (shape.tv && input.surface != StatisticsSurface::kCorner) {
     shape.metrics.font = kStatisticsTvFont;
   }
+  if (width < kSmallPlayerWidth) {
+    shape.metrics.font = kStatisticsWide.font;
+  }
   if (!shape.small) {
     shape.surface = input.surface;
     PadSurface(shape);
