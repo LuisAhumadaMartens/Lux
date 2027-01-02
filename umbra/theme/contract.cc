@@ -40,6 +40,9 @@ class ContractReader {
             contract.default_settings_menu)) {
       Fail("settingsMenu.default");
     }
+    if (contract.version >= 3) {
+      contract.card_styles = Strings(Member(*top, "cardStyles"), "cardStyles");
+    }
     const auto& statistics = Object(Member(*top, "statistics"), "statistics");
     contract.statistics_surfaces =
         Strings(Member(statistics, "surfaces"), "statistics.surfaces");

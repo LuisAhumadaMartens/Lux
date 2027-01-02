@@ -58,6 +58,10 @@ card and the notice at the top left.
 | `drawer` | A drawer at the end side; a bottom sheet on an upright player | Docked to the end edge | A drawer at the end side |
 | `list` | Plain text at the end side, with a text button and no icon | Plain text with a soft halo, no icon | Plain text at the end side, with text buttons and no picture |
 
+Contract 3 themes can set `cardStyles.error` and `cardStyles.notice` independently to `panel`, `list`, `sheet` or
+`drawer`. An omitted style follows `settingsMenu`; contract 1 themes keep the built-in error panel and notice box.
+For example, `"cardStyles": {"error": "sheet", "notice": "list"}` gives errors a glass card and notices plain text.
+
 "Reconnecting…" appears below the spinner while playback waits for the connection. Set
 `"reconnecting": "settingsMenu"` in `theme.json` to give the label the menu's notice treatment. A panel uses a dark
 card, a sheet uses glass, a drawer uses a solid card and a list uses plain text with a glow. The default `plain` style
@@ -67,10 +71,10 @@ Set `"detailed": true` to add the attempt number and show the code on warning no
 Players under 480 pixels wide centre every error and "Up next" card and use the compact notice box. Upright players
 keep the full layouts, and the "Up next" card lies along their bottom. The icons of the card are the theme's own `error` and `close` icons.
 
-An application can also offer More details on the card, with `ui.error.details`. The menu style decides how the
-rows open: a dark box under the buttons (`panel`), inside a taller glass card (`sheet`), further down the same
+An application can also offer More details on the card, with `ui.error.details`. The error card style decides how
+the rows open: a dark box under the buttons (`panel`), inside a taller glass card (`sheet`), further down the same
 drawer (`drawer`), or in a second column beside the message (`list`). Under 480 pixels wide they fill the player,
-and under 240 pixels they are not offered. A theme needs nothing for this.
+and under 240 pixels the offer is hidden.
 
 ## Chapters and typography
 

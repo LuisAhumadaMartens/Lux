@@ -642,6 +642,32 @@ absl::StatusOr<ThemeStatistics> DecodeStatisticsStyle(std::string_view body) {
   return statistics;
 }
 
+absl::StatusOr<ThemeCardStyles> DecodeCardStyles(std::string_view body) {
+  const absl::StatusOr<base::JsonValue> parsed =
+      base::ParseJson(body, kAnimationLimits);
+  if (!parsed.ok()) {
+    return parsed.status();
+  }
+  const auto* root = AsObject(&*parsed);
+  if (root == nullptr) {
+    return Malformed();
+  }
+  ThemeCardStyles styles;
+  for (const auto& [name, target] :
+       {std::pair{"settings_menu", &styles.settings_menu},
+        std::pair{"error_style", &styles.error},
+        std::pair{"notice_style", &styles.notice}}) {
+    if (const base::JsonValue* field = Member(*root, name)) {
+      const std::string* style = AsString(field);
+      if (style == nullptr) {
+        return Malformed();
+      }
+      *target = *style;
+    }
+  }
+  return styles;
+}
+
 namespace {
 
 absl::StatusOr<bool> DecodeAnimationFlag(std::string_view body,

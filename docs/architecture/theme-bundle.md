@@ -153,6 +153,7 @@ token path. It returns false when it reports an error. A warning does not change
 | Filter stacks | `theme.filter.length`, `operation`, `member`, `parameter`, `range`, `colour`, `name`, `limit`, `stack`; `theme.filter.blur.position` and `blur.unit`; `theme.filter.effect.stack`, `nested`, `fallback`, `name` and `parameters`; `theme.filter.unknown` and `ambient` check the stack that `ui.video.fill.filter` names, in `settings` or in an option overlay |
 | Animations | `theme.animation.slot`, `member`, `type`, `timing`, `track`, `target`, `property`, `stop`, `stagger`, `origin`, `keyframe`, `value`, `easing`, `reduced`, `tv`, `bottom_height`, `source`, `topology`, `morph.limit` and `rest` check the structure, the bounds and the references of each slot's animation; the resolver adds `theme.animation.token`, `flash` and `contrast` |
 | Settings menu | `theme.menu.style` reports an unknown or wrongly typed `settingsMenu`. Menu transition tracks follow the slot rules below. |
+| Playback cards | `theme.card.style` reports an unknown slot or wrongly typed value in `cardStyles`. |
 | Statistics | `theme.statistics` reports an unknown or wrongly typed member of `statistics`. |
 | Icons and assets | `theme.icon.unknown` and `route` reject names outside the replaceable set; `theme.icon.omitted` warns when a theme leaves out a replaceable icon in its declared contract version; `theme.icon.required` replaces that warning when `ValidationOptions::official` is set; `theme.icon.token` and `theme.decoration.token` reject a `data-token` that names no colour token of the contract; `theme.surface.*`, `theme.decoration.*` and `theme.route.*` check the other sections |
 | Fonts | `theme.font.name`, `family`, `licence`, `licence_file`, `faces`, `face`, `weight`, `style`, `ranges`, `features`, `member` and `limit` check the `fonts` section against the schema: at most two families and four faces in total, an SPDX licence expression, a licence text file with content, and face files that the theme contains; `theme.file.missing` names a missing file. |
@@ -493,8 +494,13 @@ clipboard, followed by the rows of the details while they are open.
 
 When the application sets `ui.error.details`, an error with recorded details also offers More details. The rows
 are the error name and reason from the catalogue, then whatever was recorded of the server reply, the server
-host, the attempts and the codec. A path, query, fragment, token or user name never reaches them. The `settingsMenu`
-style shapes errors and playback notices on web and desktop.
+host, the attempts and the codec. A path, query, fragment, token or user name never reaches them. The settings-menu
+style shapes errors and playback notices by default.
+
+Contract 3 themes can choose the error and notice presentations independently in `cardStyles`. Each slot
+accepts `panel`, `list`, `sheet` or `drawer`. An omitted slot follows the settings menu style. Contract 1
+themes keep the built-in error panel and notice box. Both the runtime and compiled theme feeds carry explicit
+styles in [`theme_animations`](ui-projection.md#theme_animations).
 
 ### Notices
 

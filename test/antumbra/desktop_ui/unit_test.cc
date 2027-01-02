@@ -2414,6 +2414,28 @@ TEST_F(LayoutTest, AThemeMenuStylePlacesTheNotice) {
   EXPECT_EQ(upright.notice->card.width, 354.0F);
 }
 
+TEST_F(LayoutTest, ErrorAndNoticeStylesOverrideTheMenuIndependently) {
+  settings_menu_ = "list";
+  restyle_ = [](Style& style, const umbra::theme::Selection&) {
+    style.error_style = "sheet";
+    style.notice_style = "drawer";
+  };
+  const Layout failed = Compute(testing::Failed, Size{960, 540});
+  ASSERT_TRUE(failed.error);
+  EXPECT_EQ(failed.error->style, CardStyle::kSheet);
+  EXPECT_EQ(failed.error->surface_radius, 22);
+  EXPECT_FALSE(failed.error->plain_retry);
+  const Layout small = Relayout(Size{400, 225});
+  ASSERT_TRUE(small.error);
+  EXPECT_EQ(small.error->style, CardStyle::kPanel);
+
+  const Layout noticed = Compute(testing::Noticed, Size{960, 540});
+  ASSERT_TRUE(noticed.notice);
+  EXPECT_EQ(noticed.notice->style, CardStyle::kDrawer);
+  EXPECT_EQ(noticed.notice->card.Right(), 960);
+  EXPECT_FALSE(noticed.notice->icon.Empty());
+}
+
 TEST_F(LayoutTest, ANoticeTakesItsOwnPressesAndItsButtonDismissesIt) {
   const Layout layout = Compute(testing::Noticed, Size{960.0F, 540.0F});
   ASSERT_TRUE(layout.notice.has_value());
@@ -7831,6 +7853,23 @@ TEST_F(ErrorDetailsMotionTest,
     EXPECT_FALSE(motion.Active(300'000));
     EXPECT_EQ(motion.At(*closed.error, 300'000).summary.title, Point{});
   }
+}
+
+TEST_F(ErrorDetailsMotionTest, DetailsFollowTheExplicitErrorStyle) {
+  restyle_ = [](Style& style, const umbra::theme::Selection&) {
+    style.error_style = "list";
+  };
+  const Size size{960, 540};
+  const Layout closed = Closed(size, "sheet");
+  const Layout open = Open(size);
+  ASSERT_TRUE(closed.error && closed.error->details);
+  ASSERT_TRUE(open.error && open.error->details && open.error->details->open);
+  EXPECT_EQ(open.error->style, CardStyle::kList);
+
+  ErrorDetailsMotion motion;
+  motion.Follow({}, closed.error, size, 0, false);
+  motion.Follow(closed.error, open.error, size, 0, false);
+  EXPECT_EQ(motion.At(*open.error, 0).rows, Point(24, 0));
 }
 
 TEST_F(ErrorDetailsMotionTest,

@@ -255,6 +255,19 @@ class AcceptanceTest(unittest.TestCase):
         self.assertTrue(problems("thread", ("remove", "/settings/ui.time.mode")))
         self.assertFalse(problems("thread", ("remove", "/settings/ui.controls.idle")))
 
+    def test_card_styles_are_optional_and_require_contract_three(self):
+        version_three = ("set", "/requires/contract", 3)
+        styles = ("set", "/cardStyles", {"error": "sheet", "notice": "list"})
+        self.assertEqual(problems("thread", version_three, styles), [])
+        self.assertTrue(problems("thread", ("set", "/requires/contract", 2), styles))
+        for card in ("error", "notice"):
+            for value in ("glass", 2):
+                with self.subTest(card=card, value=value):
+                    self.assertTrue(problems(
+                        "thread", version_three, ("set", "/cardStyles", {card: value})))
+        self.assertTrue(problems(
+            "thread", version_three, ("set", "/cardStyles", {"unknown": "panel"})))
+
     def test_television_variants_need_contract_three_and_cannot_nest(self):
         tv = {"duration_ms": 360, "tracks": [{
             "target": "region.bottom", "property": "translate",

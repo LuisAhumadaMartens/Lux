@@ -128,7 +128,7 @@ void PlaceReconnect(Layout& layout, const LayoutInput& input) {
 
   ReconnectLayout status;
   if (input.style->themed_reconnecting) {
-    status.style = CardStyleOf(*input.style);
+    status.style = CardStyleOf(input.style->NoticeCardStyle());
     box.left += kNoticePaddingInline;
     box.right -= kNoticePaddingInline;
     box.top += kNoticePaddingBlock;

@@ -749,7 +749,7 @@ void ArrangeErrorDetails(ErrorLayout& error, const ErrorDetailsInput& input) {
   ErrorDetailsLayout& details = error.details.emplace();
   details.open = metrics.open;
   details.rows_enter_from_right =
-      input.layout->style->settings_menu == "list" && !input.portrait;
+      input.layout->style->ErrorCardStyle() == "list" && !input.portrait;
   RowsBox box;
   if (metrics.open) {
     for (const auto& [label, value] : RowTexts(input)) {

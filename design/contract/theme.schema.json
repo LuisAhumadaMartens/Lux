@@ -127,6 +127,15 @@
       "enum": ["panel", "list", "sheet", "drawer"],
       "default": "panel"
     },
+    "cardStyles": {
+      "description": "Overrides for playback card styles. An omitted card follows the settings menu style or the built-in panel.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "error": { "type": "string", "enum": ["panel", "list", "sheet", "drawer"] },
+        "notice": { "type": "string", "enum": ["panel", "list", "sheet", "drawer"] }
+      }
+    },
     "reconnecting": {
       "description": "Presentation of the reconnecting label. Use the plain label or give it the settings menu's notice treatment.",
       "type": "string",
@@ -230,10 +239,17 @@
     "preview": { "$ref": "#/$defs/svgPath" }
   },
   "anyOf": [
-    { "properties": { "requires": { "properties": { "contract": { "minimum": 2 } } } } },
+    { "properties": { "requires": { "properties": { "contract": { "minimum": 3 } } } } },
+    {
+      "properties": {
+        "requires": { "properties": { "contract": { "minimum": 2 } } },
+        "cardStyles": false
+      }
+    },
     {
       "properties": {
         "settingsMenu": false,
+        "cardStyles": false,
         "statistics": false,
         "detailed": false,
         "reconnecting": false,

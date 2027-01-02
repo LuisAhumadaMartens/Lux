@@ -195,12 +195,23 @@ TEST(SectionDecodeTest, RefusesAnAnimationOutsideItsLimits) {
   EXPECT_FALSE(DecodeDecorationsSection("{}").ok());
 }
 
-TEST(SectionDecodeTest, TheSettingsMenuIsEmptyWithoutAStyle) {
-  EXPECT_EQ(DecodeSettingsMenu(R"({"settings_menu":"panel"})").value(),
-            "panel");
-  EXPECT_EQ(DecodeSettingsMenu(R"({"animations":{}})").value(), "");
-  EXPECT_FALSE(DecodeSettingsMenu(R"({"settings_menu":4})").ok());
-  EXPECT_FALSE(DecodeSettingsMenu("[]").ok());
+TEST(SectionDecodeTest, CardStylesAreOptionalStrings) {
+  const auto styles = DecodeCardStyles(
+      R"({"settings_menu":"panel","error_style":"list","notice_style":"sheet"})");
+  ASSERT_TRUE(styles.ok());
+  EXPECT_EQ(styles->settings_menu, "panel");
+  EXPECT_EQ(styles->error, "list");
+  EXPECT_EQ(styles->notice, "sheet");
+
+  const auto defaults = DecodeCardStyles(R"({"animations":{}})");
+  ASSERT_TRUE(defaults.ok());
+  EXPECT_TRUE(defaults->settings_menu.empty());
+  EXPECT_TRUE(defaults->error.empty());
+  EXPECT_TRUE(defaults->notice.empty());
+  EXPECT_FALSE(DecodeCardStyles(R"({"settings_menu":4})").ok());
+  EXPECT_FALSE(DecodeCardStyles(R"({"error_style":4})").ok());
+  EXPECT_FALSE(DecodeCardStyles(R"({"notice_style":4})").ok());
+  EXPECT_FALSE(DecodeCardStyles("[]").ok());
 }
 
 TEST(SectionDecodeTest, CombinedDrawingDecodeValidatesBothMaps) {
