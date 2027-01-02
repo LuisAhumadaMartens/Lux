@@ -1,0 +1,11 @@
+---
+import Shell from "./Shell.astro";
+import { sitePath } from "../site.mjs";
+---
+<Shell title="Page not found" description="This page does not exist." page="missing" lang="en" path="404/">
+  <main id="main" class="wrap lost">
+    <img src={sitePath+"walk.svg"} alt="" width="150"/>
+    <h1>This page walked away</h1>
+    <p>The address is wrong, or the page has moved.</p>
+  </main>
+</Shell>
