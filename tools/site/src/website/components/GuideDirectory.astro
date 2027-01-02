@@ -8,7 +8,7 @@ const { t, slug, root, directory } = Astro.props;
   <button id="menu" aria-expanded="false" aria-controls="chapters">{t("browseGuides")} <span>⌄</span></button>
   <div id="chapters">
     <div class="search">
-      <label for="query"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/></svg></label>
+      <label for="query"><Icon name="search"/></label>
       <input type="search" id="query" aria-label={t("searchGuideTitlesAndSections")} placeholder={t("searchGuides")} autocomplete="off"/>
       <kbd>/</kbd>
       <button type="button" class="clear" aria-label={t("clearSearch")}><Icon name="clear"/></button>

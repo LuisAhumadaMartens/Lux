@@ -7,6 +7,7 @@ import { basename, extname, resolve, sep } from "node:path";
 import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { checkSafariPreroll, safariAdMedia } from "./ad-matrix-safari.mjs";
 import { evidence, trustedText, writeJsonEvidence, writePngEvidence } from "./browser-evidence.mjs";
 import {
   assertMsePlayback, assertOutputLog, assertUprightMseFrame, describeMsePlayback, h264Clips, hlsFmp4Source, loadFixture,
@@ -78,6 +79,8 @@ const routes = [
   ["/levels/", resolve(repositoryRoot, "test/fixtures/web/dash_levels")],
   [progressiveSource, resolve(repositoryRoot, "test/umbra/demux/fixtures/progressive_faststart.mp4")],
   ["/tokens.css", resolve(repositoryRoot, "antumbra/generated/design-tokens.css")],
+  [safariAdMedia.ad, resolve(repositoryRoot, "test/umbra/demux/fixtures/abr_high_320x180.mp4")],
+  [safariAdMedia.longContent, resolve(repositoryRoot, "test/fixtures/web/ad_content/h264_aac_20s.mp4")],
 ];
 const initScripts = [observeMsePlayback, pageErrorScript];
 const pageHtml = `<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width, initial-scale=1"><title>engine</title><link rel="stylesheet" href="/tokens.css"><script>${
@@ -268,6 +271,14 @@ function serve(request, response) {
     response.writeHead(200, { "content-type": "text/html" }).end(pageHtml);
     return;
   }
+  if (path.startsWith("/beacon/preroll/")) {
+    response.writeHead(204).end();
+    return;
+  }
+  if (path === "/landing") {
+    response.writeHead(200, { "content-type": "text/html" }).end("<!doctype html><title>Ad landing</title>");
+    return;
+  }
   if (path.startsWith("/levels/")) {
     const entry = [Math.round(performance.now()), basename(path), null];
     levelRequests.push(entry);
@@ -424,6 +435,21 @@ async function keepFailureEvidence(page, source) {
     webCodecsStartup,
   }, schema);
 }
+
+test("desktop Safari skips an IMA pre-roll after detecting a covering overlay", {
+  skip: skip || Boolean(simulator || releaseBrowser || failureDrill),
+}, async () => {
+  await browserSession.run(async (session) => {
+    try {
+      await checkSafariPreroll(new WebDriverPage(session), origin);
+    } catch (error) {
+      if (traceOutput) {
+        await session.screenshot().then((png) => writePngEvidence(traceOutput, "safari-ima-preroll", png)).catch(console.error);
+      }
+      throw error;
+    }
+  });
+});
 
 for (const [angle, expected] of rotationCorners) {
   test(`${browser} paints the four corners of a clockwise ${angle} degree MSE clip upright`, { skip: skip || Boolean(releaseBrowser) }, async () => {

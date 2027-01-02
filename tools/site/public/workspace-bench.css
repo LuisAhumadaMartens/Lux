@@ -68,7 +68,7 @@
 .theme-field dt{color:var(--muted)}.theme-field dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
 .select{display:inline-grid;min-width:0;cursor:pointer}
 .theme-field .select{max-width:62%}
-.select select{appearance:none;field-sizing:content;max-width:100%;padding:7px 30px 7px 12px;border:0;border-radius:9px;color:inherit;font-weight:550;text-overflow:ellipsis;cursor:pointer;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238794ac' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9.5 6 6 6-6'/%3E%3C/svg%3E") right 9px center/15px no-repeat color-mix(in oklch,var(--fg) 7%,transparent)}
+.select select{appearance:none;field-sizing:content;max-width:100%;padding:7px 30px 7px 12px;border:0;border-radius:9px;color:inherit;font-weight:550;text-overflow:ellipsis;cursor:pointer;background:url("./generated/icons/select_chevron.svg") right 9px center/15px no-repeat color-mix(in oklch,var(--fg) 7%,transparent)}
 .select:hover select{background-color:var(--tint)}
 .menus .select select{pointer-events:none}
 .theme-field select option{background:var(--bg);color:var(--fg);text-align:left}

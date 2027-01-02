@@ -432,6 +432,28 @@ TEST(CaptionStyleStoreTest, TheBundledIdentifierCannotBeRegistered) {
   EXPECT_EQ(store.Bundled().text, kBundledText);
 }
 
+TEST(CaptionStyleStoreTest, TheBuiltInSoftDocumentIsRefusedButStaysSelectable) {
+  CaptionStyleStore store;
+  const CaptionStyleParse parsed = ParseCaptionStyle(SoftCaptionStyleJson());
+  ASSERT_TRUE(parsed.style.has_value());
+  EXPECT_EQ(parsed.style->id, kSoftCaptionStyleId);
+  const auto initial = store.Select(kSoftCaptionStyleId);
+  ASSERT_NE(initial.style, nullptr);
+  EXPECT_EQ(*initial.style, *parsed.style);
+
+  const CaptionStyleReport report = store.Register(SoftCaptionStyleJson());
+  EXPECT_FALSE(report.registered);
+  EXPECT_EQ(report.id, kSoftCaptionStyleId);
+  ASSERT_EQ(report.diagnostics.size(), 1U);
+  EXPECT_EQ(report.diagnostics.front().severity, CaptionStyleSeverity::kError);
+  EXPECT_TRUE(
+      Reports(report.diagnostics, "caption_style.registry.bundled", "/id"));
+  const auto selected = store.Select(kSoftCaptionStyleId);
+  EXPECT_FALSE(selected.unknown);
+  ASSERT_EQ(selected.style, initial.style);
+  EXPECT_EQ(*selected.style, *parsed.style);
+}
+
 TEST(CaptionStyleStoreTest, HoldsALimitedNumberOfRegisteredStyles) {
   CaptionStyleStore store;
   for (std::size_t index = 0; index < kCaptionStyleMaxRegistered; ++index) {

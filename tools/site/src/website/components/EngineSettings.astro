@@ -4,7 +4,7 @@ import Icon from "./Icon.astro";
 const { t, lang } = Astro.props;
 ---
 <details class="advanced">
-  <summary><Icon name="chevron"/>{t("allEngineSettings")} <small>{t("forDevelopers")}</small></summary>
+  <summary><Icon name="chevron_right"/>{t("allEngineSettings")} <small>{t("forDevelopers")}</small></summary>
   <label for="filter">{t("findASetting")}</label>
   <div class="finder">
     <input type="search" placeholder={t("tryBufferingOrAudio")} id="filter"/>

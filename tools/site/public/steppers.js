@@ -1,8 +1,7 @@
-"use strict";
+import { WEBSITE_ICONS } from "./generated/icons/icons.mjs";
 
 (() => {
   const main = document.querySelector("main.wrap");
-  const signs = { less:"M5 12h14", more:"M5 12h14M12 5v14" };
   let holding;
 
   function stepOf(field) {
@@ -43,7 +42,7 @@
     element.tabIndex = -1;
     element.dataset.step = name;
     element.setAttribute("aria-hidden","true");
-    element.innerHTML = '<svg viewBox="0 0 24 24"><path d="' + signs[name] + '"/></svg>';
+    element.innerHTML = name === "more" ? WEBSITE_ICONS.step_more : WEBSITE_ICONS.step_less;
     element.addEventListener("click",event => {
       event.preventDefault();
       if (event.detail === 0 || !element.hasAttribute("data-held")) change(field,direction);

@@ -73,7 +73,7 @@ const policy = [
   <script src={assets+"focus.js"} is:inline defer></script>
   <script src={assets+"hints.js"} is:inline defer></script>
   {demo && <script src={assets+"menus.js"} is:inline defer></script>}
-  {demo && <script src={assets+"steppers.js"} is:inline defer></script>}
+  {demo && <script src={assets+"steppers.js"} type="module" is:inline></script>}
   {!branding && !missing && <script src={assets+"language.js"} is:inline defer></script>}
   {player && <script is:inline type="importmap" set:html={imports}></script>}
   {entries && engine.length > 0 && drawings.map(name => <link rel="preload" as="fetch" type="application/json" crossorigin href={assets+"themes/drawn/"+name+"."+lang+".json"}/>)}

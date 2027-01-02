@@ -1,15 +1,16 @@
 ---
+import Icon from "./components/Icon.astro";
 import { translator } from "./languages.mjs";
 const { lang, only } = Astro.props;
 const t = translator(lang);
 const arrows = [["up", "up"], ["right", "right"], ["down", "down"], ["left", "left"]];
 const keys = [
-  ["back", "back", "M9 7 5 11l4 4M5 11h9a4.500 4.500 0 0 1 0 9h-3"],
-  ["louder", "volumeUp", "M12 7v10M7 12h10"],
-  ["settings", "settings", "M4 8h6M16 8h4M4 16h2M12 16h8M16 8a3 3 0 1 1-6 0 3 3 0 0 1 6 0M12 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0"],
-  ["play", "playOrPause", "m4 7 7 5-7 5zM15.500 7v10M19.500 7v10"],
-  ["quieter", "volumeDown", "M7 12h10"],
-  ["mute", "mute", "M4 10v4h3l4 3.500v-11L7 10zM15.500 10l4 4M19.500 10l-4 4"],
+  ["back", "back", "remote_back"],
+  ["louder", "volumeUp", "remote_louder"],
+  ["settings", "settings", "remote_settings"],
+  ["play", "playOrPause", "remote_play"],
+  ["quieter", "volumeDown", "remote_quieter"],
+  ["mute", "mute", "remote_mute"],
 ];
 const lines = count => Array.from({ length: count }, (_, i) => i % 4 === 3 ? "short" : i % 3 === 1 ? "most" : "");
 ---
@@ -62,11 +63,11 @@ const lines = count => Array.from({ length: count }, (_, i) => i % 4 === 3 ? "sh
       <div class="remote" role="group" aria-label={t("remoteControl")}>
         <span class="light" aria-hidden="true"></span>
         <div class="pad">
-          {arrows.map(([key, label]) => <button type="button" data-remote={key} aria-label={t(label)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 14 4-4 4 4"/></svg></button>)}
+          {arrows.map(([key, label]) => <button type="button" data-remote={key} aria-label={t(label)}><Icon name="remote_arrow"/></button>)}
           <button type="button" class="enter" data-remote="ok">OK</button>
         </div>
         <div class="keys">
-          {keys.map(([key, label, path]) => <button type="button" data-remote={key} aria-label={t(label)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={path}/></svg></button>)}
+          {keys.map(([key, label, icon]) => <button type="button" data-remote={key} aria-label={t(label)}><Icon name={icon}/></button>)}
         </div>
       </div>
       <div class="focus" data-focus></div>
