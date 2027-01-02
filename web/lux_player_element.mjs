@@ -7264,7 +7264,7 @@ export class LuxPlayerElement extends HTMLElement {
     this.#parts.menuList.classList.toggle("menu-options", style === "list" && this.#sections.menu.plugin === true);
     if (isSheetStyle(style)) {
       applySheetMenu(menu, style, {
-        tv: this.#layout === "tv", touch: this.#layout === "mobile",
+        touch: this.#layout === "mobile",
         width: root.clientWidth,
         portrait: this.#visibleHeight() > root.clientWidth,
         small: root.hasAttribute("data-width-small"), compact: root.hasAttribute("data-width-compact"),

@@ -271,6 +271,27 @@ test("sheet and drawer settings use the designed compact geometry", async () => 
   }
 });
 
+test("a television settings sheet uses the designed insets in either direction", async () => {
+  for (const [rows, bottom] of [[1, 84], [2, 98]]) {
+    for (const rtl of [false, true]) {
+      const view = chapterSettings(chapterPanel("sheet"));
+      view.modes = { ...view.modes, layout: "tv", rtl };
+      view.layout = { active: false, regions: [{ region: "bottom", rows: Array.from({ length: rows }, () => []) }] };
+      await render(view, async (player) => {
+        const menu = player.locator(".menu");
+        await menu.waitFor({ state: "visible" });
+        const insets = await menu.evaluate((node, rtl) => {
+          const root = node.getRootNode().querySelector(".root");
+          const bounds = root.getBoundingClientRect();
+          const box = node.getBoundingClientRect();
+          return [rtl ? box.left - bounds.left : bounds.right - box.right, bounds.bottom - box.bottom, box.width];
+        }, rtl);
+        assert.deepEqual(insets, [20, bottom, 424], `${rows} rows, rtl=${rtl}`);
+      }, { width: 1920, height: 1080, layout: "tv" });
+    }
+  }
+});
+
 test("plug-in rows keep their roles and labels when their identifiers match settings", async () => {
   for (const style of ["panel", "list", "sheet", "drawer"]) {
     const view = chapterPanel(style);

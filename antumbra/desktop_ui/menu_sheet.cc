@@ -82,7 +82,6 @@ constexpr float kTouchLandscapeWidth = 800;
 constexpr float kSheetEnd = 20;
 constexpr float kSheetBottom = 84;
 constexpr float kSheetTallBottom = 98;
-constexpr float kTelevisionBar = 1.5F;
 constexpr float kSheetTop = 12;
 constexpr float kCompactInset = 10;
 constexpr float kPortraitInset = 8;
@@ -943,15 +942,13 @@ class SheetMenu {
     if (drawer_) {
       return {x, 0, width_, height};
     }
-    const float bar = television_ ? kTelevisionBar : 1.0F;
-    const float end = kSheetEnd * bar;
     const bool compact_sheet = compact_ || TouchLandscapeSheet();
-    const float rest = compact_sheet ? kCompactInset : BottomOffset() * bar;
+    const float rest = compact_sheet ? kCompactInset : BottomOffset();
     const float room =
         height - rest - (compact_sheet ? kCompactInset : kSheetTop);
     const float tall = std::min(content, std::max(0.0F, room));
-    return {mirrored_ ? end : width - end - width_, height - rest - tall,
-            width_, tall};
+    return {mirrored_ ? kSheetEnd : width - kSheetEnd - width_,
+            height - rest - tall, width_, tall};
   }
 
   [[nodiscard]] float ScrollFor(float content, float view) const {

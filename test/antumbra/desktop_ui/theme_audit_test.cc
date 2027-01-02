@@ -185,8 +185,10 @@ class ThemeAuditTest : public ::testing::Test {
     style_ = *style;
   }
 
-  void Enter(const State& state, Locale locale, float width = 640) {
+  void Enter(const State& state, Locale locale, float width = 640,
+             umbra::ui::Layout mode = umbra::ui::Layout::kDesktop) {
     umbra::ui::UiConfig config;
+    config.layout = mode;
     config.rtl = locale == Locale::kPseudoMirrored;
     config.theme_layout = theme_.layout;
     config.viewport_controls = ViewportControlsFor(Size{width, 0}, false);
@@ -766,6 +768,31 @@ TEST_F(ThemeAuditTest, SheetsAndDrawersMatchCompactSettingsGeometry) {
       if (lowered) {
         EXPECT_GE(touch.menu->panel.y, 10);
       }
+    }
+  }
+}
+
+TEST_F(ThemeAuditTest, TelevisionSheetUsesTheDesignedInsets) {
+  constexpr Size viewport{1920, 1080};
+  for (const auto& [audited, bottom] :
+       {std::pair{Audited{.theme = "cat.lux.theme.lantern", .layout = "inline"},
+                  84.0F},
+        std::pair{Audited{.theme = "cat.lux.theme.opal", .layout = "two_rows"},
+                  98.0F}}) {
+    SCOPED_TRACE(audited.theme);
+    Open(audited);
+    for (const Locale locale : {Locale::kEnglish, Locale::kPseudoMirrored}) {
+      Enter(kStates.front(), locale, viewport.width, umbra::ui::Layout::kTv);
+      harness_->Send(umbra::ui::Activate{.id = ControlId::kSettings});
+      const Layout layout = Place(viewport);
+      ASSERT_TRUE(layout.menu);
+      const Rect panel = layout.menu->panel;
+      EXPECT_EQ(panel.width, 424);
+      EXPECT_EQ(viewport.height - panel.Bottom(), bottom);
+      EXPECT_EQ(locale == Locale::kPseudoMirrored
+                    ? panel.x
+                    : viewport.width - panel.Right(),
+                20);
     }
   }
 }

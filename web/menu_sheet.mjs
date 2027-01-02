@@ -1,7 +1,6 @@
 const SHEET_BOTTOM = Object.freeze({ usual: 84, tall: 98 });
 const SHEET_END = 20;
 const SHEET_TOUCH_LANDSCAPE_WIDTH = 800;
-const TV_BAR = 1.5;
 const INLINE_CHOICES = 2;
 const PAGED_SECTIONS = new Set(["audio", "captions"]);
 const PAIRS = Object.freeze([["picture", "codec"], ["audio", "captions"]]);
@@ -552,11 +551,10 @@ export function applySheetMenu(menu, style, context) {
     narrow: context.narrow, mirrored: context.mirrored,
   };
   for (const [name, applies] of Object.entries(flags)) menu.toggleAttribute(`data-${name}`, applies);
-  const bar = context.tv ? TV_BAR : 1;
   const bottom = context.rows >= 2 && !context.fixedLive ? SHEET_BOTTOM.tall : SHEET_BOTTOM.usual;
   for (const [name, value] of Object.entries(SHEET_VALUES)) menu.style.setProperty(`--sheet-${name}`, value);
-  menu.style.setProperty("--menu-rest", `${bottom * bar}px`);
-  menu.style.setProperty("--menu-end", `${SHEET_END * bar}px`);
+  menu.style.setProperty("--menu-rest", `${bottom}px`);
+  menu.style.setProperty("--menu-end", `${SHEET_END}px`);
 }
 
 export function clearSheetMenu(menu) {

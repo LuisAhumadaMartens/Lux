@@ -131,9 +131,9 @@ In landscape below 480 pixels, the drawer fills the player, as does the sheet wi
 sheet starts at the top and leaves 20 pixels at the bottom. From 480 to under 800 pixels wide, the landscape touchscreen sheet leaves
 10 pixels at the bottom and at least 10 pixels at the top. The bar hides while the sheet is open at these touch sizes.
 The full-width Close button is 8 pixels from the top and 10 pixels from the trailing edge.
-A television keeps the desktop sizes, fills the focused choice
-with white and moves the sheet 1.5 times as far from the edges, clear of its larger bar. The UI machine
-moves the highlight (`umbra/ui/flat_menu.h`), and a pick sends `MENU_PICK`
+On a television, the sheet rests 20 pixels from the trailing edge and 84 pixels from the bottom.
+The bottom inset is 98 pixels for a two-row bar with a seekable timeline. The focused choice has a white fill.
+The UI machine moves the highlight (`umbra/ui/flat_menu.h`), and a pick sends `MENU_PICK`
 with the section above the low 16 bits of its argument. Audio or subtitles with more than two choices open a page.
 Panels of plug-ins use the same card with one page at a time. With more contrast or less transparency the sheet is
 nearly opaque.
