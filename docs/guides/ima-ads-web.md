@@ -101,6 +101,8 @@ In linear ad mode, the player shows its ad band and keeps controls below the ad 
 act on the creative; a non-linear ad does not put the player in ad mode. The default
 `ads.ui.keyboard_shortcuts_during_ads` setting allows play, pause and mute. When a linear ad becomes skippable, the
 session can move keyboard or remote focus to IMA's Skip control and returns focus when the ad ends or is skipped.
+The session uses [`AdsManager.focus()`](https://developers.google.com/interactive-media-ads/docs/sdks/html5/client-side/reference/interface/google.ima.AdsManager#google.ima.AdsManager.focus)
+to request that focus move.
 `session.focusAd()` requests focus during a break and returns `false` when there is no break to focus. Enter and Space
 activate IMA's focused Skip button; Escape does not skip the ad. On the TV layout, Up can return focus to Skip.
 

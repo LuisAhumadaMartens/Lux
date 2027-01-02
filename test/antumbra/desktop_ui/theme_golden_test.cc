@@ -1177,16 +1177,22 @@ TEST_P(ThemeMatrixTest, ALostConnectionFollowsTheMenuStyle) {
     std::string theme;
     int width = 0;
     int height = 0;
+    bool show_notice = true;
   };
-  const std::array<Picture, 6> pictures = {
-      {{.theme = "lumen", .width = 960, .height = 540},
-       {.theme = "lumen", .width = 390, .height = 693},
-       {.theme = "lantern", .width = 600, .height = 338},
-       {.theme = "lantern", .width = 400, .height = 225},
-       {.theme = "comet", .width = 960, .height = 540},
-       {.theme = "beam", .width = 330, .height = 186}}};
+  const std::array<Picture, 8> pictures = {
+      {{.theme = "lumen", .width = 960, .height = 540, .show_notice = true},
+       {.theme = "lumen", .width = 390, .height = 693, .show_notice = true},
+       {.theme = "lantern", .width = 960, .height = 540, .show_notice = false},
+       {.theme = "lantern", .width = 600, .height = 338, .show_notice = true},
+       {.theme = "lantern", .width = 400, .height = 225, .show_notice = true},
+       {.theme = "lantern", .width = 390, .height = 693, .show_notice = false},
+       {.theme = "comet", .width = 960, .height = 540, .show_notice = true},
+       {.theme = "beam", .width = 330, .height = 186, .show_notice = true}}};
   for (const Picture& picture : pictures) {
     for (const bool waiting : {true, false}) {
+      if (!waiting && !picture.show_notice) {
+        continue;
+      }
       const std::string name =
           std::string(waiting ? "reconnecting_" : "connection_lost_") +
           picture.theme + "_" + std::to_string(picture.width);

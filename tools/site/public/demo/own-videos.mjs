@@ -1,10 +1,9 @@
+import { WEBSITE_ICONS } from "../generated/icons/icons.mjs";
 import { sourceKind } from "./state.mjs";
 
 const key = "lux.videos";
 const most = 12;
 const plain = /^(?:master|index|main|manifest|playlist|stream|video)\.\w+$/i;
-const play = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.6-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5Z"/></svg>';
-const bin = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 7h15M10 11v5.5M14 11v5.5M6.5 7l.8 11.2a2 2 0 0 0 2 1.8h5.4a2 2 0 0 0 2-1.8L17.5 7M9 7V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5V7"/></svg>';
 
 export function titleOf(address) {
   const url = new URL(address);
@@ -61,7 +60,7 @@ export function ownVideos({ list, section, player, storage, text, open }) {
     button.className = "film-play";
     button.dataset.url = video.url;
     button.setAttribute("aria-label", text("Play")+" "+titleOf(video.url));
-    button.innerHTML = play;
+    button.innerHTML = WEBSITE_ICONS.film;
     showPicture(button, video.picture);
     line.className = "film-line";
     name.className = "film-name";
@@ -75,7 +74,7 @@ export function ownVideos({ list, section, player, storage, text, open }) {
       name.append(badge);
     }
     remove.className = "bin";
-    remove.innerHTML = bin;
+    remove.innerHTML = WEBSITE_ICONS.remove;
     remove.title = text("Remove")+" "+titleOf(video.url);
     remove.setAttribute("aria-label", remove.title);
     button.addEventListener("click", () => open(video));

@@ -138,7 +138,7 @@ belongs in the SDK.
 | `tools/site/scripts/demo.browser.test.mjs` | Pages workflow, and the WebAssembly CI job with the built engine | The page in headless Chromium on desktop, iPhone and Android phone profiles, with a fake player and, in CI, the real bindings, including every official theme through the switcher during playback |
 | `tools/site/scripts/website-policy.browser.test.mjs` | Pages workflow, on the assembled site | Every policed page loads without a policy violation; documentation search, the playground's engine and theme checker, the compressed font and the guide search field |
 | `tools/site/demo/check-presets.mjs` | Daily `demo-smoke.yml` schedule | Every preset answers a ranged cross-origin request with the expected kind of content |
-| `tools/site/demo/smoke.mjs` | Daily schedule and after every Pages deployment | The deployed page opens on all three profiles, fails when the engine is missing (`--require-engine`) and plays the open-codec WebM preset |
+| `tools/site/demo/smoke.mjs` | Daily schedule and after every Pages deployment | The deployed page opens on all three profiles, fails when the engine is missing (`--require-engine`) and plays the Golden Gate preset |
 
 ## Content security policies
 
