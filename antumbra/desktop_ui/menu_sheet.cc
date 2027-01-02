@@ -19,6 +19,7 @@
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/layout.h"
 #include "lux/desktop_ui/menu_motion.h"
+#include "lux/desktop_ui/menu_values.h"
 #include "lux/desktop_ui/player_widths.h"
 #include "lux/desktop_ui/strings.h"
 #include "lux/desktop_ui/structure.h"
@@ -278,6 +279,16 @@ class SheetMenu {
     return input_->catalogue->Resolve(node.label_key, node.label_args);
   }
 
+  [[nodiscard]] std::string Answer(const MenuNode& node) const {
+    if (node.answer == umbra::ui::MenuAnswerState::kCorrect) {
+      return input_->catalogue->Resolve("menu.plugin.correct", {});
+    }
+    if (node.answer == umbra::ui::MenuAnswerState::kWrong) {
+      return input_->catalogue->Resolve("menu.plugin.wrong", {});
+    }
+    return {};
+  }
+
   [[nodiscard]] std::string ChoiceLabel(const MenuNode& node,
                                         const MenuNode& section) const {
     if (section.id == kQualitySection && node.id != kAutomaticItem &&
@@ -310,6 +321,8 @@ class SheetMenu {
     row.section = where.section;
     row.shape = shape;
     row.selected = node.selected && node.kind == MenuItemKind::kChoice;
+    row.action = node.action;
+    row.disabled = node.disabled;
     row.highlighted = Highlighted(where);
     return row;
   }
@@ -318,13 +331,28 @@ class SheetMenu {
     menu_.plates.push_back({.box = box, .radius = radius, .alpha = alpha});
   }
 
-  void Label(std::string text, float x, float width) {
+  void Label(std::string text, float x, float width, bool emphasis = false) {
     TextBlock block = Text(std::move(text), kLabelFont);
     Fit(block, width);
     const float height = kLabelFont * kLineHeight;
     Set(block, x, y_, height);
-    menu_.texts.push_back({.text = std::move(block), .alpha = kLabelOpacity});
+    menu_.texts.push_back({.text = std::move(block),
+                           .alpha = kLabelOpacity,
+                           .emphasis = emphasis});
     y_ += height + kLabelGap;
+  }
+
+  void Paragraph(std::string_view text, float x, float width) {
+    const float height = kLabelFont * kLineHeight;
+    for (auto& line : WrapText(*input_->shaper, input_->catalogue->Direction(),
+                               text, kLabelFont, width)) {
+      TextBlock block = Text(std::move(line), kLabelFont);
+      Fit(block, width);
+      Set(block, x, y_, height);
+      menu_.texts.push_back({.text = std::move(block), .alpha = kLabelOpacity});
+      y_ += height;
+    }
+    y_ += kLabelGap;
   }
 
   [[nodiscard]] std::string SectionTitle(const MenuNode& section) const {
@@ -778,6 +806,10 @@ class SheetMenu {
                                            (2 * kTagPaddingX) + kRowContentGap;
     Fit(row.label, room - tagged);
     Set(row.label, box.x + lead, box.y, box.height);
+    if (row.action) {
+      Set(row.label, box.Centre().x - (WidthOf(row.label) / 2), box.y,
+          box.height);
+    }
     if (!tag.empty()) {
       Tag(row, std::move(tag),
           box.x + lead + WidthOf(row.label) + kRowContentGap);
@@ -883,6 +915,13 @@ class SheetMenu {
     Set(header.label, pad_x_ + lead, y_, height);
     menu_.rows.push_back(std::move(header));
     y_ += height + (drawer_ ? 0.0F : 4.0F);
+    if (!page.body.empty()) {
+      Paragraph(page.body, pad_x_, Content());
+    }
+    if (page.percentage.has_value()) {
+      Label(MenuPercent(*input_->catalogue, *page.percentage), pad_x_,
+            Content(), true);
+    }
     const bool stacked = drawer_ || portrait_;
     const std::size_t columns = stacked ? 1 : 2;
     const float gap = kPageColumnGap;
@@ -897,11 +936,13 @@ class SheetMenu {
       row.shape = MenuRowShape::kRow;
       row.selected = node.selected && (node.kind == MenuItemKind::kChoice ||
                                        node.kind == MenuItemKind::kToggle);
+      row.action = node.action;
+      row.disabled = node.disabled;
       row.highlighted = index == view_model_->menu.highlighted;
       Item(std::move(row),
            {pad_x_ + (static_cast<float>(column) * (width + gap)), y_, width,
             RowHeight()},
-           Resolved(node), "", "");
+           Resolved(node), Answer(node), "");
       if (column == columns - 1 || index + 1 == page.children.size()) {
         y_ += RowHeight() + gap;
       }
@@ -1081,9 +1122,16 @@ float Radius(const MenuRowLayout& row, float scale) {
 void PaintFill(DrawList& list, const MenuRowLayout& row, const Painting& paint,
                bool hovered, bool focused) {
   const float radius = Radius(row, paint.look->scale);
-  const float alpha = paint.alpha;
+  const float alpha = paint.alpha * (row.disabled ? 0.45F : 1.0F);
   if (focused && paint.look->television) {
     list.FillRoundedRect(row.hit, radius, Scaled(kInk, alpha));
+    return;
+  }
+  if (row.action) {
+    list.FillRoundedRect(row.hit, radius,
+                         Scaled(paint.style->accent, alpha * 0.16F));
+    list.StrokeRoundedRect(row.hit, radius, 1,
+                           Scaled(paint.style->accent, alpha));
     return;
   }
   switch (row.shape) {
@@ -1121,7 +1169,7 @@ void PaintRow(DrawList& list, const MenuRowLayout& row, const Painting& paint,
   const bool television =
       paint.look->television ||
       (paint.interaction->fill_focus && paint.interaction->keyboard);
-  const float alpha = paint.alpha;
+  const float alpha = paint.alpha * (row.disabled ? 0.45F : 1.0F);
   const float scale = paint.look->scale;
   const bool grows =
       television && focused &&
@@ -1190,7 +1238,9 @@ void PaintContent(DrawList& list, const MenuLayout& menu, const Painting& paint,
                          Scaled(kInk, paint.alpha * plate.alpha));
   }
   for (const MenuText& text : menu.texts) {
-    PaintBlock(list, text.text, Scaled(kInk, paint.alpha * text.alpha));
+    PaintBlock(list, text.text,
+               Scaled(text.emphasis ? paint.style->accent : kInk,
+                      paint.alpha * text.alpha));
   }
   if (menu.title) {
     PaintBlock(list, *menu.title, Scaled(kInk, paint.alpha), true);

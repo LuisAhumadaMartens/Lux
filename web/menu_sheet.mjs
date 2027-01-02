@@ -660,17 +660,39 @@ export function sheetContent(root, commands, { style, element, icon, label, text
   return blocks;
 }
 
-export function sheetPageContent(node, { element, icon, label }) {
+export function sheetPageContent(node, { element, icon, label, text }) {
   return [element("li", { role: "presentation" }, [element("ul", { role: "group", class: "menu-page menu-rows", "aria-label": label(node) },
     node.children.map((child, index) => {
       const submenu = child.kind === "submenu";
-      return element("li", {
-        role: submenu ? "menuitem" : child.kind === "toggle" ? "menuitemcheckbox" : "menuitemradio",
+      const action = child.action === true;
+      const answer = child.answer === undefined ? [] : [
+        element("span", {
+          class: "menu-answer", "data-answer": child.answer,
+          text: text(`menu.plugin.${child.answer}`),
+        }),
+      ];
+      const properties = {
+        role: submenu || action ? "menuitem" : child.kind === "toggle" ? "menuitemcheckbox" : "menuitemradio",
         tabindex: "-1", "data-index": String(index),
-        ...(submenu ? { "aria-haspopup": "menu" } : { "aria-checked": String(child.selected) }),
+      };
+      if (submenu) {
+        properties["aria-haspopup"] = "menu";
+      } else if (!action) {
+        properties["aria-checked"] = String(child.selected);
+      }
+      if (child.disabled) {
+        properties["aria-disabled"] = "true";
+      }
+      if (child.answer !== undefined) {
+        properties["aria-label"] = `${label(child)}, ${text(`menu.plugin.${child.answer}`)}`;
+      }
+      return element("li", {
+        ...properties,
+        ...(action ? { "data-action": "" } : {}),
       }, [
         element("span", { class: "menu-check", "aria-hidden": "true" }, child.selected ? [icon("icon.check")] : []),
         element("span", { class: "menu-label", text: label(child) }),
+        ...answer,
       ]);
     }))])];
 }

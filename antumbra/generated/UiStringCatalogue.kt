@@ -73,6 +73,8 @@ internal object UiStringCatalogue {
     "menu.codec" to mapOf("en" to "Codec", "es" to "Códec", "ca" to "Còdec", "ru" to "Кодек", "en-XA" to "[Çódéç ~~~]", "ar-XB" to "[Codec]"),
     "menu.literal" to mapOf("en" to "{text}", "es" to "{text}", "ca" to "{text}", "ru" to "{text}", "en-XA" to "[{text} ~~~]", "ar-XB" to "[{text}]"),
     "menu.picture" to mapOf("en" to "Picture", "es" to "Imagen", "ca" to "Imatge", "ru" to "Изображение", "en-XA" to "[Píçtúré ~~~]", "ar-XB" to "[Picture]"),
+    "menu.plugin.correct" to mapOf("en" to "Correct", "es" to "Correcta", "ca" to "Correcta", "ru" to "Верно", "en-XA" to "[Çórréçt ~~~]", "ar-XB" to "[Correct]"),
+    "menu.plugin.wrong" to mapOf("en" to "Incorrect", "es" to "Incorrecta", "ca" to "Incorrecta", "ru" to "Неверно", "en-XA" to "[Íñçórréçt ~~~]", "ar-XB" to "[Incorrect]"),
     "menu.quality" to mapOf("en" to "Quality", "es" to "Calidad", "ca" to "Qualitat", "ru" to "Качество", "en-XA" to "[Qúálítý ~~~]", "ar-XB" to "[Quality]"),
     "menu.quality.auto" to mapOf("en" to "Auto", "es" to "Auto", "ca" to "Auto", "ru" to "Авто", "en-XA" to "[Áútó ~~~]", "ar-XB" to "[Auto]"),
     "menu.quality.auto_now" to mapOf("en" to "Auto, {value}", "es" to "Auto, {value}", "ca" to "Auto, {value}", "ru" to "Авто, {value}", "en-XA" to "[Áútó, {value} ~~~]", "ar-XB" to "[Auto, {value}]"),

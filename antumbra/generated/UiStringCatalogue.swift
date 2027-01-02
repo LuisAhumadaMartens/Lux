@@ -71,6 +71,8 @@ public enum UiStringCatalogue {
     "menu.codec": ["en": "Codec", "es": "Códec", "ca": "Còdec", "ru": "Кодек", "en-XA": "[Çódéç ~~~]", "ar-XB": "[Codec]"],
     "menu.literal": ["en": "{text}", "es": "{text}", "ca": "{text}", "ru": "{text}", "en-XA": "[{text} ~~~]", "ar-XB": "[{text}]"],
     "menu.picture": ["en": "Picture", "es": "Imagen", "ca": "Imatge", "ru": "Изображение", "en-XA": "[Píçtúré ~~~]", "ar-XB": "[Picture]"],
+    "menu.plugin.correct": ["en": "Correct", "es": "Correcta", "ca": "Correcta", "ru": "Верно", "en-XA": "[Çórréçt ~~~]", "ar-XB": "[Correct]"],
+    "menu.plugin.wrong": ["en": "Incorrect", "es": "Incorrecta", "ca": "Incorrecta", "ru": "Неверно", "en-XA": "[Íñçórréçt ~~~]", "ar-XB": "[Incorrect]"],
     "menu.quality": ["en": "Quality", "es": "Calidad", "ca": "Qualitat", "ru": "Качество", "en-XA": "[Qúálítý ~~~]", "ar-XB": "[Quality]"],
     "menu.quality.auto": ["en": "Auto", "es": "Auto", "ca": "Auto", "ru": "Авто", "en-XA": "[Áútó ~~~]", "ar-XB": "[Auto]"],
     "menu.quality.auto_now": ["en": "Auto, {value}", "es": "Auto, {value}", "ca": "Auto, {value}", "ru": "Авто, {value}", "en-XA": "[Áútó, {value} ~~~]", "ar-XB": "[Auto, {value}]"],

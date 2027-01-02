@@ -70,6 +70,8 @@
   <string name="menu_codec" formatted="false">Codec</string>
   <string name="menu_literal" formatted="false">{text}</string>
   <string name="menu_picture" formatted="false">Picture</string>
+  <string name="menu_plugin_correct" formatted="false">Correct</string>
+  <string name="menu_plugin_wrong" formatted="false">Incorrect</string>
   <string name="menu_quality" formatted="false">Quality</string>
   <string name="menu_quality_auto" formatted="false">Auto</string>
   <string name="menu_quality_auto_now" formatted="false">Auto, {value}</string>

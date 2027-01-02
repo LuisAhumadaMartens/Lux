@@ -205,6 +205,8 @@ struct MenuRowLayout {
   std::int32_t section = -1;
   MenuRowShape shape = MenuRowShape::kRow;
   bool command = false;
+  bool action = false;
+  bool disabled = false;
   bool header = false;
   bool category = false;
   bool selected = false;
@@ -233,6 +235,7 @@ struct MenuPlate {
 struct MenuText {
   TextBlock text;
   float alpha = 1;
+  bool emphasis = false;
 };
 
 struct MenuPanelLook {
