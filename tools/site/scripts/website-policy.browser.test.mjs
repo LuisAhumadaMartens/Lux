@@ -969,7 +969,7 @@ test("the homepage show moves through its steps without moving the page", { skip
   }
 });
 
-test("the homepage show gives way to the visitor, goes on ten seconds later and can be paused", { skip: skip || !withDemoEngine, timeout: 60_000 }, async () => {
+test("the homepage show gives way to the visitor, goes on five seconds later and can be paused", { skip: skip || !withDemoEngine, timeout: 60_000 }, async () => {
   const { context, page, violations, errors } = await watched();
   const theme = () => page.locator("#show-player").evaluate((element) => element.player.getSetting("ui.theme.id"));
   try {
@@ -981,12 +981,16 @@ test("the homepage show gives way to the visitor, goes on ten seconds later and 
     await page.locator('#show input[value="laser"]').check();
     const taken = Date.now();
     await untilShow(page, { state: "yours" }, 2000);
-    await page.waitForTimeout(6000);
+    await page.waitForTimeout(2000);
     assert.equal(await theme(), "cat.lux.theme.laser");
     assert.equal(await showIs(page, { state: "yours" }), true);
-    assert.match((await page.locator("#show-pause").textContent()).replace(/\s+/g, " ").trim(), /^Continue the tour ?[2-5] s$/);
-    await untilShow(page, { state: "showing" }, 12_000);
-    assert.ok(Date.now() - taken >= 9500);
+    assert.match((await page.locator("#show-pause").textContent()).replace(/\s+/g, " ").trim(), /^Continue the tour ?[1-4] s$/);
+    const ring = () => page.locator("#show-pause .left").evaluate((circle) => getComputedStyle(circle).opacity);
+    assert.equal(await ring(), "1");
+    await untilShow(page, { state: "showing" }, 8000);
+    assert.ok(Date.now() - taken >= 4500);
+    await page.waitForTimeout(500);
+    assert.equal(await ring(), "0");
     const pause = page.locator("#show-pause");
     await pause.press("Enter");
     assert.equal((await pause.textContent()).trim(), "Play the tour");
@@ -1083,13 +1087,23 @@ test("the screen changes its shape without a jump between two devices", { skip, 
       return stops.filter((stop, i) => i && stop.dataset.device !== stops[i - 1].dataset.device).map((stop) => top + stop.offsetTop - stops[0].offsetTop);
     });
     assert.equal(edges.length, 4);
+    const read = () => page.evaluate(() => [".body", ".film", ".foot"].flatMap((name) => {
+      const { x, y, width, height } = document.querySelector(name).getBoundingClientRect();
+      return [x, y, width, height];
+    }));
     const shape = async (y) => {
-      await page.evaluate((to) => scrollTo({ top: to, behavior: "instant" }), y);
-      await page.waitForTimeout(900);
-      return page.evaluate(() => [".body", ".film", ".foot"].flatMap((name) => {
-        const { x, y, width, height } = document.querySelector(name).getBoundingClientRect();
-        return [x, y, width, height];
-      }));
+      await page.evaluate((to) => new Promise((resolve) => {
+        scrollTo({ top: to, behavior: "instant" });
+        requestAnimationFrame(() => requestAnimationFrame(resolve));
+      }), y);
+      let last = await read();
+      for (let same = 0; same < 4;) {
+        await page.waitForTimeout(120);
+        const next = await read();
+        same = next.every((value, i) => value === last[i]) ? same + 1 : 0;
+        last = next;
+      }
+      return last;
     };
     for (const edge of edges) {
       const before = await shape(edge - 2);

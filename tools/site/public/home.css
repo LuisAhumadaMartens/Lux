@@ -235,10 +235,11 @@ h1 em{display:block;width:fit-content;max-width:100%;margin-inline:auto;padding:
 .show-side .words label{padding-inline:11px}
 .show-state{margin:16px 0 0}
 #show-pause{display:flex;align-items:center;gap:12px;padding:4px 10px 4px 0;color:var(--muted);font-size:15px;font-weight:550;transition:color .25s}
-#show-pause:hover,[data-state=yours] #show-pause{color:var(--fg)}
+#show-pause:hover{color:var(--fg)}
 #show-pause svg{flex:none;width:44px;height:44px;stroke-width:2.6}
-#show-pause circle{fill:none;stroke-width:2;stroke:var(--edge)}
-#show-pause .left{stroke:var(--accent);stroke-dasharray:100;stroke-dashoffset:var(--spent,100);transform:rotate(-90deg);transform-origin:center;transition:stroke-dashoffset .25s linear}
+#show-pause circle{fill:none;stroke-width:2;stroke:var(--edge);opacity:0;transition:opacity .25s}
+[data-state=yours] #show-pause circle{opacity:1}
+#show-pause .left{stroke:var(--accent);stroke-dasharray:100;stroke-dashoffset:var(--spent,100);transform:rotate(-90deg);transform-origin:center;transition:stroke-dashoffset .25s linear,opacity .25s}
 #show-pause .play{fill:currentColor;stroke:none}
 #show-pause .play,.show-rest #show-pause .pause{display:none}.show-rest #show-pause .play{display:inline}
 #show-pause b{min-width:1.6em;color:var(--link);font-variant-numeric:tabular-nums}
