@@ -37,6 +37,7 @@ const LASER = "cat.lux.theme.laser";
 const DAWN = "cat.lux.theme.dawn";
 const HORIZON = "cat.lux.theme.horizon";
 const FIREFLY = "cat.lux.theme.firefly";
+const WHITE_SERIALIZATIONS = ["rgb(255, 255, 255)", "color(display-p3 1 1 1)"];
 const OFFICIAL = JSON.parse(await readFile(new URL("../../../themes/index.json", import.meta.url), "utf8")).themes
   .map(({ id }) => id);
 const slot = (name, controls) => ({ item: "slot", slot: name, grow: false, controls });
@@ -2707,11 +2708,11 @@ test("touch, mouse, keyboard and the remote each have one accessible Pause at ev
         await tab.keyboard.press("Tab");
         await pause.focus();
         assert.equal(await root.getAttribute("data-keyboard-focus"), "");
-        const focus = await pause.evaluate((button) => {
+        const focus = await pause.evaluate((button, white) => {
           const face = getComputedStyle(button.querySelector(".icon"));
-          return face.backgroundColor === "rgb(255, 255, 255)" || face.outlineStyle === "solid"
+          return white.includes(face.backgroundColor) || face.outlineStyle === "solid"
             || getComputedStyle(button).outlineStyle === "solid";
-        });
+        }, WHITE_SERIALIZATIONS);
         assert.ok(focus, `${input} focus at ${width}`);
         await activatePause(input, width, false, () => tab.keyboard.press("Enter"));
       }
@@ -2935,7 +2936,7 @@ for (const theme of OFFICIAL) {
           }
           await checkPause(television ? "TV" : "keyboard", false);
           assert.equal(await root.getAttribute("data-keyboard-focus"), "");
-          const missingFocus = await root.evaluate((node) => {
+          const missingFocus = await root.evaluate((node, white) => {
             const shadow = node.getRootNode();
             const original = shadow.activeElement;
             const buttons = [...node.querySelectorAll(":is(.controls, .region-host) button[data-control]")];
@@ -2947,13 +2948,13 @@ for (const theme of OFFICIAL) {
               const face = getComputedStyle(button.querySelector(".icon") ?? button);
               const body = getComputedStyle(button);
               if (shadow.activeElement !== button || ![face, body].some((style) =>
-                style.backgroundColor === "rgb(255, 255, 255)" || style.outlineStyle === "solid")) {
+                white.includes(style.backgroundColor) || style.outlineStyle === "solid")) {
                 missing.push(button.dataset.control);
               }
             }
             original?.focus({ preventScroll: true });
             return missing;
-          });
+          }, WHITE_SERIALIZATIONS);
           assert.deepEqual(missingFocus, [], `focus at ${width} px by ${television ? "TV" : "keyboard"}`);
           await compactMoment(tab, "loading", false);
           await checkPause(television ? "TV" : "keyboard", false, true);
