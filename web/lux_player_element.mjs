@@ -4308,7 +4308,8 @@ export class LuxPlayerElement extends HTMLElement {
       this.#volumeMousePressFromTouch = event.pointerType === "mouse" && event.isPrimary && event.button === 0
         && mute !== undefined && mute.contains(event.target)
         && this.#cursorIsElsewhere(event, this.#cursorMoves.at(-1));
-      if ((event.pointerType === "touch" && event.isPrimary) || this.#volumeMousePressFromTouch) {
+      const menuPress = this.#parts.menu.contains(event.target);
+      if (!menuPress && ((event.pointerType === "touch" && event.isPrimary) || this.#volumeMousePressFromTouch)) {
         this.#reportInput("touch");
         this.#cancelVolumeOpen();
         if (!event.target.closest?.('[data-control="play_pause"]')) {

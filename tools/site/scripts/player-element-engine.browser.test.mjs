@@ -2816,9 +2816,10 @@ test("phone touch targets stay inside the player and operate the playback contro
     await openGroup("Speed");
     const menuPanel = page.locator("lux-player [part=menu]");
     const panelBox = await menuPanel.boundingBox();
-    for (const edge of ["x", "y", "width", "height"]) {
+    for (const edge of ["x", "y", "width"]) {
       assert.ok(Math.abs(panelBox[edge] - rootBox[edge]) <= 1, JSON.stringify({ panelBox, rootBox }));
     }
+    assert.equal(rootBox.height - panelBox.height, 20, JSON.stringify({ panelBox, rootBox }));
     const fastest = menu.getByRole("menuitemradio", { name: "2×", exact: true });
     const initialBox = await fastest.boundingBox();
     const panelBottom = panelBox.y + panelBox.height;

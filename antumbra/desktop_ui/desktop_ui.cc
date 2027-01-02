@@ -565,6 +565,11 @@ void DesktopUi::ReportInputKind(const SDL_Event& event) {
     default:
       break;
   }
+  if (kind == InputKind::kTouch && layout_.menu.has_value() &&
+      event.type != SDL_EVENT_FINGER_UP &&
+      event.type != SDL_EVENT_MOUSE_BUTTON_UP) {
+    return;
+  }
   if (kind.has_value() && kind != driver_.State().input) {
     driver_.Dispatch(umbra::ui::Intent{umbra::ui::UseInput{.kind = *kind}});
   }
