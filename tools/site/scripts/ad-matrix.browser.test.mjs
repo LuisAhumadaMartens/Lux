@@ -448,7 +448,8 @@ const maskTheAd = (page, background = "rgba(0, 0, 0, 0.5)") => page.evaluate((pa
 const unmaskTheAd = (page) => page.evaluate(() => globalThis.matrix.element.shadowRoot.querySelector("#canary").remove());
 
 async function startPreroll(run) {
-  await press(run, control(run.page, "play_pause"));
+  const play = run.page.locator("lux-player").getByRole("button", { name: "Play", exact: true });
+  await press(run, play);
   await waitForAdEvent(run.page, "adstart");
   if (canaryDrill) {
     await maskTheAd(run.page);
