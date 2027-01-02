@@ -128,27 +128,53 @@ Each `events` stream receives subsequent events independently. Cancelling one st
 others. `close()` finishes all streams and releases the player; streams created after close finish
 immediately. Destruction also finishes streams. Player operations are confined to the main actor.
 
-## Public types
+## Public types and declarations
 
-| C++ type | Status | Reason |
+| C++ declaration | Status | Reason |
 |---|---|---|
+| `AdBreakInfo` | Bound | Bound as LuxAdBreak snapshots. |
+| `AdRestriction` | Bound | Bound as LuxAdRestriction values emitted by LuxPlayer.adRestrictions. |
+| `AdRestrictionKind` | Bound | Bound as LuxAdRestrictionKind. |
+| `AdTimeMapping` | Excluded | Excluded because the Swift wrapper does not expose the ad-time mapping contract. |
+| `AssCuePlacement` | Excluded | Excluded because the Swift wrapper does not expose text cues. |
+| `AudioTrack` | Bound | Bound as LuxAudioTrack values. |
+| `AudioTrackKind` | Bound | Bound as LuxMediaTrackKind for audio tracks. |
 | `BitmapCue` | Excluded | Excluded because the Swift wrapper does not expose cues. |
 | `CanPlayTypeResult` | Bound | Bound as LuxCanPlayTypeResult. |
+| `ClientSideAdBreak` | Bound | Bound as LuxClientSideAdBreak. |
+| `CueRegionMode` | Excluded | Excluded because the Swift wrapper does not expose text cues. |
+| `DrmSessionInfo` | Excluded | Excluded because Swift LuxEvent cases omit the DRM session detail carried by the C ABI. |
 | `ElementState` | Excluded | Excluded because the C ABI event payload contains only sequence, current time and duration. |
 | `EventType` | Bound | Bound as LuxEvent cases. |
 | `FastSeekSnap` | Excluded | Excluded because the C ABI does not expose a fast-seek snap configuration. |
+| `KeyStatus` | Excluded | Excluded because Swift LuxEvent cases omit the key statuses carried by the C ABI. |
+| `KeyStatusEntry` | Excluded | Excluded because Swift LuxEvent cases omit the key status entries carried by the C ABI. |
+| `KeyStatusName` | Excluded | Excluded because the C++ enum-name helper is not exposed by the C ABI. |
+| `LogLevel` | Excluded | Excluded because the C ABI does not expose C++ log records or sinks. |
+| `LogRecord` | Excluded | Excluded because the C ABI does not expose C++ log records or sinks. |
+| `LogSink` | Excluded | Excluded because the C ABI does not accept C++ log callbacks. |
 | `MediaError` | Bound | Bound as LuxMediaError; catalogue detail fields are absent from the current C ABI. |
 | `MediaErrorCode` | Bound | Bound as LuxMediaError.code. |
+| `MediaErrorCodeFor` | Excluded | Excluded because the C++ error-code helper is not exposed by the C ABI. |
 | `MetricStability` | Excluded | Excluded because the C ABI carries no stability marker; unstable values are grouped as LuxStatistics.unstableDebug. |
 | `NetworkState` | Bound | Bound as the numeric LuxPlayer.networkState value. |
 | `PlayCallback` | Excluded | Excluded because callback completion values are not exposed by the current C ABI. |
 | `PlayResult` | Excluded | Excluded because the current C ABI discards the C++ Play callback result. |
 | `PlayResultCode` | Excluded | Excluded because play completion results are not exposed by the current C ABI. |
+| `PlaybackPathKind` | Bound | Bound as LuxPlaybackPath. |
+| `PlaybackPathReason` | Bound | Bound as LuxPlaybackPathReason. |
+| `Player` | Bound | Bound as LuxPlayer. |
 | `PlayerOptions` | Excluded | Excluded because the C ABI owns task-runner configuration and does not accept C++ callbacks. |
 | `Preload` | Bound | Bound as LuxPreload. |
 | `ReadyState` | Bound | Bound as the numeric LuxPlayer.readyState value. |
+| `RenditionCapReason` | Bound | Bound as LuxRenditionCapReason. |
+| `ServerGuidedAdBreak` | Bound | Bound as LuxServerGuidedAdBreak. |
+| `SettingValue` | Bound | Bound through LuxSettingKey<Value> and the LuxPlayer setting accessors. |
+| `Settings` | Bound | Bound as the generated LuxSettings keys and LuxPlayer setting accessors. |
+| `SharedBitmapCue` | Excluded | Excluded because the Swift wrapper does not expose text cues. |
 | `Statistic` | Bound | Bound as optional values. |
 | `StatisticsSnapshot` | Bound | Bound as LuxStatistics. |
+| `StitchedAdBreak` | Bound | Bound as LuxStitchedAdBreak. |
 | `StyledTextRun` | Excluded | Excluded because the Swift wrapper does not expose cues. |
 | `Subscription` | Excluded | Excluded because Swift AsyncStream owns event observation lifetime. |
 | `TextCue` | Excluded | Excluded because the Swift wrapper does not expose cues. |
@@ -163,16 +189,28 @@ immediately. Destruction also finishes streams. Player operations are confined t
 | `TextTrackMode` | Bound | Bound as LuxTextTrackMode. |
 | `TimeRange` | Bound | Bound as LuxTimeRange. |
 | `TimeRanges` | Bound | Bound as arrays of LuxTimeRange values. |
+| `TimedMetadata` | Bound | Bound as LuxTimedMetadata values emitted by LuxPlayer.timedMetadata. |
+| `TimedMetadataKind` | Bound | Bound as LuxTimedMetadataKind. |
+| `TraceCategory` | Excluded | Excluded because the C ABI does not expose C++ trace records or sinks. |
+| `TracePhase` | Excluded | Excluded because the C ABI does not expose C++ trace records or sinks. |
+| `TraceRecord` | Excluded | Excluded because the C ABI does not expose C++ trace records or sinks. |
+| `TraceSink` | Excluded | Excluded because the C ABI does not accept C++ trace callbacks. |
 | `UnstableDebugStatistics` | Bound | Bound as LuxDebugStatistics with the members the C ABI carries: display, caps, playback path and audio underruns. |
+| `VideoCodecFamily` | Bound | Bound as LuxVideoCodecFamily. |
+| `VideoDynamicRange` | Bound | Bound as LuxVideoDynamicRange. |
+| `VideoOutputResult` | Excluded | Excluded because LuxPlayer.setVideoOutput reports C ABI status as LuxError instead of exposing this C++ result. |
+| `VideoTrack` | Bound | Bound as LuxVideoTrack values. |
+| `VideoTrackKind` | Bound | Bound as LuxMediaTrackKind for video tracks. |
+| `kMaxPendingTimedMetadata` | Excluded | Excluded because it is an internal timed-metadata queue limit. |
 
 Event payload members other than sequence, current time and duration are excluded because the current C
 event struct does not carry them. This includes `ErrorEvent.error` and `WarningEvent.detail`.
 
-## Settings and Penumbra registration
+## Settings and Penumbra factory
 
 Settings get and set are bound through `lux_settings_get` and `lux_settings_set`. The app layer and the user reset
 are bound through `lux_settings_set_app` and `lux_settings_reset_user`. `LuxSettings`, generated from the
 settings schema, adds a typed key for each setting that applies to iOS, iPadOS or tvOS.
-Penumbra registration is excluded: the current C ABI creates the reference player with an unavailable
-factory, and no Apple port registration entry point exists in the dependency branch. The Swift wrapper
-exposes player creation and reports unsupported operations through `LuxError.unsupported`.
+`lux_player_create` uses the linked Penumbra default-port factory. The Apple XCFramework links
+`libpenumbra_apple_port.a`, so Swift needs no separate port registration entry point. The wrapper
+reports unsupported operations through `LuxError.unsupported`.

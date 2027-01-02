@@ -1,3 +1,5 @@
+@import "../../public/select-menu.css";
+
 .sl-markdown-content svg[id^='mermaid-'] {
   display: block;
   max-width: 100%;
@@ -17,39 +19,9 @@ starlight-theme-select label {
 }
 
 #select-menu {
-  position: fixed;
-  inset: auto;
-  margin: 0;
-  min-width: 148px;
-  padding: 5px;
-  border: 1px solid var(--sl-color-hairline);
-  border-radius: 14px;
-  background: var(--sl-color-bg-nav);
-  color: var(--sl-color-white);
-  box-shadow: 0 10px 26px #050d2826;
-}
-
-#select-menu button {
-  display: block;
-  width: 100%;
-  padding: 9px 15px;
-  border: 0;
-  border-radius: 9px;
-  outline: none;
-  background: none;
-  color: inherit;
-  font: inherit;
-  font-size: 14px;
-  text-align: start;
-  cursor: pointer;
-}
-
-#select-menu [aria-selected='true'] {
-  color: var(--sl-color-text-accent);
-  font-weight: 600;
-}
-
-#select-menu button:focus {
-  background: #005ae0;
-  color: #fff;
+  --select-menu-border: var(--sl-color-hairline);
+  --select-menu-background: var(--sl-color-bg-nav);
+  --select-menu-text: var(--sl-color-white);
+  --select-menu-selected: var(--sl-color-text-accent);
+  --select-menu-focus: #005ae0;
 }

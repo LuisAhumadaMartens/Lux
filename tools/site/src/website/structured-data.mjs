@@ -22,7 +22,7 @@ export function homeData(lang, description) {
 export function guideData({ lang, title, description, path }) {
   const t = translator(lang);
   const root = localeRoot(lang);
-  const crumbs = [["Lux", root], [t("Docs"), root + "guides/start/"], [title, root + path]];
+  const crumbs = [["Lux", root], [t("docs"), root + "guides/start/"], [title, root + path]];
   return [
     { "@type": "TechArticle", headline: title, description, url: address(root + path), inLanguage: languages.find(item => item.id === lang).tag, author, isPartOf: { "@id": site } },
     { "@type": "BreadcrumbList", itemListElement: crumbs.map(([name, href], i) => ({ "@type": "ListItem", position: i + 1, name, item: address(href) })) }

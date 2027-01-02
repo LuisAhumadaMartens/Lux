@@ -298,18 +298,6 @@ dialog[open] {
   background: var(--lux-color-surface-base);
   overflow: hidden;
 }
-dialog[open] > slot[name="fullscreen"]::slotted(.root:not([data-turned])) {
-  position: absolute !important;
-  inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left) !important;
-  width: auto !important;
-  height: auto !important;
-}
-dialog[open] > slot[name="fullscreen"]::slotted(.root[data-turned]) {
-  left: calc(50% + (env(safe-area-inset-left) - env(safe-area-inset-right)) / 2) !important;
-  top: calc(50% + (env(safe-area-inset-top) - env(safe-area-inset-bottom)) / 2) !important;
-  width: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)) !important;
-  height: calc(100vw - env(safe-area-inset-left) - env(safe-area-inset-right)) !important;
-}
 dialog::backdrop {
   background: var(--lux-color-surface-base);
 }
@@ -366,15 +354,18 @@ const STYLE = `
   rotate: 90deg;
 }
 .frame[data-fullscreen="pseudo"] .root[data-turned] {
-  height: 100vw;
+  left: calc(50% + (env(safe-area-inset-left) - env(safe-area-inset-right)) / 2);
+  top: calc(50% + (env(safe-area-inset-top) - env(safe-area-inset-bottom)) / 2);
+  width: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  height: calc(100dvw - env(safe-area-inset-left) - env(safe-area-inset-right));
 }
-.root[data-turned] :is(.controls, .captions) {
+.frame:not([data-fullscreen="pseudo"]) .root[data-turned] :is(.controls, .captions) {
   margin-bottom: env(safe-area-inset-left);
 }
-.root[data-turned] :is(.controls, .stats) {
+.frame:not([data-fullscreen="pseudo"]) .root[data-turned] :is(.controls, .stats) {
   margin-left: env(safe-area-inset-top);
 }
-.root[data-turned] :is(.controls, .menu) {
+.frame:not([data-fullscreen="pseudo"]) .root[data-turned] :is(.controls, .menu) {
   margin-right: env(safe-area-inset-bottom);
 }
 .rotate-hint {
@@ -1775,7 +1766,7 @@ input.volume {
   margin-inline: 0;
   gap: var(--lux-spacing-tight);
 }
-.root[data-control-spacing]:not([data-ad]) .controls .row .time {
+.root[data-control-spacing]:not([data-ad]) .controls .row :is(.time, .live-clock-separator) {
   flex: none;
   min-width: 0;
   min-height: 0;
@@ -1783,6 +1774,15 @@ input.volume {
   font-size: var(--control-text, inherit);
   line-height: 1.35;
   white-space: nowrap;
+}
+.live-clock-separator {
+  margin-inline: calc(-1 * var(--control-gap));
+  pointer-events: none;
+}
+.live-clock-separator::before {
+  content: attr(data-mark) / "";
+  color: var(--lux-player-live-clock-separator);
+  margin: 0 var(--lux-player-live-clock-separator_margin, var(--control-time-across));
 }
 .root[data-live-time][data-control-spacing] .controls .row:has(> [data-slot="live_clock"]) > .time:not([part~="time-secondary"]) {
   min-width: var(--split-live-clock-width);
@@ -2535,6 +2535,7 @@ export class LuxPlayerElement extends HTMLElement {
   #lastActivity = Number.NEGATIVE_INFINITY;
   #frame = null;
   #presentationController = null;
+  #presentation = "inline";
   #layoutObserver = null;
   #fitFrame = null;
   #captionsResized = false;
@@ -2560,7 +2561,7 @@ export class LuxPlayerElement extends HTMLElement {
   #timeObserver = null;
   #timeFrame = null;
   #themeLayout = null;
-  #themeSheet = null;
+  #emptyThemeSheet = null;
   #themeSheetCache = new Map();
   #themeFonts = new ThemeFonts();
   #inheritedFontProbe = null;
@@ -2771,6 +2772,10 @@ export class LuxPlayerElement extends HTMLElement {
 
   get fullscreenMode() {
     return this.#presentationController.fullscreenMode;
+  }
+
+  get presentation() {
+    return this.#presentationController.presentation;
   }
 
   requestFullscreen(options) {
@@ -3170,11 +3175,11 @@ export class LuxPlayerElement extends HTMLElement {
 
   #adoptStyles() {
     this.#themeSheetCache.clear();
-    this.#themeSheet = adoptedSheet(this.ownerDocument, ":host {}");
+    this.#emptyThemeSheet = adoptedSheet(this.ownerDocument, ":host {}");
     this.#sizeSheet = adoptedSheet(this.ownerDocument, this.#sizeRule);
     this.#frame.shadowRoot.adoptedStyleSheets = [adoptedSheet(this.ownerDocument, DIALOG_STYLE)];
     this.shadowRoot.adoptedStyleSheets = [
-      adoptedSheet(this.ownerDocument, withVolumeDefaults(STYLE)), this.#themeSheet, this.#sizeSheet,
+      adoptedSheet(this.ownerDocument, withVolumeDefaults(STYLE)), this.#emptyThemeSheet, this.#sizeSheet,
     ];
   }
 
@@ -3208,13 +3213,22 @@ export class LuxPlayerElement extends HTMLElement {
     return sheet;
   }
 
+  #filledThemeSheet(properties) {
+    const sheet = new this.ownerDocument.defaultView.CSSStyleSheet();
+    sheet.insertRule(":host {}");
+    const style = sheet.cssRules[0].style;
+    for (const [name, value] of properties) {
+      style.setProperty(name, value);
+    }
+    return sheet;
+  }
+
   #applyThemeTokens() {
     const families = this.#themeFonts.families;
     const themed = !this.hasAttribute("page-tokens");
     const readInheritedFont = families.size > 0 && this.isConnected;
     if (!themed || readInheritedFont) {
-      this.#themeSheet.cssRules[0].style.cssText = "";
-      this.#useThemeSheet(this.#themeSheet);
+      this.#useThemeSheet(this.#emptyThemeSheet);
     }
     this.#root.toggleAttribute("data-lux-fonts", themed && drawsThemeFont(this.#sections.theme_tokens?.tokens, families));
     this.#syncInheritedFontWatch();
@@ -3226,20 +3240,8 @@ export class LuxPlayerElement extends HTMLElement {
     const fontOptions = { families, inherited: this.#inheritedFont };
     const properties = tokenProperties(this.#sections.theme_tokens?.tokens, fontOptions);
     const declarations = themeDeclarations(properties);
-    if (declarations !== null && families.size === 0) {
-      this.#useThemeSheet(this.#cachedThemeSheet(declarations));
-      return;
-    }
-    this.#useThemeSheet(this.#themeSheet);
-    if (declarations !== null) {
-      this.#themeSheet.replaceSync(`:host {${declarations}}`);
-      return;
-    }
-    const style = this.#themeSheet.cssRules[0].style;
-    style.cssText = "";
-    for (const [name, value] of properties) {
-      style.setProperty(name, value);
-    }
+    this.#useThemeSheet(declarations === null
+      ? this.#filledThemeSheet(properties) : this.#cachedThemeSheet(declarations));
   }
 
   #syncInheritedFontWatch() {
@@ -4768,7 +4770,6 @@ export class LuxPlayerElement extends HTMLElement {
     }
     this.#ringPlacement = placement;
     this.#loadingRing.place(root, placement);
-    root.toggleAttribute("data-ring-glass", placement !== null && layout.glass !== undefined && layout.glass !== "full");
     this.#renderLoadingRing(this.#sections.modes);
     return placement !== null;
   }
@@ -6316,6 +6317,23 @@ export class LuxPlayerElement extends HTMLElement {
       this.#secondaryTimeText = secondary;
       this.#writeTimecode(secondaryNode, secondary);
     }
+    for (const clock of [time, timeSecondary]) {
+      let separator = clock.previousElementSibling;
+      if (!separator?.classList.contains("live-clock-separator")) separator = null;
+      const preceding = separator?.previousElementSibling ?? clock.previousElementSibling;
+      const mark = clock.getAttribute("data-live-time-separator");
+      const separate = this.#root.hasAttribute("data-touch-edge") && mark !== null && clock.textContent
+        && Boolean(preceding?.querySelector('button[data-control="live"]:not([hidden])'));
+      if (separate) {
+        if (separator === null) {
+          separator = element("span", { class: "live-clock-separator", "aria-hidden": "true" });
+          clock.before(separator);
+        }
+        separator.dataset.mark = mark;
+      } else {
+        separator?.remove();
+      }
+    }
   }
 
   #timeSeparator(padded = this.#sections.layout?.spacing === undefined) {
@@ -7034,9 +7052,7 @@ export class LuxPlayerElement extends HTMLElement {
     const crossed = columns !== null && this.#menuShown?.path.length !== menu.path.length;
     const moved = !this.#menuWasOpen || this.#menuHighlight !== level.highlighted || rebuilt || crossed;
     this.#menuWasOpen = true;
-    if (moved || !this.#menuContainsFocus()) {
-      highlighted?.focus({ preventScroll: true });
-    }
+    if (moved || !this.#menuContainsFocus()) this.#focusFromUi(highlighted);
     const current = this.#root.getRootNode().activeElement;
     this.#syncMenuScroll();
     const scroller = columns === null ? menuScroll : current?.parentElement;
@@ -7155,9 +7171,7 @@ export class LuxPlayerElement extends HTMLElement {
     });
     const moved = opening || this.#menuHighlight !== spot || rebuilt;
     this.#menuWasOpen = true;
-    if (moved || !this.#menuContainsFocus()) {
-      highlighted?.focus({ preventScroll: true });
-    }
+    if (moved || !this.#menuContainsFocus()) this.#focusFromUi(highlighted);
     this.#syncMenuScroll();
     if (highlighted !== undefined && moved) {
       const panel = this.#playerRect(menuScroll);
@@ -7424,13 +7438,19 @@ export class LuxPlayerElement extends HTMLElement {
       return;
     }
     if (this.#visibleControl(opener)) {
-      opener.focus({ preventScroll: true });
+      this.#focusFromUi(opener);
       return;
     }
     const target = this.#sections.focus?.target;
     const entry = target === null || target === undefined ? undefined : this.#controlNodes.get(target);
     const focusable = entry?.input ?? entry?.node;
-    (this.#visibleControl(focusable) ? focusable : this.#compactFocusTarget()).focus({ preventScroll: true });
+    this.#focusFromUi(this.#visibleControl(focusable) ? focusable : this.#compactFocusTarget());
+  }
+
+  #focusFromUi(target) {
+    if (target && this.dispatchEvent(new Event("beforeuifocus", { cancelable: true }))) {
+      target.focus({ preventScroll: true });
+    }
   }
 
   #applyFocus() {
@@ -7451,7 +7471,7 @@ export class LuxPlayerElement extends HTMLElement {
       return;
     }
     if (active !== focusable) {
-      focusable.focus({ preventScroll: true });
+      this.#focusFromUi(focusable);
     }
   }
 
@@ -7587,6 +7607,10 @@ export class LuxPlayerElement extends HTMLElement {
       this.#reportUiError(error);
     }
     this.#renderChrome();
+    if (this.#presentation !== presentation) {
+      this.#presentation = presentation;
+      this.dispatchEvent(new Event("presentationchange"));
+    }
   }
 
   #reportInput(kind) {

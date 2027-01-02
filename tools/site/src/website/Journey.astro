@@ -1,0 +1,59 @@
+---
+import { showcase } from "./content.mjs";
+import Icon from "./components/Icon.astro";
+import { sitePath } from "../site.mjs";
+import { guidePath } from "./guides.mjs";
+import { languages, localeContent, localeRoot, translator } from "./languages.mjs";
+import { websiteThemes } from "./themes.mjs";
+const { lang } = Astro.props;
+const t = translator(lang);
+const tag = languages.find(item => item.id === lang).tag;
+const still = sitePath+"films/moment-shore.webp";
+const { journeyDevices: devices } = showcase;
+const themes = websiteThemes();
+const size = themes.length / devices.length;
+const stops = themes.map((theme, i) => {
+  const at = Math.floor(i / size);
+  const [device, act] = devices[at];
+  const second = Math.ceil(at * size) + 1;
+  return { ...theme, device, act: i === second ? act : undefined };
+});
+---
+<section id="themes" class="journey" aria-labelledby="themes-title">
+  <div class="journey-head wrap">
+    <h2 id="themes-title">{t("everyThemeIsItsOwnExperience")}</h2>
+    <p>{t("journeyIntroduction")} <a href={localeRoot(lang)+guidePath("designing-a-theme")}>{t("designYourOwnTheme")}</a></p>
+  </div>
+  <div class="track">
+    <div class="pin">
+      <div class="space">
+        <div class="device" data-device="laptop">
+          <i class="glow"></i><i class="neck"></i><i class="foot"></i>
+          <div class="body">
+            <div class="glass">
+              <div class="page" aria-hidden="true"><b></b><b></b><div><i></i><b></b><u></u></div><div class="chips"><u></u><u></u><u></u></div><em></em><em></em></div>
+              <div class="film">
+                <lux-player id="journey-player" controls lang={tag}></lux-player>
+                <div class="cover">
+                  <img src={still} width="1280" height="720" alt="" loading="lazy"/>
+                  <button aria-label={t("playTheFilm")}><Icon name="play"/></button>
+                </div>
+              </div>
+              <i class="island"></i>
+            </div>
+          </div>
+        </div>
+      </div>
+      <p class="problem" role="alert" data-live hidden></p>
+      <div class="titles">
+        {stops.map(({ id, name }, i) => <p class:list={{ now: i === 0 }}><strong>{name}</strong><span>{localeContent(lang).themeDescriptions[id]}</span></p>)}
+      </div>
+      <div class="rail" role="group" aria-label={t("themes")}>
+        <div>{stops.map(({ name }, i) => <button type="button" aria-pressed={i === 0 ? "true" : "false"}>{name}</button>)}</div>
+      </div>
+    </div>
+    <div class="road" aria-hidden="true">
+      {stops.map(({ id, device, act }) => <i data-theme={id} data-device={device} data-act={act}></i>)}
+    </div>
+  </div>
+</section>

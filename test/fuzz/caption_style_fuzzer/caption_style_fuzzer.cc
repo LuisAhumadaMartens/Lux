@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <optional>
+#include <ranges>
 #include <string>
 #include <string_view>
 
@@ -18,6 +19,26 @@ bool Within(double value, double minimum, double maximum) {
   return std::isfinite(value) && value >= minimum && value <= maximum;
 }
 
+template <typename Shadow>
+bool CheckShadow(const Shadow& shadow) {
+  double offset = umbra::text::kCaptionStyleMaxShadowOffset;
+  double blur = umbra::text::kCaptionStyleMaxShadowBlur;
+  if constexpr (requires {
+                  shadow.in_pixels;
+                  shadow.opacity;
+                }) {
+    if (!Within(shadow.opacity, 0.0, 1.0)) {
+      return false;
+    }
+    if (shadow.in_pixels) {
+      offset = 32.0;
+      blur = 64.0;
+    }
+  }
+  return Within(shadow.x, -offset, offset) &&
+         Within(shadow.y, -offset, offset) && Within(shadow.blur, 0.0, blur);
+}
+
 void CheckStyle(const umbra::text::CaptionStyle& style) {
   bool sound = !style.id.empty() && !style.name.empty();
   if (style.edge.has_value()) {
@@ -30,10 +51,7 @@ void CheckStyle(const umbra::text::CaptionStyle& style) {
                               umbra::text::kCaptionStyleMaxOutlineWidth);
     }
     for (const auto& shadow : edge.shadows) {
-      const double reach = umbra::text::kCaptionStyleMaxShadowOffset;
-      sound = sound && Within(shadow.x, -reach, reach) &&
-              Within(shadow.y, -reach, reach) &&
-              Within(shadow.blur, 0.0, umbra::text::kCaptionStyleMaxShadowBlur);
+      sound = sound && CheckShadow(shadow);
     }
   }
   if (style.background.has_value()) {
@@ -51,14 +69,30 @@ void CheckStyle(const umbra::text::CaptionStyle& style) {
 void CheckAttached(const umbra::text::CaptionStyle& style,
                    std::string_view json) {
   umbra::text::CaptionStyleStore styles;
-  const umbra::text::CaptionStyleReport report = styles.Register(json);
-  const bool bundled = style.id == umbra::text::kBundledCaptionStyleId;
-  if (report.registered == bundled || report.id != style.id) {
+  const bool built_in = style.id == umbra::text::kBundledCaptionStyleId ||
+                        style.id == umbra::text::kSoftCaptionStyleId;
+  const auto initial = styles.Select(style.id);
+  if ((initial.style != nullptr) != built_in || initial.unknown == built_in) {
     std::abort();
   }
-  if (bundled) {
-    return;
+  const umbra::text::CaptionStyleReport report = styles.Register(json);
+  if (report.registered == built_in || report.id != style.id) {
+    std::abort();
   }
+  if (built_in &&
+      !std::ranges::any_of(report.diagnostics, [](const auto& item) {
+        return item.severity == umbra::text::CaptionStyleSeverity::kError &&
+               item.rule == "caption_style.registry.bundled" &&
+               item.member == "/id";
+      })) {
+    std::abort();
+  }
+  const auto selected = styles.Select(style.id);
+  if (selected.unknown || selected.style == nullptr ||
+      (built_in ? selected.style != initial.style : *selected.style != style)) {
+    std::abort();
+  }
+  const auto& attached = *selected.style;
   umbra::settings::Store settings(umbra::settings::GetRegistry(),
                                   umbra::settings::Platform::kLinux);
   if (!settings
@@ -71,14 +105,20 @@ void CheckAttached(const umbra::text::CaptionStyle& style,
       umbra::text::ResolveCaptionAppearance(settings.TakeSnapshot(), styles,
                                             {});
   const bool edge_agrees =
-      !style.edge.has_value() ||
-      (appearance.outline.has_value() == (style.edge->outline.has_value() &&
-                                          style.edge->outline->width > 0.0) &&
-       !appearance.edge_style.has_value());
+      !attached.edge.has_value() ||
+      (appearance.outline == (attached.edge->outline.has_value() &&
+                                      attached.edge->outline->width > 0.0
+                                  ? attached.edge->outline
+                                  : std::nullopt) &&
+       !appearance.edge_style.has_value() &&
+       std::ranges::equal(
+           appearance.shadows,
+           attached.edge->shadows |
+               std::views::filter(umbra::text::IsVisibleShadow)));
   if (appearance.style_id != style.id ||
-      (style.text.has_value() && appearance.text != *style.text) ||
-      (style.background.has_value() &&
-       appearance.background != style.background->colour) ||
+      (attached.text.has_value() && appearance.text != *attached.text) ||
+      (attached.background.has_value() &&
+       appearance.background != attached.background->colour) ||
       !edge_agrees ||
       !Within(appearance.background_padding, 0.0,
               umbra::text::kCaptionStyleMaxPadding) ||

@@ -1,4 +1,6 @@
-import { captionMode, followLanguage, homeFilm, homeSubtitles, matchScreen } from "./home-source.mjs";
+import { followLanguage, homeFilm, matchScreen } from "./home-source.mjs";
+import { addSubtitles, withTracks } from "./subtitles.mjs";
+import { sceneLoader, takeTurns } from "./turns.mjs";
 
 const get = id => document.getElementById(id);
 const player = get("player");
@@ -6,63 +8,50 @@ const screen = get("screen");
 const centre = get("centre");
 const message = get("message");
 const poster = get("poster");
-let starting = false;
-
-function report(text) {
-  message.textContent = text;
-  message.hidden = false;
-}
-
 const metadata = 1;
 const bufferGoal = "buffer.forward_goal_ms";
 const idleBufferMs = 5000;
-let attaching = null;
-
-function tracks() {
-  return player.player ? [...player.player.getTextTracks()] : [];
-}
-
-function release(list) {
-  for (const track of list) track.dispose();
-}
-
-function addSubtitles(engine) {
-  const language = document.documentElement.lang.split("-")[0];
-  for (const subtitle of homeSubtitles) {
-    const url = new URL("../films/" + subtitle.file, import.meta.url).href;
-    const track = engine.player.addTextTrackFromUrl(url, 0, subtitle.label, subtitle.language);
-    track.mode = subtitle.language === language ? captionMode.showing : captionMode.disabled;
-    track.dispose();
-  }
-}
+let attaching;
+let failed = false;
 
 async function loadPlayer() {
   const [{ defineLuxPlayer }, { loadEngine }] = await Promise.all([import("lux/player-element"), import("./engine.mjs")]);
   defineLuxPlayer();
   const engine = await loadEngine({ video: player.videoElement });
-  engine.player.setSetting("ui.theme.id", screen.dataset.theme);
-  matchScreen(engine.player, matchMedia("(dynamic-range: high)"));
-  engine.player.preload = metadata;
-  const fullBufferMs = engine.player.getSetting(bufferGoal);
-  engine.player.setSetting(bufferGoal, idleBufferMs);
-  player.addEventListener("play", () => engine.player.setSetting(bufferGoal, fullBufferMs), { once: true });
-  player.attachPlayer(engine.player);
-  player.src = homeFilm;
-  addSubtitles(engine);
-  return engine;
+  try {
+    engine.player.setSetting("ui.theme.id", screen.dataset.theme);
+    matchScreen(engine.player, matchMedia("(dynamic-range: high)"));
+    engine.player.preload = metadata;
+    const fullBufferMs = engine.player.getSetting(bufferGoal);
+    engine.player.setSetting(bufferGoal, idleBufferMs);
+    player.attachPlayer(engine.player);
+    player.src = homeFilm;
+    addSubtitles(engine.player, document.documentElement.lang);
+    player.addEventListener("play", () => engine.player.setSetting(bufferGoal, fullBufferMs), { once: true });
+    return engine;
+  } catch (error) {
+    player.detachPlayer();
+    engine.player.dispose();
+    throw error;
+  }
 }
 
-function attachEngine() {
-  attaching ??= loadPlayer().catch((error) => {
+export function engineReady(retry = false) {
+  if (retry && failed) {
     attaching = null;
+    failed = false;
+  }
+  attaching ??= loadPlayer().then(engine => {
+    failed = false;
+    return engine;
+  }, error => {
+    failed = true;
     throw error;
   });
   return attaching;
 }
 
-export function engineReady() {
-  return attachEngine();
-}
+const ready = sceneLoader(engineReady, message);
 
 function reveal() {
   const focusWasOnPlay = document.activeElement === centre;
@@ -71,45 +60,43 @@ function reveal() {
   if (focusWasOnPlay) player.focus();
 }
 
-async function start() {
-  if (starting) return;
-  starting = true;
+const turns = takeTurns({
+  target: screen,
+  share: 0.25,
+  element: player,
+  ready,
+  started: reveal,
+  background: () => document.hidden && player.player?.paused === false && !player.player.muted,
+  refuse(error) {
+    if (failed) return;
+    message.textContent = error.name === "NotAllowedError"
+      ? window.luxText("Press play again to start the preview.")
+      : error.message;
+    message.hidden = false;
+  },
+});
+
+centre.addEventListener("click", async () => {
+  if (centre.hasAttribute("aria-disabled")) return;
   centre.setAttribute("aria-disabled", "true");
-  message.hidden = true;
   try {
-    try {
-      await attachEngine();
-      reveal();
-    } catch {
-      report(window.luxText("The Lux engine could not load in this browser."));
-      return;
-    }
-    try {
-      await player.play();
-    } catch (error) {
-      report(error.name === "NotAllowedError"
-        ? window.luxText("Press play again to start the preview.")
-        : error.message);
-    }
+    await turns.play();
   } finally {
-    starting = false;
     centre.removeAttribute("aria-disabled");
   }
-}
-
-centre.addEventListener("click", start);
+});
 player.addEventListener("playing", () => message.hidden = true);
 centre.disabled = false;
 window.addEventListener("luxlanguage", () => {
-  if (player.player) player.labels = {};
-  const list = tracks();
-  followLanguage(list, document.documentElement.lang);
-  release(list);
+  if (player.player) {
+    player.labels = {};
+    withTracks(player.player, tracks => followLanguage(tracks, document.documentElement.lang));
+  }
 });
 
 function prepare() {
   if (navigator.connection?.saveData) return;
-  attachEngine().then(reveal, () => {});
+  engineReady().then(reveal, () => {});
 }
 
 if (document.readyState === "complete") prepare();

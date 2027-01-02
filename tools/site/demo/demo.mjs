@@ -259,6 +259,7 @@ export async function startDemo({
   history,
   storage = null,
   presets,
+  showPresetCredits = true,
   themes,
   loadEngine,
   translate = (text) => text,
@@ -418,12 +419,15 @@ export async function startDemo({
         play();
       }
     });
-    const details = make(document, "details", { class: "preset-source" }, [
-      make(document, "summary", { text: "Source and terms" }),
-      make(document, "p", { text: preset.terms }),
-      make(document, "a", { href: preset.source, rel: "noreferrer", text: "Where this stream comes from" }),
-    ]);
-    presetList.append(make(document, "li", { "data-kind": preset.kind }, [button, details]));
+    const item = make(document, "li", { "data-kind": preset.kind }, [button]);
+    if (showPresetCredits) {
+      item.append(make(document, "details", { class: "preset-source" }, [
+        make(document, "summary", { text: "Source and terms" }),
+        make(document, "p", { text: preset.terms }),
+        make(document, "a", { href: preset.source, rel: "noreferrer", text: "Where this stream comes from" }),
+      ]));
+    }
+    presetList.append(item);
   }
 
   presetList.addEventListener("keydown", (event) => {

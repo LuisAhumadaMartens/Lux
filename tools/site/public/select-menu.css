@@ -1,0 +1,13 @@
+:is(#languages,#select-menu){
+  position:fixed;margin:0;min-width:148px;padding:5px;border-radius:14px;box-shadow:0 10px 26px #050d2826;
+  border:1px solid var(--select-menu-border,var(--edge));
+  background:var(--select-menu-background,var(--panel));
+  color:var(--select-menu-text,var(--fg));
+}
+#select-menu{inset:auto}
+#select-menu button{
+  display:block;width:100%;padding:9px 15px;border:0;border-radius:9px;outline:none;background:none;
+  color:inherit;font:inherit;font-size:14px;text-align:start;cursor:pointer
+}
+#select-menu [aria-selected=true]{color:var(--select-menu-selected,var(--link));font-weight:600}
+#select-menu button:focus{background:var(--select-menu-focus,var(--button));color:white}

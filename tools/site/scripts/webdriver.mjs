@@ -310,7 +310,29 @@ export class WebDriverPage {
     await this.#session.click(rect.x, rect.y);
   }
 
-  async #elementPath(selector) {
+  async clickFrameCentre(framePath, selector) {
+    const frameId = await this.#elementId(framePath);
+    const offset = await this.evaluate((path) => {
+      const frame = path.reduce((root, part) => (root.shadowRoot ?? root).querySelector(part), document);
+      const rect = frame.getBoundingClientRect();
+      return { x: rect.left + frame.clientLeft, y: rect.top + frame.clientTop };
+    }, framePath);
+    await this.#session.command("POST", "/frame", { id: { "element-6066-11e4-a52e-4f735466cecf": frameId } });
+    let centre;
+    try {
+      centre = await this.waitForFunction((selector) => {
+        const rect = document.querySelector(selector)?.getBoundingClientRect();
+        return rect?.width > 0 && rect.height > 0
+          ? { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
+          : null;
+      }, selector);
+    } finally {
+      await this.#session.command("POST", "/frame", { id: null });
+    }
+    await this.#session.click(offset.x + centre.x, offset.y + centre.y);
+  }
+
+  async #elementId(selector) {
     const find = (path) => path.reduce(
       (root, part) => (root?.shadowRoot ?? root)?.querySelector(part), document,
     );
@@ -322,7 +344,11 @@ export class WebDriverPage {
     if (typeof id !== "string" || id.length === 0) {
       throw new Error(`No element for ${selector.join(" >> ")}`);
     }
-    return `/element/${encodeURIComponent(id)}`;
+    return id;
+  }
+
+  async #elementPath(selector) {
+    return `/element/${encodeURIComponent(await this.#elementId(selector))}`;
   }
 
   async clickElement(selector) {

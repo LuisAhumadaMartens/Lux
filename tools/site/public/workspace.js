@@ -60,7 +60,7 @@ function docs() {
     const bar = document.createElement("div");
     const copy = document.createElement("button");
     box.className = "snippet";
-    bar.textContent = pre.dataset.language === "sh" ? "Terminal" : pre.dataset.language || window.luxText("Code");
+    bar.textContent = pre.dataset.language === "sh" ? window.luxText("Terminal") : pre.dataset.language || window.luxText("Code");
     copy.textContent = window.luxText("Copy");
     copy.onclick = async () => {
       try {
@@ -78,7 +78,7 @@ function docs() {
     box.append(bar,pre);
   }
   const outline = Array.from(document.querySelectorAll(".outline a[href^='#']"));
-  const headings = outline.map(a => byId(decodeURIComponent(a.hash.slice(1))));
+  const headings = outline.map(a => byId(window.luxAnchor(a.hash)));
   function highlight() {
     const active = headings.findLastIndex(h => h && h.getBoundingClientRect().top <= 100);
     outline.forEach((a,i) => {
@@ -93,7 +93,7 @@ function docs() {
 
 function demo() {
   if (location.protocol === "file:") {
-    byId("engine-status").textContent = "Serve this folder over HTTP to load Lux.";
+    byId("engine-status").textContent = window.luxText("Serve this folder over HTTP to load Lux.");
     byId("engine-status").dataset.state = "unavailable";
   }
   const subs = byId("subtitle-row");

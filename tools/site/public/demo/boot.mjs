@@ -3,13 +3,13 @@ import { bringIntoList, fadeEdges } from "./list.mjs";
 import { ownVideos } from "./own-videos.mjs";
 import { groupSettings } from "./setting-groups.mjs";
 import { addFilmSubtitles, speak } from "./subtitles.mjs";
+import { optionLabel } from "./theme-option-labels.mjs";
 import { addMenus, drawThemes } from "./theme-drawings.mjs";
 
 const get = id => document.getElementById(id);
 const main = get("main");
 const defaultTheme = main.dataset.defaultTheme;
 const text = window.luxText;
-const optionLabels = { theme: "Theme’s own", always: "Always visible", ambient: "Light from the film", Fill: "Around the film" };
 const choices = [
   { key: "video.preferred_range", text: "Picture", labels: { auto: "Automatic", hdr: "HDR", sdr: "SDR" } },
   { key: "ui.video.fit", text: "Film size", labels: { contain: "Whole film", cover: "Fill the player", stretch: "Stretch" } },
@@ -23,14 +23,14 @@ function storage() {
 
 function filmPresets(films) {
   return films.flatMap(film => ["hls", "dash"].map(kind => ({
-    id: film.id+"-"+kind, title: film.title+", "+kind.toUpperCase(), kind, url: film[kind], source: film.source, terms: film.credit
+    id: film.id+"-"+kind, title: film.title+", "+kind.toUpperCase(), kind, url: film[kind]
   })));
 }
 
 function arrangeFilms(films) {
   const list = get("preset-list");
-  let format = "hls";
   for (const film of films) {
+    let format = "hls";
     const card = list.querySelector(`[data-film="${film.id}"]`);
     const buttons = ["hls", "dash"].map(kind => list.querySelector(`button[data-preset="${film.id}-${kind}"]`));
     for (const button of buttons) {
@@ -129,10 +129,10 @@ async function boot() {
   const asked = new URLSearchParams(location.search);
   if (asked.has("preset") || asked.has("src")) poster.hidden = true;
   const { engine, model, relabel, updatePermalink } = await startDemo({
-    document, location, history, storage: storage(), presets, themes, translate: text,
+    document, location, history, storage: storage(), presets, themes, translate: text, showPresetCredits: false,
     onSource: (player, preset) => addFilmSubtitles(player, preset?.replace(/-(?:hls|dash)$/, ""), document.documentElement.lang),
     defaultTheme, defaultPreset: films[0].id+"-hls", choices,
-    optionText: value => text(optionLabels[value] ?? value),
+    optionText: value => text(optionLabel(value)),
     loadEngine: async options => {
       const loaded = await loadEngine(options);
       loaded.player.setAppSetting("ui.theme.id", defaultTheme);

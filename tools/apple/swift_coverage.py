@@ -5,6 +5,11 @@ import sys
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tools/android"))
+
+from cpp_inventory import installed_headers, public_declarations
+
+
 PLAYER_HEADER = ROOT / "umbra/player/include/umbra/player/player.h"
 EVENTS_HEADER = ROOT / "umbra/player/include/umbra/player/events.h"
 ABI_HEADER = ROOT / "umbra/c_api/include/umbra/c_api/abi.h"
@@ -98,6 +103,7 @@ EVENT_TYPES = [
 ]
 EXCLUDED_EVENT_TYPES = []
 EXTRA_PUBLIC_TYPES = {
+    "Player": "Bound as LuxPlayer.",
     "PlayerOptions": "Excluded because the C ABI owns task-runner configuration and does not accept C++ callbacks.",
     "FastSeekSnap": "Excluded because the C ABI does not expose a fast-seek snap configuration.",
     "NetworkState": "Bound as the numeric LuxPlayer.networkState value.",
@@ -130,6 +136,43 @@ EXTRA_PUBLIC_TYPES = {
     "Statistic": "Bound as optional values.",
     "UnstableDebugStatistics": "Bound as LuxDebugStatistics with the members the C ABI carries: display, caps, playback path and audio underruns.",
     "StatisticsSnapshot": "Bound as LuxStatistics.",
+    "AdBreakInfo": "Bound as LuxAdBreak snapshots.",
+    "AdRestriction": "Bound as LuxAdRestriction values emitted by LuxPlayer.adRestrictions.",
+    "AdRestrictionKind": "Bound as LuxAdRestrictionKind.",
+    "AdTimeMapping": "Excluded because the Swift wrapper does not expose the ad-time mapping contract.",
+    "AssCuePlacement": "Excluded because the Swift wrapper does not expose text cues.",
+    "AudioTrack": "Bound as LuxAudioTrack values.",
+    "AudioTrackKind": "Bound as LuxMediaTrackKind for audio tracks.",
+    "ClientSideAdBreak": "Bound as LuxClientSideAdBreak.",
+    "CueRegionMode": "Excluded because the Swift wrapper does not expose text cues.",
+    "DrmSessionInfo": "Excluded because Swift LuxEvent cases omit the DRM session detail carried by the C ABI.",
+    "KeyStatus": "Excluded because Swift LuxEvent cases omit the key statuses carried by the C ABI.",
+    "KeyStatusEntry": "Excluded because Swift LuxEvent cases omit the key status entries carried by the C ABI.",
+    "KeyStatusName": "Excluded because the C++ enum-name helper is not exposed by the C ABI.",
+    "LogLevel": "Excluded because the C ABI does not expose C++ log records or sinks.",
+    "LogRecord": "Excluded because the C ABI does not expose C++ log records or sinks.",
+    "LogSink": "Excluded because the C ABI does not accept C++ log callbacks.",
+    "MediaErrorCodeFor": "Excluded because the C++ error-code helper is not exposed by the C ABI.",
+    "PlaybackPathKind": "Bound as LuxPlaybackPath.",
+    "PlaybackPathReason": "Bound as LuxPlaybackPathReason.",
+    "RenditionCapReason": "Bound as LuxRenditionCapReason.",
+    "ServerGuidedAdBreak": "Bound as LuxServerGuidedAdBreak.",
+    "SettingValue": "Bound through LuxSettingKey<Value> and the LuxPlayer setting accessors.",
+    "Settings": "Bound as the generated LuxSettings keys and LuxPlayer setting accessors.",
+    "SharedBitmapCue": "Excluded because the Swift wrapper does not expose text cues.",
+    "StitchedAdBreak": "Bound as LuxStitchedAdBreak.",
+    "TimedMetadata": "Bound as LuxTimedMetadata values emitted by LuxPlayer.timedMetadata.",
+    "TimedMetadataKind": "Bound as LuxTimedMetadataKind.",
+    "TraceCategory": "Excluded because the C ABI does not expose C++ trace records or sinks.",
+    "TracePhase": "Excluded because the C ABI does not expose C++ trace records or sinks.",
+    "TraceRecord": "Excluded because the C ABI does not expose C++ trace records or sinks.",
+    "TraceSink": "Excluded because the C ABI does not accept C++ trace callbacks.",
+    "VideoCodecFamily": "Bound as LuxVideoCodecFamily.",
+    "VideoDynamicRange": "Bound as LuxVideoDynamicRange.",
+    "VideoOutputResult": "Excluded because LuxPlayer.setVideoOutput reports C ABI status as LuxError instead of exposing this C++ result.",
+    "VideoTrack": "Bound as LuxVideoTrack values.",
+    "VideoTrackKind": "Bound as LuxMediaTrackKind for video tracks.",
+    "kMaxPendingTimedMetadata": "Excluded because it is an internal timed-metadata queue limit.",
 }
 
 
@@ -143,6 +186,20 @@ def declarations(header):
         r"(?:\s*[*&][\s*&]*|\s+)(\w+)\s*\(", content))
 
 
+def player_public_declarations():
+    names = set()
+    for path, header in installed_headers(ROOT):
+        if not path.startswith("umbra/player/"):
+            continue
+        names.update(
+            declaration.rsplit("::", 1)[-1]
+            for declaration in public_declarations(header)
+            if declaration.startswith("umbra::player::")
+            and declaration.count("::") == 2
+        )
+    return names
+
+
 def report():
     player_declarations = declarations(PLAYER_HEADER)
     missing = sorted(player_declarations - set(PLAYER_BINDINGS) - {"Create", "Player"})
@@ -152,6 +209,21 @@ def report():
     stale = sorted(set(PLAYER_BINDINGS) - player_declarations - unparsed)
     if stale:
         raise RuntimeError("Stale Player classifications: " + ", ".join(stale))
+    public_declarations = player_public_declarations()
+    classified_declarations = (
+        set(EXTRA_PUBLIC_TYPES) | set(EVENT_TYPES) | set(EXCLUDED_EVENT_TYPES)
+    )
+    missing_public = sorted(public_declarations - classified_declarations)
+    if missing_public:
+        raise RuntimeError(
+            "Unclassified installed Player declarations: "
+            + ", ".join(missing_public)
+        )
+    stale_public = sorted(classified_declarations - public_declarations)
+    if stale_public:
+        raise RuntimeError(
+            "Stale public type classifications: " + ", ".join(stale_public)
+        )
     event_declarations = set(re.findall(r"struct (\w+Event)\s*\{", EVENTS_HEADER.read_text(encoding="utf-8")))
     if event_declarations != set(EVENT_TYPES) | set(EXCLUDED_EVENT_TYPES):
         raise RuntimeError("Event type inventory differs from events.h")
@@ -192,7 +264,7 @@ def report():
         "others. `close()` finishes all streams and releases the player; streams created after close finish",
         "immediately. Destruction also finishes streams. Player operations are confined to the main actor.",
     ])
-    lines.extend(["", "## Public types", "", "| C++ type | Status | Reason |", "|---|---|---|"])
+    lines.extend(["", "## Public types and declarations", "", "| C++ declaration | Status | Reason |", "|---|---|---|"])
     for name, reason in sorted(EXTRA_PUBLIC_TYPES.items()):
         status = "Bound" if reason.startswith("Bound") else "Excluded"
         lines.append(f"| `{name}` | {status} | {reason} |")
@@ -203,14 +275,14 @@ def report():
     ])
     lines.extend([
         "",
-        "## Settings and Penumbra registration",
+        "## Settings and Penumbra factory",
         "",
         "Settings get and set are bound through `lux_settings_get` and `lux_settings_set`. The app layer and the user reset",
         "are bound through `lux_settings_set_app` and `lux_settings_reset_user`. `LuxSettings`, generated from the",
         "settings schema, adds a typed key for each setting that applies to iOS, iPadOS or tvOS.",
-        "Penumbra registration is excluded: the current C ABI creates the reference player with an unavailable",
-        "factory, and no Apple port registration entry point exists in the dependency branch. The Swift wrapper",
-        "exposes player creation and reports unsupported operations through `LuxError.unsupported`.",
+        "`lux_player_create` uses the linked Penumbra default-port factory. The Apple XCFramework links",
+        "`libpenumbra_apple_port.a`, so Swift needs no separate port registration entry point. The wrapper",
+        "reports unsupported operations through `LuxError.unsupported`.",
         "",
     ])
     return "\n".join(lines)
