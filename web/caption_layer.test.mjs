@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
 
-import { CaptionLayer } from "./caption_layer.mjs";
+import { CaptionLayer, frameShadows } from "./caption_layer.mjs";
 
 const goldenDirectory = new URL("../test/umbra/player_ui/caption_golden/", import.meta.url);
 
@@ -710,6 +710,48 @@ test("a changed style version repaints a retained cue and drops its old edge and
   assert.equal(node.style.getPropertyValue("color"), "rgb(248 250 252 / 1)");
   assert.equal(node.style.getPropertyValue("padding"), "0.667em");
   assert.equal(node.style.getPropertyValue("text-shadow"), "");
+});
+
+test("the soft style of the official themes draws three blurred shadows and no box", () => {
+  const { layer } = makeLayer();
+  const bundled = JSON.parse(readFileSync(new URL("webvtt_default.json", goldenDirectory), "utf8")).style;
+  const soft = {
+    ...bundled, id: "cat.lux.captions.soft", text: "#ffffffff", edge_style: null, outline: null,
+    shadow: { colour: "#000000d9", x: 0, y: 0 },
+    shadows: [
+      { colour: "#000000d9", x: 0, y: 0, blur: 0.111 },
+      { colour: "#000000bf", x: 0, y: 0.056, blur: 0.222 },
+      { colour: "#00000080", x: 0, y: 0.111, blur: 0.667 },
+    ],
+    background: { colour: "#00000000", padding: 0, radius: 0 },
+  };
+  const paint = (preferences = noPreferences) => {
+    layer.paint(documentOf([cue("1", "Caption")], { style: soft, preferences }));
+    return cueNodes(layer)[0].style;
+  };
+  let caption = paint();
+  assert.equal(caption.getPropertyValue("color"), "rgb(255 255 255 / 1)");
+  assert.equal(caption.getPropertyValue("text-shadow"),
+    "0em 0em 0.111em rgb(0 0 0 / 0.8509803921568627), 0em 0.056em 0.222em rgb(0 0 0 / 0.7490196078431373), "
+    + "0em 0.111em 0.667em rgb(0 0 0 / 0.5019607843137255)");
+  assert.equal(caption.getPropertyValue("padding"), "0em");
+  caption = paint({ ...noPreferences, edge_style: "uniform" });
+  assert.doesNotMatch(caption.getPropertyValue("text-shadow"), /0\.667em/);
+  caption = paint({ ...noPreferences, background_color: "#000000", background_opacity: 1 });
+  assert.match(caption.getPropertyValue("text-shadow"), /0\.667em/);
+  caption = paint({ ...noPreferences, text_color: "#ffe800" });
+  assert.equal(caption.getPropertyValue("color"), "rgb(255 232 0 / 1)");
+  caption = paint({ ...noPreferences, font_size_scale: 1.5 });
+  assert.equal(caption.getPropertyValue("font-size"), "calc(var(--lux-player-captions-font_size) * 1.5)");
+});
+
+test("a frame from a player that lists no shadows keeps its one hard shadow", () => {
+  assert.deepEqual(frameShadows({ shadow: { colour: "#000000ff", x: 0.1, y: 0.2 } }),
+    [{ colour: "#000000ff", x: 0.1, y: 0.2, blur: 0 }]);
+  assert.deepEqual(frameShadows({ shadow: null }), []);
+  assert.deepEqual(frameShadows(null), []);
+  const listed = [{ colour: "#000000ff", x: 0, y: 0, blur: 0.5 }];
+  assert.equal(frameShadows({ shadow: null, shadows: listed }), listed);
 });
 
 test("captions switched off by a preference paint nothing", () => {

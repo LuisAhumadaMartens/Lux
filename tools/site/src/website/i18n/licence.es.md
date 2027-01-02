@@ -1,6 +1,6 @@
 # Licencia
 
-Lux es software de código abierto. Puedes usar, modificar y distribuir el código del [repositorio de Lux](https://github.com/LuisAhumadaMartens/Lux), también en productos comerciales, bajo la [licencia Apache 2.0](https://github.com/LuisAhumadaMartens/Lux/blob/main/LICENSE). La licencia entrega el software sin garantías. Esta página es un resumen: lo que rige es el texto de la licencia.
+Lux es software de código abierto. Puedes usar, modificar y distribuir el código del [repositorio de Lux](https://github.com/LuisAhumadaMartens/Lux), también en productos comerciales, bajo la [licencia Apache 2.0](https://github.com/LuisAhumadaMartens/Lux/blob/main/LICENSE). La licencia ofrece el software sin garantías. Esta página es un resumen: lo que rige es el texto de la licencia.
 
 ## Componentes de terceros
 

@@ -1,76 +1,69 @@
 ---
-import { readFileSync } from "node:fs";
-import { themeCatalogue } from "../../demo/build.mjs";
-import { repositoryRoot } from "../docs.mjs";
-import { repository, sitePath } from "../site.mjs";
+import { WEBSITE_ICONS } from "../../public/generated/icons/icons.mjs";
+import { homeData } from "./structured-data.mjs";
+import { preRelease, repository, sitePath } from "../site.mjs";
 import Shell from "./Shell.astro";
-import Landscape from "./Landscape.astro";
 import Features from "./Features.astro";
 
-import { localeRoot, translator } from "./languages.mjs";
+import { languages, localeRoot, translator } from "./languages.mjs";
 const { lang } = Astro.props;
 const t = translator(lang);
-import { guideFile, guidePath } from "./guides.mjs";
+import { guidePath } from "./guides.mjs";
+import { examples } from "./examples.mjs";
+import { highlight } from "./highlight.mjs";
+import { defaultTheme } from "./themes.mjs";
 const root = localeRoot(lang);
 const assets = sitePath;
-const themes = themeCatalogue(repositoryRoot);
+const language = languages.find(item => item.id === lang);
+const still = assets+"films/golden-gate.webp";
 const headline = process.env.LUX_HEADLINE === "lightweight" ? "Open-source lightweight" : "Open-source";
-const guides = [
-  ["Web", "web", "Build the web engine and SDK."],
-  ["Swift", "apple", "Build a local XCFramework. Apple playback is in development."],
-  ["C++", "cpp-cmake", "Build and install the desktop engine into a local prefix."],
-  ["CLI", "lux-cli", "Build the desktop player with its controls enabled."],
-].map(([label,slug,description])=>{
-  const source = readFileSync(guideFile(slug),"utf8");
-  const code = source.split("```sh\n")[1]?.split("\n```")[0];
-  if (!code) throw new Error("Missing build example in "+slug);
-  return {label,description:t(description),code,href:root+guidePath(slug)};
-});
+const samples = examples();
+const description = t("Lux is a free, open-source video player for HLS, DASH, MP4 and WebM, with themes, subtitles, ads and live streams. It runs on the web, Mac and Linux.");
 ---
-<Shell title={t("Open-source video player")} description={t("An open-source media player with an HTMLMediaElement-shaped API. It plays HLS, DASH and media files on the web and desktop. Mobile and TV playback is in development.")} page="home" lang={lang} path="">
+<Shell title={t("Open-source video player")} description={description} page="home" lang={lang} path="" data={homeData(lang, description)}>
   <main id="main">
     <section class="intro wrap">
       <h1 class:list={{long:headline.includes("lightweight")}}>{lang==="en" ? <>{headline} <em>video player</em></> : <><em>{lang==="es" ? "Reproductor de video" : "Reproductor de vídeo"}</em> {lang==="es" ? "de código abierto" : "de codi obert"}</>}</h1>
-      <div class="actions"><a class="primary" href="#start">{t("Get started")} <span aria-hidden="true">↓</span></a><a href={root+"demo/"}>{t("Open Lux demo")} ↗</a></div>
+      <div class="actions"><a class="primary" href={root+"demo/"}>{t("Open Lux demo")}</a><a href={repository}>{t("View on GitHub")}</a></div>
+      <p class="command"><code>npm install @lux.cat/player</code> <span>{t(preRelease ? "Pre-release, coming soon" : "Soon")}</span></p>
     </section>
-    <section class="stage wrap" aria-label={t("Player")}>
+    <section class="opening wrap" aria-label={t("Player")}>
       <img class="perch" src={assets+"perch.svg"} alt=""/>
       <div class="frame">
-        <div class="screen" id="screen">
-          <lux-player id="player" controls></lux-player>
+        <div class="screen" id="screen" data-theme={defaultTheme}>
+          <lux-player id="player" controls lang={language.tag} poster={still}></lux-player>
           <div id="poster">
-            <div id="art"><Landscape lang={lang}/></div>
-            <button id="centre" aria-label={t("Play preview")} disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3 21 12 6 21Z"/></svg></button>
+            <img src={still} width="1280" height="720" alt=""/>
+            <button id="centre" aria-label={t("Play preview")} disabled><Fragment set:html={WEBSITE_ICONS.play}/></button>
           </div>
         </div>
-        <p id="message" role="alert" hidden></p>
+        <p id="message" role="alert" data-live hidden></p>
       </div>
-      <label class="preview-theme">{t("Theme")}
-        <select id="preview-theme" aria-controls="player" disabled>
-          {themes.map(({id, name}) => <option value={id}>{name}</option>)}
-        </select>
-      </label>
-      <p class="films"><a href={root+"demo/?preset=golden-gate-hls"}>{t("Try Lux's own 4K HDR films")} ↗</a></p>
     </section>
-    <Features lang={lang}/>
-    <section id="start" class="wrap">
-      <div class="copy">
-        <img src={assets+"walk.svg"} alt="" width="95"/>
-        <h2>{t("Quick start")}</h2>
-        <p>{t("Lux is in development. Start with the")} <a href={repository+"/blob/main/CONTRIBUTING.md"}>{t("build prerequisites")}</a> {t("and a local checkout.")}</p>
-        <a href={root+guidePath("web")}>{t("Browse documentation")} ↗</a>
-      </div>
-      <div class="guide">
-        <div class="options" role="group" aria-label={t("Choose a build target")}>
-          {guides.map(({label},i)=><button aria-pressed={i===0?"true":"false"}>{label}</button>)}
-          <button id="copy">{t("Copy")}</button>
+    <Features lang={lang}>
+      <section id="start" class="wrap">
+        <div class="copy">
+          <img src={assets+"walk.svg"} alt="" width="95"/>
+          <h2>{t("An example for every app")}</h2>
+          <p>{t("Real code from the sample apps in the repository. Lux is not on npm yet, so you build it from source.")}</p>
+          <a href={repository+"/blob/main/CONTRIBUTING.md"}>{t("Build Lux")} ↗</a>
+          <p class="platforms">{t("Web, Mac and Linux play today. Phone, tablet and television apps are in development.")} <a href={assets+"compatibility/"}>{t("Platform support")} ↗</a></p>
         </div>
-        {guides.map(({label,code,description,href},i)=><div class="example" hidden={i!==0}>
-          <pre tabindex="0"><code>{code}</code></pre>
-          <p>{description} <a href={href}>{lang==="en" ? label+" guide" : (lang==="es" ? "Guía de " : "Guia de ")+label} ↗</a></p>
-        </div>)}
-      </div>
-    </section>
+        <div class="guide">
+          <div class="options" role="group" aria-label={t("Choose a platform")}>
+            {samples.map(({label},i) => <button aria-pressed={i===0 ? "true" : "false"}>{t(label)}</button>)}
+          </div>
+          {samples.map(({label,code,description,status,guide,href},i) => <div class="example" hidden={i!==0}>
+            <div class="about"><span>{t(status)}</span><button class="copy-code">{t("Copy")}</button></div>
+            <pre tabindex="0"><code>{code.split("\n").map(line => <span>{highlight(line, label).map(({ text, kind }) => kind ? <b class={"ink-"+kind}>{text}</b> : text)}{"\n"}</span>)}</code></pre>
+            <p>{t(description)}</p>
+            <p class="links"><a href={href}>{t("Open the full example")} ↗</a>{guide && <a href={root+guidePath(guide)}>{t("Read the guide")} ↗</a>}</p>
+          </div>)}
+        </div>
+      </section>
+    </Features>
   </main>
   <script type="module" src={assets+"demo/home.mjs"} is:inline></script>
+  <script type="module" src={assets+"demo/show.mjs"} is:inline></script>
+  <script type="module" src={assets+"demo/journey.mjs"} is:inline></script>
 </Shell>

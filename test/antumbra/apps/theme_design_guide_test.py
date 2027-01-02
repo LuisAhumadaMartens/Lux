@@ -66,6 +66,10 @@ class ThemeDesignGuideTest(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         self.work = pathlib.Path(directory.name)
         shutil.copytree(ROOT / "themes/daylight", self.work / "themes/daylight")
+        path = self.work / "themes/daylight/theme.json"
+        manifest = json.loads(path.read_text(encoding="utf-8"))
+        manifest.pop("captionStyle", None)
+        path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
 
     def lux_theme(self, *arguments):
         return subprocess.run([tool, *arguments], cwd=self.work,
@@ -138,6 +142,7 @@ class ThemeDesignGuideTest(unittest.TestCase):
     def follow_guide(self):
         applied = []
         commands = 0
+        caption_examples = 0
         for language, title, body in blocks():
             if language in SDK_SAMPLES:
                 continue
@@ -146,11 +151,17 @@ class ThemeDesignGuideTest(unittest.TestCase):
                 self.assertEqual(str(path.parent), EXAMPLES)
                 self.apply(path.name)
                 applied.append(path.name)
+            elif language == "json":
+                changes = json.loads(body)
+                self.assertEqual(changes, {"captionStyle": "cat.lux.captions.soft"})
+                merge_manifest(self.work / "dusk", changes)
+                caption_examples += 1
             else:
                 self.assertEqual(language, "sh")
                 for command in body.splitlines():
                     self.run_command(command)
                     commands += 1
+        self.assertEqual(caption_examples, 1)
         return applied, commands
 
     def test_every_command_and_snippet_works_in_order(self):
@@ -166,6 +177,8 @@ class ThemeDesignGuideTest(unittest.TestCase):
         for expected in ("com.example.theme.dusk", "one_row",
                          "tokens/accent-amber.tokens.json"):
             self.assertIn(expected, bundle)
+        manifest = json.loads(bundle)["files"]["theme.json"]
+        self.assertEqual(manifest["captionStyle"], "cat.lux.captions.soft")
 
     def test_only_compiling_checks_every_option_value_for_contrast(self):
         self.follow_guide()

@@ -22,15 +22,17 @@ lux_disable_exceptions(umbra_caption_preferences)
 install(TARGETS umbra_caption_preferences EXPORT LuxTargets
   ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
 
-set(LUX_CAPTION_STYLE_DEFAULT_FILE
-  "${PROJECT_SOURCE_DIR}/captions/default.json")
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
-  "${LUX_CAPTION_STYLE_DEFAULT_FILE}")
-file(READ "${LUX_CAPTION_STYLE_DEFAULT_FILE}" LUX_CAPTION_STYLE_DEFAULT_HEX HEX)
-string(LENGTH "${LUX_CAPTION_STYLE_DEFAULT_HEX}" _caption_style_hex_length)
-math(EXPR LUX_CAPTION_STYLE_DEFAULT_SIZE "${_caption_style_hex_length} / 2")
-string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," LUX_CAPTION_STYLE_DEFAULT_BYTES
-  "${LUX_CAPTION_STYLE_DEFAULT_HEX}")
+function(lux_embed_caption_style name file)
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${file}")
+  file(READ "${file}" _hex HEX)
+  string(LENGTH "${_hex}" _hex_length)
+  math(EXPR _size "${_hex_length} / 2")
+  string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," _bytes "${_hex}")
+  set(LUX_CAPTION_STYLE_${name}_SIZE "${_size}" PARENT_SCOPE)
+  set(LUX_CAPTION_STYLE_${name}_BYTES "${_bytes}" PARENT_SCOPE)
+endfunction()
+lux_embed_caption_style(DEFAULT "${PROJECT_SOURCE_DIR}/captions/default.json")
+lux_embed_caption_style(SOFT "${PROJECT_SOURCE_DIR}/captions/soft.json")
 configure_file(caption_style_default.cc.in
   "${CMAKE_CURRENT_BINARY_DIR}/caption_style_default.cc" @ONLY)
 

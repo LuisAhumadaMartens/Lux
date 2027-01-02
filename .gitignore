@@ -22,6 +22,7 @@ dist/
 
 # Documentation site
 /tools/site/.astro/
+/tools/site/public/themes/drawn/
 /tools/vale/styles/Google/
 
 # Android

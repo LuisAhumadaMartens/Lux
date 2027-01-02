@@ -132,6 +132,7 @@ export declare class LuxPlayerElement extends HTMLElement {
   readonly canvasElement: HTMLCanvasElement;
   readonly adContainer: HTMLElement;
   readonly fullscreenMode: LuxFullscreenMode | null;
+  readonly presentation: LuxPresentationResizeDetail["presentation"];
   src: string;
   poster: string;
   controls: boolean;
@@ -180,6 +181,7 @@ export declare class LuxPlayerElement extends HTMLElement {
   addEventListener(type: "playnext", listener: (event: CustomEvent<LuxNextVideo>) => void, options?: boolean | AddEventListenerOptions): void;
   addEventListener(type: "uieffect", listener: (event: CustomEvent<LuxUiEffectDetail>) => void, options?: boolean | AddEventListenerOptions): void;
   addEventListener(type: "presentationresize", listener: (event: CustomEvent<LuxPresentationResizeDetail>) => void, options?: boolean | AddEventListenerOptions): void;
+  addEventListener(type: "presentationchange" | "beforeuifocus", listener: (event: Event) => void, options?: boolean | AddEventListenerOptions): void;
   addEventListener(type: "uierror", listener: (event: CustomEvent<{ readonly error: unknown }>) => void, options?: boolean | AddEventListenerOptions): void;
   addEventListener<K extends keyof LuxPlayerEventMap>(type: K, listener: (event: CustomEvent) => void, options?: boolean | AddEventListenerOptions): void;
   addEventListener(type: string, listener: EventListenerOrEventListenerObject, options?: boolean | AddEventListenerOptions): void;

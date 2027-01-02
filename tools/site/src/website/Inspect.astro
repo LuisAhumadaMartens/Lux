@@ -1,0 +1,80 @@
+---
+import { WEBSITE_ICONS } from "../../public/generated/icons/icons.mjs";
+import Shell from "./Shell.astro";
+import Places from "./Places.astro";
+import ThemeList from "./ThemeList.astro";
+import Words from "./Words.astro";
+import { websiteFilms } from "./films.mjs";
+import { languages, localeRoot, translator } from "./languages.mjs";
+import { moments } from "./moments.mjs";
+import { defaultTheme, websiteThemes } from "./themes.mjs";
+import { themeFacts } from "./theme-facts.mjs";
+import { marketplaceOpen, repository, repositoryBranch, sitePath } from "../site.mjs";
+const { lang } = Astro.props;
+const t = translator(lang);
+const root = localeRoot(lang);
+const tag = languages.find(item => item.id === lang).tag;
+const themes = websiteThemes();
+const first = themes.find(theme => theme.id === defaultTheme).path;
+const words = entries => Object.entries(entries).map(([value, text]) => [value, t(text)]);
+---
+<Shell title={t("Video player themes")} description={t("Try every Lux theme on a real player, in every state and size.")} page="inspect" lang={lang} path="inspect/">
+  <main id="main" class="wrap bench lab" data-first-theme={first}>
+    <h1 class="unseen">{t("Inspect themes")}</h1>
+    <section class="view" aria-label={t("Inspect themes")}>
+      <img class="perch" src={sitePath+"walk.svg"} alt=""/>
+      <div class="frame">
+        <div class="stage" data-size="large">
+          <Places lang={lang}/>
+          <div class="screen" data-live><lux-player id="player" controls lang={tag}></lux-player></div>
+        </div>
+      </div>
+      <Words name="moment" label={t("Moment")} options={words(moments)} bare/>
+      <p id="message" role="alert" hidden data-live></p>
+    </section>
+
+    <aside class="shelf" aria-labelledby="shelf-title">
+      <ThemeList themes={themes} title={t("Themes")} by="path"/>
+      <div class="shelf-actions">
+        <button type="button" class="upload" disabled>{t("Upload yours")} <span class="soon">{t("Soon")}</span></button>
+        {marketplaceOpen && <a href={root+"marketplace/"}>{t("Marketplace")}</a>}
+        <a href={root+"guides/designing-a-theme/"}>{t("Design your own")}</a>
+      </div>
+    </aside>
+
+    <div class="desk">
+      <section aria-labelledby="screen-title">
+        <h2 id="screen-title">{t("Screen")}</h2>
+        <p>{t("Where the player is shown.")}</p>
+        <Words name="size" label={t("Player size")} options={words({ large: "Large", medium: "Medium", small: "Small", mini: "Mini", tiny: "Tiny" })}/>
+        <Words name="size" label={t("On a device")} options={words({ phone: "Phone", sideways: "Phone sideways", tablet: "Tablet", tv: "TV" })} chosen={null}/>
+        <Words name="film" label={t("Video")} options={websiteFilms().map(film => [film.id, film.title])}/>
+      </section>
+      <section aria-labelledby="player-title">
+        <h2 id="player-title">{t("Player")}</h2>
+        <p>{t("Your page decides these.")}</p>
+        <Words name="text" label={t("Player text")} options={languages.map(item => [item.tag, item.label])} chosen={tag}/>
+        <Words name="step" label={t("Skip by")} options={[5,10,15,30].map(step => [String(step), step+" s"])}/>
+        <div class="pair"><button type="button" class="quiet" data-skip="-1">{t("Skip back")}</button><button type="button" class="quiet" data-skip="1">{t("Skip forward")}</button></div>
+        <div class="fields">
+          <div class="theme-field"><label for="statistics">{t("Allow statistics")}</label><input type="checkbox" id="statistics" name="statistics" checked/></div>
+          <div class="theme-field"><label for="swipe">{t("Slide to fullscreen")}</label><input type="checkbox" id="swipe" name="swipe"/></div>
+        </div>
+      </section>
+      <section aria-labelledby="theme-title">
+        <h2 id="theme-title">{t("Theme")}<span id="theme-name" data-live></span></h2>
+        <p>{t("The theme decides these. They come from its own file.")}</p>
+        <div id="theme-options" data-live></div>
+        <Words name="skip" label={t("Skipping shows")} options={words({ theme: "Theme’s own", arrow: "Arrow", number: "Number", icon: "Icon" })}/>
+      </section>
+      <div class="about">
+        {themes.map(theme => <div class="facts" data-facts={theme.path} hidden={theme.path !== first}>
+          <dl class="fields">{themeFacts(theme,t).map(([name,value]) => <div class="theme-field"><dt>{name}</dt><dd>{value}</dd></div>)}</dl>
+          <a href={repository+"/blob/"+repositoryBranch+"/themes/"+theme.path+"/theme.json"}>{t("Open the file of this theme")} ↗</a>
+        </div>)}
+      </div>
+      <button type="button" id="lab-reset" class="quiet reset"><Fragment set:html={WEBSITE_ICONS.reset}/>{t("Reset")}</button>
+    </div>
+  </main>
+  <script type="module" src={sitePath+"demo/inspect.mjs"} is:inline></script>
+</Shell>
