@@ -22,6 +22,11 @@ Add `--check` to verify the checked-in files byte for byte.
 The MPDs describe fictional media and run offline in the manifest parser suite. The conformance catalogue still
 registers the corresponding remote streams for end-to-end playback.
 
+The desktop end-to-end playback test for the DASH-IF AAC-LC stereo SegmentBase vector now uses
+`lux-dash-audio-segment-base`, a generated stream with the same audio-only AAC-LC stereo format,
+comparable duration (656 seconds) and SegmentBase/SIDX addressing. The Apple sample still uses the published vector until
+generated media can be bundled for simulator playback.
+
 ## Entry kinds
 
 | Kind | Source | Integrity | Where it runs |
@@ -201,6 +206,7 @@ committed. CI installs the Ubuntu `ffmpeg` package for this.
 
 | Script | Entry | Content |
 |--------|-------|---------|
+| [`dash_audio_segment_base.sh`](generators/dash_audio_segment_base.sh) | `lux-dash-audio-segment-base` | 656 seconds of 48 kHz stereo AAC in a single fragmented MP4 file with a global SIDX and SegmentBase index. |
 | [`frame_numbered.sh`](generators/frame_numbered.sh) | `frame-numbered-h264-mp4` | 300 frames of 640x360 at 30 fps; FFmpeg's `testsrc` counter shows each frame's index. H.264 High 3.0 with a key frame every second and no B-frames. |
 | [`tone.sh`](generators/tone.sh) | `tone-1khz-2khz-aac-m4a` | 10 s of 48 kHz stereo at -20 dBFS, 1 kHz on the left and 2 kHz on the right, in AAC-LC. |
 | [`av_sync.sh`](generators/av_sync.sh) | `av-sync-flash-beep-h264-aac-mp4` | The frame counter with a full white frame on every 30th frame, and a one-frame (1600-sample) 1 kHz beep that starts at the same instant, for 10 s. |
@@ -298,13 +304,14 @@ One test per addressing scheme runs offline:
 | `conformance.dash_playback.dash-generated-segment-timeline` | FFmpeg `dash` muxer, 2.1-second segments | `SegmentTemplate` with `$Time$` and `SegmentTimeline` |
 | `conformance.dash_playback.dash-generated-segment-list` | The muxer output rewritten to the full profile | `SegmentList` |
 | `conformance.dash_playback.dash-generated-segment-base` | One fragmented MP4 file per track with a global `sidx` | `SegmentBase` with `indexRange` and `indexRangeExact` |
+| `conformance.dash_playback.lux-dash-audio-segment-base` | Lux-generated 656-second stereo AAC-only presentation | Audio-only `SegmentBase` with `indexRange` and `indexRangeExact` |
 
-The generated presentations are served from a loopback server that answers range requests. The published DASH-IF
-vectors `dashif-testvector-segmentbase`, `dashif-testvector-segmenttemplate-number`,
+The generated presentations are served from a loopback server that answers range requests. The remaining published DASH-IF playback vectors `dashif-testvector-segmenttemplate-number`,
 `dashif-testvector-segmenttimeline` and `dashif-testvector-multi-period` play from the start to the natural end
 in tests of the same name. They stream from the publisher, carry the `network` label and skip with exit 77 unless
 `LUX_RUN_REMOTE_DASH_PLAYBACK=1` is set. DASH-IF publishes no `SegmentList` vector in the manifest, so the generated
-presentation is the only `SegmentList` check.
+presentation is the only `SegmentList` check. The Apple sample's SegmentBase playback still uses the published
+audio-only vector.
 
 The scheduled or manually dispatched Linux job retains one JUnit result per vector. Each VOD test checks
 continuous timed output at the applicable sinks, rejects seeks, playback errors and lost evidence, and requires
