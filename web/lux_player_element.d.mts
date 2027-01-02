@@ -120,6 +120,8 @@ export interface LuxNextVideo {
   readonly duration?: number;
 }
 
+export declare const PLAYER_STYLE: string;
+
 export declare class LuxPlayerElement extends HTMLElement {
   nextVideo: LuxNextVideo | null;
   static readonly observedAttributes: readonly string[];

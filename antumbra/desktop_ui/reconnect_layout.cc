@@ -216,7 +216,7 @@ void PlaceReconnect(Layout& layout, const LayoutInput& input) {
     status.text.push_back(std::move(block));
     top += line;
   } else if (!box.detail || !compact_glass ||
-      !AppendInlineAttempt(status, input, box, attempt, top)) {
+             !AppendInlineAttempt(status, input, box, attempt, top)) {
     Append(status, input, status.message, box.font, top, box, false);
     if (box.detail) {
       Append(status, input, attempt, box.detail_font, top, box, true);

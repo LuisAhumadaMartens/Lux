@@ -317,8 +317,9 @@ class ListMenu {
     float widest = 0;
     for (std::size_t index = first; index < last; ++index) {
       TextBlock label = Text(LabelOf(root.children[index], root));
-      Fit(label, std::max(0.0F, right - (narrow_ ? sizes_.pad_end : 0) -
-                                    (2 * sizes_.row_x)),
+      Fit(label,
+          std::max(0.0F,
+                   right - (narrow_ ? sizes_.pad_end : 0) - (2 * sizes_.row_x)),
           left.has_value() ? 0 : kFitTolerance);
       widest = std::max(widest, WidthOf(label));
       labels.push_back(std::move(label));

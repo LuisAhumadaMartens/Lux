@@ -2557,7 +2557,11 @@ function defaultCaptionsFactory(player) {
   return LuxCaptions.create(player);
 }
 
-export class LuxPlayerElement extends HTMLElement {
+export { STYLE as PLAYER_STYLE };
+
+const ElementBase = globalThis.HTMLElement ?? class {};
+
+export class LuxPlayerElement extends ElementBase {
   static observedAttributes = ["src", "autoplay", "muted", "controls", "poster", "lang", "page-tokens"];
 
   #player = null;

@@ -2,6 +2,9 @@ import { closeSync, cpSync, existsSync, fstatSync, mkdirSync, openSync, readFile
 import { dirname, join, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { importSpecifiers } from "../../web/module-imports.mjs";
+
+export { importSpecifiers };
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 export const repositoryRoot = resolve(here, "../../..");
@@ -24,25 +27,6 @@ export const demoMedia = Object.freeze([
     { source: `tools/site/demo/media/hero/${file}`, name: `hero/${file}` }
   )),
 ]);
-
-export function importSpecifiers(source, { includeAssets = false } = {}) {
-  const specifiers = [];
-  for (const match of source.matchAll(/(?:^|\n)\s*(?:import|export)\s[^"']*?from\s*["']([^"']+)["']/g)) {
-    specifiers.push(match[1]);
-  }
-  for (const match of source.matchAll(/(?:^|\n)\s*import\s*["']([^"']+)["']/g)) {
-    specifiers.push(match[1]);
-  }
-  for (const match of source.matchAll(/\bimport\(\s*["']([^"']+)["']\s*\)/g)) {
-    specifiers.push(match[1]);
-  }
-  if (includeAssets) {
-    for (const match of source.matchAll(/\bnew URL\(\s*["'](\.\.?\/[^"']+)["']\s*,\s*import\.meta\.url\s*\)/g)) {
-      specifiers.push(match[1]);
-    }
-  }
-  return specifiers;
-}
 
 export function importMapOf(root = repositoryRoot) {
   const html = readFileSync(join(root, "tools/site/demo/index.html"), "utf8");
