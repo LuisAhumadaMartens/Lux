@@ -2567,8 +2567,6 @@ function defaultCaptionsFactory(player) {
   return LuxCaptions.create(player);
 }
 
-export { STYLE as PLAYER_STYLE };
-
 const ElementBase = globalThis.HTMLElement ?? class {};
 
 export class LuxPlayerElement extends ElementBase {

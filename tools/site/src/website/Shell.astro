@@ -34,11 +34,10 @@ const engine = process.env.INCLUDE_ENGINE === "false" ? [] : ["lux_web_bindings.
 const hash = value => "'sha256-" + createHash("sha256").update(value).digest("base64") + "'";
 const imports = player && readFileSync(join(repositoryRoot, "tools/site/demo/index.html"), "utf8").split('<script type="importmap">')[1].split("</script>")[0].trim().replaceAll("./lux/", assets + "demo/lux/");
 const modules = entries ? [...moduleGraph(entries, JSON.parse(imports).imports), ...engine] : [];
-const playerStyle = player && readFileSync(join(repositoryRoot, "web/lux_player_element.mjs"), "utf8").split("const STYLE = `")[1].split("`;")[0].replaceAll("\\\\", "\\");
 const blend = "@media(prefers-reduced-motion:no-preference){@view-transition{navigation:auto}}";
 const policy = [
   "default-src 'none'", "font-src 'self'", "img-src 'self' data:", "manifest-src 'self'", "base-uri 'none'", "form-action 'none'",
-  "style-src 'self' " + hash(blend) + (player ? " " + hash(playerStyle) : ""),
+  "style-src 'self' " + hash(blend),
   "script-src 'self'" + (player ? " 'wasm-unsafe-eval' " + hash(imports) : ""),
   ...(player ? ["worker-src 'self' blob:", "connect-src 'self' https: http: blob:", "media-src 'self' blob: https: http:"] : branding ? [] : ["connect-src 'self'"])
 ].join("; ");

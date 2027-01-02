@@ -3,7 +3,6 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { PLAYER_STYLE } from "../../web/lux_player_element.mjs";
 import { checkSdkImports } from "./check-sdk-imports.mjs";
 
 test("the SDK checks relative imports and assets through nested modules", async (t) => {
@@ -31,9 +30,4 @@ test("the SDK checks relative imports and assets through nested modules", async 
   await writeFile(join(directory, "nested/implementation.mjs"), "");
   await writeFile(join(directory, "nested/config.json"), "{}");
   await checkSdkImports(directory);
-});
-
-test("the player exports its stylesheet without a DOM", () => {
-  assert.match(PLAYER_STYLE, /:host\s*\{/);
-  assert.match(PLAYER_STYLE, /\.replay-overlay/);
 });
