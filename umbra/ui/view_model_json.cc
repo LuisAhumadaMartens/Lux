@@ -329,6 +329,26 @@ void WriteMenuNode(JsonWriter& out, const MenuNode& node) {
     out.Key("group");
     out.String(node.group);
   }
+  if (!node.body.empty()) {
+    out.Key("body");
+    out.String(node.body);
+  }
+  if (node.percentage.has_value()) {
+    out.Key("percentage");
+    out.Int(*node.percentage);
+  }
+  if (node.answer != MenuAnswerState::kNone) {
+    out.Key("answer");
+    out.String(node.answer == MenuAnswerState::kCorrect ? "correct" : "wrong");
+  }
+  if (node.action) {
+    out.Key("action");
+    out.Bool(true);
+  }
+  if (node.disabled) {
+    out.Key("disabled");
+    out.Bool(true);
+  }
   out.Key("children");
   out.Begin('[');
   for (const MenuNode& child : node.children) {

@@ -107,6 +107,75 @@ void FitBlock(const Metrics& metrics, TextBlock& block, float budget) {
                               block.font_size, budget);
 }
 
+std::vector<std::string> SummaryLines(const Metrics& metrics,
+                                      const MenuNode& node, float width,
+                                      float line_height, float gap,
+                                      float available) {
+  if (node.body.empty()) {
+    return {};
+  }
+  const float result_height =
+      node.percentage.has_value() ? line_height + gap : 0;
+  const auto capacity = static_cast<std::size_t>(std::max(
+      0.0F, std::floor((available - result_height - gap) / line_height)));
+  if (capacity == 0) {
+    return {};
+  }
+  auto lines =
+      WrapText(*metrics.input->shaper, metrics.input->catalogue->Direction(),
+               node.body, metrics.style->font_body, width);
+  if (lines.size() > capacity) {
+    lines.resize(capacity);
+    lines.back() += "…";
+  }
+  return lines;
+}
+
+float PluginSummaryHeight(std::size_t lines, bool result, float line_height,
+                          float gap) {
+  const auto count = lines + static_cast<std::size_t>(result);
+  return (static_cast<float>(count) * line_height) + (count != 0 ? gap : 0) +
+         (lines != 0 && result ? gap : 0);
+}
+
+float PlacePluginSummary(const Metrics& metrics, MenuLayout& menu,
+                         const MenuNode& node,
+                         const std::vector<std::string>& lines, float left,
+                         float top, float width, float line_height, float gap) {
+  const float font_size = metrics.style->font_body;
+  const float text_line =
+      (metrics.font.ascent + metrics.font.descent) * font_size;
+  const auto add = [&](TextBlock block, float y, bool emphasis) {
+    block.origin =
+        Point{metrics.mirrored ? left + width - WidthOf(block) : left,
+              y + ((line_height - text_line) / 2) +
+                  (metrics.font.ascent * font_size)};
+    menu.texts.push_back(
+        {.text = std::move(block), .alpha = 1, .emphasis = emphasis});
+  };
+  for (const auto& line : lines) {
+    TextBlock block = BlockOf(metrics, line, font_size);
+    FitBlock(metrics, block, width);
+    add(std::move(block), top, false);
+    top += line_height;
+  }
+  if (node.percentage.has_value()) {
+    if (!lines.empty()) {
+      top += gap;
+    }
+    TextBlock result = BlockOf(
+        metrics, MenuPercent(*metrics.input->catalogue, *node.percentage),
+        font_size);
+    FitBlock(metrics, result, width);
+    add(std::move(result), top, true);
+    top += line_height;
+  }
+  if (!lines.empty() || node.percentage.has_value()) {
+    top += gap;
+  }
+  return top;
+}
+
 float BaselineOf(const Metrics& metrics, float top, float height) {
   const float size = metrics.style->font_body;
   const float line = (metrics.font.ascent + metrics.font.descent) * size;
@@ -118,6 +187,13 @@ std::string LabelOf(const Metrics& metrics, const MenuNode& node) {
 }
 
 std::string ValueOf(const Metrics& metrics, const MenuNode& node) {
+  if (node.answer != umbra::ui::MenuAnswerState::kNone) {
+    return metrics.input->catalogue->Resolve(
+        node.answer == umbra::ui::MenuAnswerState::kCorrect
+            ? "menu.plugin.correct"
+            : "menu.plugin.wrong",
+        {});
+  }
   for (const MenuNode& child : node.children) {
     if (child.selected && child.kind == MenuItemKind::kChoice) {
       return LabelOf(metrics, child);
@@ -143,6 +219,8 @@ Draft DraftItem(const Metrics& metrics, const MenuNode& node,
   Draft draft;
   draft.row.item = index;
   draft.row.selected = node.selected;
+  draft.row.action = node.action;
+  draft.row.disabled = node.disabled;
   draft.row.command = IsCommand(metrics, node);
   draft.row.label = BlockOf(metrics, LabelOf(metrics, node), style.font_body);
   float needed = style.medium + style.large + style.small +
@@ -150,11 +228,11 @@ Draft DraftItem(const Metrics& metrics, const MenuNode& node,
   if (node.kind == MenuItemKind::kSubmenu) {
     draft.row.marker = Chevron(metrics, true);
     needed += style.small + WidthOf(*draft.row.marker);
-    const std::string value = ValueOf(metrics, node);
-    if (!value.empty()) {
-      draft.row.value = BlockOf(metrics, value, style.font_body);
-      needed += style.medium + WidthOf(*draft.row.value);
-    }
+  }
+  const std::string value = ValueOf(metrics, node);
+  if (!value.empty()) {
+    draft.row.value = BlockOf(metrics, value, style.font_body);
+    needed += style.medium + WidthOf(*draft.row.value);
   }
   draft.needed = needed;
   return draft;
@@ -346,8 +424,18 @@ class SettingsPanel {
     }
     const bool divided = HasDivider(items);
     const Frame frame = PlaceFrame();
-    const float chrome = (2 * kPanelPadding * scale_) + header +
-                         (divided ? kPanelBreak * scale_ : 0.0F);
+    const float summary_width =
+        std::max(0.0F, frame.width - (2 * kPanelPadding * scale_));
+    const float padding = kPanelPadding * scale_;
+    const float gap = kPanelRowPadding * scale_;
+    const float frame_chrome =
+        (2 * padding) + header + (divided ? kPanelBreak * scale_ : 0.0F);
+    const auto summary_lines =
+        SummaryLines(*metrics_, *level_->node, summary_width, row, gap,
+                     frame.available - frame_chrome - row);
+    const float summary_height = PluginSummaryHeight(
+        summary_lines.size(), level_->node->percentage.has_value(), row, gap);
+    const float chrome = frame_chrome + summary_height;
     const auto capacity = static_cast<std::size_t>(
         std::max(1.0F, std::floor((frame.available - chrome) / row)));
     const auto [first, last] =
@@ -358,7 +446,7 @@ class SettingsPanel {
     menu_.more_below = last < items.size();
     menu_.look = LookOf(frame);
     const float used = (static_cast<float>(last - first) * row) + header +
-                       (2 * kPanelPadding * scale_) +
+                       summary_height + (2 * kPanelPadding * scale_) +
                        DividerSpace(items, first, last);
     const bool scrolls = last - first < items.size();
     const float wanted = scrolls ? std::max(used, frame.available) : used;
@@ -367,6 +455,12 @@ class SettingsPanel {
                       : Rect{frame.x, std::max(0.0F, frame.bottom - wanted),
                              frame.width, wanted};
     PlaceHeading(header);
+    top_ = PlacePluginSummary(*metrics_, menu_, *level_->node, summary_lines,
+                              menu_.panel.x + padding, top_, summary_width, row,
+                              gap);
+    if (menu_.look) {
+      menu_.look->list_top = top_;
+    }
     const bool cut_top =
         scrolls && !menu_.more_below &&
         PlaceCutTop(items, first, row, menu_.panel.height - used);
@@ -672,6 +766,8 @@ class SettingsPanel {
     row.item = static_cast<std::int32_t>(index);
     row.target = Shared(item);
     row.selected = item.selected;
+    row.action = item.action;
+    row.disabled = item.disabled;
     row.command = IsCommand(*metrics_, item);
     row.highlighted = index == view_model_->menu.highlighted;
     row.hit = RowRect(height);
@@ -863,15 +959,24 @@ std::optional<MenuLayout> PlaceMenu(const LayoutInput& input,
   const float needed =
       NeededWidth(items, header, style.target * kMinimumPanelTargets);
   const PanelPlan plan = PlanPanel(metrics, layout, needed, header.has_value());
-  const float available =
+  const float summary_width = std::max(0.0F, plan.width - (2 * style.small));
+  const float summary_gap = style.small * 0.5F;
+  const float content_height =
       plan.bottom - plan.margin - (2 * style.small) - plan.header_height;
+  const auto summary_lines =
+      SummaryLines(metrics, *level->node, summary_width, style.target,
+                   summary_gap, content_height - style.target);
+  const float summary_height = PluginSummaryHeight(
+      summary_lines.size(), level->node->percentage.has_value(), style.target,
+      summary_gap);
+  const float available = content_height - summary_height;
   const auto item_capacity = static_cast<std::size_t>(
       std::max(1.0F, std::floor(available / style.target)));
   const auto [first, last] =
       VisibleItems(items.size(), item_capacity, view_model.menu.highlighted);
 
   const float height = (static_cast<float>(last - first) * style.target) +
-                       plan.header_height + (2 * style.small);
+                       plan.header_height + summary_height + (2 * style.small);
 
   MenuLayout menu;
   menu.page =
@@ -919,6 +1024,9 @@ std::optional<MenuLayout> PlaceMenu(const LayoutInput& input,
     menu.title = std::move(title);
     top += plan.header_height;
   }
+  top = PlacePluginSummary(metrics, menu, *level->node, summary_lines,
+                           menu.panel.x + style.small, top, summary_width,
+                           style.target, summary_gap);
   for (std::size_t index = first; index < last; ++index) {
     items[index].row.highlighted = index == view_model.menu.highlighted;
     place(items[index], plan.width, style.target);

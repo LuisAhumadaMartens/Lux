@@ -1136,7 +1136,8 @@ MenuRegion CloseOrPop(const menu::Open& open) {
 }
 
 MenuRegion EnterSubmenu(const menu::Open& open, const MenuNode& item) {
-  if (item.kind != MenuItemKind::kSubmenu || item.children.empty()) {
+  if (item.disabled || item.kind != MenuItemKind::kSubmenu ||
+      item.children.empty()) {
     return open;
   }
   menu::Open entered = open;
@@ -1174,6 +1175,9 @@ MenuRegion EnterCategory(const menu::Open& open,
 
 MenuRegion ActivateMenuItem(const menu::Open& open, const MenuNode& item,
                             const UiConfig& config, Fx& fx) {
+  if (item.disabled) {
+    return open;
+  }
   if (item.kind == MenuItemKind::kSubmenu) {
     if (ShowsColumns(config, open) && open.path.empty()) {
       menu::Open shown = open;
@@ -1299,7 +1303,8 @@ MenuRegion FollowMenuItems(const menu::Open& open, const MenuNode* before,
     const std::optional<std::uint32_t> moved =
         IndexOfItem(after->children, entered.id);
     if (!moved.has_value() ||
-        after->children[*moved].kind != MenuItemKind::kSubmenu) {
+        after->children[*moved].kind != MenuItemKind::kSubmenu ||
+        after->children[*moved].disabled) {
       return menu::Closed{};
     }
     followed.path.push_back(*moved);
