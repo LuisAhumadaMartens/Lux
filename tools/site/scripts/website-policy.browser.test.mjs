@@ -424,7 +424,7 @@ test("the inspector turns the loading ring and hides it on Controls", { skip: sk
   }
 });
 
-test("the demo keeps a visitor's own videos until they are removed", { skip, timeout: 60_000 }, async () => {
+test("the demo keeps a visitor's own videos until they are removed", { skip: skip || !withDemoEngine, timeout: 60_000 }, async () => {
   const { context, page, violations, errors } = await watched();
   try {
     await serveHomeFilm(page);
