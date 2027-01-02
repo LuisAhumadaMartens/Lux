@@ -31,7 +31,7 @@ const stops = themes.map((theme, i) => {
             <div class="glass">
               <div class="page" aria-hidden="true"><b></b><b></b><div><i></i><b></b><u></u></div><div class="chips"><u></u><u></u><u></u></div><em></em><em></em></div>
               <div class="film">
-                <lux-player id="journey-player" controls lang={tag} poster={still}></lux-player>
+                <lux-player id="journey-player" controls lang={tag}></lux-player>
                 <div class="cover">
                   <img src={still} width="1280" height="720" alt="" loading="lazy"/>
                   <button aria-label={t("Play the film")}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3 21 12 6 21Z"/></svg></button>
@@ -42,7 +42,7 @@ const stops = themes.map((theme, i) => {
           </div>
         </div>
       </div>
-      <p class="problem" role="alert" hidden></p>
+      <p class="problem" role="alert" data-live hidden></p>
       <div class="titles">
         {stops.map(({ name, description }, i) => <p class:list={{ now: i === 0 }}><strong>{name}</strong><span>{t(description)}</span></p>)}
       </div>

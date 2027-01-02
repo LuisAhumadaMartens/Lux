@@ -118,9 +118,11 @@ h1 em{display:block;width:fit-content;max-width:100%;margin-inline:auto;padding:
 [data-state=showing] .active:before{animation:show-time var(--time) linear forwards}
 [data-state=yours] .active:before{scale:1}
 @keyframes show-time{to{scale:1 1}}
-.panel{height:0;overflow:hidden;visibility:hidden;transition:height .5s cubic-bezier(.4,0,.2,1),visibility .5s}
-.active .panel{height:160px;visibility:visible}
-@media(max-width:360px){.active .panel{height:190px}}
+.panel{display:grid;grid-template-rows:0fr;visibility:hidden;transition:grid-template-rows .5s cubic-bezier(.4,0,.2,1),visibility .5s}
+.panel>div{min-height:0;overflow:hidden}
+.panel>div>div{min-height:160px}
+.active .panel{grid-template-rows:1fr;visibility:visible}
+@media(max-width:360px){.panel>div>div{min-height:190px}}
 .panel p{margin:0 0 14px;color:var(--muted);font-size:15px;line-height:1.6;min-height:2lh}
 .panel .words{margin:0 0 18px}
 .panel .reading{min-height:0;font-variant-numeric:tabular-nums}.reading span{color:var(--fg);margin-left:6px}

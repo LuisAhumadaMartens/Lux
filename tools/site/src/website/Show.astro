@@ -22,25 +22,25 @@ const steps = [
     <div class="frame">
       <div class="stage" data-size="large">
         <Places lang={lang} only="tv"/>
-        <div class="screen"><lux-player id="show-player" controls lang={tag} poster={still}></lux-player></div>
+        <div class="screen"><lux-player id="show-player" controls lang={tag}></lux-player></div>
         <div class="cover">
           <img src={still} width="1280" height="720" alt="" loading="lazy"/>
           <button aria-label={t("Play the film")}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3 21 12 6 21Z"/></svg></button>
         </div>
       </div>
-      <p class="problem" role="alert" hidden></p>
+      <p class="problem" role="alert" data-live hidden></p>
     </div>
     <div class="show-side">
       <ol>
         {steps.map(([id, title, text, name, options], i) => <li data-step={id} class:list={{ active: i === 0 }}>
           <button type="button" aria-expanded={i === 0 ? "true" : "false"}>{t(title)}</button>
-          <div class="panel"><div>
+          <div class="panel"><div><div>
             <p>{t(text)}</p>
             {options && <div class="words" role="group" aria-label={t(title)}>
               {options.map(([value, label], j) => <label lang={name === "track" ? languages[j].tag : undefined}><input type="radio" name={"show-"+name} value={value} checked={name === "track" ? value === lang : j === 0}/>{label}</label>)}
             </div>}
-            {id === "quality" && <p class="reading">{t("On screen")} <span id="show-size">–</span></p>}
-          </div></div>
+            {id === "quality" && <p class="reading">{t("On screen")} <span id="show-size" data-live>–</span></p>}
+          </div></div></div>
         </li>)}
       </ol>
       <p class="show-state"><button type="button" id="show-pause" data-live>

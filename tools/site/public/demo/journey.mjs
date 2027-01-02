@@ -1,7 +1,7 @@
 import { engineReady } from "./home.mjs";
 import { captionMode, followLanguage, homeFilm, homeSubtitles, matchScreen } from "./home-source.mjs";
 import { createMenu, guardFocus, televisionUi, unitOf } from "./places.mjs";
-import { takeTurns } from "./turns.mjs";
+import { sceneLoader, takeTurns } from "./turns.mjs";
 
 const journey = document.getElementById("themes");
 const pin = journey.querySelector(".pin");
@@ -26,7 +26,6 @@ const startAt = 14;
 const scrubFrom = 30;
 const scrubSeconds = 9;
 const themeEveryMs = 110;
-const settleMs = 600;
 const up = 0;
 const down = 1;
 const densities = { laptop: "desktop", tv: "tv", tablet: "tablet", phone: "phone", wide: "desktop" };
@@ -35,7 +34,6 @@ let engine;
 let LuxUi;
 let player;
 let ui;
-let opening = null;
 let visible = false;
 let frame = 0;
 let seen = null;
@@ -51,9 +49,10 @@ let row = 0;
 let scrubbing = false;
 let taken = false;
 let asked = -1;
-let settled = 0;
 let looked = -1;
-let giveBack;
+let resumeScrub = false;
+let showingStats = false;
+let part = 0;
 
 const menu = createMenu(() => ui);
 
@@ -95,11 +94,10 @@ function blend(a, b, part) {
 
 const pixel = value => Math.round(value * devicePixelRatio) / devicePixelRatio;
 
-function draw(now, unit) {
+function draw(now, unit, corner) {
   const bezel = pixel(now.bezel);
   const width = pixel(now.width);
   const height = pixel(now.height);
-  const corner = space.getBoundingClientRect();
   const left = pixel(corner.left + (room.width - width) / 2 - bezel) - corner.left;
   const top = pixel(corner.top + (room.height - height) / 2 - bezel) - corner.top;
   device.style.width = width + bezel * 2 + "px";
@@ -151,48 +149,79 @@ function setDevice(name) {
   if (name === shownDevice) return;
   shownDevice = name;
   row = 0;
-  settled = performance.now() + settleMs;
   element.setAttribute("data-lux-density", densities[name]);
-  if (!player) return;
-  const navigation = name === "tv" ? "on" : "auto";
+}
+
+function setNavigation() {
+  const navigation = shownDevice === "tv" ? "on" : "auto";
   if (player.getSetting("ui.spatial_navigation") === navigation) return;
   player.setSetting("ui.spatial_navigation", navigation);
   element.uiFactory = createUi;
 }
 
-function setTheme(now) {
+function setTheme(now, final = false) {
   const wanted = stops[index].dataset.theme;
-  if (!player || wanted === shownTheme || now - changedAt < themeEveryMs) return;
+  if (wanted === shownTheme || !final && now - changedAt < themeEveryMs) return;
   changedAt = now;
-  settled = now + settleMs;
   shownTheme = wanted;
   player.setSetting("ui.theme.id", wanted);
 }
 
-function act(part) {
-  if (!player || taken || shownTheme !== stops[index].dataset.theme) return false;
+function endScrub(resume) {
+  if (!scrubbing) return;
+  scrubbing = false;
+  if (resume && resumeScrub && player.paused) void turns.resume();
+  resumeScrub = false;
+}
+
+function tidy(resume = false) {
+  if (menu.scripted) menu.set(false);
+  if (showingStats) element.statsVisible = false;
+  showingStats = false;
+  endScrub(resume);
+  row = 0;
+}
+
+function act(now, final) {
+  if (!player || !turns.owns() || element.presentation !== "inline") return false;
   const name = stops[index].dataset.act;
   const inside = part > 0.24 && part < 0.84;
   const settings = name === "settings" && inside;
+  const statistics = name === "statistics" && inside;
+  const scrub = name === "scrub" && part > 0.16 && part < 0.9;
+  if (!settings && menu.scripted) menu.set(false);
+  if (!statistics && showingStats) {
+    element.statsVisible = false;
+    showingStats = false;
+  }
+  if (!scrub) endScrub(true);
+
+  setNavigation();
+  setTheme(now, final);
+  if (taken || shownTheme !== stops[index].dataset.theme) return false;
+
   let more = false;
-  if (menu.set(settings)) {
-    row = 0;
-    more = true;
-  } else if (settings) {
-    const wanted = Math.round(within((part - 0.38) / 0.1, 0, 4));
-    if (row !== wanted) {
-      ui.dispatch("MENU_NAVIGATE", { argument: wanted > row ? down : up });
-      row += Math.sign(wanted - row);
+  if (settings) {
+    if (menu.set(true)) {
+      row = 0;
       more = true;
+    } else if (menu.open) {
+      const wanted = Math.round(within((part - 0.38) / 0.1, 0, 4));
+      if (row !== wanted) {
+        ui.dispatch("MENU_NAVIGATE", { argument: wanted > row ? down : up });
+        row += Math.sign(wanted - row);
+        more = true;
+      }
     }
   }
-  if (!settings) giveBack();
-  const statistics = name === "statistics" && inside;
-  if (element.statsVisible !== statistics) element.statsVisible = statistics;
-  const scrub = name === "scrub" && part > 0.16 && part < 0.9;
+  if (statistics && !showingStats) {
+    showingStats = true;
+    element.statsVisible = true;
+  }
   if (scrub) {
     if (!scrubbing) {
-      player.pause();
+      scrubbing = true;
+      resumeScrub = turns.suspend();
       asked = -1;
     }
     const time = scrubFrom + (part - 0.16) / 0.74 * scrubSeconds;
@@ -200,17 +229,8 @@ function act(part) {
       asked = time;
       player.currentTime = time;
     }
-  } else if (scrubbing) play();
-  scrubbing = scrub;
+  }
   return more;
-}
-
-function tidy() {
-  if (!player) return;
-  menu.set(false);
-  element.statsVisible = false;
-  scrubbing = false;
-  row = 0;
 }
 
 function arrive(next) {
@@ -224,16 +244,17 @@ function arrive(next) {
   names.forEach((name, i) => name.setAttribute("aria-pressed", String(i === index)));
 }
 
-function place(at, now) {
-  if (!(room.width > 0 && room.height > 0)) return false;
+function place(at) {
+  if (!(room.width > 0 && room.height > 0)) return;
+  const corner = space.getBoundingClientRect();
   if (calm.matches) {
-    draw(shape("laptop", 1), unitOf("laptop"));
-    return false;
+    draw(shape("laptop", 1), unitOf("laptop"), corner);
+    return;
   }
   const end = road.at(-1).top + road.at(-1).height;
   const y = within(at, 0, end - 1);
   const next = road.findLastIndex(({ top }) => top <= y);
-  const part = (y - road[next].top) / road[next].height;
+  part = (y - road[next].top) / road[next].height;
   arrive(next);
   const all = parts;
   const here = all.findIndex(span => y < span.end);
@@ -251,15 +272,12 @@ function place(at, now) {
   }
   const mine = shape(span.name, grown(span, y));
   const forward = other && all.indexOf(other) > here;
-  draw(other ? blend(mine, shape(other.name, forward ? 0 : 1), blended) : mine, unitOf(span.name));
+  draw(other ? blend(mine, shape(other.name, forward ? 0 : 1), blended) : mine, unitOf(span.name), corner);
   setDevice(span.name);
-  setTheme(now);
-  const more = act(part);
   const last = Math.min(next + 1, centres.length - 1);
   const centre = centres[looked] ?? mix(centres[next], centres[last], ease(within((part - 0.6) / 0.8, 0, 0.5)));
   rail.style.transform = `translateX(${room.pin / 2 - centre}px)`;
   pin.style.setProperty("--drift", -y / end * 90 + "px");
-  return more;
 }
 
 function target() {
@@ -270,89 +288,70 @@ function step(now) {
   frame = 0;
   if (!visible || calm.matches) return;
   const at = target();
+  const before = seen;
   seen = seen === null ? at : mix(seen, at, 0.16);
   if (Math.abs(at - seen) < 0.4) seen = at;
-  const more = place(seen, now);
-  if (more || seen !== at || player && (shownTheme !== stops[index].dataset.theme || now < settled)) follow();
+  if (seen !== before) place(seen);
+  const more = act(now, seen === at);
+  if (more || seen !== at) follow();
 }
 
 function follow() {
   if (!frame) frame = requestAnimationFrame(step);
 }
 
-async function load() {
-  [engine, { LuxUi }] = await Promise.all([engineReady(), import("lux/ui-binding")]);
+const ready = sceneLoader(async retry => {
+  [engine, { LuxUi }] = await Promise.all([engineReady(retry), import("lux/ui-binding")]);
   const made = engine.createPlayer(element.videoElement);
-  made.setSetting("ui.theme.id", stops[index].dataset.theme);
-  made.setSetting("ui.theme.options", ["controls=always"]);
-  made.setSetting("ui.spatial_navigation", shownDevice === "tv" ? "on" : "auto");
-  made.setSetting("abr.max_height", 1080);
-  made.setSetting("buffer.forward_goal_ms", 12000);
-  matchScreen(made, matchMedia("(dynamic-range: high)"));
-  made.preload = 1;
-  made.muted = true;
-  made.loop = true;
-  shownTheme = stops[index].dataset.theme;
-  player = made;
-  giveBack = guardFocus(element, () => menu.open);
-  element.uiFactory = createUi;
-  element.attachPlayer(made);
-  element.src = homeFilm;
-  made.currentTime = startAt;
-  const language = document.documentElement.lang.split("-")[0];
-  for (const subtitle of homeSubtitles) {
-    const url = new URL("../films/" + subtitle.file, import.meta.url).href;
-    const track = made.addTextTrackFromUrl(url, 0, subtitle.label, subtitle.language);
-    track.mode = subtitle.language === language ? captionMode.showing : captionMode.disabled;
-    track.dispose();
+  try {
+    made.setSetting("ui.theme.id", stops[index].dataset.theme);
+    made.setSetting("ui.theme.options", ["controls=always"]);
+    made.setSetting("ui.spatial_navigation", shownDevice === "tv" ? "on" : "auto");
+    made.setSetting("abr.max_height", 1080);
+    made.setSetting("buffer.forward_goal_ms", 12000);
+    matchScreen(made, matchMedia("(dynamic-range: high)"));
+    made.preload = 1;
+    made.muted = true;
+    made.loop = true;
+    shownTheme = stops[index].dataset.theme;
+    player = made;
+    element.poster = cover.querySelector("img").src;
+    element.uiFactory = createUi;
+    element.attachPlayer(made);
+    element.src = homeFilm;
+    made.currentTime = startAt;
+    const language = document.documentElement.lang.split("-")[0];
+    for (const subtitle of homeSubtitles) {
+      const url = new URL("../films/" + subtitle.file, import.meta.url).href;
+      const track = made.addTextTrackFromUrl(url, 0, subtitle.label, subtitle.language);
+      track.mode = subtitle.language === language ? captionMode.showing : captionMode.disabled;
+      track.dispose();
+    }
+  } catch (error) {
+    player = ui = null;
+    element.detachPlayer();
+    made.dispose();
+    throw error;
   }
-  settled = performance.now() + settleMs;
-  problem.hidden = true;
-  covered(false);
-}
+}, problem);
 
 function covered(on) {
+  if (!on && cover.contains(document.activeElement)) element.focus({ preventScroll: true });
   cover.classList.toggle("gone", !on);
   cover.inert = !on;
-}
-
-function ready() {
-  opening ??= load().catch(error => {
-    opening = null;
-    problem.textContent = window.luxText("The Lux engine could not load in this browser.");
-    problem.hidden = false;
-    throw error;
-  });
-  return opening;
-}
-
-function play() {
-  player.play().then(() => covered(false), error => {
-    if (error?.name === "NotAllowedError") covered(true);
-  });
-}
-
-function begin() {
-  ready().then(() => {
-    if (visible && !calm.matches && !scrubbing && !taken) play();
-    follow();
-  }, () => {});
 }
 
 names.forEach((name, i) => name.addEventListener("click", () => {
   if (calm.matches) {
     arrive(i);
-    ready().then(() => {
-      changedAt = -Infinity;
-      setTheme(performance.now());
-    }, () => {});
+    if (problem.hidden) ready().then(() => setTheme(performance.now(), true), () => {});
     return;
   }
   if (!road[i]) return;
   const { top, height } = road[i];
   scrollTo({ top: scrollY - target() + top + Math.min(height * 0.5, innerHeight * 0.16), behavior: "smooth" });
 }));
-cover.querySelector("button").addEventListener("click", () => ready().then(play, () => {}));
+cover.querySelector("button").addEventListener("click", () => void turns.play());
 for (const type of ["pointerdown", "keydown"]) {
   element.addEventListener(type, event => {
     if (event.isTrusted) taken = true;
@@ -367,7 +366,7 @@ rail.addEventListener("focusin", event => {
   if (calm.matches || !event.target.matches(":focus-visible")) return;
   looked = names.indexOf(event.target);
   rail.parentElement.scrollLeft = 0;
-  rail.style.transform = `translateX(${room.pin / 2 - centres[looked]}px)`;
+  if (centres[looked] !== undefined) rail.style.transform = `translateX(${room.pin / 2 - centres[looked]}px)`;
 });
 rail.addEventListener("focusout", () => {
   looked = -1;
@@ -375,46 +374,48 @@ rail.addEventListener("focusout", () => {
 });
 rail.parentElement.addEventListener("scroll", () => rail.parentElement.scrollLeft = 0);
 
-function renew(now) {
+function renew() {
   measure();
-  seen = null;
-  place(calm.matches ? 0 : target(), now);
-  follow();
+  seen = calm.matches ? 0 : target();
+  place(seen);
 }
 
 new ResizeObserver(() => requestAnimationFrame(renew)).observe(space);
 window.addEventListener("scroll", () => {
   if (visible && !calm.matches) follow();
 }, { passive: true });
-takeTurns({
+guardFocus(element, () => menu.scripted);
+const turns = takeTurns({
   target: pin,
   share: 0.35,
   element,
-  enter() {
-    visible = true;
-    seen = null;
-    follow();
+  ready,
+  auto: () => !calm.matches && (!navigator.connection?.saveData || !!player) && problem.hidden,
+  look(seen) {
+    visible = seen;
+    if (seen) {
+      renew();
+      follow();
+    }
   },
-  start() {
-    if (navigator.connection?.saveData && !player || !problem.hidden) return;
-    begin();
-  },
-  stop() {
-    visible = false;
-    tidy();
-    player?.pause();
-  },
+  started: () => covered(false),
+  refuse: () => covered(true),
+  start: follow,
+  stop: tidy,
 });
-calm.addEventListener("change", () => requestAnimationFrame(now => {
-  if (calm.matches) {
-    tidy();
-    player?.pause();
-  } else rail.style.transform = "";
-  renew(now);
-  if (visible && player) begin();
-}));
+element.addEventListener("presentationchange", () => {
+  if (element.presentation === "inline") follow();
+  else tidy(true);
+});
+calm.addEventListener("change", () => {
+  if (calm.matches) tidy();
+  else rail.style.transform = "";
+  renew();
+  turns.update();
+  if (visible) follow();
+});
 window.addEventListener("luxlanguage", () => {
-  renew(performance.now());
+  renew();
   if (!player) return;
   element.labels = {};
   const tracks = [...player.getTextTracks()];

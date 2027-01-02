@@ -18,53 +18,38 @@ const arrowKeys = { up: "ArrowUp", right: "ArrowRight", down: "ArrowDown", left:
 
 export const unitOf = place => place === "tv" ? 1.5 : 1;
 
-const personMs = 1000;
-
-export function guardFocus(element, allowed = () => false) {
-  let person = -Infinity;
-  let chosen = false;
-  for (const type of ["pointerdown", "keydown"]) {
-    document.addEventListener(type, event => {
-      if (event.isTrusted) person = performance.now();
-    }, { capture: true, passive: true });
-  }
-  const inside = element.shadowRoot;
-  inside.addEventListener("focusin", event => {
-    const before = event.relatedTarget;
-    const outside = before && before !== element && !inside.contains(before);
-    if (performance.now() - person < personMs) chosen = true;
-    if (chosen || !outside && allowed()) return;
-    if (outside) before.focus({ preventScroll: true });
-    else event.target.blur();
+export function guardFocus(element, scripted) {
+  element.addEventListener("beforeuifocus", event => {
+    if (scripted() && !element.shadowRoot.activeElement) event.preventDefault();
   });
-  element.addEventListener("focusout", () => chosen = false);
-  return () => {
-    if (!chosen && !allowed()) inside.activeElement?.blur();
-  };
 }
-
-const menuLagMs = 120;
 
 export function createMenu(ui) {
   let wanted = false;
-  let askedAt = -Infinity;
-  let asked = null;
-  const isOpen = () => {
+  let pending;
+
+  function set(open) {
     const now = ui();
-    if (now && asked === now && performance.now() - askedAt < menuLagMs) return wanted;
-    return now?.section("menu").open ?? false;
-  };
+    wanted = open;
+    if (!now || pending?.ui === now || now.section("menu").open === open) return false;
+    const request = { ui: now, open };
+    pending = request;
+    now.dispatch("OPEN_MENU");
+    requestAnimationFrame(() => {
+      if (pending !== request) return;
+      pending = null;
+      if (ui() === now && wanted !== open) set(wanted);
+    });
+    return true;
+  }
+
   return {
+    set,
     get open() {
-      return isOpen();
+      return ui()?.section("menu").open ?? false;
     },
-    set(open) {
-      if (!ui() || isOpen() === open) return false;
-      wanted = open;
-      asked = ui();
-      askedAt = performance.now();
-      asked.dispatch("OPEN_MENU");
-      return true;
+    get scripted() {
+      return wanted || !!pending && pending.ui === ui();
     },
   };
 }

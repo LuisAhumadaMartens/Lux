@@ -996,6 +996,7 @@ test("the homepage show gives way to the visitor, goes on five seconds later and
     await page.locator("#show").evaluate((show) => show.scrollIntoView({ block: "start", behavior: "instant" }));
     await untilShow(page, { state: "showing", step: "subtitles" });
     await page.locator('#show input[value="es"]').check();
+    await page.locator("#show-pause").focus();
     const taken = Date.now();
     await untilShow(page, { state: "yours" }, 2000);
     await page.waitForTimeout(2000);
@@ -1029,7 +1030,8 @@ test("the homepage show stays still when the visitor asks for less motion", { sk
     await serveHomeFilm(page);
     await page.goto(`${origin}/`);
     await page.locator("#show").evaluate((show) => show.scrollIntoView({ block: "start", behavior: "instant" }));
-    await page.locator("#show .cover.gone").waitFor({ state: "attached" });
+    await page.waitForFunction(() => !!document.querySelector("#show-player").player);
+    assert.equal(await page.locator("#show .cover").evaluate((cover) => cover.inert), false);
     await page.waitForTimeout(1500);
     assert.equal(await showIs(page, { state: "idle", step: "subtitles" }), true);
     assert.equal((await page.locator("#show-pause").textContent()).trim(), "Play the tour");
@@ -1144,6 +1146,363 @@ async function untilRunning(page, wanted) {
   }
 }
 
+const homePlayback = { skip: skip || !withDemoEngine, timeout: 90_000 };
+const scenes = [
+  ["player", "#screen", "#centre"],
+  ["show-player", "#show .stage", "#show .cover button"],
+  ["journey-player", "#themes .pin", "#themes .cover button"],
+];
+
+function hidePage(page, hidden) {
+  return page.evaluate((value) => {
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => value });
+    document.dispatchEvent(new Event("visibilitychange"));
+  }, hidden);
+}
+
+async function language(page, tag) {
+  await page.evaluate((lang) => document.querySelector(`#languages a[lang="${lang}"]`).click(), tag);
+  await page.waitForFunction((lang) => document.documentElement.lang === lang, tag);
+}
+
+function saveData(page) {
+  return page.addInitScript(() => Object.defineProperty(navigator, "connection", { value: { saveData: true } }));
+}
+
+function atJourney(page, name, part) {
+  return page.evaluate(({ name, part }) => {
+    const track = document.querySelector("#themes .track");
+    const first = track.querySelector(".road i");
+    const stop = name ? track.querySelector(`.road [data-act="${name}"]`) : first;
+    scrollTo({ top: track.getBoundingClientRect().top + scrollY + stop.offsetTop - first.offsetTop + stop.offsetHeight * part,
+      behavior: "instant" });
+  }, { name, part });
+}
+
+test("homepage playback rejects late starts for all three players", homePlayback, async () => {
+  for (const [id, target, button] of scenes) {
+    for (const hidden of [false, true]) {
+      const { context, page, violations, errors } = await watched({ reducedMotion: "reduce" });
+      const release = Promise.withResolvers();
+      const requested = Promise.withResolvers();
+      try {
+        await saveData(page);
+        await serveHomeFilm(page);
+        await page.route("**/demo/engine/*.wasm", async (route) => {
+          requested.resolve();
+          await release.promise;
+          await route.continue();
+        });
+        await page.goto(`${origin}/`);
+        await inView(page, target);
+        await page.evaluate((id) => {
+          window.playEvents = 0;
+          document.getElementById(id).addEventListener("play", () => window.playEvents++);
+        }, id);
+        await page.locator(button).click();
+        await requested.promise;
+        if (hidden) await hidePage(page, true);
+        else await inView(page, id === "player" ? "#start" : ".intro");
+        release.resolve();
+        await page.waitForFunction((id) => !!document.getElementById(id).player, id);
+        await page.waitForTimeout(450);
+        assert.equal(await page.evaluate(() => window.playEvents), 0, `${id}, ${hidden ? "hidden" : "scrolled away"}`);
+        assert.deepEqual(await running(page), []);
+        if (hidden) {
+          await hidePage(page, false);
+          await page.waitForTimeout(250);
+          assert.equal(await page.evaluate(() => window.playEvents), 0, `${id} restarted a cancelled request`);
+        }
+        assertPreviewPolicy(violations, errors);
+      } finally {
+        release.resolve();
+        await context.close();
+      }
+    }
+  }
+});
+
+test("homepage playback follows the player's presentation through a handoff", homePlayback, async () => {
+  for (const [kind, [id, target, button]] of [
+    ["picture-in-picture", scenes[0]], ["dialog", scenes[1]], ["fullscreen", scenes[2]],
+  ]) {
+    const { context, page, violations, errors } = await watched({ reducedMotion: "reduce" });
+    try {
+      await saveData(page);
+      await serveHomeFilm(page);
+      await page.goto(`${origin}/`);
+      await inView(page, target);
+      await page.locator(button).click();
+      await untilRunning(page, [id]);
+      await page.locator(`#${id}`).evaluate(async (element, kind) => {
+        element.player.loop = true;
+        if (kind === "dialog") {
+          element.player.setSetting("ui.fullscreen.mode", "pseudo");
+          await element.requestFullscreen();
+          if (element.fullscreenMode !== "pseudo") throw Error("The page-filling dialog did not open");
+        } else if (kind === "fullscreen") {
+          Object.defineProperty(document, "fullscreenElement", { configurable: true, get: () => element });
+          document.dispatchEvent(new Event("fullscreenchange"));
+        } else {
+          Object.defineProperty(document, "pictureInPictureElement", { configurable: true, get: () => element });
+          element.videoElement.dispatchEvent(new Event("enterpictureinpicture"));
+        }
+      }, kind);
+      await hidePage(page, true);
+      await page.waitForTimeout(250);
+      assert.deepEqual(await running(page), [id], `${kind} was interrupted by a hidden tab`);
+      await hidePage(page, false);
+      await inView(page, id === "player" ? "#start" : ".intro");
+      await page.waitForTimeout(300);
+      assert.deepEqual(await running(page), [id], `${kind} was interrupted by scrolling`);
+      await page.locator(`#${id}`).evaluate(async (element, kind) => {
+        if (kind === "dialog") await element.exitFullscreen();
+        else if (kind === "fullscreen") {
+          delete document.fullscreenElement;
+          document.dispatchEvent(new Event("fullscreenchange"));
+        } else {
+          delete document.pictureInPictureElement;
+          element.videoElement.dispatchEvent(new Event("leavepictureinpicture"));
+        }
+      }, kind);
+      await untilRunning(page, []);
+      assertPreviewPolicy(violations, errors);
+    } finally {
+      await context.close();
+    }
+  }
+});
+
+test("homepage playback resumes page pauses independently of visitor pauses and control use", homePlayback, async () => {
+  const { context, page, violations, errors } = await watched();
+  try {
+    await serveHomeFilm(page);
+    await page.goto(`${origin}/`);
+    await atJourney(page, null, 0.4);
+    await untilRunning(page, ["journey-player"]);
+    const journey = page.locator("#journey-player");
+    await journey.locator(".root").focus();
+    await page.keyboard.press("Shift");
+    await hidePage(page, true);
+    await untilRunning(page, []);
+    await hidePage(page, false);
+    await untilRunning(page, ["journey-player"]);
+    assert.equal(await journey.evaluate((element) => element.player.muted), true);
+    await journey.evaluate((element) => {
+      element.player.muted = false;
+      element.pause();
+    });
+    await untilRunning(page, []);
+    await inView(page, ".intro");
+    await atJourney(page, null, 0.4);
+    await page.waitForTimeout(350);
+    assert.deepEqual(await running(page), []);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await inView(page, "#show .stage");
+    await page.locator("#show .cover button").click();
+    await page.locator("#show .cover.gone").waitFor({ state: "attached" });
+    await hidePage(page, true);
+    await untilRunning(page, []);
+    await hidePage(page, false);
+    await untilRunning(page, ["show-player"]);
+    assert.equal(await page.locator("#show-player").evaluate((element) => element.player.muted), true);
+    assert.equal(await showIs(page, { state: "idle" }), true);
+    assertPreviewPolicy(violations, errors);
+  } finally {
+    await context.close();
+  }
+});
+
+test("homepage playback holds the tour for focused controls across a handoff", homePlayback, async () => {
+  const { context, page, violations, errors } = await watched();
+  try {
+    await serveHomeFilm(page);
+    await page.goto(`${origin}/`);
+    await inView(page, "#show");
+    await untilShow(page, { state: "showing", step: "subtitles" });
+    const radio = page.locator('#show input[name="show-track"]:checked');
+    await radio.focus();
+    await untilShow(page, { state: "yours" }, 2000);
+    await hidePage(page, true);
+    await untilRunning(page, []);
+    await hidePage(page, false);
+    await untilRunning(page, ["show-player"]);
+    assert.equal(await showIs(page, { state: "yours", step: "subtitles" }), true);
+    assert.equal(await radio.evaluate((input) => input === document.activeElement), true);
+    await page.locator('#show [data-step="remote"] > button').evaluate((button) => button.click());
+    await untilShow(page, { state: "showing", step: "remote", size: "tv" });
+    const remote = page.locator('#show [data-remote="up"]');
+    await remote.focus();
+    await untilShow(page, { state: "yours" }, 2000);
+    await page.waitForTimeout(6000);
+    assert.equal(await remote.evaluate((button) => button === document.activeElement && button.checkVisibility()), true);
+    const quality = page.locator('#show [data-step="quality"] > button');
+    await quality.evaluate((button) => button.click());
+    await untilShow(page, { state: "showing", step: "quality", size: "large" });
+    assert.equal(await quality.evaluate((button) => button === document.activeElement), true);
+    assertPreviewPolicy(violations, errors);
+  } finally {
+    await context.close();
+  }
+});
+
+test("homepage playback accepts focus that arrives without a key or pointer event", homePlayback, async () => {
+  const { context, page, violations, errors } = await watched();
+  try {
+    await serveHomeFilm(page);
+    await page.goto(`${origin}/`);
+    for (const [id, target] of scenes.slice(1)) {
+      await inView(page, target);
+      await untilRunning(page, [id]);
+      const accepted = await page.locator(`#${id}`).evaluate((element) => {
+        document.querySelector("#language").focus({ preventScroll: true });
+        const root = element.shadowRoot.querySelector(".root");
+        root.focus({ preventScroll: true });
+        return element.shadowRoot.activeElement === root;
+      });
+      assert.equal(accepted, true, id);
+      if (id === "show-player") await untilShow(page, { state: "yours" }, 2000);
+    }
+    assertPreviewPolicy(violations, errors);
+  } finally {
+    await context.close();
+  }
+});
+
+test("homepage playback keeps the watching film when the tour is stopped or refused", homePlayback, async () => {
+  for (const reducedMotion of ["reduce", "no-preference"]) {
+    const { context, page, violations, errors } = await watched({ viewport: { width: 1280, height: 1150 }, reducedMotion });
+    try {
+      await serveHomeFilm(page);
+      await page.addInitScript(async () => {
+        const { prototype } = await customElements.whenDefined("lux-player");
+        const play = prototype.play;
+        window.tourAttempts = 0;
+        prototype.play = function () {
+          if (this.id !== "show-player") return play.call(this);
+          window.tourAttempts++;
+          return Promise.reject(new DOMException("Playback needs a gesture", "NotAllowedError"));
+        };
+      });
+      await page.goto(`${origin}/`);
+      await page.locator("#screen.started").waitFor();
+      await page.locator("#player").evaluate((element) => {
+        element.player.loop = true;
+        return element.play();
+      });
+      await untilRunning(page, ["player"]);
+      await page.evaluate(() => {
+        const stage = document.querySelector("#show .stage").getBoundingClientRect();
+        scrollTo({ top: scrollY + stage.top + stage.height * 0.51 - innerHeight, behavior: "instant" });
+      });
+      await page.waitForFunction(() => !!document.querySelector("#show-player").player);
+      if (reducedMotion === "no-preference") await page.waitForFunction(() => window.tourAttempts > 0);
+      await page.waitForTimeout(300);
+      const visible = await page.locator("#screen").evaluate((screen) => {
+        const rect = screen.getBoundingClientRect();
+        return (Math.min(innerHeight, rect.bottom) - Math.max(0, rect.top)) / rect.height;
+      });
+      assert.ok(visible >= 0.25, `the hero fixture was only ${visible} visible`);
+      assert.deepEqual(await running(page), ["player"]);
+      assert.equal(await showIs(page, { state: "idle" }), true);
+      assertPreviewPolicy(violations, errors);
+    } finally {
+      await context.close();
+    }
+  }
+});
+
+test("homepage playback translates engine errors and retries only on Play", homePlayback, async () => {
+  const { context, page } = await watched({ reducedMotion: "reduce" });
+  let requests = 0;
+  let offline = true;
+  try {
+    await serveHomeFilm(page);
+    await page.route("**/demo/engine/*.wasm", (route) => {
+      requests++;
+      return offline ? route.abort() : route.continue();
+    });
+    await page.goto(`${origin}/`);
+    await inView(page, "#show");
+    const error = page.locator("#show .problem");
+    await error.filter({ hasText: "The Lux engine could not load in this browser." }).waitFor();
+    const before = requests;
+    await language(page, "es-CL");
+    assert.match(await error.textContent(), /No se pudo cargar el motor de Lux/);
+    for (const step of ["quality", "remote", "subtitles"]) {
+      await page.locator(`#show [data-step="${step}"] > button`).click();
+      await page.locator(`#show [data-step="${step}"].active`).waitFor();
+    }
+    await page.locator('#show input[value="ca"]').check();
+    await inView(page, "#themes");
+    await page.locator(".rail button").nth(1).click();
+    const journeyError = page.locator("#themes .problem");
+    await journeyError.filter({ hasText: "No se pudo cargar el motor de Lux" }).waitFor();
+    await page.locator(".rail button").nth(2).click();
+    await language(page, "ca");
+    assert.match(await journeyError.textContent(), /No s’ha pogut carregar el motor de Lux/);
+    assert.match(await error.textContent(), /No s’ha pogut carregar el motor de Lux/);
+    await page.waitForTimeout(300);
+    assert.equal(requests, before);
+    offline = false;
+    await page.locator("#themes .cover button").click();
+    await untilRunning(page, ["journey-player"]);
+    assert.equal(requests, before + 1);
+    await journeyError.waitFor({ state: "hidden" });
+    await page.goBack();
+    await page.waitForFunction(() => document.documentElement.lang === "es-CL");
+    await page.locator(".rail button").nth(3).click();
+    assert.equal(await page.locator(".rail button").nth(3).getAttribute("aria-pressed"), "true");
+  } finally {
+    await context.close();
+  }
+});
+
+test("homepage playback clears journey actions before yielding or deferring", homePlayback, async () => {
+  const { context, page, violations, errors } = await watched();
+  try {
+    await serveHomeFilm(page);
+    await page.goto(`${origin}/`);
+    const journey = page.locator("#journey-player");
+    const stats = () => journey.evaluate((element) => element.statsVisible);
+    const menu = () => journey.evaluate((element) => element.shadowRoot.querySelector(".menu").checkVisibility());
+    const takeControl = async () => {
+      await journey.locator(".root").focus();
+      await page.keyboard.press("Shift");
+    };
+    await atJourney(page, "statistics", 0.55);
+    await page.waitForFunction(() => document.querySelector("#journey-player").statsVisible);
+    await takeControl();
+    await atJourney(page, "statistics", 0.94);
+    await page.waitForTimeout(500);
+    assert.equal(await stats(), false, "statistics stayed open after control use");
+    await atJourney(page, "settings", 0.55);
+    await page.waitForFunction(() => document.querySelector("#journey-player").shadowRoot.querySelector(".menu").checkVisibility());
+    await hidePage(page, true);
+    await page.waitForFunction(() => !document.querySelector("#journey-player").shadowRoot.querySelector(".menu").checkVisibility());
+    await language(page, "es-CL");
+    await page.setViewportSize({ width: 1260, height: 800 });
+    await page.waitForTimeout(350);
+    assert.equal(await menu(), false, "layout reopened the menu without a turn");
+    assert.equal(await stats(), false);
+    assert.deepEqual(await running(page), []);
+    await hidePage(page, false);
+    await atJourney(page, "scrub", 0.5);
+    await page.waitForFunction(() => document.querySelector("#journey-player").player.paused);
+    await takeControl();
+    await atJourney(page, "scrub", 0.96);
+    await untilRunning(page, ["journey-player"]);
+    await journey.evaluate((element) => element.pause());
+    await atJourney(page, "scrub", 0.5);
+    await atJourney(page, "scrub", 0.96);
+    await page.waitForTimeout(400);
+    assert.deepEqual(await running(page), []);
+    assertPreviewPolicy(violations, errors);
+  } finally {
+    await context.close();
+  }
+});
+
 test("only the homepage player in view plays and all of them rest in a hidden tab", { skip: skip || !withDemoEngine, timeout: 120_000 }, async () => {
   const { context, page, violations, errors } = await watched();
   const hide = (hidden) => page.evaluate((value) => {
@@ -1227,7 +1586,7 @@ test("the homepage show closes its menu when another step is chosen", { skip: sk
     await page.goto(`${origin}/`);
     await inView(page, "#show");
     await untilShow(page, { state: "showing", step: "subtitles" });
-    await page.locator('#show [data-step="subtitles"] > button').click();
+    await page.locator('#show [data-step="remote"] > button').click();
     for (const end = Date.now() + 15_000; !await menu();) {
       assert.ok(Date.now() < end, "the menu never opened");
       await page.waitForTimeout(100);
@@ -1478,7 +1837,7 @@ test("the homepage asks for another Play gesture when the browser blocks the fir
     await page.getByRole("button", { name: "Play preview", exact: true }).press("Enter");
     const message = page.locator("#message");
     await message.filter({ hasText: "Press play again to start the preview." }).waitFor();
-    await page.locator("#player").evaluate((element) => element.play());
+    await page.getByRole("button", { name: "Play preview", exact: true }).press("Enter");
     await message.waitFor({ state: "hidden" });
     assertPreviewPolicy(violations, errors);
   } finally {
