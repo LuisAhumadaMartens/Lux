@@ -26,7 +26,7 @@ import {
 } from "./chapter_gaps.mjs";
 import { AdSound } from "./ad_sound.mjs";
 import { CENTRE_GLASS, CENTRE_PLAY_STYLE, CentrePlay, centrePlaySizes, MINIMAL_DISC } from "./centre_play.mjs";
-import { captionPlacement, CONTROL_FOCUS, controlSpacing, EDGE_TOUCH_REACH, liveKind, SEEK_AREA, spinnerSize } from "./control_spacing.mjs";
+import { captionPlacement, CONTROL_FOCUS, controlSpacing, EDGE_TOUCH_REACH, liveKind, SEEK_AREA, spinnerSize, TV_LIVE_BADGE, tvLiveClockLimit } from "./control_spacing.mjs";
 import { applyMenuStyle, captionsBeside, menuRowText, menuStyle, menuTransitionScale, SETTINGS_MENU_STYLE } from "./settings_menu.mjs";
 import { LineMotion, SEEK_JUMP_US, watchDragEnds } from "./line_pointing.mjs";
 import {
@@ -1783,6 +1783,42 @@ input.volume {
   font-size: var(--control-text, inherit);
   line-height: 1.35;
   white-space: nowrap;
+}
+.root[data-live-time][data-control-spacing] .controls .row:has(> [data-slot="live_clock"]) > .time:not([part~="time-secondary"]) {
+  min-width: var(--split-live-clock-width);
+}
+.root[data-layout="tv"][data-control-spacing][data-live-time] .controls .row .time {
+  font-size: min(calc(var(--lux-typography-font_size-body) / var(--tv-live-badge-density)), var(--live-clock-limit, 100%));
+}
+.root[data-layout="tv"][data-control-spacing] button[data-control="live"]:focus-visible {
+  outline: none;
+}
+@media (forced-colors: active) {
+  .root[data-layout="tv"][data-control-spacing] button[data-control="live"]:focus-visible {
+    outline: var(--control-focus-ring) solid var(--lux-player-focus-ring);
+  }
+}
+.root[data-layout="tv"][data-control-spacing] button[data-control="live"] .label {
+  transition: transform .14s, background .12s, box-shadow .14s, color .1s, opacity .12s;
+}
+.root[data-layout="tv"][data-control-spacing][data-motion="reduced"] button[data-control="live"] .label {
+  transition: none;
+}
+.root[data-layout="tv"][data-control-spacing] button[data-control="live"][data-live-edge="true"]:not(:focus-visible) .label {
+  background: var(--tv-live-badge-edge);
+  border-color: var(--tv-live-badge-face);
+  color: var(--tv-live-badge-face);
+}
+.root[data-layout="tv"][data-control-spacing] button[data-control="live"]:focus-visible .label {
+  background: var(--tv-live-badge-face);
+  border-color: var(--tv-live-badge-face);
+  border-radius: var(--tv-live-badge-radius);
+  color: var(--control-focus-ink);
+  box-shadow: var(--tv-live-badge-shadow);
+  transform: scale(1.12);
+}
+.root[data-layout="tv"][data-control-spacing] button[data-control="live"]:focus-visible:not([data-live-edge="true"]) .label::before {
+  background: var(--control-focus-ink);
 }
 .root[data-touch-edge]:not([data-ad]) .region[data-region="bottom"] .row button {
   position: relative;
@@ -4848,6 +4884,12 @@ export class LuxPlayerElement extends HTMLElement {
       ["edge-inset", sizes.edgeInset], ["separator-margin", sizes.separatorMargin]]) {
       root.style.setProperty(`--control-${name}`, `${value}px`);
     }
+    if (layout === "tv") {
+      for (const [name, value] of Object.entries(TV_LIVE_BADGE)) {
+        root.style.setProperty(`--tv-live-badge-${name}`, value);
+      }
+      root.style.setProperty("--live-clock-limit", tvLiveClockLimit(width));
+    }
     for (const [name, value] of Object.entries(CONTROL_FOCUS)) {
       root.style.setProperty(`--control-focus-${name}`, value);
     }
@@ -6489,6 +6531,9 @@ export class LuxPlayerElement extends HTMLElement {
     const mark = this.#themeLayout.active && range?.bar.live && !splitClock
       ? this.#timeSeparator(false)
       : null;
+    if (range?.bar.live && splitClock) {
+      this.#root.style.setProperty("--split-live-clock-width", range.length >= 3600e6 ? "7.4ch" : range.length >= 600e6 ? "5.4ch" : "4.6ch");
+    }
     for (const clock of [parts.time, parts.timeSecondary]) {
       if (mark === null) clock.removeAttribute("data-live-time-separator");
       else clock.setAttribute("data-live-time-separator", mark);
