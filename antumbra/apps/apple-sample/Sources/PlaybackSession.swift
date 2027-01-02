@@ -19,7 +19,7 @@ final class PlaybackSession {
     @ObservationIgnored private var events: Task<Void, Never>?
     @ObservationIgnored private var loading: Task<Void, Never>?
 
-    init(stream: String, title: String, settings: [String: String], log: PlaybackLog) throws {
+    init(stream: String, title: String, settings: [String: String], drawsThemeLayout: Bool, log: PlaybackLog) throws {
         let player = try LuxPlayer()
         for (key, value) in settings {
             do {
@@ -34,7 +34,7 @@ final class PlaybackSession {
             case .pad: (.mobile, .tablet)
             default: (.mobile, .phone)
             }
-        let ui = try LuxUI(player: player, layout: presentation.layout)
+        let ui = try LuxUI(player: player, layout: presentation.layout, drawsThemeLayout: drawsThemeLayout)
         let model = LuxUIModel(ui: ui)
         self.player = player
         self.ui = ui

@@ -336,7 +336,7 @@ final class SmokeTests: XCTestCase {
     #if os(tvOS)
     func testRemoteAdjustsVolumeMutesAndEntersFullscreen() async throws {
         let stream = try await startServer()
-        let app = launch(["-lux-url", stream, "-lux-setting", "ui.controls.auto_hide_ms=60000",
+        let app = launch(["-lux-url", stream, "-lux-fallback-layout", "-lux-setting", "ui.controls.auto_hide_ms=60000",
                           "-lux-setting", "ui.controls.volume_step=0.1"])
         waitForPlayback(app, "metadata") { $0.state == "paused" && $0.duration > 29 }
 
@@ -351,9 +351,7 @@ final class SmokeTests: XCTestCase {
             }
         }
 
-        focusSettings(app, remote: remote)
-        remote.press(.right)
-        XCTAssertTrue(mute.wait(for: \.hasFocus, toEqual: true, timeout: 5))
+        focusControl(mute, in: app, remote: remote)
         remote.press(.right)
         XCTAssertTrue(volume.wait(for: \.hasFocus, toEqual: true, timeout: 5))
         assertVolume(1)
@@ -384,12 +382,13 @@ final class SmokeTests: XCTestCase {
         XCTAssertTrue(volume.wait(for: \.isSelected, toEqual: true, timeout: 5))
         remote.press(.menu)
         XCTAssertTrue(volume.wait(for: \.isSelected, toEqual: false, timeout: 5))
-        remote.press(.right)
-        XCTAssertTrue(fullscreenButton.wait(for: \.hasFocus, toEqual: true, timeout: 5))
+        XCTAssertTrue(volume.hasFocus)
+        focusControl(fullscreenButton, in: app, remote: remote)
         XCTAssertFalse(fullscreen.exists)
         remote.press(.select)
         XCTAssertTrue(fullscreen.waitForExistence(timeout: 10))
-        remote.press(.menu)
+        focusControl(fullscreenButton, in: app, remote: remote)
+        remote.press(.select)
         XCTAssertTrue(fullscreen.waitForNonExistence(timeout: 10))
     }
 

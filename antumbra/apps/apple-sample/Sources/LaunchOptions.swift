@@ -6,6 +6,7 @@ struct LaunchOptions: Equatable, Sendable {
     var autoplay = false
     var loop = false
     var report = false
+    var drawsThemeLayout = true
     var settings: [String: String] = [:]
 
     static let current = LaunchOptions(arguments: Array(ProcessInfo.processInfo.arguments.dropFirst()))
@@ -19,6 +20,7 @@ struct LaunchOptions: Equatable, Sendable {
             case "-lux-autoplay": autoplay = true
             case "-lux-loop": loop = true
             case "-lux-report": report = true
+            case "-lux-fallback-layout": drawsThemeLayout = false
             case "-lux-setting":
                 let pair = remaining.popFirst()?.split(separator: "=", maxSplits: 1) ?? []
                 if pair.count == 2 {
