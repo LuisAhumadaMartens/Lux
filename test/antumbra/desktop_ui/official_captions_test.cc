@@ -21,9 +21,6 @@ constexpr std::array<std::string_view, 17> kOfficialThemes = {
     "lumen",   "meridian", "opal",  "spectrum", "twilight"};
 constexpr std::array<std::string_view, 6> kTwoRowThemes = {
     "aurora", "dawn", "daylight", "eclipse", "spectrum", "twilight"};
-constexpr float kSmallBlurEm = 0.111F;
-constexpr float kMiddleBlurEm = 0.222F;
-constexpr float kWideBlurEm = 0.667F;
 
 std::string SettingsOf(std::string_view name) {
   const std::optional<DesktopTheme> theme =
@@ -65,11 +62,16 @@ TEST(OfficialCaptionsTest, TheSoftLookIsWhiteTextWithThreeBlurredShadows) {
   EXPECT_TRUE(look.styled_edge);
   EXPECT_FALSE(look.outline.has_value());
   ASSERT_EQ(look.shadows.size(), 3U);
-  EXPECT_FLOAT_EQ(look.shadows[0].blur_em, kSmallBlurEm);
-  EXPECT_FLOAT_EQ(look.shadows[1].blur_em, kMiddleBlurEm);
-  EXPECT_FLOAT_EQ(look.shadows[2].blur_em, kWideBlurEm);
-  EXPECT_FLOAT_EQ(look.shadows[0].y_em, 0);
-  EXPECT_GT(look.shadows[2].y_em, look.shadows[1].y_em);
+  const std::array<float, 3> blur{2, 4, 12};
+  const std::array<float, 3> opacity{0.85F, 0.75F, 0.5F};
+  for (std::size_t index = 0; index < look.shadows.size(); ++index) {
+    const auto& shadow = look.shadows[index];
+    EXPECT_TRUE(shadow.in_pixels);
+    EXPECT_FLOAT_EQ(shadow.x, 0);
+    EXPECT_FLOAT_EQ(shadow.y, static_cast<float>(index));
+    EXPECT_FLOAT_EQ(shadow.blur, blur[index]);
+    EXPECT_FLOAT_EQ(shadow.colour.alpha, opacity[index]);
+  }
 }
 
 TEST(OfficialCaptionsTest, ARequiredEdgeReplacesTheSoftShadows) {

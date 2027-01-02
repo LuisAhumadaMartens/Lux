@@ -60,7 +60,7 @@ default. [Text styling](../architecture/text-styling.md) lists the preferences a
 | `name` | Yes | The name shown where a person picks a style, 1 to 64 characters |
 | `text` | No | `colour`: the colour of text that carries none of its own |
 | `outline` | No | `colour` and `width`: a line around every glyph. `width` is 0 to 0.25, and 0 draws none |
-| `shadow` | No | One shadow, or a list of one to three. Each has `colour`, `x` and `y`, and optionally `blur`: a copy of every glyph behind it, moved right by `x` and down by `y` and softened by `blur`. Each offset is -0.5 to 0.5 and `blur` is 0 to 1. A shadow with no offset and no blur draws none |
+| `shadow` | No | One shadow, or a list of one to three. Each has `colour`, `x` and `y`, and optionally `blur`: a copy of every glyph behind it, moved right by `x` and down by `y` and softened by `blur`. With the default `em`, offsets are −0.5 to 0.5 and blur is 0 to 1. With `unit: "px"`, offsets are −32 to 32 and blur is 0 to 64 logical pixels. The optional `opacity` multiplies the colour alpha by a value from 0 to 1. A shadow with no offset and no blur draws none |
 | `background` | No | `colour`, and optionally `padding` and `radius`: the box behind the text of a cue. `padding` and `radius` are 0 to 1 |
 
 - A colour is sRGB, written `#rrggbb` or `#rrggbbaa`. The last two digits are the alpha, from `00` for transparent
@@ -120,7 +120,7 @@ edge and box come first.
 
 `cat.lux.captions.soft`, in [`captions/soft.json`](../../captions/soft.json), is the look of the official themes,
 which suggest it: white text with no box and three soft shadows, `0 0 2px` at 85 per cent, `0 1px 4px` at 75 per cent
-and `0 2px 12px` at 50 per cent black for 18 pixel text. A player without an official theme keeps the default box.
+and `0 2px 12px` at 50 per cent black, at every font size. A player without an official theme keeps the default box.
 
 Neither identifier can be registered again.
 

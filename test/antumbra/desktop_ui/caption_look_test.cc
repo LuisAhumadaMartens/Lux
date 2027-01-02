@@ -67,9 +67,9 @@ TEST(CaptionLookTest, TheAttachedStyleGivesEveryDefault) {
   ASSERT_TRUE(look.outline.has_value());
   EXPECT_FLOAT_EQ(look.outline->width_em, 0.08F);
   ASSERT_EQ(look.shadows.size(), 1U);
-  EXPECT_FLOAT_EQ(look.shadows.front().x_em, 0.06F);
-  EXPECT_FLOAT_EQ(look.shadows.front().y_em, 0.08F);
-  EXPECT_FLOAT_EQ(look.shadows.front().blur_em, 0.0F);
+  EXPECT_FLOAT_EQ(look.shadows.front().x, 0.06F);
+  EXPECT_FLOAT_EQ(look.shadows.front().y, 0.08F);
+  EXPECT_FLOAT_EQ(look.shadows.front().blur, 0.0F);
   EXPECT_TRUE(look.styled_edge);
 }
 

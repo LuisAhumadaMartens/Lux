@@ -366,13 +366,14 @@ TEST_F(CaptionFrameTest,
   Take();
   const std::string json = Json();
   EXPECT_TRUE(Contains(
-      json, R"("style":{"id":"cat.lux.captions.soft","text":"#ffffffff",)"
-            R"("edge_style":null,"outline":null,)"
-            R"("shadow":{"colour":"#000000d9","x":0,"y":0},)"
-            R"("shadows":[{"colour":"#000000d9","x":0,"y":0,"blur":0.111},)"
-            R"({"colour":"#000000bf","x":0,"y":0.056,"blur":0.222},)"
-            R"({"colour":"#00000080","x":0,"y":0.111,"blur":0.667}],)"
-            R"("background":{"colour":"#00000000","padding":0,"radius":0},)"))
+      json,
+      R"("style":{"id":"cat.lux.captions.soft","text":"#ffffffff",)"
+      R"("edge_style":null,"outline":null,)"
+      R"("shadow":null,)"
+      R"("shadows":[{"colour":"#000000ff","x":0,"y":0,"blur":2,"unit":"px","opacity":0.85},)"
+      R"({"colour":"#000000ff","x":0,"y":1,"blur":4,"unit":"px","opacity":0.75},)"
+      R"({"colour":"#000000ff","x":0,"y":2,"blur":12,"unit":"px","opacity":0.5}],)"
+      R"("background":{"colour":"#00000000","padding":0,"radius":0},)"))
       << json;
 }
 

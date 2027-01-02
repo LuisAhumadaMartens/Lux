@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://lux.cat/schemas/caption-style/1/caption-style.schema.json",
   "title": "Lux caption style",
-  "description": "The basic look of plain captions. Every group is optional: a group a style leaves out falls to the device's caption defaults and then to the bundled default. Lengths are in em of the caption font size.",
+  "description": "The basic look of plain captions. Every group is optional: a group a style leaves out falls to the device's caption defaults and then to the bundled default. Lengths are in em of the caption font size unless the shadow declares pixels.",
   "type": "object",
   "additionalProperties": false,
   "required": ["format", "id", "name"],
@@ -69,10 +69,31 @@
       "required": ["colour", "x", "y"],
       "properties": {
         "colour": { "$ref": "#/$defs/colour" },
-        "x": { "type": "number", "minimum": -0.5, "maximum": 0.5 },
-        "y": { "type": "number", "minimum": -0.5, "maximum": 0.5 },
-        "blur": { "description": "The radius of the blur, as in CSS text-shadow. 0 draws a hard shadow.", "type": "number", "minimum": 0, "maximum": 1 }
-      }
+        "x": { "type": "number" },
+        "y": { "type": "number" },
+        "blur": { "description": "The radius of the blur, as in CSS text-shadow. 0 draws a hard shadow.", "type": "number", "minimum": 0 },
+        "unit": { "enum": ["em", "px"], "default": "em" },
+        "opacity": { "description": "Opacity multiplier for the shadow colour.", "type": "number", "minimum": 0, "maximum": 1 }
+      },
+      "oneOf": [
+        {
+          "properties": {
+            "unit": { "const": "em" },
+            "x": { "minimum": -0.5, "maximum": 0.5 },
+            "y": { "minimum": -0.5, "maximum": 0.5 },
+            "blur": { "maximum": 1 }
+          }
+        },
+        {
+          "required": ["unit"],
+          "properties": {
+            "unit": { "const": "px" },
+            "x": { "minimum": -32, "maximum": 32 },
+            "y": { "minimum": -32, "maximum": 32 },
+            "blur": { "maximum": 64 }
+          }
+        }
+      ]
     },
     "colour": {
       "description": "An sRGB colour as #rrggbb, or #rrggbbaa with an alpha from 00, transparent, to ff, opaque.",

@@ -29,7 +29,8 @@ const state = JSON.parse(readFileSync(resolve(repositoryRoot, "test/fixtures/the
 const frameColour = (colour) => (colour.length === 7 ? `${colour}ff` : colour).toLowerCase();
 const frameStyle = (path) => {
   const style = JSON.parse(readFileSync(resolve(repositoryRoot, path), "utf8"));
-  const shadows = [style.shadow].flat().map(({ colour, x, y, blur = 0 }) => ({ colour: frameColour(colour), x, y, blur }));
+  const shadows = [style.shadow].flat().map(({ colour, x, y, blur = 0, unit, opacity }) =>
+    ({ colour: frameColour(colour), x, y, blur, unit, opacity }));
   return {
     id: style.id, text: frameColour(style.text.colour), edge_style: null, outline: null,
     shadow: shadows.length === 0 ? null : { colour: shadows[0].colour, x: shadows[0].x, y: shadows[0].y },

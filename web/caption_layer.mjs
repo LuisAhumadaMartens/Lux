@@ -64,8 +64,8 @@ function colourText(hex, opacity) {
   return `rgb(${red} ${green} ${blue} / ${alpha})`;
 }
 
-function runColour(hex) {
-  const alpha = Number.parseInt(hex.slice(7, 9), 16) / 255;
+function runColour(hex, opacity = 1) {
+  const alpha = Number.parseInt(hex.slice(7, 9), 16) / 255 * opacity;
   return colourText(hex.slice(0, 7), alpha);
 }
 
@@ -111,7 +111,8 @@ function paintEdge(css, preferences, appearance) {
       ? colourText(appearance.text, 1) : "var(--lux-player-captions-text)";
     shadows = edgeShadows(edge, dark, light);
   } else if (shadowList.length > 0) {
-    shadows = shadowList.map(({ colour, x, y, blur }) => `${x}em ${y}em ${blur > 0 ? `${blur}em` : 0} ${runColour(colour)}`).join(", ");
+    shadows = shadowList.map(({ colour, x, y, blur, unit = "em", opacity }) =>
+      `${x}${unit} ${y}${unit} ${blur > 0 ? `${blur}${unit}` : 0} ${runColour(colour, opacity)}`).join(", ");
   }
   if (shadows === "") css.removeProperty("text-shadow");
   else css.setProperty("text-shadow", shadows);

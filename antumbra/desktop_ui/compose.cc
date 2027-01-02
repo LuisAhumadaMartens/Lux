@@ -1012,7 +1012,8 @@ struct EdgeLayer {
   Point direction;
   Rgba colour;
   bool in_em = false;
-  float blur_em = 0;
+  float blur = 0;
+  bool device_edge = true;
 };
 
 std::vector<EdgeLayer> EdgeLayersOf(
@@ -1056,10 +1057,11 @@ std::vector<EdgeLayer> CaptionEdgeLayers(const CaptionPaintContext& context) {
   std::vector<EdgeLayer> layers;
   for (const CaptionLookShadow& shadow :
        std::ranges::reverse_view(look.shadows)) {
-    layers.push_back(EdgeLayer{.direction = Point{shadow.x_em, shadow.y_em},
+    layers.push_back(EdgeLayer{.direction = Point{shadow.x, shadow.y},
                                .colour = shadow.colour,
-                               .in_em = true,
-                               .blur_em = shadow.blur_em});
+                               .in_em = !shadow.in_pixels,
+                               .blur = shadow.blur,
+                               .device_edge = false});
   }
   if (look.outline.has_value()) {
     const float width = look.outline->width_em;
@@ -1196,10 +1198,13 @@ Rgba CaptionEdgeColour(const CaptionRun& run, const EdgeLayer* layer,
   if (layer == nullptr) {
     return run.colour;
   }
-  const float thickness =
-      layer->in_em ? run.size
-                   : std::max(kMinimumEdgeThickness,
-                              run.size * kCaptionEdgeThicknessFraction);
+  float thickness = 1.0F;
+  if (layer->in_em) {
+    thickness = run.size;
+  } else if (layer->device_edge) {
+    thickness = std::max(kMinimumEdgeThickness,
+                         run.size * kCaptionEdgeThicknessFraction);
+  }
   Rgba colour = layer->colour;
   colour.alpha *= run.colour.alpha;
   *shift =
@@ -1315,9 +1320,10 @@ float MarkAcross(const CaptionRun& run, const CaptionLine& line,
 void DrawCaptionGlyph(DrawList* list, const ShapedGlyph& glyph, Point at,
                       const CaptionRun& run, const Rgba& colour,
                       const EdgeLayer* layer) {
-  if (layer != nullptr && layer->blur_em > 0) {
+  if (layer != nullptr && layer->blur > 0) {
+    const float scale = layer->in_em ? run.size : 1.0F;
     list->DrawBlurredGlyph(glyph.glyph, at, run.size, colour, glyph.face_id,
-                           layer->blur_em * run.size / 2, run.emphasis);
+                           layer->blur * scale / 2, run.emphasis);
     return;
   }
   list->DrawGlyph(glyph.glyph, at, run.size, colour, glyph.face_id,

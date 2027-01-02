@@ -327,34 +327,54 @@ std::optional<CaptionOutline> ReadOutline(const base::JsonValue& root,
 std::optional<CaptionShadow> ReadOneShadow(
     const base::JsonValue::Object& shadow, std::string_view group,
     Findings& findings) {
-  constexpr std::array<std::string_view, 4> kKnown = {"colour", "x", "y",
-                                                      "blur"};
+  constexpr std::array<std::string_view, 6> kKnown = {
+      "colour", "x", "y", "blur", "unit", "opacity"};
   CheckGroupMembers(shadow, group, kKnown, findings);
+  bool in_pixels = false;
+  if (const auto* unit = FindIn(shadow, "unit")) {
+    const auto* name = std::get_if<std::string>(&unit->value);
+    if (name == nullptr || (*name != "em" && *name != "px")) {
+      findings.Error("caption_style.value", Join(group, "unit"),
+                     "The shadow unit is em or px.");
+    } else {
+      in_pixels = *name == "px";
+    }
+  }
+  constexpr double kPixelOffset = 32.0;
+  constexpr double kPixelBlur = 64.0;
+  const double max_offset =
+      in_pixels ? kPixelOffset : kCaptionStyleMaxShadowOffset;
+  const double max_blur = in_pixels ? kPixelBlur : kCaptionStyleMaxShadowBlur;
   const std::optional<CaptionRgba> colour = Colour(shadow, group, findings);
   const auto offset = [&](std::string_view name) {
     return Number(shadow, group,
                   {.name = name,
-                   .minimum = -kCaptionStyleMaxShadowOffset,
-                   .maximum = kCaptionStyleMaxShadowOffset,
+                   .minimum = -max_offset,
+                   .maximum = max_offset,
                    .required = true},
                   findings);
   };
   const std::optional<double> x = offset("x");
   const std::optional<double> y = offset("y");
   const bool has_blur = FindIn(shadow, "blur") != nullptr;
-  const std::optional<double> blur =
+  const std::optional<double> blur = Number(
+      shadow, group,
+      {.name = "blur", .minimum = 0.0, .maximum = max_blur, .required = false},
+      findings);
+  const auto opacity =
       Number(shadow, group,
-             {.name = "blur",
-              .minimum = 0.0,
-              .maximum = kCaptionStyleMaxShadowBlur,
-              .required = false},
+             {.name = "opacity", .minimum = 0, .maximum = 1, .required = false},
              findings);
   if (!colour.has_value() || !x.has_value() || !y.has_value() ||
       (has_blur && !blur.has_value())) {
     return std::nullopt;
   }
-  return CaptionShadow{
-      .colour = *colour, .x = *x, .y = *y, .blur = blur.value_or(0.0)};
+  return CaptionShadow{.colour = *colour,
+                       .x = *x,
+                       .y = *y,
+                       .blur = blur.value_or(0.0),
+                       .in_pixels = in_pixels,
+                       .opacity = opacity.value_or(1.0)};
 }
 
 std::vector<CaptionShadow> ReadShadows(const base::JsonValue& root,
