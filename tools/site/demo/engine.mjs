@@ -35,6 +35,7 @@ export async function loadEngine({
     });
     return {
       player: LuxPlayer.create(loaded.module, video === null ? {} : { video }),
+      createPlayer: (element) => LuxPlayer.create(loaded.module, { video: element }),
       variant: loaded.variant,
       label: variantLabel(loaded.variant),
     };

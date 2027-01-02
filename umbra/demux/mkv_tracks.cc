@@ -621,6 +621,21 @@ bool IsMkvLosslessAudio(const MkvTrack& track) {
          (IsPcm(track.codec_id) || track.codec_id == "A_ALAC");
 }
 
+bool IsMkvMovingPicture(const MkvTrack& track) {
+  if (track.type != kTrackTypeVideo || track.codec_id == "V_MJPEG") {
+    return false;
+  }
+  constexpr size_t kCompressionOffset = 16;
+  if (track.codec_id != "V_MS/VFW/FOURCC" ||
+      track.codec_private.size() < kCompressionOffset + 4) {
+    return true;
+  }
+  const std::span<const uint8_t> fourcc =
+      std::span(track.codec_private).subspan(kCompressionOffset, 4);
+  return !std::ranges::equal(fourcc, std::string_view("MJPG")) &&
+         !std::ranges::equal(fourcc, std::string_view("MPNG"));
+}
+
 absl::StatusOr<std::optional<MkvTrackConfig>> BuildTrackConfig(
     const MkvTrack& track, penumbra::Rational scale_base) {
   if (track.encrypted || track.unsupported_encoding) {

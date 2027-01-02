@@ -19,6 +19,7 @@ struct LiveTimeline {
   penumbra::TimeDelta edge_step;
   penumbra::TimeDelta segment_duration;
   std::optional<penumbra::MediaTime> clock_position;
+  bool growing_window = false;
 
   friend bool operator==(const LiveTimeline&, const LiveTimeline&) = default;
 };

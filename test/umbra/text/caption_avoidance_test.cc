@@ -2,10 +2,17 @@
 
 #include <algorithm>
 #include <array>
+#include <fstream>
+#include <ios>
+#include <iterator>
 #include <limits>
+#include <string>
 #include <tuple>
+#include <variant>
+#include <vector>
 
 #include "gtest/gtest.h"
+#include "umbra/base/json.h"
 #include "umbra/text/caption_layout.h"
 
 namespace umbra::text {
@@ -16,33 +23,57 @@ constexpr CaptionRect kHome{.x = 40, .y = 40, .width = 20, .height = 20};
 constexpr std::array kBadge{
     CaptionRect{.x = 45, .y = 45, .width = 10, .height = 10}};
 
-TEST(CaptionAvoidanceTest, LayoutGoldens) {
-  struct Example {
-    std::array<CaptionRect, 2> occupied;
-    CaptionRect expected;
-  };
-  constexpr std::array examples{
-      Example{
-          .occupied = {CaptionRect{.x = 0, .y = 0, .width = 100, .height = 40},
-                       {}},
-          .expected = kHome},
-      Example{.occupied = {kBadge[0], {}},
-              .expected = {.x = 40, .y = 25, .width = 20, .height = 20}},
-      Example{
-          .occupied = {CaptionRect{.x = 42, .y = 0, .width = 58, .height = 100},
-                       {}},
-          .expected = {.x = 22, .y = 40, .width = 20, .height = 20}},
-      Example{
-          .occupied = {CaptionRect{.x = 0, .y = 47, .width = 100, .height = 53},
-                       {.x = 48, .y = 0, .width = 52, .height = 47}},
-          .expected = {.x = 28, .y = 27, .width = 20, .height = 20}},
-      Example{.occupied = {kSafe, {}}, .expected = kHome},
-      Example{
-          .occupied = {CaptionRect{.x = 40, .y = 40, .width = 0, .height = 10},
-                       {}},
-          .expected = kHome}};
-  for (const auto& example : examples) {
-    EXPECT_EQ(AvoidCaptionUi(kHome, kSafe, example.occupied), example.expected);
+float Number(const base::JsonValue& value) {
+  const auto* number = std::get_if<base::JsonNumber>(&value.value);
+  EXPECT_NE(number, nullptr);
+  if (number == nullptr) {
+    return 0;
+  }
+  return static_cast<float>(number->AsDouble().value_or(0));
+}
+
+CaptionRect Rect(const base::JsonValue& value) {
+  const auto* parts = std::get_if<base::JsonValue::Array>(&value.value);
+  EXPECT_NE(parts, nullptr);
+  if (parts == nullptr || parts->size() != 4) {
+    ADD_FAILURE() << "a rectangle has four numbers";
+    return {};
+  }
+  return {.x = Number((*parts)[0]),
+          .y = Number((*parts)[1]),
+          .width = Number((*parts)[2]),
+          .height = Number((*parts)[3])};
+}
+
+TEST(CaptionAvoidanceTest, SharedPlacementCases) {
+  std::ifstream file(LUX_CAPTION_PLACEMENT_CASES, std::ios::binary);
+  const std::string text{std::istreambuf_iterator<char>(file), {}};
+  const auto document = base::ParseJson(text, {});
+  ASSERT_TRUE(document.ok()) << document.status();
+  const auto* cases = document->Find("cases");
+  ASSERT_NE(cases, nullptr);
+  const auto* list = std::get_if<base::JsonValue::Array>(&cases->value);
+  ASSERT_NE(list, nullptr);
+  ASSERT_FALSE(list->empty());
+  for (const auto& entry : *list) {
+    const auto* name = entry.Find("name");
+    const auto* home = entry.Find("home");
+    const auto* safe = entry.Find("safe");
+    const auto* occupied = entry.Find("occupied");
+    const auto* expected = entry.Find("expected");
+    ASSERT_TRUE(name && home && safe && occupied && expected);
+    SCOPED_TRACE(std::get<std::string>(name->value));
+    std::vector<CaptionRect> obstacles;
+    for (const auto& obstacle :
+         std::get<base::JsonValue::Array>(occupied->value)) {
+      obstacles.push_back(Rect(obstacle));
+    }
+    const auto& point = std::get<base::JsonValue::Array>(expected->value);
+    ASSERT_EQ(point.size(), 2U);
+    CaptionRect placed = Rect(*home);
+    placed.x = Number(point[0]);
+    placed.y = Number(point[1]);
+    EXPECT_EQ(AvoidCaptionUi(Rect(*home), Rect(*safe), obstacles), placed);
   }
 }
 

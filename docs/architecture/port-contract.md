@@ -18,7 +18,7 @@ installed header. The layering allowlist now checks the installed and internal d
 internal directory permits only standard headers, Abseil and Penumbra interface headers. Abseil links and
 internal include paths are build-only, never exported to installed consumers.
 
-`penumbra::kApiVersion` is **48**. Version 1 was the player, component and platform-hook contract. Version 2
+`penumbra::kApiVersion` is **53**. Version 1 was the player, component and platform-hook contract. Version 2
 (#84, #73, ADR-0026 and ADR-0027) replaced `ComponentFactory::CreateVideoDecoder` and `CreateAudioDecoder` with
 `GetDecoderCandidates` and `CreateDecoder`, added `PlayerConfig.decoder`, and added the HTTP transport and
 stream-provider interfaces below, whose new pure virtual methods on `Port` are source-incompatible.
@@ -106,6 +106,26 @@ the structure has defaults and no setter, so a port whose output takes neither n
 Version 49 (#2457, ADR-0092) changes what `kStarved` may mean: a port whose platform player waits for every stream,
 as a Media Source output does, may report it when a stream that is not the clock master runs out of media
 ([presentation states](#presentation-states)). No type or call changes, and a port that owns its clock needs no code.
+
+Version 50 (#186) adds `AudioSink::GetUnderrunCount` and `PlaybackSnapshot::audio_underruns`, the number of times the
+audio output ran out of samples. The call reports nothing by default, so a port whose output cannot count underruns
+needs no code, and the statistic is then absent instead of zero.
+
+Version 51 (#2827) adds `GenericFontFamily` and `SystemFontProvider::FindGenericFonts`, an optional lookup of the
+platform's faces for a [generic font family](#generic-font-families). The default returns no face, so a provider without
+one needs no code.
+
+Version 52 (#2302, ADR-0086) adds a per-load request for native URL-player interstitials and includes their
+schedule and active clock in the media description.
+
+Version 53 lets the WebAssembly builds compile without run-time type information, so no code that they link may use
+`dynamic_cast` or `typeid`. A caller that needs an optional interface asks for it: `PlayerFactory::AsPort` and
+`PlayerFactory::AsUrlPlayerProvider` return `Port` and `UrlPlayerProvider`, or null from a factory that is
+neither, and `Port` answers both itself. `Player::TestHooks` returns the `PlayerTestHooks` through which a
+conformance harness injects a platform error, or null; a player that wraps another forwards it. The reference
+player no longer looks for `ReferenceAudioConverterProvider` on its port: a port that converts audio passes
+itself as `ReferencePlayerOptions::audio_converter`, and without it the player neither converts rates nor keeps
+the pitch.
 
 ## Common call contract
 
@@ -657,7 +677,7 @@ grants. The port must pace grants to prevent duplicate multiplexed appends; Umbr
 | `Player::SetPlaybackRate` | Control; finite nonnegative multiplier (0 pauses), no borrowed data. Negative/nonfinite gives `kInvalidArgument`; unsupported positive rate gives `kUnimplemented`; platform failure is non-OK. |
 | `Player::SetVolume` | Control; finite normalised linear gain in [0,1], no borrowed data. Out of range gives `kInvalidArgument`; platform failure is non-OK. |
 | `Player::SetBounds` | Control; video track in punch-out mode, value bounds/z-order, nonnegative extent (zero hides). Updates may arrive every display frame, not capped at 60 Hz. Apply at next presentation and keep UI composition ordered on that sequence. Wrong track/mode/extent gives `kInvalidArgument`. |
-| `Player::GetSnapshot` | Control; returns media clock, decoded/dropped/corrupted counters, audio-output latency and the [output conditions](#output-conditions) by value. Unknown time/latency uses #51 sentinels, not guessed zero. The port answers from cached values and does not query layout. Platform failures are non-OK. |
+| `Player::GetSnapshot` | Control; returns media clock, decoded/dropped/corrupted counters, the audio underrun count where a sink reports one (a seek does not reset it), audio-output latency and the [output conditions](#output-conditions) by value. Unknown time/latency uses #51 sentinels, not guessed zero. The port answers from cached values and does not query layout. Platform failures are non-OK. |
 | `Player::GetCurrentFrame` | Control; texture video track only. Returns optional descriptor; empty means no presentable frame yet. Port-owned storage remains alive through copies, even after Stop. Punch-out/wrong track gives `kInvalidArgument`; no pixel copy. |
 | `Player::Stop` | Control; common terminal barrier. Releases retained inputs/callbacks, but previously returned output owners remain valid. Idempotent success; failed quiescence is non-OK and keeps lifetime responsibilities active. |
 | `Player` destruction | Owning control sequence, after successful Stop; releases exclusive instance/slot. No callback or failure return. |
@@ -686,7 +706,7 @@ can do beyond playing: Umbra reads it to choose a path and to decide which API m
 | Feature | Meaning |
 |---------|---------|
 | `external_playback` | The player can hand video to an external receiver, such as AirPlay video. |
-| `interstitials` | The player presents the stream's interstitials natively. |
+| `interstitials` | The player can present requested stream interstitials natively and report each break. |
 | `audio_selection` | `SelectAudioTrack` works. |
 | `text_selection` | `SelectTextTrack` works and the platform renders the selected track. |
 | `video_ceiling` | `UrlPlayerConfig::video_ceiling` and `SetVideoCeiling` limit the renditions the platform adapts over. |
@@ -698,9 +718,20 @@ can do beyond playing: Umbra reads it to choose a path and to decide which API m
 `UrlMediaDescription`: the `Timeline` (duration and seekable range), whether the stream is live, the loaded ranges,
 the audio and text tracks with at most one selected in each list, the video size, an optional wall-clock anchor for
 media time zero and whether external playback is active. The port issues `MediaChanged` whenever any of it changes.
-`MediaChanged` carries nothing: it tells Umbra to read the description again, so the port may coalesce changes and a
-discarded stale event loses no state. Umbra also reads the description on every whole-player `kReady`, which follows
-every accepted seek.
+When the load withholds interstitials, `MediaChanged` asks Umbra to read the description again. The port may
+coalesce changes. Umbra also reads the description on each whole-player `kReady`, including after a seek.
+
+**Interstitials.** With `UrlPlayerConfig::present_interstitials` clear, the port withholds native breaks and returns
+an empty schedule. A request requires the `interstitials` feature. The port lists each break in
+`UrlMediaDescription::interstitials` before playback enters it. The identifier is stable within the load, start
+is on the content clock, and duration and resumption offset can be unknown. A marker carries the stream's skip
+and jump restrictions. While a break plays, `active_interstitial_id` identifies its entry in the schedule and
+`interstitial_time` measures progress from the start of the whole break. When primary content resumes, the port
+clears both. For a requested load, each `MediaChanged` carries an immutable `description` captured when the
+port issued the event. The port sends a schedule update before the start, reports changes to the active break
+and its elapsed position, and publishes the end even if a short break fits between control-sequence tasks.
+Umbra applies these snapshots in order for the current seek ticket. After a seek the port sends a fresh snapshot
+before `kReady`. The primary clock continues to measure content. Recreating a URL player preserves the load's request.
 
 **States.** A URL player starts prerolling with the clock held. It issues its first `MediaChanged` before its first
 `kReady`, and `GetMediaDescription` returns `kUnavailable` until then. `kReady` means the platform can present from
@@ -785,6 +816,7 @@ presentation. Direct players are allowed to return `kUnimplemented` from all com
 | `AudioSource::Read` | Real-time audio thread; `noexcept`, nonblocking, allocation/lock/task-free. Borrowed writable span is a whole number of interleaved frames in Start's format; returns bytes actually read, at most span size and whole frames. Sink fills any shortfall with silence. No ownership escapes the call. Planar formats need an adapter before this sink. |
 | `AudioSink::GetOutputLatency` | Control; returns current local/remote output latency by value, unknown sentinel if unavailable, non-OK on query failure. Latency is distinct from queued media duration. |
 | `AudioSink::OutputLatencyIncludesQueue` | Control. True when the latest reported latency accounts for the output queue at the time of the corresponding read, including a queue that has drained. The reference player can then compare successive audible predictions at constant latency. The default is false for device-only or unmeasured latency. The web sink reports false for its silent drain. |
+| `AudioSink::GetUnderrunCount` | Optional, defaulted to nothing. Control; answered from a cached value and never blocks on the device. The times the output ran out of samples since `Start`, cumulative across device reopens and never decreasing. Silence that a sink writes because the source returned nothing, as it does while paused, is not an underrun. |
 | `AudioSink::Stop` | Control; common terminal source-invocation barrier; guarantees the real-time thread can no longer read the source before releasing it. |
 | Sink/source destruction | Sink on control after successful Stop. Source may be released on control only after the sink barrier; no allocations, locks or final-owner destruction on the audio callback. |
 
@@ -856,6 +888,24 @@ a fixed choice per language and the cascade list, and returns only faces with Tr
 default Chinese face stores its outlines in a format that FreeType cannot draw. On Linux and Windows it looks for
 well-known files, among them Noto Sans CJK, the Droid fallback and the Windows interface fonts, under the system and
 user font directories. It does not read the Fontconfig configuration, so a font that is not in that list is not used.
+
+### Generic font families
+
+`SystemFontProvider::FindGenericFonts` takes `monospace`, `serif` or `sans-serif` as a `GenericFontFamily` and returns
+upright regular faces in order of preference, under the same rules as the fallback lookup. A renderer uses the first one
+it can open and draws synthetic bold and italic.
+
+On macOS the desktop provider asks Core Text for Courier New, Courier and Menlo for `monospace`, Times New Roman and
+Times for `serif`, and Helvetica and Arial for `sans-serif`. On Linux and Windows it looks for the Courier New,
+Liberation Mono, DejaVu Sans Mono and Noto Sans Mono files, the Times New Roman and the Liberation, DejaVu and Noto
+serif files, and the Arial and the Liberation, DejaVu and Noto sans-serif files, in that order.
+
+The desktop caption renderer asks for the generic family that a run names, or for the one that matches the viewer's
+`text.font_family` preference, which replaces the run's family. Both monospace preferences select `monospace`. The
+`default`, `casual`, `cursive` and `small_caps` preferences select no generic family. Without a usable generic face, the
+renderer logs one warning per family and uses the configured font stack, which starts with bundled Inter by default.
+A character missing from the generic face also uses that stack. An ASS run that names an attached font keeps that font
+unless the viewer set a preference.
 
 ## Application services
 
@@ -955,8 +1005,8 @@ Linux with libcurl's multi interface, OpenSSL 3 and nghttp2 ([ADR-0026](../adr/0
   self-signed certificate on both platforms; they make no external connection, so Keychain trust of a public root
   is checked by hand rather than in CI. `CurlTransportOptions::ca_bundle_path` replaces the bundle, which tests and
   integrators with a private CA use; on macOS it bypasses SecTrust. System proxy settings stay unused.
-- **OpenSSL series.** The baseline's OpenSSL 3.6 series ended support on 2026-11-01, so `cmake/ports/openssl` overlays
-  OpenSSL 3.5.4, a long-term support series until 2030-04-08.
+- **OpenSSL series.** The baseline's OpenSSL 3.6 series ended support on 2026-11-01, so the [desktop overlay](../../cmake/ports/openssl/portfile.cmake)
+  pins OpenSSL from the 3.5 long-term support series, supported until 2030-04-08.
 - **`Stop`.** Marks the transport stopped, cancels every request and returns `kUnavailable` while a callback is in
   flight. After it succeeds no callback begins.
 
@@ -1051,7 +1101,7 @@ rejects Abseil and C++23 in installed headers.
 
 The fake port also has a URL player (`test/penumbra_interface/fake_url_player.*`), a deterministic model that loads a
 served description, prerolls, presents up to its loaded range, starves when loading is stalled and ends at the
-duration. It is driven by `Advance`, declares every feature except interstitials, and passes the `UrlPlayerConformance`
+duration. It is driven by `Advance`, can present a served interstitial schedule on its own break clock, and passes the `UrlPlayerConformance`
 suite; four fault switches prove that the suite rejects a port that reports `kReady` before its description, presents
 after the end, keeps an old ticket after a seek or selects a track without the feature.
 

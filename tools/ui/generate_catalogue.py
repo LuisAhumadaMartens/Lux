@@ -7,9 +7,9 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 CATALOGUE = ROOT / "ui/strings.json"
-LOCALES = ("en", "ru")
+LOCALES = ("en", "es", "ca", "ru")
 PSEUDO_LOCALES = ("en-XA", "ar-XB")
-LOCALE_DIRECTIONS = {"en": "ltr", "ru": "ltr", "en-XA": "ltr", "ar-XB": "rtl"}
+LOCALE_DIRECTIONS = {"en": "ltr", "es": "ltr", "ca": "ltr", "ru": "ltr", "en-XA": "ltr", "ar-XB": "rtl"}
 ARGUMENT_TYPES = {"number", "string"}
 NON_STRING_SOURCES = ("animation.cc",)
 KEY_PATTERN = re.compile(r"[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+")
@@ -292,6 +292,8 @@ def render(messages):
         "  std::string_view key;",
         "  std::string_view english;",
         "  std::string_view russian;",
+        "  std::string_view spanish;",
+        "  std::string_view catalan;",
         "  std::string_view pseudo_accented;",
         "  std::string_view pseudo_mirrored;",
         "};",
@@ -304,6 +306,8 @@ def render(messages):
             "    {.key = " + cpp_string(message["key"]) + ",",
             "     .english = " + cpp_string(patterns["en"]) + ",",
             "     .russian = " + cpp_string(patterns["ru"]) + ",",
+            "     .spanish = " + cpp_string(patterns["es"]) + ",",
+            "     .catalan = " + cpp_string(patterns["ca"]) + ",",
             "     .pseudo_accented = " + cpp_string(patterns["en-XA"]) + ",",
             "     .pseudo_mirrored = " + cpp_string(patterns["ar-XB"]) + "},",
         ]
@@ -387,7 +391,8 @@ def render(messages):
             json.dumps(render_xcstrings(platform_data, locales), ensure_ascii=False, indent=2) + "\n",
     }
     for locale, directory in (
-            ("en", "values"), ("ru", "values-ru"),
+            ("en", "values"), ("es", "values-es"),
+            ("ca", "values-ca"), ("ru", "values-ru"),
             ("en-XA", "values-en-rXA"), ("ar-XB", "values-ar-rXB")):
         outputs[f"antumbra/generated/ui_strings/android/res/{directory}/strings.xml"] = render_android(
             platform_data, locale)
@@ -443,6 +448,18 @@ def source_keys(root):
         text = path.read_text(encoding="utf-8")
         references.update(key for key in pattern.findall(text)
                          if not key.startswith("icon."))
+    error_renderers = (
+        "web/lux_player_element.mjs",
+        "antumbra/android/compose/src/main/kotlin/cat/lux/compose/LuxPlayerChrome.kt",
+    )
+    error_pattern = re.compile(r'(?:this\.#text|strings\.text)\("((?:error|statistics)\.[a-z0-9_.]+)"')
+    for relative in error_renderers:
+        path = root / relative
+        if path.is_file():
+            references.update(error_pattern.findall(path.read_text(encoding="utf-8")))
+    panel = root / "web/statistics_panel.mjs"
+    if panel.is_file():
+        references.update(re.findall(r'"(statistics\.[a-z0-9_]+)"', panel.read_text(encoding="utf-8")))
     return references
 
 

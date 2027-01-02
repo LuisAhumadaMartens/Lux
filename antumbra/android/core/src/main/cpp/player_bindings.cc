@@ -26,7 +26,7 @@ namespace {
 
 constexpr jsize kEntryLongCount = 6;
 constexpr jsize kEntryDoubleCount = 2;
-constexpr jsize kStatisticsLongCount = 11;
+constexpr jsize kStatisticsLongCount = 12;
 constexpr jsize kStatisticsDoubleCount = 7;
 
 std::atomic<int64_t> g_live_players{0};
@@ -593,7 +593,8 @@ void GetStatistics(JNIEnv* env, jclass, jlong handle, jlongArray longs,
       static_cast<jlong>(statistics.rendition_cap_height),
       static_cast<jlong>(statistics.rendition_cap_reason),
       static_cast<jlong>(statistics.playback_path),
-      static_cast<jlong>(statistics.playback_path_reason)};
+      static_cast<jlong>(statistics.playback_path_reason),
+      static_cast<jlong>(statistics.audio_underruns)};
   const std::array<jdouble, kStatisticsDoubleCount> double_values = {
       statistics.average_initial_startup_time_s,
       statistics.playback_failure_percentage,

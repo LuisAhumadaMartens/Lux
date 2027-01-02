@@ -90,6 +90,8 @@ class SampleStore {
                                            std::int32_t height,
                                            penumbra::MediaTime from) const;
   [[nodiscard]] penumbra::TimeDelta Ahead(penumbra::MediaTime position) const;
+  [[nodiscard]] penumbra::TimeDelta ContiguousAhead(
+      penumbra::MediaTime position) const;
   [[nodiscard]] std::optional<Range> BufferedRange() const;
   [[nodiscard]] penumbra::MediaTime ClampToEnd(
       penumbra::MediaTime position) const;
@@ -136,6 +138,8 @@ class SampleStore {
   [[nodiscard]] Track* Find(std::uint32_t track_id);
   [[nodiscard]] const Track* Find(std::uint32_t track_id) const;
   [[nodiscard]] static penumbra::MediaTime StartOf(const Track& track);
+  [[nodiscard]] static penumbra::MediaTime ContiguousEnd(
+      const Track& track, penumbra::MediaTime position);
   [[nodiscard]] static std::optional<std::size_t> RestartIndex(
       const Track& track, penumbra::MediaTime position);
   [[nodiscard]] static std::size_t FirstAtOrAfter(const Track& track,

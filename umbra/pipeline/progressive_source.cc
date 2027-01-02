@@ -38,6 +38,7 @@
 #include "umbra/pipeline/open_rejection.h"
 #include "umbra/pipeline/sample_source.h"
 #include "umbra/pipeline/stream_configuration.h"
+#include "umbra/pipeline/video_variants.h"
 #include "umbra/player/tracks.h"
 #include "umbra/source/buffered_reader.h"
 #include "umbra/source/data_source.h"
@@ -241,7 +242,12 @@ class ProgressiveSource::Impl final
       video_track_id_.reset();
       audio_input_.reset();
       video_input_.reset();
-      SkipUndecodable(streams);
+      refusal_.reset();
+      if (!SkipUndecodable(streams)) {
+        refusal_ = absl::UnimplementedError(
+            "the device can decode none of the file's video tracks");
+        return;
+      }
       AnnounceStreams(streams);
     }
     text_streams_.clear();
@@ -285,7 +291,13 @@ class ProgressiveSource::Impl final
            .selected = first,
            .height = VideoTrackHeight(*format),
            .bitrate_bps = 0,
-           .codec = stream.codec_string});
+           .codec = stream.codec_string,
+           .width = 0,
+           .frame_rate = 0,
+           .codec_family = umbra::player::VideoCodecFamily::kUnknown,
+           .dynamic_range = umbra::player::VideoDynamicRange::kSdr,
+           .playable = true});
+      DescribeVideoStream(stream, video_tracks_.back());
     } else {
       audio_tracks_.push_back(
           {.id = std::move(id),
@@ -429,26 +441,44 @@ class ProgressiveSource::Impl final
     return std::nullopt;
   }
 
-  void SkipUndecodable(const std::vector<penumbra::StreamInfo>& streams) {
+  [[nodiscard]] bool SkipUndecodable(
+      const std::vector<penumbra::StreamInfo>& streams) {
     skipped_tracks_.clear();
-    const auto decodable = [this](const penumbra::StreamInfo& stream) {
-      return stream.type() != penumbra::StreamType::kText &&
-             PortDecodes(stream);
-    };
-    const bool any_decodable = std::ranges::any_of(streams, decodable);
+    bool any_decodable = false;
+    bool has_video = demuxer_->LeftOutVideo();
+    bool plays_video = false;
+    std::vector<const penumbra::StreamInfo*> refused;
     for (const penumbra::StreamInfo& stream : streams) {
-      if (!any_decodable || stream.type() == penumbra::StreamType::kText ||
-          decodable(stream)) {
+      if (stream.type() == penumbra::StreamType::kText) {
         continue;
       }
-      skipped_tracks_.insert(stream.track_id);
+      const bool decodes = PortDecodes(stream);
+      const bool video = stream.type() == penumbra::StreamType::kVideo;
+      any_decodable = any_decodable || decodes;
+      has_video = has_video || video;
+      plays_video = plays_video || (video && decodes);
+      if (!decodes) {
+        refused.push_back(&stream);
+      }
+    }
+    if (has_video && !plays_video) {
       LUX_LOG(kDecode, kWarning)
-              .Field("track", stream.track_id)
-              .Field("type", penumbra::StreamTypeName(stream.type()))
-              .Field("codec", penumbra::CodecName(stream.codec))
-              .Field("codec_string", stream.codec_string)
+          << "this device can decode none of the file's video tracks";
+      return false;
+    }
+    if (!any_decodable) {
+      return true;
+    }
+    for (const penumbra::StreamInfo* stream : refused) {
+      skipped_tracks_.insert(stream->track_id);
+      LUX_LOG(kDecode, kWarning)
+              .Field("track", stream->track_id)
+              .Field("type", penumbra::StreamTypeName(stream->type()))
+              .Field("codec", penumbra::CodecName(stream->codec))
+              .Field("codec_string", stream->codec_string)
           << "skipping a track this device cannot decode";
     }
+    return true;
   }
 
   [[nodiscard]] static penumbra::CapabilityRequest StreamRequest(
@@ -757,6 +787,10 @@ class ProgressiveSource::Impl final
         return demuxer_->Step();
       }();
       stepping_ = false;
+      if (!closed_ && refusal_.has_value()) {
+        Reject(*refusal_);
+        return;
+      }
       if (HandleStepInterruption()) {
         return;
       }
@@ -1300,6 +1334,7 @@ class ProgressiveSource::Impl final
   std::shared_ptr<const penumbra::CapabilityProvider> capabilities_;
   std::map<uint32_t, penumbra::StreamInfo> text_streams_;
   std::set<uint32_t> skipped_tracks_;
+  std::optional<absl::Status> refusal_;
 };
 
 absl::StatusOr<std::unique_ptr<ProgressiveSource>> ProgressiveSource::Create(

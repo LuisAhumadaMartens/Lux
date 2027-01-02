@@ -56,10 +56,14 @@ struct MkvFramePlan {
 
 class MatroskaDemuxer final : public Demuxer {
  public:
+  [[nodiscard]] source::SourceType Type() const override {
+    return source::SourceType::kMatroska;
+  }
   explicit MatroskaDemuxer(DemuxerOutput& output);
 
   void SetSourceInfo(std::optional<uint64_t> size, bool seekable) override;
   [[nodiscard]] uint64_t NextOffset() const override;
+  [[nodiscard]] bool LeftOutVideo() const override { return left_out_video_; }
   [[nodiscard]] absl::Status Append(uint64_t offset,
                                     penumbra::SharedBytes bytes) override;
   void EndOfInput() override;
@@ -136,6 +140,7 @@ class MatroskaDemuxer final : public Demuxer {
 
   DemuxerOutput& output_;
   MatroskaDemuxerStats stats_;
+  bool left_out_video_ = false;
   ByteQueue queue_;
   std::optional<uint64_t> source_size_;
   bool seekable_ = true;

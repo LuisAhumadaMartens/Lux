@@ -306,9 +306,14 @@ function createModule() {
       this.clientSideEnds += 1;
       return 0;
     },
-    _lux_player_set_ad_time_mapping(handle, mapping) {
+    _lux_player_set_ad_time_mapping(handle, mapping, accepted) {
       if (!this.handles.has(handle)) return 2;
       if (this.adTimeMappingStatus !== undefined) return this.adTimeMappingStatus;
+      if (mapping !== 0 && this.refuseAdTimeMapping) {
+        this.HEAPU8[accepted] = 0;
+        return 0;
+      }
+      this.HEAPU8[accepted] = 1;
       if (mapping === 0) {
         this.adTimeMapping = null;
         return 0;
@@ -512,6 +517,13 @@ function createModule() {
       this.HEAPU64[output >>> 3] = id;
       return 0;
     },
+    _lux_player_remove_text_track(handle, track) {
+      const value = this.tracks.get(track);
+      if (value === undefined) return 2;
+      if (value.removed) return 1;
+      value.removed = true;
+      return 0;
+    },
     _lux_text_track_release(track) { return this.tracks.delete(track) ? 0 : 2; },
     _lux_text_track_get_kind(track, output) {
       this.HEAPU32[output >>> 2] = this.tracks.get(track)?.kind ?? 0;
@@ -600,8 +612,8 @@ function createModule() {
     },
     _lux_player_video_track_at(handle, index, record, strings, sizePointer) {
       const track = this.videoTracks[index];
-      if (track === undefined || this.HEAPU32[record >>> 2] !== 40) return 1;
-      const view = new DataView(this.HEAPU8.buffer, record, 40);
+      if (track === undefined || this.HEAPU32[record >>> 2] !== 64) return 1;
+      const view = new DataView(this.HEAPU8.buffer, record, 64);
       view.setUint32(4, track.kind, true);
       view.setUint32(8, track.selected ? 1 : 0, true);
       view.setInt32(12, track.height, true);
@@ -610,6 +622,11 @@ function createModule() {
       view.setUint32(28, this.byteLength(track.label), true);
       view.setUint32(32, this.byteLength(track.language), true);
       view.setUint32(36, this.byteLength(track.codec), true);
+      view.setInt32(40, track.width, true);
+      view.setUint32(44, ["unknown", "h264", "hevc", "av1", "vp9", "vp8", "theora"].indexOf(track.codecFamily), true);
+      view.setFloat64(48, track.frameRate, true);
+      view.setUint32(56, ["sdr", "pq", "hlg", "dolby-vision"].indexOf(track.dynamicRange), true);
+      view.setUint32(60, track.playable ? 1 : 0, true);
       return this.writeStrings([track.id, track.label, track.language, track.codec], strings, sizePointer);
     },
     selectTrack(list, flag, kind, id, idSize, output) {
@@ -983,6 +1000,23 @@ test("the liveedgechange event is delivered by name", async () => {
   player.dispose();
 });
 
+test("the playback report is read again when it outgrows the buffer between calls", () => {
+  const module = createModule();
+  const player = LuxPlayer.create(module);
+  const baseline = new Set(module.allocations);
+  let calls = 0;
+  module._lux_player_get_playback_report = (_handle, output, sizePointer) => {
+    calls += 1;
+    return module.writeString(JSON.stringify({ session: "a".repeat(20000 + calls * 100) }), output, sizePointer);
+  };
+  assert.equal(player.getPlaybackReport().session.length, 20200);
+  assert.equal(calls, 2);
+  module._lux_player_get_playback_report = () => 5;
+  assert.throws(() => player.getPlaybackReport(), { status: 5 });
+  assert.deepEqual(module.allocations, baseline);
+  player.dispose();
+});
+
 test("live lookup failures surface the status and release scratch memory", () => {
   const module = createModule();
   const player = LuxPlayer.create(module);
@@ -1012,6 +1046,46 @@ test("a text track added from a URL keeps its kind, label, language and source",
   track.dispose();
   assert.deepEqual(module.allocations, baseline);
   player.dispose();
+});
+
+test("a relative text track URL is resolved against the page", (context) => {
+  const had = Object.getOwnPropertyDescriptor(globalThis, "document");
+  Object.defineProperty(globalThis, "document", { configurable: true, value: { baseURI: "https://example.test/watch/film" } });
+  context.after(() => {
+    if (had === undefined) {
+      delete globalThis.document;
+    } else {
+      Object.defineProperty(globalThis, "document", had);
+    }
+  });
+  const module = createModule();
+  const player = LuxPlayer.create(module);
+  for (const [given, loaded] of [
+    ["/films/a.en.vtt", "https://example.test/films/a.en.vtt"],
+    ["a.en.vtt", "https://example.test/watch/a.en.vtt"],
+    ["https://media.example.test/a.vtt", "https://media.example.test/a.vtt"],
+  ]) {
+    const track = player.addTextTrackFromUrl(given, 0, "English", "en");
+    assert.equal(module.tracks.get(track.handle).url, loaded);
+    track.dispose();
+  }
+  player.dispose();
+});
+
+test("an added text track is removed once and only by its own player", () => {
+  const module = createModule();
+  const player = LuxPlayer.create(module);
+  const other = LuxPlayer.create(module);
+  const track = player.addTextTrackFromUrl("https://example.test/a.vtt", 0, "English", "en");
+  assert.throws(() => other.removeTextTrack(track), TypeError);
+  assert.throws(() => player.removeTextTrack({ handle: track.handle }), TypeError);
+  player.removeTextTrack(track);
+  assert.equal(module.tracks.get(track.handle).removed, true);
+  assert.throws(() => player.removeTextTrack(track), { status: 1 });
+  track.dispose();
+  assert.throws(() => player.removeTextTrack(track));
+  player.dispose();
+  other.dispose();
 });
 
 test("adding a text track from a URL surfaces the status and releases scratch memory", () => {
@@ -1660,8 +1734,8 @@ test("audio and video tracks are read as frozen typed records", () => {
     { id: "", kind: 9, label: "", language: "", enabled: false }
   ];
   module.videoTracks = [
-    { id: "video-low", kind: 0, label: "", language: "", selected: true, height: 360, bitrateBps: 800000, codec: "avc1.64001e" },
-    { id: "video-high", kind: 1, label: "HD", language: "en", selected: false, height: 2160, bitrateBps: 5000000000, codec: "hvc1.1.6.L150.90" }
+    { id: "video-low", kind: 0, label: "", language: "", selected: true, height: 360, bitrateBps: 800000, codec: "avc1.64001e", width: 640, codecFamily: "h264", frameRate: 29.97, dynamicRange: "sdr", playable: true },
+    { id: "video-high", kind: 1, label: "HD", language: "en", selected: false, height: 2160, bitrateBps: 5000000000, codec: "hvc1.1.6.L150.90", width: 3840, codecFamily: "hevc", frameRate: 60, dynamicRange: "pq", playable: false }
   ];
   assert.deepEqual(player.getAudioTracks(), module.audioTracks);
   assert.deepEqual(player.audioTracks, module.audioTracks);
@@ -1680,8 +1754,8 @@ test("track selection reports whether the engine accepted the identifier", () =>
     { id: "audio-ñ", kind: 4, label: "", language: "es", enabled: false }
   ];
   module.videoTracks = [
-    { id: "low", kind: 0, label: "", language: "", selected: true, height: 360, bitrateBps: 1, codec: "" },
-    { id: "high", kind: 0, label: "", language: "", selected: false, height: 720, bitrateBps: 2, codec: "" }
+    { id: "low", kind: 0, label: "", language: "", selected: true, height: 360, bitrateBps: 1, codec: "", width: 0, codecFamily: "unknown", frameRate: 0, dynamicRange: "sdr", playable: true },
+    { id: "high", kind: 0, label: "", language: "", selected: false, height: 720, bitrateBps: 2, codec: "", width: 0, codecFamily: "unknown", frameRate: 0, dynamicRange: "sdr", playable: true }
   ];
   assert.equal(player.selectAudioTrack("audio-ñ"), true);
   assert.equal(player.selectAudioTrack("missing"), false);
@@ -1863,7 +1937,7 @@ test("an ad time mapping answers the engine through the Wasm function table", ()
       ? null
       : { id: "dai-ñ", start: 20, end: 30, contentStart: 20, contentResume: 20 })
   };
-  player.setAdTimeMapping(mapping);
+  assert.equal(player.setAdTimeMapping(mapping), true);
   const record = module.adTimeMapping;
   assert.equal(record.size, 28);
   assert.equal(record.release, 0);
@@ -1908,7 +1982,10 @@ test("an ad time mapping answers the engine through the Wasm function table", ()
   assert.throws(() => player.setAdTimeMapping(null), { status: 5 });
   assert.equal(replaced.hasMapping(replaced.userData), 0);
   delete module.adTimeMappingStatus;
-  player.setAdTimeMapping(null);
+  module.refuseAdTimeMapping = true;
+  assert.equal(player.setAdTimeMapping(mapping), false);
+  assert.equal(replaced.hasMapping(replaced.userData), 0);
+  assert.equal(player.setAdTimeMapping(null), true);
   assert.equal(module.adTimeMapping, null);
   assert.equal(record.hasMapping(record.userData), 0);
   module._free(adBreak);
@@ -2476,6 +2553,26 @@ test("app values sit below user values until the user preference is reset", () =
   player.resetUserSetting("abr.max_height");
   assert.equal(layers.user.size, 0);
   assert.equal(player.getSetting("abr.max_height"), 720);
+  player.dispose();
+});
+
+test("fullscreen setting writes notify the attached UI of the effective swipe setting immediately", () => {
+  const module = createSettingsModule();
+  layerSettings(module);
+  const player = LuxPlayer.create(module);
+  const swipe = "ui.fullscreen.swipe_gesture";
+  const changes = [];
+  const ui = new EventTarget();
+  ui.addEventListener("fullscreensettingchange", (event) => {
+    changes.push([event.detail, player.getSetting(event.detail)]);
+  });
+  player.ui = ui;
+  player.setAppSetting(swipe, true);
+  player.setSetting(swipe, false);
+  player.setSetting("abr.max_height", 720);
+  player.resetUserSetting(swipe);
+  assert.deepEqual(changes, [[swipe, true], [swipe, false], [swipe, true]]);
+  player.ui = null;
   player.dispose();
 });
 

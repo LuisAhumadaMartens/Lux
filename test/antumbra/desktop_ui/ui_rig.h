@@ -13,6 +13,7 @@
 #include "driver_harness.h"
 #include "gpu_test_environment.h"
 #include "lux/desktop_ui/desktop_ui.h"
+#include "lux/desktop_ui/up_next.h"
 #include "offscreen_presenter.h"
 #include "penumbra/desktop/video/color_conversion.h"
 #include "penumbra/desktop/video/overlay_frame.h"
@@ -34,6 +35,26 @@ inline umbra::ui::UiConfig DefaultThemeConfig() {
   config.progress_wake = umbra::ui::ProgressWake::kHover;
   config.progress_knob = umbra::ui::ProgressKnob::kAwake;
   return config;
+}
+
+inline NextVideoCard NextCard() {
+  constexpr std::uint32_t kWidth = 320;
+  constexpr std::uint32_t kHeight = 180;
+  std::vector<std::uint8_t> pixels;
+  pixels.reserve(std::size_t{kWidth} * kHeight * 4);
+  for (std::uint32_t y = 0; y < kHeight; ++y) {
+    for (std::uint32_t x = 0; x < kWidth; ++x) {
+      pixels.push_back(static_cast<std::uint8_t>(40 + (x * 180 / kWidth)));
+      pixels.push_back(static_cast<std::uint8_t>(60 + (y * 120 / kHeight)));
+      pixels.push_back(160);
+      pixels.push_back(255);
+    }
+  }
+  return NextVideoCard{
+      .title = "Chile from the air",
+      .duration_us = 754'000'000,
+      .poster = UpNextPoster(pixels, kWidth, kHeight),
+      .drawer_poster = UpNextPoster(pixels, kWidth, kHeight, 260)};
 }
 
 struct RigOptions {
@@ -73,7 +94,7 @@ struct Rig {
                const umbra::ui::UiConfig& config)
       : backdrop(std::move(backdrop_frame)), harness(config) {}
 
-  std::unique_ptr<penumbra::desktop::testing::OffscreenPresenter> presenter;
+  std::shared_ptr<penumbra::desktop::testing::OffscreenPresenter> presenter;
   penumbra::desktop::testing::TestFrame backdrop;
   testing::DriverHarness harness;
   std::unique_ptr<DesktopUi> ui;
@@ -119,7 +140,10 @@ class UiGpuTest : public ::testing::TestWithParam<
 
   static void Unavailable() { GTEST_SKIP() << "No presenter for the backend"; }
 
-  static std::unique_ptr<Rig> MakeRig(const RigOptions& options) {
+  static std::unique_ptr<Rig> MakeRig(
+      const RigOptions& options,
+      std::shared_ptr<penumbra::desktop::testing::OffscreenPresenter>
+          presenter = nullptr) {
     penumbra::desktop::testing::OffscreenOptions presenter_options;
     presenter_options.logical_size = penumbra::desktop::PixelSize{
         .width = options.width, .height = options.height};
@@ -131,7 +155,8 @@ class UiGpuTest : public ::testing::TestWithParam<
     }
     auto rig = std::make_unique<Rig>(
         MakeBackdrop(options.width, options.height), config);
-    rig->presenter = CreatePresenter(presenter_options);
+    rig->presenter = presenter != nullptr ? std::move(presenter)
+                                          : CreatePresenter(presenter_options);
     if (rig->presenter == nullptr) {
       return nullptr;
     }

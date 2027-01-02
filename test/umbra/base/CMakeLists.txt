@@ -4,6 +4,7 @@ add_executable(umbra_base_unittests
   der_reader_test.cc
   executor_harness.cc
   json_test.cc
+  number_format_test.cc
   sequence_checker_test.cc
   status_test.cc
   task_runner_test.cc

@@ -359,8 +359,32 @@ const waitForSkipFocus = (page) => waitForFocus(page, "Skip", () => skipButton(p
 const waitForControlFocus = (page, name) => waitForFocus(page, name, () => page.evaluate((wanted) => globalThis.matrix
   .element.shadowRoot.activeElement?.getAttribute("data-control") === wanted, name));
 
-async function playByKey(run) {
-  await control(run.page, "play_pause").focus();
+const keyboardAction = "button, a[href], [tabindex]:not([tabindex^='-']), [role=button], [role=link]";
+
+async function tabTo(page, target, { includeParent = false } = {}) {
+  const focusKey = browserName === "webkit" && process.platform === "darwin" ? "Alt+Tab" : "Tab";
+  const hasFocus = () => target.evaluateAll((nodes, { action, parent }) => nodes.some((node) => {
+    const focused = node.getRootNode().activeElement;
+    return node.ownerDocument.hasFocus() &&
+      (node.contains(focused) || (parent && focused?.matches(action) &&
+        focused.tabIndex >= 0 && focused.contains(node)));
+  }), { action: keyboardAction, parent: includeParent });
+  for (let tabs = 0; tabs < 12; tabs += 1) {
+    if (await hasFocus()) {
+      return true;
+    }
+    await page.keyboard.press(focusKey);
+  }
+  return hasFocus();
+}
+
+async function playByKey(run, { tabToPlay = false } = {}) {
+  const play = control(run.page, "play_pause");
+  if (tabToPlay) {
+    assert.ok(await tabTo(run.page, play), "Keyboard focus does not reach Play");
+  } else {
+    await play.focus();
+  }
   await run.page.keyboard.press("Enter");
   await waitForAdEvent(run.page, "adstart");
   if (canaryDrill) {
@@ -392,7 +416,7 @@ const probe = (page) => page.evaluate(async () => {
 async function assertAdMode(page) {
   await page.waitForFunction(() => globalThis.matrix.element.shadowRoot.querySelector(".root").hasAttribute("data-ad"),
     undefined, { timeout: AD_TIMEOUT });
-  await page.locator("lux-player [part=ad-band]").waitFor({ state: "visible", timeout: AD_TIMEOUT });
+  await page.locator("lux-player .root[data-ad-bar] [part=controls]").waitFor({ state: "visible", timeout: AD_TIMEOUT });
 }
 
 async function assertAdKeepsItsSize(page) {
@@ -482,6 +506,53 @@ const creative = (path) => ({ media: `${origin}${path}`, type: browsers[browserN
 
 const preroll = () => vast({ id: "preroll", ...creative(browsers[browserName].media.ad), duration: 8, skipAfter: 2 });
 
+async function openAdLandingPage(run, activate) {
+  const [popup] = await Promise.all([
+    run.context.waitForEvent("page", { timeout: AD_TIMEOUT }),
+    run.context.waitForEvent("request", {
+      predicate: (request) => request.url() === `${AD_HOST}/beacon/preroll/click`,
+      timeout: AD_TIMEOUT,
+    }),
+    activate(),
+  ]);
+  await popup.waitForURL(`${AD_HOST}/landing`);
+  await popup.close();
+  await run.page.bringToFront();
+  await waitForAdEvent(run.page, "adclick");
+  assert.ok(run.requests.includes("/beacon/preroll/click"), run.requests.join(" "));
+  await assertContentHeld(run.page);
+  await assertAdIsClear(run.page);
+}
+
+async function checkKeyboardClickThrough(run, testContext) {
+  const { page } = run;
+  await playByKey(run, { tabToPlay: true });
+  await waitForSkipFocus(page);
+  await assertAdIsClear(page);
+  const clickThrough = adFrame(page).locator(".videoAdUiLearnMore:visible, .videoAdUiClickElement:visible");
+  assert.ok(await clickThrough.count(), "IMA does not render a click-through target");
+  if (await tabTo(page, clickThrough, { includeParent: true })) {
+    await openAdLandingPage(run, () => page.keyboard.press("Enter"));
+    testContext.diagnostic("Keyboard focused the IMA click-through and Enter activated it");
+  } else {
+    const targets = await clickThrough.evaluateAll((nodes, action) => nodes.map((node) => ({
+      tag: node.localName, className: node.className, tabIndex: node.tabIndex,
+      role: node.getAttribute("role"),
+      interactiveChild: node.querySelector(action) !== null,
+      interactiveParent: Boolean(node.parentElement?.closest(action)),
+    })), keyboardAction);
+    assert.ok(targets.length && targets.every(({ tag, tabIndex, role, interactiveChild, interactiveParent }) =>
+      tag === "div" && tabIndex < 0 && role === null && !interactiveChild && !interactiveParent), JSON.stringify(targets));
+    testContext.diagnostic(`The tested IMA click-through overlay has no tab target: ${JSON.stringify(targets)}`);
+    await assertContentHeld(page);
+  }
+  assert.ok(await tabTo(page, skipButton(page)), "Keyboard focus does not return to Skip");
+  await page.keyboard.press("Enter");
+  await waitForAdEvent(page, "adskip");
+  await waitForAdEvent(page, "adbreakend");
+  await assertContentPlays(page, 0);
+}
+
 const bodies = {
   async skip(run) {
     await startPreroll(run);
@@ -495,17 +566,7 @@ const bodies = {
     await startPreroll(run);
     await waitForAdEvent(run.page, "adskippablestatechange");
     const learnMore = adFrame(run.page).locator(run.profile.touch ? ".videoAdUiLearnMore" : ".videoAdUiClickElement");
-    const [popup] = await Promise.all([
-      run.context.waitForEvent("page", { timeout: AD_TIMEOUT }),
-      press(run, learnMore),
-    ]);
-    await popup.waitForURL(`${AD_HOST}/landing`);
-    await popup.close();
-    await run.page.bringToFront();
-    await waitForAdEvent(run.page, "adclick");
-    assert.ok(run.requests.includes("/beacon/preroll/click"), run.requests.join(" "));
-    await assertContentHeld(run.page);
-    await assertAdIsClear(run.page);
+    await openAdLandingPage(run, () => press(run, learnMore));
     await skipAd(run);
     await assertContentPlays(run.page, 0);
   },
@@ -547,13 +608,14 @@ const bodies = {
   async remote(run) {
     await playByKey(run);
     await waitForSkipFocus(run.page);
-    await control(run.page, "mute").focus();
+    assert.equal(await control(run.page, "mute").isVisible(), false, "a television shows no speaker");
+    await control(run.page, "fullscreen").focus();
     await run.page.keyboard.press("ArrowUp");
     await waitForSkipFocus(run.page);
     await run.page.keyboard.press("Enter");
     await waitForAdEvent(run.page, "adskip");
     await waitForAdEvent(run.page, "adbreakend");
-    await waitForControlFocus(run.page, "mute");
+    await waitForControlFocus(run.page, "fullscreen");
     await assertContentPlays(run.page, 0);
   },
 
@@ -570,21 +632,34 @@ const bodies = {
   },
 
   async controls(run) {
+    if (run.profile.touch) {
+      await run.page.setViewportSize({ width: 800, height: 600 });
+    }
     await startPreroll(run);
     await assertAdMode(run.page);
     await assertAdKeepsItsSize(run.page);
-    for (const hidden of ["stats", "pip"]) {
-      assert.equal(await run.page.locator(`lux-player [data-chrome=${hidden}]`).isVisible(), false, hidden);
+    await run.page.locator("lux-player").evaluate((element) => { element.statsVisible = true; });
+    for (const hidden of ["[part=stats]", "[data-control=pip]"]) {
+      assert.equal(await run.page.locator(`lux-player ${hidden}`).isVisible(), false, hidden);
     }
+    await run.page.locator("lux-player").evaluate((element) => { element.statsVisible = false; });
     await press(run, control(run.page, "play_pause"));
     await waitForAdEvent(run.page, "adpause");
     await assertContentHeld(run.page);
     await press(run, control(run.page, "play_pause"));
     await waitForAdEvent(run.page, "adresume");
-    await press(run, control(run.page, "mute"));
+    const toggleMute = async () => {
+      const mute = control(run.page, "mute");
+      if (run.profile.touch && await mute.getAttribute("aria-expanded") === "false") {
+        await press(run, mute);
+        await run.page.locator("lux-player [data-volume-open]").waitFor({ state: "attached", timeout: AD_TIMEOUT });
+      }
+      await press(run, mute);
+    };
+    await toggleMute();
     await run.page.waitForFunction(() => globalThis.matrix.session.ads.adsManager.getVolume() === 0, undefined,
       { timeout: AD_TIMEOUT });
-    await press(run, control(run.page, "mute"));
+    await toggleMute();
     await run.page.waitForFunction(() => globalThis.matrix.session.ads.adsManager.getVolume() > 0, undefined,
       { timeout: AD_TIMEOUT });
     const presentation = (name) => run.page.waitForFunction((wanted) => globalThis.matrix.element.shadowRoot
@@ -793,6 +868,19 @@ for (const profile of browsers[browserName]?.profiles ?? []) {
           await run.close(failed);
         }
         results.set(key, "passed");
+      });
+    }
+    if (profile === "desktop") {
+      test("Check the IMA click-through from the keyboard", async (context) => {
+        const run = await openPlayer(profile, `${browserName}-${profile}-keyboard-click-through`, { response: preroll() });
+        let failed = true;
+        try {
+          await checkKeyboardClickThrough(run, context);
+          assert.deepEqual(run.failures, []);
+          failed = false;
+        } finally {
+          await run.close(failed);
+        }
       });
     }
   });

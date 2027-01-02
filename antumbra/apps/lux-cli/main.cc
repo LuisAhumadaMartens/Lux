@@ -257,6 +257,50 @@ std::vector<std::string> SplitCategories(std::string_view categories) {
 }
 
 #ifdef LUX_CLI_DESKTOP_UI
+std::string SourceName(std::string_view source) {
+  const std::string_view path = source.substr(0, source.find_first_of("?#"));
+  const std::size_t separator = path.find_last_of('/');
+  const std::string_view name =
+      separator == std::string_view::npos ? path : path.substr(separator + 1);
+  return std::string(name.empty() ? source : name);
+}
+
+void OfferNextVideo(lux::desktop_ui::DesktopWindow& window,
+                    const lux::cli::Options& options) {
+  if (!options.next_source.has_value()) {
+    return;
+  }
+  const std::string next_url = ResolveSource(*options.next_source);
+  window.SetNextVideo(lux::desktop_ui::NextVideo{
+      .title = options.next_title.value_or(SourceName(next_url)),
+      .source = next_url,
+      .duration_seconds = 0.0,
+      .poster_rgba = {},
+      .poster_width = 0,
+      .poster_height = 0});
+}
+
+bool RegisterCaptionStyle(lux::desktop_ui::DesktopWindow& window,
+                          const std::string& path) {
+  std::ifstream file(path, std::ios::binary);
+  if (!file) {
+    std::cerr << "could not read the caption style " << path << "\n";
+    return false;
+  }
+  std::string json;
+  std::getline(file, json, '\0');
+  const lux::desktop_ui::CaptionStyleReport report =
+      window.RegisterCaptionStyle(json);
+  for (const lux::desktop_ui::CaptionStyleDiagnostic& diagnostic :
+       report.diagnostics) {
+    std::cerr << path << ": " << diagnostic.rule << " " << diagnostic.member
+              << ": " << diagnostic.message << "\n";
+  }
+  if (!report.registered) {
+    std::cerr << "the caption style " << path << " was refused\n";
+  }
+  return report.registered;
+}
 #endif
 
 using PlayerScenarioRunner = lux::cli::ScenarioRunner<umbra::player::Player>;
@@ -357,10 +401,13 @@ int RunPlayback(umbra::player::Player& player, TaskQueue& queue,
                                      pump_window, std::cerr,
                                      lux::cli::Interrupted);
   }
-  return lux::cli::RunPlaybackLoop(player, queue, options.start_seconds,
-                                   windowed, pump_window, std::cerr,
-                                   lux::cli::Interrupted);
+  return lux::cli::RunPlaybackLoop(
+      player, queue, options.start_seconds, windowed, pump_window, std::cerr,
+      lux::cli::Interrupted, options.next_source.has_value());
 }
+
+bool ApplyPlayerSettings(umbra::player::Player& player,
+                         const lux::cli::Options& options);
 
 int Run(const lux::cli::Options& options) {
 #ifndef LUX_CLI_DESKTOP_UI
@@ -421,38 +468,8 @@ int Run(const lux::cli::Options& options) {
     std::cerr << "could not create player\n";
     return 1;
   }
-  const lux::cli::AssignmentParseResult assignments =
-      lux::cli::ParseAssignments(options);
-  if (!assignments.error.empty()) {
-    std::cerr << assignments.error << '\n';
+  if (!ApplyPlayerSettings(*player, options)) {
     return 2;
-  }
-  for (const auto& assignment : assignments.assignments) {
-    const auto error = player->settings().Set(assignment.key, assignment.value);
-    if (error.has_value()) {
-      const auto reason = error->context.find("reason");
-      std::cerr << (reason == error->context.end() ? "invalid setting"
-                                                   : reason->second)
-                << '\n';
-      return 2;
-    }
-  }
-  if (options.log_level) {
-    const auto error =
-        player->settings().Set("observability.log.level", *options.log_level);
-    if (error.has_value()) {
-      std::cerr << "invalid observability setting\n";
-      return 2;
-    }
-  }
-  if (options.trace_categories) {
-    const auto error =
-        player->settings().Set("observability.trace.categories",
-                               SplitCategories(*options.trace_categories));
-    if (error.has_value()) {
-      std::cerr << "invalid observability setting\n";
-      return 2;
-    }
   }
   queue.RunReady();
 #ifdef LUX_CLI_DESKTOP_UI
@@ -463,6 +480,11 @@ int Run(const lux::cli::Options& options) {
         lux::desktop_ui::DesktopWindow::Create(*player, window_options);
     if (desktop_window == nullptr) {
       std::cerr << "could not create the desktop window\n";
+      return 1;
+    }
+    OfferNextVideo(*desktop_window, options);
+    if (options.caption_style_path.has_value() &&
+        !RegisterCaptionStyle(*desktop_window, *options.caption_style_path)) {
       return 1;
     }
     theme_evidence.Record(*desktop_window);
@@ -522,6 +544,44 @@ int Run(const lux::cli::Options& options) {
   desktop_window.reset();
 #endif
   return evidence.Finish(exit_code);
+}
+
+bool ApplyPlayerSettings(umbra::player::Player& player,
+                         const lux::cli::Options& options) {
+  const lux::cli::AssignmentParseResult assignments =
+      lux::cli::ParseAssignments(options);
+  if (!assignments.error.empty()) {
+    std::cerr << assignments.error << '\n';
+    return false;
+  }
+  for (const auto& assignment : assignments.assignments) {
+    const auto error = player.settings().Set(assignment.key, assignment.value);
+    if (error.has_value()) {
+      const auto reason = error->context.find("reason");
+      std::cerr << (reason == error->context.end() ? "invalid setting"
+                                                   : reason->second)
+                << '\n';
+      return false;
+    }
+  }
+  if (options.log_level) {
+    const auto error =
+        player.settings().Set("observability.log.level", *options.log_level);
+    if (error.has_value()) {
+      std::cerr << "invalid observability setting\n";
+      return false;
+    }
+  }
+  if (options.trace_categories) {
+    const auto error =
+        player.settings().Set("observability.trace.categories",
+                              SplitCategories(*options.trace_categories));
+    if (error.has_value()) {
+      std::cerr << "invalid observability setting\n";
+      return false;
+    }
+  }
+  return true;
 }
 
 }

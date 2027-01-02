@@ -14,6 +14,7 @@
 
 #include "umbra/theme/colour.h"
 #include "umbra/theme/contexts.h"
+#include "umbra/theme/embedded_themes.h"
 #include "umbra/theme/feed.h"
 #include "umbra/theme/layout.h"
 #include "umbra/theme/options.h"
@@ -22,7 +23,9 @@
 namespace umbra::theme {
 
 inline constexpr std::string_view kCompiledMagic = "LUXC";
-inline constexpr std::uint32_t kCompiledFormat = 3;
+inline constexpr std::uint32_t kCompiledFormat = 6;
+inline constexpr size_t kCompiledHeaderBytes = 24;
+inline constexpr std::uint32_t kSharedFragment = 1U << 31U;
 inline constexpr size_t kMaxOptionCombinations = 64;
 inline constexpr size_t kMaxCompiledBodyBytes = 1U << 20U;
 
@@ -36,6 +39,7 @@ struct CompiledTheme {
   std::vector<std::string_view> schemes;
   std::vector<std::string_view> densities;
   std::vector<std::string_view> settings;
+  std::vector<std::vector<std::string_view>> members;
   LayoutSet layouts;
   std::vector<std::string_view> fragments;
   std::vector<std::vector<std::uint32_t>> chunks;
@@ -45,7 +49,7 @@ struct CompiledTheme {
 };
 
 [[nodiscard]] std::optional<CompiledTheme> ReadCompiledTheme(
-    std::span<const std::uint8_t> bytes);
+    std::span<const std::uint8_t> bytes, const SharedThemeData& shared = {});
 
 [[nodiscard]] size_t CompiledVariantCount(size_t combinations, size_t schemes,
                                           size_t densities);

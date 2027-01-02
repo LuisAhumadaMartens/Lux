@@ -26,6 +26,7 @@
 #include "umbra/base/error_catalogue.h"
 #include "umbra/base/error_detail.h"
 #include "umbra/pipeline/live_timeline.h"
+#include "umbra/pipeline/media_events.h"
 #include "umbra/pipeline/producer_clock.h"
 #include "umbra/pipeline/sample_ledger.h"
 #include "umbra/pipeline/sample_rendition.h"
@@ -539,6 +540,12 @@ class InterstitialSplicer::Impl::PrimarySink final : public SampleSink {
     const std::shared_ptr<Impl> owner = owner_.lock();
     if (owner != nullptr && owner->Upper() != nullptr) {
       owner->Upper()->OnSourceError(std::move(detail));
+    }
+  }
+  void OnConnectionChanged(std::optional<ConnectionLoss> loss) override {
+    const std::shared_ptr<Impl> owner = owner_.lock();
+    if (owner != nullptr && owner->Upper() != nullptr) {
+      owner->Upper()->OnConnectionChanged(loss);
     }
   }
 

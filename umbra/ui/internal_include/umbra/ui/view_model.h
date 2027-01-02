@@ -10,6 +10,7 @@
 
 #include "umbra/base/error_catalogue.h"
 #include "umbra/theme/layout.h"
+#include "umbra/ui/error_facts.h"
 #include "umbra/ui/state.h"
 #include "umbra/ui/types.h"
 
@@ -30,6 +31,7 @@ struct ControlView {
   bool visible = false;
   bool enabled = false;
   bool focusable = false;
+  bool leads_ads = false;
   std::optional<bool> pressed;
   std::optional<bool> expanded;
   std::string label_key;
@@ -60,8 +62,10 @@ struct ControlsSection {
 struct MenuSection {
   std::uint64_t version = 0;
   bool open = false;
+  bool plugin = false;
   std::vector<std::uint32_t> path;
   std::uint32_t highlighted = 0;
+  std::uint32_t category = 0;
   std::shared_ptr<const MenuNode> root;
   friend bool operator==(const MenuSection&, const MenuSection&) = default;
 };
@@ -70,6 +74,12 @@ struct ScrubPreview {
   double fraction = 0;
   Micros position_us = 0;
   friend bool operator==(const ScrubPreview&, const ScrubPreview&) = default;
+};
+
+struct AdPlayback {
+  Playhead playhead;
+  std::optional<Micros> duration_us;
+  friend bool operator==(const AdPlayback&, const AdPlayback&) = default;
 };
 
 struct SeekBarSection {
@@ -84,6 +94,9 @@ struct SeekBarSection {
   std::vector<TimeRange> buffered;
   std::vector<AdTimelineMarker> ad_markers;
   std::optional<ScrubPreview> scrub;
+  std::optional<Micros> live_offset_us = std::nullopt;
+  std::vector<Chapter> chapters;
+  std::optional<AdPlayback> ad = std::nullopt;
   friend bool operator==(const SeekBarSection&,
                          const SeekBarSection&) = default;
 };
@@ -131,6 +144,13 @@ struct LayoutSection {
   std::string name;
   std::vector<LayoutRegionView> regions;
   std::vector<ControlId> ad_band;
+  std::optional<ControlSpacing> spacing = std::nullopt;
+  bool shadows = false;
+  ControlGlass glass = ControlGlass::kFull;
+  CentrePlay centre_play = CentrePlay::kNone;
+  VolumeDirection volume_direction = VolumeDirection::kSideways;
+  SkipFeedback skip_feedback = SkipFeedback::kIcon;
+  std::int64_t spinner_size_px = 0;
   friend bool operator==(const LayoutSection&, const LayoutSection&) = default;
 };
 
@@ -143,10 +163,14 @@ struct ProgressSection {
   std::int64_t proximity_px = 24;
   ProgressKnob knob = ProgressKnob::kAlways;
   ProgressSegments segments = ProgressSegments::kNone;
+  AdMarks ad_marks = AdMarks::kBlock;
   ProgressPreview preview = ProgressPreview::kTime;
   IdleMode idle = IdleMode::kHidden;
   TimeMode time_mode = TimeMode::kElapsedTotal;
   bool time_toggle = false;
+  TimeSeparator time_separator = TimeSeparator::kSlash;
+  std::optional<ProgressStyle> style = std::nullopt;
+  std::optional<BottomShade> bottom_shade = std::nullopt;
   friend bool operator==(const ProgressSection&,
                          const ProgressSection&) = default;
 };
@@ -155,6 +179,7 @@ struct AnimationLoop {
   AnimationSlot slot = AnimationSlot::kLoading;
   bool static_icon = false;
   bool reduced = false;
+  bool tv = false;
   friend bool operator==(const AnimationLoop&, const AnimationLoop&) = default;
 };
 
@@ -177,9 +202,16 @@ enum class PlaybackPhase {
   kError
 };
 
+struct ErrorDetails {
+  bool open = false;
+  std::vector<ErrorRow> rows;
+  friend bool operator==(const ErrorDetails&, const ErrorDetails&) = default;
+};
+
 struct ErrorPanel {
   base::ErrorCode code = base::ErrorCode::kPlayerInternal;
   bool retryable = false;
+  std::optional<ErrorDetails> details = std::nullopt;
   friend bool operator==(const ErrorPanel&, const ErrorPanel&) = default;
 };
 
@@ -191,13 +223,36 @@ struct WarningNotice {
   friend bool operator==(const WarningNotice&, const WarningNotice&) = default;
 };
 
+struct StatisticsView {
+  bool holding = false;
+  Micros hold_started_us = 0;
+  std::optional<StatisticsCode> code;
+  bool panel = false;
+  friend bool operator==(const StatisticsView&,
+                         const StatisticsView&) = default;
+};
+
+struct SkipView {
+  bool backwards = false;
+  std::int64_t seconds = 0;
+  std::uint64_t sequence = 0;
+  friend bool operator==(const SkipView&, const SkipView&) = default;
+};
+
 struct ModesSection {
   std::uint64_t version = 0;
   PlaybackPhase phase = PlaybackPhase::kIdle;
   bool spinner = false;
   std::optional<ErrorPanel> error;
   std::optional<WarningNotice> warning;
+  std::optional<Notice> notice;
+  std::optional<ConnectionLoss> reconnecting;
   bool chrome_visible = false;
+  bool chrome_waiting_for_tv_input = false;
+  bool live_ended = false;
+  std::optional<std::int64_t> up_next_seconds;
+  std::optional<StatisticsView> statistics;
+  std::optional<SkipView> skip;
   bool ad_active = false;
   AdInputOwner ad_owner = AdInputOwner::kUi;
   AdSkip ad_skip = AdSkip::kNotSkippable;
@@ -250,12 +305,13 @@ struct ViewModel {
 [[nodiscard]] std::vector<FocusEdges> BuildFocusEdges(
     const std::vector<ControlView>& controls, bool control_bar_rtl);
 [[nodiscard]] std::vector<FocusEdges> BuildFocusEdges(
-    const std::vector<ControlView>& controls, const UiConfig& config);
+    const std::vector<ControlView>& controls, const UiState& state,
+    const UiConfig& config);
 [[nodiscard]] std::size_t ControlOrderIndex(
     const std::vector<std::string>& control_order, std::string_view name);
 [[nodiscard]] LayoutSection PlaceLayout(
-    const theme::ThemeLayout& layout, const std::vector<ControlView>& controls,
-    const std::vector<std::string>& control_order);
+    const std::vector<ControlView>& controls, const UiState& state,
+    const UiConfig& config);
 [[nodiscard]] std::vector<std::vector<ControlId>> LayoutRows(
     const LayoutSection& layout, AdControlsPlacement ad_controls);
 [[nodiscard]] std::vector<FocusEdges> BuildLayoutFocusEdges(

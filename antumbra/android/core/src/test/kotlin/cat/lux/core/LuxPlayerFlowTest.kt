@@ -177,6 +177,10 @@ class LuxPlayerFlowTest {
         player.setTextTrackMode(index, LuxTextTrackMode.Showing)
 
         assertEquals(LuxTextTrackMode.Showing, player.tracks.value.text.single().mode)
+
+        player.removeTextTrack(index)
+
+        assertTrue(player.tracks.value.text.isEmpty())
     }
 
     private fun audioTrackNamed(id: String) = FakeAudioTrack(intArrayOf(0, 1, id.length, 0, 0), id)

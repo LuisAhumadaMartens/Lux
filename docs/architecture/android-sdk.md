@@ -218,11 +218,55 @@ new setting would otherwise change the dump.
 
 ## API coverage
 
-[Kotlin binding coverage](../api/kotlin/bindings-coverage.md) records how each public player declaration, event,
-type and C ABI function is reached from Kotlin, or why it is not. `tools/android/kotlin_coverage.py` generates it
-and checks it against the C++ headers, the JNI sources and the recorded public API. The `kotlin_bindings_coverage_test`
+[Kotlin binding coverage](../api/kotlin/bindings-coverage.md) records the Kotlin surfaces, exclusions and
+follow-up issues for the installed headers. `tools/android/kotlin_coverage.py` scans the source include directories
+that CMake installs and checks the declarations, JNI sources and recorded Kotlin API. The scan includes desktop
+and port headers that only some packages install. The `kotlin_bindings_coverage_test`
 CTest and the Android tooling tests fail when something new is neither bound nor excluded, when a named Kotlin member
-is missing, or when the report is out of date. After adding the binding or the exclusion, regenerate the report:
+is missing, or when the report is out of date. Each bound player or text track declaration also needs a reference
+to one of its Kotlin entry points in an Android instrumented test. The source check matches the owning type and member
+on explicitly typed local variables and simple parameter declarations. A plain property assignment counts as a write.
+The emulator tests verify behaviour through JNI.
+
+`tools/android/kotlin_cpp_classifications.json` records the remaining names by installed header and scope.
+Repeated names record overloads. When a declaration changes the inventory, classify it through a Kotlin binding,
+name its follow-up issue or submit a reason to exclude it. The check rejects new declarations and stale inventory
+entries before report generation. A bound entry names its Kotlin class, and each listed constant must have a member
+of that class in the recorded public API.
+
+Public forward declarations of classes, primary class templates, unions, and opaque enums count towards the
+inventory. At namespace scope, the scan also counts unqualified class and union tags in simple return and
+parameter types. Those tags can declare a type on first use. Repeated declarations in the same scope and
+header share a single entry with the definition. The scan joins continued source lines before reading
+declarations and directives.
+
+For more complex declarators, including class members that use an elaborated type, declare the type separately
+and refer to it by name without the class key. The scan rejects those elaborated forms and forward
+declarations of template specialisations.
+
+The scanner is not a C++ compiler, so it stops on anything it does not recognise instead of leaving it out. It
+accepts one public header install rule, `install(DIRECTORY include/ DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")`,
+and rejects other forms, such as single header files, file sets or header properties. It also rejects installed
+files without a header suffix and declarations it cannot name, such as those written through a function-like
+macro. The only single files it accepts are `.cmake` package files, installed under their own names. A
+`cmake_language` call has to name the command it runs, so that the command is never `install` or a variable.
+
+Reading the CMake files cannot follow every way a build can reach `install`, such as generated code. The
+`lux_installed_consumer` CTest therefore also installs the build and fails on any installed header that the scan did
+not find.
+
+Names in a `detail` or `internal` namespace are not part of the API. An inline namespace with either name is rejected,
+because its names are visible from the enclosing namespace.
+
+Friend functions are part of the API in any section, including those of private nested classes, because
+argument-dependent lookup finds them. The scan counts them all and rejects a `friend` it cannot attribute to a class.
+
+The scanner reads every branch of a preprocessor conditional. Each branch has to hold whole declarations, with
+balanced brackets and no access label of its own, apart from the `extern "C"` wrapper under `#ifdef __cplusplus`.
+A macro may only be empty or stand for a literal value. Extend `tools/android/cpp_inventory.py`, with a test, when a
+header or an install rule needs a new form.
+
+After adding the binding or the exclusion, regenerate the report:
 
 ```sh
 python3 tools/android/kotlin_coverage.py --output

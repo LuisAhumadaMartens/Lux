@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <deque>
 #include <map>
 #include <memory>
@@ -39,6 +40,7 @@ namespace umbra::theme {
 namespace {
 
 constexpr size_t kMaxAliasReferences = 4096;
+constexpr std::int64_t kSettingsMenuContract = 2;
 
 constexpr std::array<std::string_view, 5> kAxes = {
     "scheme", "contrast", "density", "motion", "dynamic-range"};
@@ -125,6 +127,13 @@ class Loader {
     }
     data_->base_files = StringList(Member(*tokens, "base"));
     ReadContexts(*tokens);
+    ReadSettingsMenu(manifest);
+    ReadStatistics(manifest);
+    data_->detailed = AsBool(Member(manifest, "detailed")).value_or(false);
+    const std::string* reconnecting =
+        AsString(Member(manifest, "reconnecting"));
+    data_->themed_reconnecting =
+        reconnecting != nullptr && *reconnecting == "settingsMenu";
     ReadOptions(manifest);
     ReadSettings(manifest);
     ReadRouteControls(manifest);
@@ -151,6 +160,32 @@ class Loader {
     return false;
   }
 
+  void ReadSettingsMenu(const base::JsonValue::Object& manifest) {
+    const auto* requires_object = AsObject(Member(manifest, "requires"));
+    const auto contract = requires_object == nullptr
+                              ? std::nullopt
+                              : AsInteger(Member(*requires_object, "contract"));
+    if (contract.value_or(1) < kSettingsMenuContract) {
+      return;
+    }
+    const std::string* style = AsString(Member(manifest, "settingsMenu"));
+    data_->settings_menu =
+        style == nullptr ? data_->contract.default_settings_menu : *style;
+  }
+
+  void ReadStatistics(const base::JsonValue::Object& manifest) {
+    const auto* statistics = AsObject(Member(manifest, "statistics"));
+    if (statistics == nullptr) {
+      return;
+    }
+    const std::string* surface = AsString(Member(*statistics, "surface"));
+    if (surface != nullptr) {
+      data_->statistics.surface = *surface;
+    }
+    data_->statistics.in_settings =
+        AsBool(Member(*statistics, "inSettings")).value_or(false);
+  }
+
   void ReadContexts(const base::JsonValue::Object& tokens) {
     const base::JsonValue::Object* axes = AsObject(Member(tokens, "contexts"));
     if (axes == nullptr) {
@@ -167,6 +202,20 @@ class Loader {
     }
   }
 
+  static void ApplyClock(const base::JsonValue& value,
+                         std::map<std::string, base::JsonValue>& settings) {
+    const auto* clock = AsObject(&value);
+    const auto* mode = clock == nullptr ? nullptr : Member(*clock, "mode");
+    if (mode == nullptr) {
+      return;
+    }
+    settings["ui.time.mode"] = *mode;
+    const auto* cycle = Member(*clock, "cycle");
+    settings["ui.time.toggle"] =
+        cycle != nullptr ? *cycle
+                         : base::JsonValue{.value = base::JsonValue::Array{}};
+  }
+
   void ReadSettings(const base::JsonValue::Object& manifest) {
     for (const auto& [member, key] : data_->contract.member_settings) {
       if (const base::JsonValue* value = Member(manifest, member)) {
@@ -178,6 +227,9 @@ class Loader {
       for (const base::JsonMember& setting : *settings) {
         data_->settings[setting.key] = setting.value;
       }
+    }
+    if (const auto* clock = Member(manifest, "clock")) {
+      ApplyClock(*clock, data_->settings);
     }
   }
 
@@ -213,16 +265,18 @@ class Loader {
                                  OptionData& data) {
     const base::JsonValue::Object* overlays =
         AsObject(Member(body, "settings"));
-    if (overlays == nullptr) {
-      return;
-    }
-    for (const base::JsonMember& overlay : *overlays) {
-      const base::JsonValue::Object* values = AsObject(&overlay.value);
-      if (values == nullptr) {
-        continue;
+    if (overlays != nullptr) {
+      for (const base::JsonMember& overlay : *overlays) {
+        if (const auto* values = AsObject(&overlay.value)) {
+          for (const base::JsonMember& setting : *values) {
+            data.settings[overlay.key][setting.key] = setting.value;
+          }
+        }
       }
-      for (const base::JsonMember& setting : *values) {
-        data.settings[overlay.key][setting.key] = setting.value;
+    }
+    if (const auto* clocks = AsObject(Member(body, "clock"))) {
+      for (const base::JsonMember& clock : *clocks) {
+        ApplyClock(clock.value, data.settings[clock.key]);
       }
     }
   }
@@ -795,6 +849,10 @@ class Resolution {
     theme->palette = selection_->palette;
     theme->contexts = selection_->contexts;
     theme->options = options_;
+    theme->settings_menu = data_->settings_menu;
+    theme->statistics = data_->statistics;
+    theme->detailed = data_->detailed;
+    theme->themed_reconnecting = data_->themed_reconnecting;
     theme->animations = std::move(animations);
     for (const auto& [slot, animation] : data_->animations) {
       theme->animated_slots.push_back(slot);

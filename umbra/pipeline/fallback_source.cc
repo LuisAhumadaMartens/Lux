@@ -23,6 +23,7 @@
 #include "penumbra/interface/encoded_sample.h"
 #include "penumbra/interface/fallback_demuxer.h"
 #include "penumbra/interface/media_time.h"
+#include "penumbra/interface/player.h"
 #include "penumbra/interface/port_types.h"
 #include "penumbra/interface/rational.h"
 #include "penumbra/interface/shared_bytes.h"
@@ -31,9 +32,11 @@
 #include "umbra/base/error_detail.h"
 #include "umbra/base/status.h"
 #include "umbra/base/task_runner.h"
+#include "umbra/observability/log.h"
 #include "umbra/pipeline/open_rejection.h"
 #include "umbra/pipeline/sample_source.h"
 #include "umbra/pipeline/stream_configuration.h"
+#include "umbra/pipeline/video_variants.h"
 #include "umbra/player/tracks.h"
 #include "umbra/source/buffered_reader.h"
 #include "umbra/source/data_source.h"
@@ -229,8 +232,10 @@ class FallbackSource final : public SampleSource {
          std::shared_ptr<base::SequencedTaskRunner> runner,
          std::shared_ptr<source::DataSource> data_source,
          std::shared_ptr<source::BufferedReader> reader, std::string name_hint,
-         OpenRejectionHandler on_rejected)
-        : provider_(std::move(provider)),
+         OpenRejectionHandler on_rejected,
+         std::shared_ptr<const penumbra::CapabilityProvider> capabilities)
+        : capabilities_(std::move(capabilities)),
+          provider_(std::move(provider)),
           runner_(std::move(runner)),
           data_source_(std::move(data_source)),
           reader_(std::move(reader)),
@@ -269,14 +274,28 @@ class FallbackSource final : public SampleSource {
         return;
       }
       SourceDescription description;
+      const penumbra::StreamInfo* picture = PlayableVideo(info.streams);
+      if (picture == nullptr && HasVideo(info.streams)) {
+        Fail(absl::UnimplementedError(
+            "the device can decode none of the file's video tracks"));
+        return;
+      }
       for (const penumbra::StreamInfo& stream : info.streams) {
+        const bool video = stream.type() == penumbra::StreamType::kVideo;
         if (stream.codec == penumbra::CodecId::kUnknown ||
-            stream.type() == penumbra::StreamType::kText) {
+            stream.type() == penumbra::StreamType::kText ||
+            (video && &stream != picture)) {
           continue;
         }
-        const bool video = stream.type() == penumbra::StreamType::kVideo;
         std::string& selected = video ? video_id_ : audio_id_;
         if (!selected.empty()) {
+          continue;
+        }
+        if (!video && picture != nullptr && !PortDecodes(stream)) {
+          LUX_LOG(kDecode, kWarning)
+                  .Field("track", stream.track_id)
+                  .Field("codec", penumbra::CodecName(stream.codec))
+              << "skipping a track this device cannot decode";
           continue;
         }
         selected = std::to_string(stream.track_id);
@@ -300,6 +319,36 @@ class FallbackSource final : public SampleSource {
       }
       opened_ = true;
       sink_->OnOpened(std::move(description));
+    }
+
+    static bool HasVideo(const std::vector<penumbra::StreamInfo>& streams) {
+      return std::ranges::any_of(
+          streams, [](const penumbra::StreamInfo& stream) {
+            return stream.type() == penumbra::StreamType::kVideo;
+          });
+    }
+
+    bool PortDecodes(const penumbra::StreamInfo& stream) const {
+      if (capabilities_ == nullptr) {
+        return true;
+      }
+      penumbra::CapabilityRequest request;
+      request.stream = stream;
+      request.mime_type = CapabilityMimeType(stream);
+      const auto answer = capabilities_->QueryDecoding(request);
+      return !answer.ok() || answer->supported;
+    }
+
+    const penumbra::StreamInfo* PlayableVideo(
+        const std::vector<penumbra::StreamInfo>& streams) const {
+      for (const penumbra::StreamInfo& stream : streams) {
+        if (stream.type() == penumbra::StreamType::kVideo &&
+            stream.codec != penumbra::CodecId::kUnknown &&
+            PortDecodes(stream)) {
+          return &stream;
+        }
+      }
+      return nullptr;
     }
 
     void RequestSamples(penumbra::SeekTicket ticket, uint32_t track_id,
@@ -454,7 +503,13 @@ class FallbackSource final : public SampleSource {
              .selected = true,
              .height = VideoTrackHeight(*format),
              .bitrate_bps = 0,
-             .codec = stream.codec_string});
+             .codec = stream.codec_string,
+             .width = 0,
+             .frame_rate = 0,
+             .codec_family = umbra::player::VideoCodecFamily::kUnknown,
+             .dynamic_range = umbra::player::VideoDynamicRange::kSdr,
+             .playable = true});
+        DescribeVideoStream(stream, description.video_tracks.back());
       } else {
         description.audio_tracks.push_back(
             {.id = std::move(id),
@@ -518,6 +573,7 @@ class FallbackSource final : public SampleSource {
       }
     }
 
+    std::shared_ptr<const penumbra::CapabilityProvider> capabilities_;
     std::shared_ptr<penumbra::FallbackDemuxerProvider> provider_;
     std::shared_ptr<base::SequencedTaskRunner> runner_;
     std::shared_ptr<source::DataSource> data_source_;
@@ -542,14 +598,17 @@ class FallbackSource final : public SampleSource {
   };
 
  public:
-  FallbackSource(std::shared_ptr<penumbra::FallbackDemuxerProvider> provider,
-                 std::shared_ptr<base::SequencedTaskRunner> runner,
-                 std::shared_ptr<source::DataSource> data_source,
-                 std::shared_ptr<source::BufferedReader> reader,
-                 std::string name_hint, OpenRejectionHandler on_rejected)
+  FallbackSource(
+      std::shared_ptr<penumbra::FallbackDemuxerProvider> provider,
+      std::shared_ptr<base::SequencedTaskRunner> runner,
+      std::shared_ptr<source::DataSource> data_source,
+      std::shared_ptr<source::BufferedReader> reader, std::string name_hint,
+      OpenRejectionHandler on_rejected,
+      std::shared_ptr<const penumbra::CapabilityProvider> capabilities)
       : impl_(std::make_shared<Impl>(
             std::move(provider), std::move(runner), std::move(data_source),
-            std::move(reader), std::move(name_hint), std::move(on_rejected))) {}
+            std::move(reader), std::move(name_hint), std::move(on_rejected),
+            std::move(capabilities))) {}
   FallbackSource(const FallbackSource&) = delete;
   FallbackSource& operator=(const FallbackSource&) = delete;
   ~FallbackSource() override { impl_->Close(); }
@@ -596,9 +655,13 @@ class FallbackSource final : public SampleSource {
 
 class PortFallbackSlot final : public FallbackSlot {
  public:
-  PortFallbackSlot(std::shared_ptr<penumbra::FallbackDemuxerProvider> provider,
-                   std::shared_ptr<base::SequencedTaskRunner> runner)
-      : provider_(std::move(provider)), runner_(std::move(runner)) {}
+  PortFallbackSlot(
+      std::shared_ptr<penumbra::FallbackDemuxerProvider> provider,
+      std::shared_ptr<base::SequencedTaskRunner> runner,
+      std::shared_ptr<const penumbra::CapabilityProvider> capabilities)
+      : provider_(std::move(provider)),
+        runner_(std::move(runner)),
+        capabilities_(std::move(capabilities)) {}
 
   [[nodiscard]] bool Accepts(std::span<const uint8_t> window,
                              std::string_view name_hint) const override {
@@ -612,24 +675,25 @@ class PortFallbackSlot final : public FallbackSlot {
       OpenRejectionHandler on_rejected) override {
     return std::make_unique<FallbackSource>(
         provider_, runner_, std::move(data_source), std::move(reader),
-        std::move(name_hint), std::move(on_rejected));
+        std::move(name_hint), std::move(on_rejected), capabilities_);
   }
 
  private:
   std::shared_ptr<penumbra::FallbackDemuxerProvider> provider_;
   std::shared_ptr<base::SequencedTaskRunner> runner_;
+  std::shared_ptr<const penumbra::CapabilityProvider> capabilities_;
 };
 
 }
 
 std::shared_ptr<FallbackSlot> CreateFallbackSlot(
-    std::shared_ptr<penumbra::FallbackDemuxerProvider> provider,
-    std::shared_ptr<base::SequencedTaskRunner> runner) {
+    const std::shared_ptr<penumbra::FallbackDemuxerProvider>& provider,
+    const std::shared_ptr<base::SequencedTaskRunner>& runner,
+    const std::shared_ptr<const penumbra::CapabilityProvider>& capabilities) {
   if (provider == nullptr || runner == nullptr) {
     return nullptr;
   }
-  return std::make_shared<PortFallbackSlot>(std::move(provider),
-                                            std::move(runner));
+  return std::make_shared<PortFallbackSlot>(provider, runner, capabilities);
 }
 
 }

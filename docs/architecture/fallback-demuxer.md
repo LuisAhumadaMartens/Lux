@@ -56,7 +56,10 @@ thread per demuxer.
   so `EncryptionInfo` comes only from own parsers.
 - A codec that `CodecId` does not name, such as MPEG-4 Part 2, is reported with `CodecId::kUnknown` for callers
   reading the port directly. Umbra drops the track during playback, and discovery records a warning with its
-  track number, type, codec, and reason. Invalid lossless metadata at discovery causes the demuxer to warn
+  track number, type, codec, and reason. A file whose video tracks all fail this way, or whose video the port
+  refuses, fails with `LUX-4001` ([ADR-0085](../adr/0085-carry-pcm-across-the-port-boundary-in-one-layout.md)).
+  Attached pictures are not listed, and neither are Motion JPEG and PNG tracks of one frame, or any such track in
+  Matroska. Invalid lossless metadata at discovery causes the demuxer to warn
   and drop the affected track. Invalid ALAC configuration changes also drop unrequested tracks. For an
   already requested track, the demuxer reports the configuration error to the caller.
 - Each track queues at most 1024 packets while another track is being served. A track that was never granted a
@@ -91,8 +94,9 @@ with the container and the own parser's status, and `FallbackStats::retries` cou
 
 `umbra/pipeline/fallback_source.cc` is the `SampleSource` over the slot. Its `FallbackByteSource` moves each read from
 the demuxer's worker to the control sequence, and closing the source cancels a blocked read so that `Stop` can finish.
-It plays the first audio track and the first video track whose codec has an id, and offers no track switching. When the
-container states no duration, the duration and the seekable range are announced once every track has ended.
+It offers no track switching. For a file with video, it selects the first video and audio tracks the port can
+decode. For an audio-only file it selects the first audio track with a known codec. When the container states no
+duration, the source announces the duration and seekable range once every selected track has ended.
 
 The source is built for desktop targets only. Web, Android, iOS and tvOS builds link a stub that creates no slot, so
 they behave as `off`.

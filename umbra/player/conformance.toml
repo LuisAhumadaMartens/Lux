@@ -401,7 +401,7 @@ tests = [
 name = "currentSrc"
 kind = "attribute"
 status = "absent"
-note = "Outside the v1 subset; follows with `<source>` children."
+note = "Ordered content sources and the selected URL are planned in ADR-0108 (#2840)."
 
 [[row]]
 name = "crossOrigin"
@@ -485,6 +485,18 @@ tests = [
   "WptPublicPlayer.AddTextTrackFromUrlAddsTrackToList",
   "PlayerTest.AddTextTrackFromUrlLoadsAndParsesItsPayload",
   "SourceRouterTest.LoadsWrongExtensionTextUrlByPayloadSignature",
+]
+
+[[row]]
+name = "removeTextTrack"
+kind = "extension"
+cpp = ["RemoveTextTrack"]
+status = "implemented"
+since = "M10"
+stability = "experimental"
+tests = [
+  "PlayerTest.RemoveTextTrackRemovesOnlyAddedTracks",
+  "PlayerTest.RemovingATextTrackIgnoresItsPendingLoad",
 ]
 
 [[row]]

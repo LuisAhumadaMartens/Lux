@@ -78,6 +78,20 @@ Each emulator publishes the core instrumentation results as
 `android-emulator-<leg>-core-results`. Its JSON file records the overall outcome and the
 individual test results.
 
+The [compatibility matrix](../compatibility.md#sources-and-protocols) links the passing H.264 MP4
+seek and HLS fMP4 playback cases to their jobs on each emulator image. To refresh that evidence, take
+`instrument.json` from a successful main-branch job and use its workflow metadata.
+
+```sh
+python3 tools/compatibility/dashboard.py convert-android \
+  --report /path/to/instrument.json --commit "$head_sha" --created "$created_at" \
+  --run-id "$run_id" --run-attempt "$run_attempt" --job-id "$job_id" \
+  --emulator "$leg" --output "tools/compatibility/android-results/$leg.json"
+python3 tools/compatibility/generate.py
+```
+
+Reference-device verification requires a separate run that records the device model and OS version.
+
 To stage the clip locally before building the core instrumentation APK, run from the repository
 root with FFmpeg on the path.
 

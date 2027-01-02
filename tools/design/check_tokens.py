@@ -79,7 +79,7 @@ def read_json(path):
 
 
 def resolver_file(token_root):
-    return token_root.parents[2] / "tools/design" / f"{token_root.parent.name}.resolver.json"
+    return token_root.parent / "tokens.resolver.json"
 
 
 def read_resolver(path):
@@ -446,15 +446,18 @@ def form_contrast(foreground, background, backdrop, form):
 
     foreground, background = displayed(foreground), displayed(background)
     backdrop = None if backdrop is None else displayed(backdrop)
-    if background.get("alpha", 1) < 1:
-        if backdrop is None or backdrop.get("alpha", 1) < 1:
-            fail("translucent background requires a declared opaque backdrop")
-        background = composite(background, backdrop)
-    else:
-        background = composite(background, {"components": [0, 0, 0]})
-    foreground = composite(foreground, background)
-    first, second = luminance(foreground), luminance(background)
-    return (max(first, second) + 0.05) / (min(first, second) + 0.05)
+    if background.get("alpha", 1) < 1 and backdrop is None:
+        fail("translucent background requires a declared backdrop")
+
+    def over_frame(level):
+        behind = {"components": [level] * 3}
+        if backdrop is not None:
+            behind = composite(backdrop, behind)
+        surface = composite(background, behind)
+        first, second = luminance(composite(foreground, surface)), luminance(surface)
+        return (max(first, second) + 0.05) / (min(first, second) + 0.05)
+
+    return min(over_frame(0), over_frame(1))
 
 
 def contrast_ratio(foreground, background, backdrop=None):
@@ -525,7 +528,7 @@ def check_tier_rules(current, primitive_paths, semantic_paths, component_paths, 
 
 
 def run(root):
-    token_root = (root / "themes/classic/tokens").resolve()
+    token_root = (root / "tools/design/tokens").resolve()
     resolver_path = resolver_file(token_root)
     resolver = read_resolver(resolver_path)
     base = resolver_path.parent

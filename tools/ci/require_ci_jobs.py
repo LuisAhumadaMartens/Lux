@@ -56,8 +56,7 @@ def validation_error(needs, event="", known_main_failures=()):
     reduced = event == "pull_request" and not full
     for flag, jobs in REDUCED_PULL_REQUEST_JOBS.items():
         selected.update(dict.fromkeys(jobs, reduced and outputs[flag] == "true"))
-    selected["wasm"] = (outputs["wasm"] == "true"
-                        or (event == "pull_request" and full))
+    selected["wasm"] = outputs["wasm"] == "true" or event == "pull_request"
 
     for name in needs.keys() - selected.keys():
         return f"Missing CI policy for {name}."

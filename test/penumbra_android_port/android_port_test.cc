@@ -596,7 +596,7 @@ TEST_F(AndroidPortTest, RefusesWhatItCannotDecodeOrDraw) {
 TEST_F(AndroidPortTest, ReadsHttpThroughTheTransport) {
   Create();
   const auto providers = port_->ByteStreamProviders();
-  ASSERT_EQ(providers.size(), 1U);
+  ASSERT_EQ(providers.size(), 2U);
   EXPECT_THAT(providers[0]->Schemes(), ElementsAre("http", "https"));
   ByteStreamRequest request;
   request.url = "https://media.test/clip.mp4";
@@ -606,10 +606,23 @@ TEST_F(AndroidPortTest, ReadsHttpThroughTheTransport) {
   EXPECT_THAT(transport_->urls, ElementsAre("https://media.test/clip.mp4"));
 }
 
+TEST_F(AndroidPortTest, ReadsLocalFilesWithoutTheTransport) {
+  Create();
+  const auto providers = port_->ByteStreamProviders();
+  ASSERT_EQ(providers.size(), 2U);
+  EXPECT_THAT(providers[1]->Schemes(), ElementsAre("file"));
+  ByteStreamRequest request;
+  request.url = "file:///lux-android-port-test/missing.mp4";
+  auto stream = providers[1]->Open(std::move(request),
+                                   std::make_shared<NullStreamCallbacks>());
+  ASSERT_TRUE(stream.ok()) << stream.status();
+  EXPECT_THAT(transport_->urls, IsEmpty());
+}
+
 TEST_F(AndroidPortTest, LeavesTheSharedTransportUsableWhenDestroyed) {
   Create();
   const auto providers = port_->ByteStreamProviders();
-  ASSERT_EQ(providers.size(), 1U);
+  ASSERT_EQ(providers.size(), 2U);
   port_.reset();
 
   ByteStreamRequest request;

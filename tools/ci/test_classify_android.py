@@ -1,6 +1,6 @@
 import unittest
 
-from classify_android import is_android_input, touches_android
+from classify_android import is_android_input, touches_android, touches_sample
 
 
 class ClassifyAndroidTest(unittest.TestCase):
@@ -54,6 +54,12 @@ class ClassifyAndroidTest(unittest.TestCase):
         self.assertFalse(touches_android(["docs/process.md", "web/player.mjs"]))
         self.assertTrue(touches_android(None))
         self.assertTrue(touches_android([]))
+
+    def test_sample_changes_select_the_sample_emulator(self):
+        self.assertTrue(touches_sample(["antumbra/apps/android-sample/src/main/MainActivity.kt"]))
+        self.assertFalse(touches_sample(["antumbra/android/core/src/main/Lux.kt"]))
+        self.assertTrue(touches_sample(None))
+        self.assertTrue(touches_sample([]))
 
 
 if __name__ == "__main__":

@@ -66,10 +66,9 @@ software. When the answer was `supported: false` and a WebCodecs AV1 decoder fai
 fault is reported as unsupported rather than as corrupt media, so playback ends with `LUX-4001`.
 
 The Safari conformance test follows the same answer for the stamped AV1 clip. Where `decodingInfo` reports it
-unsupported, the test requires `LUX-4001`, logs that it took this branch and records the clip as unsupported. A device
-that requires MSE, such as an iPhone, is the exception: the progressive source skips a track the device cannot decode
-and plays the rest, so the test skips the clip there. Where `decodingInfo` does not deny it, the clip must play to the
-end.
+unsupported, the test requires `LUX-4001`, logs that it took this branch and records the clip as unsupported. That
+holds on a device that requires MSE too, such as an iPhone: a file with video fails when none of its video tracks can
+be decoded, although its audio could play. Where `decodingInfo` does not deny it, the clip must play to the end.
 
 `QueryDecoding` and player creation are synchronous, so the SDK asks as soon as it is imported, and `loadWasm` waits for
 the answer before it resolves. It waits one second at most: a browser that never answers does not hold back playback. A

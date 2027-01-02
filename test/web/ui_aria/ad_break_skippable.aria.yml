@@ -3,6 +3,7 @@
     - button "Pause"
     - button "Mute"
     - slider "Volume": "1"
+    - progressbar "Advertisement"
     - button "Full screen"
     - button "Skip ad"
   - status: Advertisement

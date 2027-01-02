@@ -1,6 +1,6 @@
 # Design token reference
 
-Generated from [`themes/classic/tokens/`](../../themes/classic/tokens/) by `python3 tools/design/generate_tokens.py`;
+Generated from [`tools/design/tokens/`](../../tools/design/tokens/) by `python3 tools/design/generate_tokens.py`;
 do not edit it by hand. [Generated outputs](../../design/README.md#generated-outputs) explains the
 output files, the unit mapping and colour handling.
 
@@ -130,6 +130,29 @@ aliases and contexts resolve them; renderers use semantic and component tokens.
 | `player.captions.text` | component | `color` | `--lux-player-captions-text` | `lux_token_player_scaptions_stext` | `color.text.primary` | alias | oklch(98.42% 0.0034 247.85), sRGB fallback #f8fafc | Caption text foreground; reserved for the M3 caption-style milestone. |
 | `player.captions.window` | component | `color` | `--lux-player-captions-window` | `lux_token_player_scaptions_swindow` | `color.surface.scrim` | alias | oklch(0% 0 0), sRGB fallback #000000 at 72% alpha | Caption background window; reserved for the M3 caption-style milestone. |
 | `player.focus.ring` | component | `color` | `--lux-player-focus-ring` | `lux_token_player_sfocus_sring` | `color.focus.ring` | alias | oklch(66.2% 0.187 249.8), sRGB fallback #0096ff, Display P3 color(display-p3 0.25632 0.57877 0.96966) | Visible keyboard and D-pad focus ring. |
+| `player.live.badge.dot` | primitive | `color` | `--lux-player-live-badge-dot` | CSS only |  |  | oklch(100% 0 0), sRGB fallback #ffffff at 60% alpha | Live badge dot colour when behind the edge. |
+| `player.live.badge.dot_size` | primitive | `dimension` | `--lux-player-live-badge-dot_size` | CSS only |  |  | 7 px | Diameter of the live badge dot. |
+| `player.live.badge.edge_dot` | primitive | `color` | `--lux-player-live-badge-edge_dot` | CSS only |  |  | oklch(62.4158% 0.223053 20.423), sRGB fallback #f0314a | Live badge dot colour at the live edge. |
+| `player.live.badge.edge_fill` | primitive | `color` | `--lux-player-live-badge-edge_fill` | CSS only |  |  | oklch(100% 0 0), sRGB fallback #ffffff | Live badge fill at the live edge. |
+| `player.live.badge.edge_foreground` | primitive | `color` | `--lux-player-live-badge-edge_foreground` | CSS only |  |  | oklch(17.8233% 0.033688 271.968), sRGB fallback #0c1020 | Live badge text colour at the live edge. |
+| `player.live.badge.font_size` | primitive | `dimension` | `--lux-player-live-badge-font_size` | CSS only |  |  | 10.5 px | Text size of the live badge. |
+| `player.live.badge.foreground` | primitive | `color` | `--lux-player-live-badge-foreground` | CSS only |  |  | oklch(100% 0 0), sRGB fallback #ffffff at 78% alpha | Live badge text colour when behind the edge. |
+| `player.live.badge.gap` | primitive | `dimension` | `--lux-player-live-badge-gap` | CSS only |  |  | 5 px | Gap between the live badge dot and its text. |
+| `player.live.badge.outline` | primitive | `color` | `--lux-player-live-badge-outline` | CSS only |  |  | oklch(100% 0 0), sRGB fallback #ffffff at 62% alpha | Outline colour of the live badge when behind the edge. |
+| `player.live.badge.padding_block` | primitive | `dimension` | `--lux-player-live-badge-padding_block` | CSS only |  |  | 4 px | Vertical padding inside the live badge. |
+| `player.live.badge.padding_end` | primitive | `dimension` | `--lux-player-live-badge-padding_end` | CSS only |  |  | 7 px | Padding after the live badge label. |
+| `player.live.badge.padding_start` | primitive | `dimension` | `--lux-player-live-badge-padding_start` | CSS only |  |  | 6 px | Padding before the live badge dot. |
+| `player.live.badge.radius` | primitive | `dimension` | `--lux-player-live-badge-radius` | CSS only |  |  | 6 px | Corner radius of the live badge. |
+| `player.live.badge.stroke` | primitive | `dimension` | `--lux-player-live-badge-stroke` | CSS only |  |  | 1.5 px | Width of the live badge outline. |
+| `player.live.badge.transition` | primitive | `duration` | `--lux-player-live-badge-transition` | CSS only |  |  | 150 ms | Transition time for the live badge fill. |
+| `player.live.clock.elapsed` | primitive | `color` | `--lux-player-live-clock-elapsed` | CSS only |  |  | oklch(100% 0 0), sRGB fallback #ffffff at 62% alpha | Foreground colour of the elapsed event clock at the live edge. |
+| `player.live.clock.font_size` | primitive | `dimension` | `--lux-player-live-clock-font_size` | CSS only |  |  | 13.5 px | Text size of the live clock. |
+| `player.live.clock.foreground` | primitive | `color` | `--lux-player-live-clock-foreground` | CSS only |  |  | oklch(100% 0 0), sRGB fallback #ffffff | Foreground colour of the clock while behind live. |
+| `player.live.clock.separator` | primitive | `color` | `--lux-player-live-clock-separator` | CSS only |  |  | oklch(100% 0 0), sRGB fallback #ffffff at 60% alpha | Foreground colour of the separator beside the live clock. |
+| `player.live.clock.separator_margin` | primitive | `dimension` | `--lux-player-live-clock-separator_margin` | CSS only |  |  | 8 px | Space on each side of the live clock separator. |
+| `player.live.clock.shadow.blur` | primitive | `dimension` | `--lux-player-live-clock-shadow-blur` | CSS only |  |  | 3 px | Blur radius of the live clock shadow. |
+| `player.live.clock.shadow.color` | primitive | `color` | `--lux-player-live-clock-shadow-color` | CSS only |  |  | oklch(0% 0 0), sRGB fallback #000000 at 45% alpha | Shadow colour behind the live clock. |
+| `player.live.clock.shadow.offset` | primitive | `dimension` | `--lux-player-live-clock-shadow-offset` | CSS only |  |  | 1 px | Vertical offset of the live clock shadow. |
 | `player.seekbar.played` | component | `color` | `--lux-player-seekbar-played` | `lux_token_player_sseekbar_splayed` | `color.accent.played` | alias | oklch(66.2% 0.187 249.8), sRGB fallback #0096ff, Display P3 color(display-p3 0.25632 0.57877 0.96966) | Played seekbar track color. |
 | `player.seekbar.track` | component | `color` | `--lux-player-seekbar-track` | `lux_token_player_sseekbar_strack` | `color.border.subtle` | alias | oklch(55.44% 0.0407 257.41), sRGB fallback #64748b | Unplayed seekbar track. |
 | `player.video.backdrop` | component | `color` | `--lux-player-video-backdrop` | `lux_token_player_svideo_sbackdrop` | `color.surface.backdrop` | alias | oklch(0% 0 0), sRGB fallback #000000 | Colour of the solid video fill, and the fallback of the ambient fill, behind the letterboxed picture. |

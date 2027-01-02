@@ -1,7 +1,7 @@
 \file lux/design_tokens/design_tokens.h
 Design tokens as constexpr values, resolved for a context.
 
-Generated from themes/classic/tokens/ by `python3 tools/design/generate_tokens.py`; do not edit it by hand.
+Generated from tools/design/tokens/ by `python3 tools/design/generate_tokens.py`; do not edit it by hand.
 
 \namespace lux
 Lux's top-level namespace for design tokens.

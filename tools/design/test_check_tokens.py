@@ -123,15 +123,24 @@ class DesignTokenChecksTest(unittest.TestCase):
         white = {"colorSpace": "srgb", "components": [1, 1, 1]}
         self.assertAlmostEqual(contrast_ratio(half_black, white), 3.98, places=2)
 
-    def test_translucent_background_requires_an_opaque_backdrop(self):
+    def test_translucent_background_requires_a_backdrop(self):
         translucent_white = {
             "colorSpace": "srgb",
             "components": [1, 1, 1],
             "alpha": 0.5,
         }
         black = {"colorSpace": "srgb", "components": [0, 0, 0]}
-        with self.assertRaisesRegex(ValueError, "declared opaque backdrop"):
+        with self.assertRaisesRegex(ValueError, "declared backdrop"):
             contrast_ratio(black, translucent_white)
+
+    def test_a_translucent_backdrop_is_measured_over_the_least_favourable_frame(self):
+        def grey(level, alpha=1):
+            return {"colorSpace": "srgb", "components": [level] * 3, "alpha": alpha}
+
+        clear = grey(1, 0)
+        self.assertAlmostEqual(contrast_ratio(grey(1), clear, grey(0, 0.55)), 4.77, places=1)
+        self.assertLess(contrast_ratio(grey(1), clear, grey(0, 0.4)), 4.5)
+        self.assertLess(contrast_ratio(grey(0), clear, grey(1, 0.3)), 4.5)
 
 
     def test_contrast_is_the_lowest_ratio_among_the_emitted_color_forms(self):
@@ -171,10 +180,10 @@ class TokenTree:
         shutil.copyfile(REPOSITORY / contract, self.root / contract)
 
     def edit_resolver(self, change):
-        self.edit_file(self.root / "tools/design/classic.resolver.json", change)
+        self.edit_file(self.root / "tools/design/tokens.resolver.json", change)
 
     def edit(self, name, change):
-        self.edit_file(self.root / "themes/classic/tokens" / name, change)
+        self.edit_file(self.root / "tools/design/tokens" / name, change)
 
     def edit_file(self, path, change):
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -204,9 +213,9 @@ class TokenFailureFixturesTest(unittest.TestCase):
 
     def test_legacy_modifier_warns_once_per_file_and_generates_identical_outputs(self):
         tree = self.tree()
-        tokens = tree.root / "themes/classic/tokens"
+        tokens = tree.root / "tools/design/tokens"
         expected = generate_tokens.render(token_model.load(tokens))
-        path = tree.root / "tools/design/classic.resolver.json"
+        path = tree.root / "tools/design/tokens.resolver.json"
         path.write_text(path.read_text().replace('"scheme"', '"theme"').replace(
             "#/modifiers/scheme", "#/modifiers/theme"), encoding="utf-8")
         errors = io.StringIO()

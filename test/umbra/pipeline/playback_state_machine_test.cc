@@ -2587,6 +2587,46 @@ TEST_F(MachineTest, EndWhilePausedOmitsPause) {
   EXPECT_EQ(machine_->GetState(), S::kEnded);
 }
 
+TEST_F(MachineTest, AScrubHoldStopsTheClockWithoutPausingThePlayer) {
+  ToPlaying();
+  Do([this] { machine_->HoldForScrub(true); });
+  EXPECT_EQ(Fake()->Rates().back(), 0.0);
+  EXPECT_FALSE(machine_->IsPaused());
+  EXPECT_TRUE(Pull().empty());
+  Seek(2000);
+  DeliverAndReady();
+  EXPECT_EQ(Fake()->Rates().back(), 0.0);
+  EXPECT_FALSE(machine_->IsPaused());
+  const Names held = Pull();
+  EXPECT_EQ(std::ranges::count(held, "pause"), 0);
+  EXPECT_EQ(std::ranges::count(held, "seeked"), 1);
+  Do([this] { machine_->HoldForScrub(false); });
+  EXPECT_EQ(Fake()->Rates().back(), 1.0);
+  EXPECT_FALSE(machine_->IsPaused());
+}
+
+TEST_F(MachineTest, AScrubHoldDoesNotPlayAPausedPlayer) {
+  ToReady();
+  Do([this] { machine_->HoldForScrub(true); });
+  Do([this] { machine_->HoldForScrub(false); });
+  EXPECT_EQ(Fake()->Rates(), (std::vector<double>{0.0}));
+  EXPECT_TRUE(machine_->IsPaused());
+}
+
+TEST_F(MachineTest, AHeldPlayerDoesNotEndOrLoopUntilItIsReleased) {
+  ToPlaying();
+  Pull();
+  Do([this] { machine_->HoldForScrub(true); });
+  PortState(PlayerState::kEndOfStream);
+  EXPECT_FALSE(machine_->IsEnded());
+  EXPECT_FALSE(machine_->IsPaused());
+  EXPECT_EQ(std::ranges::count(Pull(), "ended"), 0);
+  Do([this] { machine_->HoldForScrub(false); });
+  EXPECT_TRUE(machine_->IsEnded());
+  EXPECT_TRUE(machine_->IsPaused());
+  EXPECT_EQ(std::ranges::count(Pull(), "ended"), 1);
+}
+
 TEST_F(MachineTest, EndedSnapshotsReflectLoopWhenTheEventWasQueued) {
   ToEnded();
   Do([this] {
@@ -3920,6 +3960,7 @@ TEST_F(MachineTest, UnsupportedStreamAtPortCreationFailsTheResource) {
   EXPECT_EQ(machine_->GetError()->code, MediaErrorCode::kSrcNotSupported);
   EXPECT_EQ(machine_->GetError()->detail.code,
             base::ErrorCode::kCodecUnsupported);
+  EXPECT_TRUE(machine_->GetError()->detail.context.contains("codec"));
   EXPECT_EQ(machine_->GetReadyState(), ReadyState::kHaveNothing);
   EXPECT_EQ(port_.ActivePlayers(), 0);
 }
@@ -5143,6 +5184,62 @@ TEST_F(MachineTest, DroppedFramesAreReportedBeforeALoadReplacesThePort) {
   };
   ToPlaying();
   Fake()->SetDroppedFrames(6);
+  Load();
+  EXPECT_EQ(reported, (std::vector<uint64_t>{6}));
+}
+
+TEST_F(MachineTest, AudioUnderrunsStayUnreportedWhenThePortDoesNotCountThem) {
+  std::vector<uint64_t> reported;
+  config_.on_audio_underruns = [&reported](uint64_t count) {
+    reported.push_back(count);
+  };
+  ToPlaying();
+  env_.FastForwardBy(absl::Milliseconds(config_.timeupdate_interval_ms));
+  EXPECT_TRUE(reported.empty());
+}
+
+TEST_F(MachineTest, AudioUnderrunsAreReportedFromTheFirstCountOnwards) {
+  std::vector<uint64_t> reported;
+  config_.on_audio_underruns = [&reported](uint64_t count) {
+    reported.push_back(count);
+  };
+  ToPlaying();
+  Fake()->SetAudioUnderruns(0);
+  env_.FastForwardBy(absl::Milliseconds(config_.timeupdate_interval_ms));
+  EXPECT_EQ(reported, (std::vector<uint64_t>{0}));
+  env_.FastForwardBy(absl::Milliseconds(config_.timeupdate_interval_ms));
+  EXPECT_EQ(reported, (std::vector<uint64_t>{0}));
+  Fake()->SetAudioUnderruns(3);
+  env_.FastForwardBy(absl::Milliseconds(config_.timeupdate_interval_ms));
+  Fake()->SetAudioUnderruns(5);
+  env_.FastForwardBy(absl::Milliseconds(config_.timeupdate_interval_ms));
+  EXPECT_EQ(reported, (std::vector<uint64_t>{0, 3, 2}));
+}
+
+TEST_F(MachineTest, AudioUnderrunsAreNotRepeatedAcrossASeek) {
+  std::vector<uint64_t> reported;
+  config_.on_audio_underruns = [&reported](uint64_t count) {
+    reported.push_back(count);
+  };
+  ToPlaying();
+  Fake()->SetAudioUnderruns(4);
+  Seek(1000);
+  EXPECT_EQ(reported, (std::vector<uint64_t>{4}));
+  Preroll(1);
+  env_.FastForwardBy(absl::Milliseconds(config_.timeupdate_interval_ms));
+  EXPECT_EQ(reported, (std::vector<uint64_t>{4}));
+  Fake()->SetAudioUnderruns(6);
+  env_.FastForwardBy(absl::Milliseconds(config_.timeupdate_interval_ms));
+  EXPECT_EQ(reported, (std::vector<uint64_t>{4, 2}));
+}
+
+TEST_F(MachineTest, AudioUnderrunsAreReportedBeforeALoadReplacesThePort) {
+  std::vector<uint64_t> reported;
+  config_.on_audio_underruns = [&reported](uint64_t count) {
+    reported.push_back(count);
+  };
+  ToPlaying();
+  Fake()->SetAudioUnderruns(6);
   Load();
   EXPECT_EQ(reported, (std::vector<uint64_t>{6}));
 }

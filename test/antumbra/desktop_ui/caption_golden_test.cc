@@ -27,6 +27,7 @@
 #include "penumbra/desktop/video/presenter.h"
 #include "penumbra/interface/port_types.h"
 #include "penumbra/interface/shared_bytes.h"
+#include "penumbra/interface/system_fonts.h"
 #include "scenarios.h"
 #include "ui_rig.h"
 #include "umbra/player/ass_parser.h"
@@ -1443,20 +1444,31 @@ TEST_P(CaptionGoldenTest, W3cImscTextOpacityFull) {
                          W3cVectorAt("Opacity001", kW3cStylingSeconds));
 }
 
-TEST_P(CaptionGoldenTest, W3cImscTextFontFamilyUsesTheBundledFace) {
+TEST_P(CaptionGoldenTest, W3cImscTextFontFamily) {
   auto rig = HideControls(CaptionRig({}, kW3cStylingSeconds));
   if (rig == nullptr) {
     return;
   }
+  ASSERT_TRUE(
+      rig->ui
+          ->SetSystemFontProvider(std::make_shared<testing::FakeSystemFonts>(
+              std::vector<penumbra::SystemFont>{},
+              testing::FakeSystemFonts::GenericFonts{
+                  {penumbra::GenericFontFamily::kMonospace,
+                   {testing::FixtureSystemFont(
+                       std::string(LUX_UI_CAPTION_FIXTURE_DIR) +
+                           "/noto_sans_mono_subset.ttf",
+                       "NotoSansMono-Regular")}}}))
+          .ok());
   const auto plain =
       W3cParagraph("The last words must be using a monospace font.");
-  const auto player = W3cVectorAt("FontFamily001", kW3cStylingSeconds);
-  ASSERT_EQ(player.size(), 1U);
-  ASSERT_EQ(player.front().runs.size(), 3U);
-  EXPECT_EQ(player.front().runs.at(1).text, "using a monospace font");
-  EXPECT_EQ(player.front().runs.at(1).font_family, "monospace");
-  ExpectW3cPropertyFrame(*rig, "caption_w3c_imsc_text_font_family", plain, {},
-                         player);
+  auto monospace = W3cRun("using a monospace font");
+  monospace.font_family = "monospace";
+  ExpectW3cPropertyFrame(
+      *rig, "caption_w3c_imsc_text_font_family",
+      ReplaceRuns(plain,
+                  {W3cRun("The last words must be "), monospace, W3cRun(".")}),
+      plain, W3cVectorAt("FontFamily001", kW3cStylingSeconds));
 }
 
 TEST_P(CaptionGoldenTest, W3cImscTextFontSize) {
@@ -2280,7 +2292,9 @@ TEST_P(CaptionGoldenTest, ControlsAvoidanceKeepsCaptionsAboveTheControls) {
 }
 
 TEST_P(CaptionGoldenTest, AuthoredCaptionsAvoidOnlyTheOpenMenu) {
-  auto rig = MakeRig(testing::RigOptions{});
+  testing::RigOptions options;
+  options.width = 620;
+  auto rig = MakeRig(options);
   if (rig == nullptr) {
     return;
   }

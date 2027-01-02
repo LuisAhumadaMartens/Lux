@@ -56,6 +56,7 @@ add_executable(umbra_player_unittests
   hls_audio_round_trip_test.cc
   hls_text_refresher_test.cc
   delivery_statistics_player_test.cc
+  playback_history_player_test.cc
   drm_events_player_test.cc
   host_failover_player_test.cc
   manifest_not_found_player_test.cc
@@ -83,6 +84,7 @@ add_executable(umbra_player_unittests
   source_router_test.cc
   text_track_test.cc
   text_track_routing_test.cc
+  url_interstitials_test.cc
   url_text_tracks_test.cc
   webvtt_cue_style_test.cc
   webvtt_cue_text_test.cc

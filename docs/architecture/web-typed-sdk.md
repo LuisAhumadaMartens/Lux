@@ -57,8 +57,9 @@ Use `Partial<LuxSettingValues>` for an application's own overrides so it can sup
 ### Layered settings
 
 A setting resolves from layers ([ADR-0017](../adr/0017-settings-schema-and-configuration.md)): the compiled default, the port
-default, the active theme, the app (integrator) value, the user preference and the per-source override. The SDK exposes the two layers an
-app writes:
+default, the active theme, the app (integrator) value, the user preference and the per-source override. A
+[setting that the theme owns](settings-ownership.md#what-the-registry-enforces) takes neither app value while a theme
+is attached. The SDK exposes the two layers an app writes:
 
 - `setSetting(key, value)` writes the user layer, as it always has.
 - `setAppSetting(key, value)` writes the app layer. It takes effect while the key has no user value.

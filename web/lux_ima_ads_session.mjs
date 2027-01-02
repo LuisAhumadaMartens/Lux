@@ -128,6 +128,7 @@ export function createImaAdsSession(deps, options) {
       type,
       currentTime: detail.currentTime,
       skipOffset: detail.skipOffset,
+      duration: detail.duration,
       podPosition: detail.podPosition,
       podSize: detail.podSize,
       skippable: detail.skippable,

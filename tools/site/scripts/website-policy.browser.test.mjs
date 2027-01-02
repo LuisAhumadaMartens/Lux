@@ -15,6 +15,7 @@ if (!["chromium", "firefox", "webkit"].includes(browserName)) {
   throw new Error(`Unsupported browser: ${browserName}`);
 }
 const withEngine = siteDirectory !== null && existsSync(join(siteDirectory, "playground/checker/lux_theme_check.wasm"));
+const withDrawings = siteDirectory !== null && existsSync(join(siteDirectory, "themes/drawn"));
 const withDemoEngine = siteDirectory !== null && existsSync(join(siteDirectory, "demo/engine/lux_web_bindings.wasm"));
 const unpolicedRoutes = ["api/cpp/", "conformance/"];
 
@@ -127,34 +128,46 @@ test("the playground loads its engine and checks a theme under its policy", { sk
   await page.locator("#play-preview").click();
   await page.waitForFunction(() => document.getElementById("preview").currentTime > 0);
   await page.locator("#theme-bundle:not([disabled])").waitFor();
-  await page.locator("#theme-bundle").setInputFiles(join(import.meta.dirname, "../../../themes/classic.lux"));
+  await page.locator("#theme-bundle").setInputFiles(join(import.meta.dirname, "../../../themes/dawn.lux"));
   await page.locator("#theme-check-status", { hasText: /pass|error|warning|problem/i }).waitFor();
   await context.close();
   assert.deepEqual({ violations, errors }, { violations: [], errors: [] });
 });
 
-test("the published demo lists themes and names a shared calibration preset in each language", { skip }, async () => {
+const website = [["", "en-GB"], ["es/", "es-CL"], ["ca/", "ca"]];
+const retired = ["cat.lux.theme.classic", "cat.lux.theme.inline", "cat.lux.theme.edge"];
+const shownTheme = (page) => page.locator("#theme-list button[aria-pressed=true]").getAttribute("data-theme");
+
+async function serveHomeFilm(page) {
+  await page.route("https://media.lux.cat/**", async (route) => {
+    const name = new URL(route.request().url()).pathname.split("/").at(-1);
+    const file = join(siteDirectory, "demo/media/hero", name === "master.m3u8" ? "index.m3u8" : name);
+    await route.fulfill({ path: file, headers: { "access-control-allow-origin": "*" } });
+  });
+}
+
+test("the published demo lists the current themes and offers each film in both formats in each language", { skip }, async () => {
   const { context, page, violations, errors } = await watched();
   try {
-    for (const [path, label, presetTitle] of [
-      ["demo/", "Theme", "A/V calibration markers in MPEG-TS"],
-      ["es/demo/", "Diseño", "Marcas de calibración en MPEG-TS"],
-      ["ca/demo/", "Tema", "Marques de calibratge en MPEG-TS"],
+    for (const [path, label, own] of [
+      ["demo/", "Themes", "Use your own"],
+      ["es/demo/", "Diseños", "Usa el tuyo"],
+      ["ca/demo/", "Temes", "Fes servir el teu"],
     ]) {
       await page.goto(`${origin}/${path}?preset=av-markers-ts`);
-      const themes = page.getByRole("combobox", { name: label, exact: true });
-      await themes.waitFor({ timeout: 5_000 });
       await page.locator("html[data-demo=ready]").waitFor({ timeout: 15_000 });
-      assert.ok(await themes.locator("option").count() > 1, path);
-      const selected = page.locator('button[data-preset="av-markers-ts"][aria-pressed="true"]');
-      await selected.getByText("HLS", { exact: true }).waitFor();
-      assert.equal(await selected.getAttribute("title"), presetTitle);
-      if (withDemoEngine) {
-        const poster = page.locator("#poster.initial");
-        await poster.waitFor();
-        assert.equal(await poster.locator("span").textContent(), presetTitle + " · HLS");
-        assert.ok((await poster.getByRole("button").getAttribute("aria-label")).endsWith(presetTitle + " · HLS"));
-      }
+      const themes = page.getByRole("group", { name: label, exact: true }).getByRole("button");
+      const ids = await themes.evaluateAll((buttons) => buttons.map((button) => button.dataset.theme));
+      assert.ok(ids.length > 1, path);
+      assert.deepEqual(ids.filter((id) => retired.includes(id)), []);
+      assert.equal(await shownTheme(page), "cat.lux.theme.dawn");
+      const films = JSON.parse(await readFile(join(siteDirectory, "demo/films.json"), "utf8"));
+      const offered = await page.locator("button[data-preset]").evaluateAll((buttons) => buttons.map((button) => button.title));
+      assert.deepEqual(offered, films.flatMap(({ title }) => [`${title}, HLS`, `${title}, DASH`]));
+      const address = page.locator("#source-input");
+      assert.equal(await address.isVisible(), false);
+      await page.getByRole("button", { name: own, exact: true }).click();
+      await address.waitFor();
     }
     assert.deepEqual({ violations, errors }, { violations: [], errors: [] });
   } finally {
@@ -162,18 +175,680 @@ test("the published demo lists themes and names a shared calibration preset in e
   }
 });
 
+test("the published demo previews and resets theme options in each language", { skip }, async () => {
+  const { context, page, violations, errors } = await watched({ viewport: { width: 390, height: 844 } });
+  try {
+    for (const [path, controls, reset, skipSeconds] of [
+      ["demo/", "Controls", "Reset", "Skip seconds"],
+      ["es/demo/", "Controles", "Restablecer", "Segundos de salto"],
+      ["ca/demo/", "Controls", "Restableix", "Segons de salt"],
+    ]) {
+      await page.goto(`${origin}/${path}?preset=av-markers-ts`);
+      await page.locator("html[data-demo=ready]").waitFor({ timeout: 15_000 });
+      await page.locator('#theme-list [data-theme="cat.lux.theme.opal"]').press("Enter");
+      await page.waitForFunction(() => location.hash.includes("cat.lux.theme.opal"));
+      assert.equal(await shownTheme(page), "cat.lux.theme.opal");
+      assert.equal(await page.locator(".facts:visible").getAttribute("data-theme"), "cat.lux.theme.opal");
+      await page.locator("#theme-picker").getByLabel(controls, { exact: true }).selectOption("always");
+      await page.getByRole("spinbutton", { name: skipSeconds, exact: true }).waitFor();
+      await page.waitForFunction(() => new URLSearchParams(location.hash.slice(1))
+        .get("set.ui.theme.options") === "controls=always");
+      const link = new URL(page.url());
+      assert.equal(link.searchParams.get("preset"), "av-markers-ts");
+      assert.equal(new URLSearchParams(link.hash.slice(1)).get("set.ui.theme.options"), "controls=always");
+      await page.getByRole("button", { name: reset, exact: true }).click();
+      await page.waitForFunction(() => !location.hash.includes("set.ui.theme"));
+      assert.equal(await shownTheme(page), "cat.lux.theme.dawn");
+    }
+    assert.deepEqual({ violations, errors }, { violations: [], errors: [] });
+  } finally {
+    await context.close();
+  }
+});
+
+test("the marketplace shows one moment in every theme and opens a theme in the inspector", { skip: skip || !withDrawings }, async () => {
+  const { context, page, violations, errors } = await watched();
+  try {
+    await page.goto(`${origin}/demo/?preset=av-markers-ts`);
+    await page.locator("html[data-demo=ready]").waitFor({ timeout: 15_000 });
+    await page.waitForFunction(() => [...document.querySelectorAll("#theme-list .preview")]
+      .every((tile) => tile.querySelector(":scope > .drawn") && tile.querySelector(".piece .drawn")));
+    await page.goto(`${origin}/marketplace/`);
+    await page.getByRole("heading", { name: "Marketplace", exact: true }).waitFor();
+    for (const moment of await page.locator("input[name=moment]").all()) {
+      await moment.check();
+      const wanted = { settings: ".menu", statistics: ".stats", error: ".error", loading: ".spinner" }[await moment.inputValue()] ?? ".controls";
+      await page.waitForFunction(([value, part]) => [...document.querySelectorAll(".wall .preview")].every((host) =>
+        host.dataset.moment === value && host.querySelector(".drawn")?.shadowRoot.querySelector(part)?.checkVisibility()),
+      [await moment.inputValue(), wanted]);
+    }
+    await page.getByRole("link", { name: /^Beam/ }).click();
+    await page.waitForURL("**/inspect/#theme=beam");
+    assert.equal(await page.locator("#theme-list [aria-pressed=true]").getAttribute("data-theme"), "beam");
+    assert.deepEqual({ violations, errors: errors.filter((error) => withDemoEngine || !error.includes("/inspect/")) }, { violations: [], errors: [] });
+  } finally {
+    await context.close();
+  }
+});
+
+test("the inspector puts the real player into the chosen theme, moment and size", { skip: skip || !withDemoEngine, timeout: 60_000 }, async () => {
+  const { context, page, violations, errors } = await watched();
+  try {
+    await serveHomeFilm(page);
+    await page.goto(`${origin}/inspect/#theme=opal&moment=settings`);
+    await page.locator("html[data-inspect=ready]").waitFor();
+    const player = page.locator("#player");
+    const shown = (selector) => page.waitForFunction((part) => document.querySelector("#player").shadowRoot.querySelector(part)?.checkVisibility(), selector);
+    const themeOf = () => player.evaluate((element) => element.player.getThemeReport().id);
+    assert.equal(await themeOf(), "cat.lux.theme.opal");
+    await shown(".menu");
+    for (const [moment, part] of [["statistics", ".stats"], ["loading", ".spinner"], ["error", ".error"], ["ended", ".replay-overlay"]]) {
+      await page.locator(`input[name=moment][value=${moment}]`).check();
+      await shown(part);
+    }
+    await page.locator("input[name=moment][value=controls]").check();
+    await page.locator("input[name=moment][value=controls]").focus();
+    for (const moment of ["settings", "statistics", "ended"]) {
+      await page.keyboard.press("ArrowRight");
+      await page.waitForTimeout(600);
+      assert.equal(await page.evaluate(() => document.activeElement.value), moment);
+    }
+    await page.locator("input[name=moment][value=controls]").check();
+    await page.waitForFunction(() => !document.querySelector("#player").player.ended);
+    await page.locator('#theme-list [data-theme="lumen"]').click();
+    await page.waitForFunction(() => document.querySelector("#player").player.getThemeReport().id === "cat.lux.theme.lumen");
+    const width = () => player.evaluate((element) => element.getBoundingClientRect().width);
+    const before = await width();
+    await page.locator("input[name=size][value=small]").check();
+    assert.ok(await width() < before);
+    assert.match(page.url(), /theme=lumen/);
+    assert.match(page.url(), /size=small/);
+    assertPreviewPolicy(violations, errors);
+  } finally {
+    await context.close();
+  }
+});
+
+test("the inspector keeps the player at its real size inside every drawn place", { skip: skip || !withDemoEngine, timeout: 60_000 }, async () => {
+  const { context, page, violations, errors } = await watched({ reducedMotion: "reduce" });
+  const real = { large: 854, medium: 640, small: 426, mini: 320, tiny: 240, phone: 390, sideways: 844, tablet: 1024, tv: 1280 };
+  const fit = (size) => page.evaluate((size) => {
+    const box = (node) => node.getBoundingClientRect();
+    const screen = document.querySelector(".stage .screen");
+    const stage = document.querySelector(".stage");
+    const slot = document.querySelector(`[data-place="${size}"] .slot`) ?? stage;
+    return {
+      width: screen.offsetWidth,
+      fills: box(screen).width / box(stage).width,
+      cut: Math.max(box(stage).x - box(screen).x, box(stage).y - box(screen).y, box(screen).right - box(stage).right, box(screen).bottom - box(stage).bottom),
+      off: Math.max(...["x", "y", "width", "height"].map((side) => Math.abs(box(screen)[side] - box(slot)[side]))),
+      sideways: document.documentElement.scrollWidth - innerWidth,
+    };
+  }, size);
+  try {
+    await serveHomeFilm(page);
+    await page.goto(`${origin}/inspect/#size=tv`);
+    await page.locator("html[data-inspect=ready]").waitFor();
+    for (const viewport of [{ width: 1280, height: 900 }, { width: 820, height: 900 }, { width: 600, height: 900 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(viewport);
+      for (const [size, width] of Object.entries(real)) {
+        await page.locator(`input[name=size][value=${size}]`).check();
+        await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+        const found = await fit(size);
+        if (size !== "large" || viewport.width < 900) assert.equal(found.width, width, size);
+        assert.ok(found.cut < 1, `${size} is cut by ${found.cut}px at ${viewport.width}`);
+        if (size === "tiny") assert.ok(viewport.width > 1000 ? found.fills < 0.25 : viewport.width > 400 || found.fills > 0.85, `tiny fills ${found.fills} at ${viewport.width}`);
+        assert.ok(found.off < 1, `${size} is ${found.off}px away from its place`);
+        assert.equal(found.sideways, 0, size);
+      }
+    }
+    await page.locator(".stage").scrollIntoViewIfNeeded();
+    await page.evaluate(() => document.querySelector("#player").showControls());
+    const line = page.locator("#player .seekbar .track");
+    await line.waitFor();
+    await line.evaluate(async (node) => {
+      for (let before = -1, still = 0; still < 10; still += 1) {
+        const { y } = node.getBoundingClientRect();
+        if (y !== before) still = 0;
+        before = y;
+        await new Promise(requestAnimationFrame);
+      }
+    });
+    const track = await line.boundingBox();
+    await page.mouse.click(track.x + track.width / 2, track.y + track.height / 2);
+    await page.waitForFunction(() => {
+      const { player } = document.querySelector("#player");
+      return Math.abs(player.currentTime / player.duration - 0.5) < 0.03;
+    });
+    assertPreviewPolicy(violations, errors);
+  } finally {
+    await context.close();
+  }
+});
+
+test("the inspector opens on a size that is easy to tap on a phone and remembers Large", { skip: skip || !withDemoEngine, timeout: 60_000 }, async () => {
+  const { context, page, violations, errors } = await watched({ viewport: { width: 390, height: 844 } });
+  const size = () => page.evaluate(() => [document.querySelector("input[name=size]:checked").value, document.querySelector(".stage").dataset.size]);
+  try {
+    await serveHomeFilm(page);
+    await page.goto(`${origin}/inspect/`);
+    await page.locator("html[data-inspect=ready]").waitFor();
+    assert.deepEqual(await size(), ["mini", "mini"]);
+    assert.equal(new URL(page.url()).hash, "");
+    await page.locator("input[name=size][value=large]").check();
+    assert.equal(new URL(page.url()).hash, "#size=large");
+    await page.reload();
+    await page.locator("html[data-inspect=ready]").waitFor();
+    assert.deepEqual(await size(), ["large", "large"]);
+    await page.locator("#lab-reset").click();
+    assert.deepEqual(await size(), ["mini", "mini"]);
+    assertPreviewPolicy(violations, errors);
+  } finally {
+    await context.close();
+  }
+});
+
+test("the remote beside the TV drives the player", { skip: skip || !withDemoEngine, timeout: 60_000 }, async () => {
+  const { context, page, violations, errors } = await watched({ reducedMotion: "reduce" });
+  const state = () => page.locator("#player").evaluate((element) => {
+    const { player, shadowRoot: root } = element;
+    const active = root.activeElement;
+    return {
+      layout: root.querySelector(".root").dataset.layout,
+      activeTag: active?.localName,
+      activeLabel: active?.getAttribute("aria-label"),
+      activeText: active?.textContent,
+      menuVisible: root.querySelector(".menu").checkVisibility(),
+      backVisible: root.querySelector(".menu-back")?.checkVisibility(),
+      paused: player.paused,
+      muted: player.muted,
+      volume: player.volume,
+    };
+  });
+  const until = async (read) => {
+    for (const end = Date.now() + 10_000; !read(await state());) {
+      assert.ok(Date.now() < end, `still waiting for ${read}`);
+      await page.waitForTimeout(50);
+    }
+  };
+  const press = (key) => page.locator(`[data-remote=${key}]`).click();
+  try {
+    await serveHomeFilm(page);
+    await page.goto(`${origin}/inspect/#size=tv`);
+    await page.locator("html[data-inspect=ready]").waitFor();
+    assert.equal((await state()).layout, "tv");
+    for (const name of ["Picture in picture", "Full screen"]) assert.equal(await page.locator("#player").getByRole("button", { name }).count(), 0, name);
+    await press("right");
+    await until(({ activeTag }) => activeTag === "button");
+    const first = (await state()).activeLabel;
+    await press("right");
+    await until(({ activeTag, activeLabel }) => activeTag === "button" && activeLabel !== first);
+    await press("settings");
+    await until(({ menuVisible }) => menuVisible);
+    const row = (await state()).activeText;
+    await press("down");
+    await until(({ activeText }) => activeText !== undefined && activeText !== row);
+    await press("ok");
+    await until(({ backVisible }) => backVisible);
+    await press("back");
+    await press("back");
+    await until(({ menuVisible }) => !menuVisible);
+    await press("play");
+    await until(({ paused }) => !paused);
+    await page.locator("[data-remote=play]").focus();
+    await page.keyboard.press("Enter");
+    await until(({ paused }) => paused);
+    assert.equal(await page.evaluate(() => document.activeElement.dataset.remote), "play");
+    await press("mute");
+    await until(({ muted }) => !muted);
+    await press("quieter");
+    await until(({ volume }) => volume < 1);
+    await page.locator('a[hreflang^="es"]').first().evaluate((link) => link.click());
+    await page.locator('.remote[aria-label="Control remoto"]').waitFor();
+    assert.equal(await page.locator("[data-remote=back]").getAttribute("aria-label"), "Volver");
+    assert.equal((await state()).layout, "tv");
+    await page.locator("input[name=size][value=medium]").check();
+    await until(({ layout }) => layout !== "tv");
+    assert.equal(await page.locator(".remote").isVisible(), false);
+    assertPreviewPolicy(violations, errors);
+  } finally {
+    await context.close();
+  }
+});
+
+test("the inspector turns the loading ring and hides it on Controls", { skip: skip || !withDemoEngine, timeout: 60_000 }, async () => {
+  const { context, page, violations, errors } = await watched();
+  try {
+    await serveHomeFilm(page);
+    await page.goto(`${origin}/inspect/#moment=loading`);
+    await page.locator("html[data-inspect=ready]").waitFor();
+    const ring = page.locator("#player .spinner > svg");
+    await ring.waitFor();
+    const transform = () => ring.evaluate(node => getComputedStyle(node).transform);
+    const before = await transform();
+    await page.waitForTimeout(250);
+    assert.notEqual(await transform(), before);
+    await page.locator("input[name=moment][value=controls]").check();
+    await ring.waitFor({ state: "hidden" });
+    assertPreviewPolicy(violations, errors);
+  } finally {
+    await context.close();
+  }
+});
+
+test("the demo keeps a visitor's own videos until they are removed", { skip: skip || !withDemoEngine, timeout: 60_000 }, async () => {
+  const { context, page, violations, errors } = await watched();
+  try {
+    await serveHomeFilm(page);
+    await page.goto(`${origin}/demo/?preset=av-markers-ts`);
+    await page.locator("html[data-demo=ready]").waitFor({ timeout: 15_000 });
+    const open = page.getByRole("button", { name: "Use your own", exact: true });
+    const form = page.locator("#source-form");
+    await open.click();
+    await form.getByRole("button", { name: "Close", exact: true }).click();
+    assert.equal(await form.isVisible(), false);
+    await open.click();
+    await page.locator("#source-input").press("Escape");
+    assert.equal(await form.isVisible(), false);
+    await open.click();
+    await page.locator("#source-input").fill("https://media.lux.cat/mine/master.m3u8");
+    await page.locator("#source-input").press("Enter");
+    const mine = page.getByRole("button", { name: "Play mine", exact: true });
+    await mine.waitFor();
+    assert.equal(await mine.getAttribute("aria-pressed"), "true");
+    assert.equal(await form.isVisible(), false);
+    assert.equal(await mine.evaluate(button => button === document.activeElement), true);
+    await page.goto(`${origin}/es/demo/?preset=av-markers-ts`);
+    await page.locator("html[data-demo=ready]").waitFor({ timeout: 15_000 });
+    await page.getByRole("button", { name: "Reproducir mine", exact: true }).waitFor();
+    await page.getByRole("button", { name: "Quitar mine", exact: true }).click();
+    assert.equal(await page.locator("#own-videos").isVisible(), false);
+    assert.equal(await page.evaluate(() => localStorage.getItem("lux.videos")), "[]");
+    assertPreviewPolicy(violations, errors);
+  } finally {
+    await context.close();
+  }
+});
+
+test("a focus ring appears for the keyboard and not for the pointer", { skip }, async () => {
+  const { context, page } = await watched();
+  try {
+    await page.goto(`${origin}/marketplace/`);
+    const ring = (selector) => page.evaluate((wanted) => {
+      const dots = document.querySelector("#focus-dots");
+      if (dots.dataset.state !== "on") return false;
+      const [item, halo] = [document.querySelector(wanted), dots].map((element) => element.getBoundingClientRect());
+      return halo.left <= item.left && halo.right >= item.right && halo.top <= item.top && halo.bottom >= item.bottom;
+    }, selector);
+    await page.locator("input[value=ended]").click();
+    assert.equal(await ring("label:has([value=ended])"), false);
+    await page.locator("input[value=ended]").focus();
+    await page.keyboard.press("ArrowRight");
+    await page.waitForTimeout(600);
+    assert.equal(await page.locator("input[value=ad]").isChecked(), true);
+    assert.equal(await ring("label:has([value=ad])"), true);
+    await page.locator("input[value=controls]").click();
+    assert.equal(await ring("label:has([value=controls])"), false);
+  } finally {
+    await context.close();
+  }
+});
+
+test("every list in the demo opens as the site's own menu and the engine settings open by group", { skip, timeout: 60_000 }, async () => {
+  const { context, page, violations, errors } = await watched();
+  try {
+    await serveHomeFilm(page);
+    await page.goto(`${origin}/demo/?preset=av-markers-ts`);
+    await page.locator("html[data-demo=ready]").waitFor({ timeout: 15_000 });
+    const list = page.locator("#theme-picker").getByLabel("Film size", { exact: true });
+    const menu = page.getByRole("listbox", { name: "Film size", exact: true });
+    await page.getByText("Film size", { exact: true }).click();
+    await menu.getByRole("option", { name: "Stretch", exact: true }).click();
+    assert.equal(await list.inputValue(), "stretch");
+    await list.focus();
+    await page.keyboard.press("Enter");
+    await menu.waitFor();
+    await page.keyboard.press("Home");
+    await page.keyboard.press("Enter");
+    assert.equal(await list.inputValue(), "contain");
+    await menu.waitFor({ state: "hidden" });
+    assert.equal(await list.evaluate((element) => element === document.activeElement), true);
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Escape");
+    await menu.waitFor({ state: "hidden" });
+
+    const skip = page.locator("#theme-picker .stepper");
+    const seconds = Number(await skip.locator("input").inputValue());
+    await skip.locator("[data-step=more]").click();
+    assert.equal(Number(await skip.locator("input").inputValue()), seconds + 1);
+    await skip.locator("[data-step=more]").hover();
+    await page.mouse.down();
+    await page.waitForTimeout(700);
+    await page.mouse.up();
+    const held = await skip.locator("input").inputValue();
+    assert.ok(Number(held) > seconds + 2, held);
+
+    await page.getByText("All engine settings", { exact: false }).click();
+    const open = page.locator(".setting-group[open]");
+    assert.equal(await open.count(), 0);
+    await page.locator('.setting-group:has([data-group="abr"]) > summary').click();
+    await page.locator('.setting-group:has([data-group="live"]) > summary').click();
+    assert.equal(await open.count(), 1);
+    await page.locator("#filter").fill("forward_goal");
+    assert.deepEqual(await page.locator(".lux-setting:visible").evaluateAll((rows) => rows.map((row) => row.dataset.key)), ["buffer.forward_goal_ms"]);
+    await page.locator('.lux-setting[data-key="buffer.forward_goal_ms"] input').first().fill("12000");
+    await page.locator('.setting-group:has([data-group="buffer"]) .badge', { hasText: "1 changed" }).waitFor();
+    const goal = page.locator('.lux-setting[data-key="buffer.forward_goal_ms"] .stepper');
+    await goal.locator("[data-step=more]").click();
+    assert.equal(await goal.locator("input").inputValue(), "13000");
+    await goal.locator("[data-step=less]").click();
+    assert.equal(await goal.locator("input").inputValue(), "12000");
+    await page.locator("#filter").fill("");
+    assert.equal(await open.count(), 0);
+    assertPreviewPolicy(violations, errors);
+  } finally {
+    await context.close();
+  }
+});
+
+test("the fields of the demo follow the site's own design", { skip, timeout: 60_000 }, async () => {
+  const { context, page, violations, errors } = await watched();
+  try {
+    await serveHomeFilm(page);
+    await page.goto(`${origin}/demo/?preset=av-markers-ts`);
+    await page.locator("html[data-demo=ready]").waitFor({ timeout: 15_000 });
+    const row = (key) => page.locator(`.lux-setting[data-key="${key}"]`);
+    const move = (field, value) => field.evaluate((element, next) => {
+      element.value = next;
+      element.dispatchEvent(new Event("input", { bubbles: true }));
+    }, value);
+
+    await page.locator("#own-open").click();
+    const address = page.locator("#source-input");
+    const problem = page.locator("#source-input-note");
+    await address.fill("ftp://media.example/a.mp4");
+    await address.press("Enter");
+    assert.match(await problem.innerText(), /Only http and https/);
+    assert.equal(await page.locator("#message").isVisible(), false);
+    assert.equal(await address.getAttribute("aria-invalid"), "true");
+    await page.evaluate((href) => window.luxSwitchLanguage(href), `${origin}/es/demo/?preset=av-markers-ts`);
+    await page.locator("html[lang=es-CL]").waitFor();
+    assert.match(await problem.innerText(), /Solo|solo/);
+    await address.press("Backspace");
+    assert.equal(await problem.isVisible(), false);
+    assert.equal(await address.getAttribute("aria-invalid"), null);
+    await page.evaluate((href) => window.luxSwitchLanguage(href), `${origin}/demo/?preset=av-markers-ts`);
+    await page.locator("html[lang=en-GB]").waitFor();
+
+    await page.getByText("All engine settings", { exact: false }).click();
+    const filter = page.getByLabel("Find a setting", { exact: true });
+    await filter.fill("colour");
+    const colour = row("text.text_colour");
+    const code = colour.getByLabel("text.text_colour, colour code", { exact: true });
+    assert.equal(await code.inputValue(), "#FFFFFF");
+    await move(colour.getByRole("slider"), "560");
+    assert.equal(await colour.getByRole("slider").getAttribute("aria-valuetext"), "#9900FF");
+    await code.fill("#329d");
+    await code.press("Enter");
+    assert.equal(await code.inputValue(), "#9900FF");
+    await code.fill("#f00");
+    await code.press("Enter");
+    assert.equal(await code.inputValue(), "#FF0000");
+    await code.fill("329dff");
+    await code.press("Enter");
+    assert.equal(await code.inputValue(), "#329DFF");
+    await colour.getByRole("button", { name: "Reset text.text_colour", exact: true }).click();
+    await page.waitForFunction((element) => element.value === "#FFFFFF", await code.elementHandle());
+    assert.equal(await colour.getByRole("slider").inputValue(), "0");
+
+    await page.getByRole("button", { name: "Clear search", exact: true }).click();
+    assert.equal(await filter.inputValue(), "");
+    assert.equal(await filter.evaluate((element) => element === document.activeElement), true);
+    assert.equal(await page.getByRole("button", { name: "Clear search", exact: true }).isVisible(), false);
+
+    await filter.fill("ui.controls.volume_step");
+    const volume = row("ui.controls.volume_step");
+    const filled = () => volume.getByRole("slider").evaluate((element) => Number(element.style.getPropertyValue("--p")));
+    const before = await filled();
+    await volume.locator("[data-step=more]").click();
+    await page.waitForFunction(([element, last]) => Number(element.style.getPropertyValue("--p")) > last, [await volume.getByRole("slider").elementHandle(), before]);
+    assertPreviewPolicy(violations, errors);
+  } finally {
+    await context.close();
+  }
+});
+
+test("hints use the site's own design for the pointer and the keyboard", { skip }, async () => {
+  const { context, page, violations, errors } = await watched();
+  try {
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.goto(`${origin}/guides/start/`);
+    const hint = page.getByRole("tooltip");
+    const scheme = page.locator("#scheme");
+    await scheme.hover();
+    await hint.waitFor();
+    assert.equal(await hint.innerText(), "Switch to light mode");
+    assert.equal(await scheme.getAttribute("title"), null);
+    await hint.hover();
+    await page.waitForTimeout(300);
+    assert.equal(await hint.isVisible(), true);
+    await page.mouse.move(20, 500);
+    await hint.waitFor({ state: "hidden" });
+    assert.equal(await scheme.getAttribute("title"), "Switch to light mode");
+    await scheme.click();
+    await page.mouse.move(20, 500);
+    await page.waitForTimeout(300);
+    assert.equal(await scheme.getAttribute("title"), "Switch to dark mode");
+    await page.evaluate(() => document.documentElement.classList.remove("pointing"));
+    await page.locator("#language").focus();
+    await hint.waitFor();
+    assert.equal(await hint.innerText(), "Language");
+    await page.keyboard.press("Escape");
+    await hint.waitFor({ state: "hidden" });
+
+    await page.locator("#query").fill("theme");
+    await page.getByRole("button", { name: "Clear search", exact: true }).click();
+    assert.equal(await page.locator("#query").inputValue(), "");
+    assert.equal(await page.locator("#results").isVisible(), false);
+    assert.equal(await page.locator("#links").isVisible(), true);
+    assertPreviewPolicy(violations, errors);
+  } finally {
+    await context.close();
+  }
+});
+
+test("the demo lists each subtitle once and opens the next film when a subtitle file is missing", { skip: skip || !withDemoEngine, timeout: 60_000 }, async () => {
+  for (const missing of [false, true]) {
+    const { context, page, violations, errors } = await watched({ reducedMotion: "reduce" });
+    try {
+      await serveHomeFilm(page);
+      if (missing) await page.route("**/films/*.vtt", (route) => route.fulfill({ status: 404 }));
+      await page.goto(`${origin}/demo/`);
+      await page.locator("html[data-demo=ready]").waitFor({ timeout: 15_000 });
+      const amount = (wanted) => page.waitForFunction((count) => {
+        const tracks = [...document.querySelector("#player").player.getTextTracks()];
+        const labels = tracks.map((track) => track.label);
+        for (const track of tracks) track.dispose();
+        return labels.length === count && new Set(labels).size === count;
+      }, wanted);
+      const choose = async (film) => {
+        await page.locator(`[data-film="${film}"] .film-play`).click();
+        await page.waitForFunction((name) => document.querySelector("#player").getAttribute("src").includes(name), film);
+      };
+      await amount(missing ? 0 : 3);
+      await choose("chile");
+      await amount(0);
+      await choose("golden-gate");
+      await amount(missing ? 0 : 3);
+      assertPreviewPolicy(violations, errors);
+    } finally {
+      await context.close();
+    }
+  }
+});
+
+test("one page blends into the next where the browser can do it", { skip, timeout: 60_000 }, async () => {
+  const { context, page, violations, errors } = await watched();
+  try {
+    await page.addInitScript(() => window.addEventListener("pagereveal", ({ viewTransition }) => {
+      viewTransition?.ready.then(() => document.documentElement.dataset.blended = "true", () => {});
+    }));
+    await page.goto(`${origin}/privacy/`);
+    const able = await page.evaluate(() => "CSSViewTransitionRule" in window && "onpagereveal" in window);
+    await page.getByRole("link", { name: "Docs", exact: true }).click();
+    await page.waitForURL("**/guides/start/");
+    if (able) await page.locator("html[data-blended=true]").waitFor({ timeout: 10_000 });
+    assertPreviewPolicy(violations, errors);
+  } finally {
+    await context.close();
+  }
+});
+
+test("a guide opens without loading the page again and Back returns to the same place", { skip, timeout: 60_000 }, async () => {
+  const { context, page, violations, errors } = await watched();
+  try {
+    await page.goto(`${origin}/guides/start/`);
+    await page.evaluate(() => {
+      window.sameDocument = true;
+      scrollTo({ top: 400, behavior: "instant" });
+    });
+    await page.locator('#links a[href$="/guides/add-subtitles/"]').click();
+    await page.locator('#links a[aria-current=page][href$="/guides/add-subtitles/"]').waitFor();
+    assert.match(await page.title(), /^Add subtitles/);
+    assert.match(page.url(), /\/guides\/add-subtitles\/$/);
+    assert.equal(await page.evaluate(() => scrollY), 0);
+    await page.goBack();
+    await page.locator('#links a[aria-current=page][href$="/guides/start/"]').waitFor();
+    await page.waitForFunction(() => scrollY === 400);
+    await page.evaluate(() => {
+      history.forward();
+      setTimeout(() => history.back(), 30);
+    });
+    await page.waitForTimeout(600);
+    assert.match(page.url(), /\/guides\/start\/$/);
+    assert.match(await page.title(), /^Start here/);
+    assert.equal(await page.evaluate(() => window.sameDocument), true);
+    assertPreviewPolicy(violations, errors);
+  } finally {
+    await context.close();
+  }
+});
+
+async function chooseLanguage(page, tag) {
+  await page.locator("#language").click();
+  await page.locator(`#languages a[lang="${tag}"]`).click();
+  await page.waitForFunction((lang) => document.documentElement.lang === lang, tag);
+}
+
+test("the demo changes language without leaving the page or losing a choice", { skip, timeout: 60_000 }, async () => {
+  const { context, page, violations, errors } = await watched();
+  try {
+    await serveHomeFilm(page);
+    await page.goto(`${origin}/demo/?preset=golden-gate-hls`);
+    await page.locator("html[data-demo=ready]").waitFor({ timeout: 15_000 });
+    await page.evaluate(() => globalThis.stayed = true);
+    await page.locator('#theme-list [data-theme="cat.lux.theme.opal"]').click();
+    await page.locator("#theme-picker").getByLabel("Controls", { exact: true }).selectOption("always");
+    for (const [tag, path, controls, skipSeconds] of [
+      ["es-CL", "/es/demo/", "Controles", "Segundos de salto"],
+      ["ca", "/ca/demo/", "Controls", "Segons de salt"],
+      ["en-GB", "/demo/", "Controls", "Skip seconds"],
+    ]) {
+      await chooseLanguage(page, tag);
+      assert.equal(new URL(page.url()).pathname, path);
+      assert.equal(await page.evaluate(() => globalThis.stayed), true);
+      assert.equal(await shownTheme(page), "cat.lux.theme.opal");
+      assert.equal(await page.locator("#theme-picker").getByLabel(controls, { exact: true }).inputValue(), "always");
+      await page.getByRole("spinbutton", { name: skipSeconds, exact: true }).waitFor();
+      assert.equal(await page.locator('[data-film="golden-gate"] .formats button').count(), 2);
+      if (withDemoEngine) {
+        const spoken = await page.locator("#player").evaluate((element) => {
+          const tracks = [...element.player.getTextTracks()];
+          const shown = tracks.filter((track) => track.mode === 2).map((track) => track.language);
+          for (const track of tracks) track.dispose();
+          return [element.lang, ...shown];
+        });
+        assert.deepEqual(spoken, [tag, tag.split("-")[0]]);
+      }
+    }
+    assertPreviewPolicy(violations, errors);
+  } finally {
+    await context.close();
+  }
+});
+
+test("a guide changes language in place and keeps the reader where they were", { skip }, async () => {
+  const { context, page, violations, errors } = await watched();
+  try {
+    await page.goto(`${origin}/guides/control-the-player-from-code/`);
+    await page.evaluate(() => globalThis.stayed = true);
+    const third = page.locator("main article h2").nth(2);
+    await third.evaluate((heading) => scrollBy({ top: heading.getBoundingClientRect().top - 60, behavior: "instant" }));
+    const top = () => third.evaluate((heading) => heading.getBoundingClientRect().top);
+    const before = await top();
+    for (const [tag, path] of [["es-CL", "/es"], ["ca", "/ca"], ["en-GB", ""]]) {
+      await page.evaluate((lang) => document.querySelector(`#languages a[lang="${lang}"]`).click(), tag);
+      await page.waitForFunction((lang) => document.documentElement.lang === lang, tag);
+      assert.equal(new URL(page.url()).pathname, `${path}/guides/control-the-player-from-code/`);
+      assert.equal(await page.evaluate(() => globalThis.stayed), true);
+      assert.ok(Math.abs(await top() - before) < 3, tag);
+      assert.equal(await page.locator("article .snippet button").count(), await page.locator("article pre").count());
+    }
+    await page.goBack();
+    await page.waitForFunction(() => document.documentElement.lang === "ca");
+    assert.deepEqual({ violations, errors }, { violations: [], errors: [] });
+  } finally {
+    await context.close();
+  }
+});
+
+test("the published demo offers the sample ad in each language", { skip: skip || !withDemoEngine }, async () => {
+  const { context, page, violations, errors } = await watched({ viewport: { width: 390, height: 844 } });
+  try {
+    await page.route("https://media.lux.cat/**", (route) => route.abort());
+    for (const [path, play] of [
+      ["demo/", "Play a sample ad"],
+      ["es/demo/", "Reproducir un anuncio de ejemplo"],
+      ["ca/demo/", "Reprodueix un anunci d’exemple"],
+    ]) {
+      await page.goto(`${origin}/${path}?preset=av-markers-ts`);
+      await page.locator("html[data-demo=ready][data-engine=ready]").waitFor();
+      await page.getByRole("button", { name: play, exact: true }).click();
+      await page.locator("#player video[data-sample-ad]").waitFor({ state: "attached" });
+      assert.equal(await page.locator("#poster").isHidden(), true, path);
+    }
+    assert.deepEqual(violations, []);
+    assert.deepEqual(errors.filter((error) => !error.includes("media.lux.cat") && !error.includes("ERR_FAILED")), []);
+  } finally {
+    await context.close();
+  }
+});
+
+test("every link into the demo names a video that the demo can open", { skip }, async () => {
+  const json = async (path) => JSON.parse(await readFile(join(siteDirectory, path), "utf8"));
+  const known = new Set((await json("demo/films.json")).flatMap(({ id }) => [`${id}-hls`, `${id}-dash`]));
+  for (const { id, url } of existsSync(join(siteDirectory, "demo/presets.json")) ? await json("demo/presets.json") : []) {
+    if (/^(?:\.\/|https:\/\/lux\.cat\/demo\/)/.test(url)) known.add(id);
+  }
+  const linked = new Set();
+  for (const path of pages) {
+    for (const [, id] of (await readFile(join(siteDirectory, path), "utf8")).matchAll(/demo\/\?preset=([\w-]+)/g)) linked.add(id);
+  }
+  assert.ok(linked.size > 0);
+  assert.deepEqual([...linked].filter((id) => !known.has(id)), []);
+});
+
 test("a guide example uses the compiled themes in the published demo", { skip: skip || !withDemoEngine }, async () => {
   const { context, page } = await watched();
   try {
-    await page.route("https://interactive-examples.mdn.mozilla.net/**", (route) => route.abort());
+    await serveHomeFilm(page);
     await page.goto(`${origin}/guides/web/`);
     await page.locator("aside .sample").click();
-    assert.equal(new URL(page.url()).searchParams.get("preset"), "flower-progressive");
+    assert.equal(new URL(page.url()).searchParams.get("preset"), "golden-gate-hls");
     await page.locator("html[data-demo=ready][data-engine=ready]").waitFor();
-    await page.getByRole("combobox", { name: "Theme", exact: true }).selectOption("cat.lux.theme.edge");
-    await page.locator('#player [data-region="edge"]').waitFor({ state: "attached" });
+    await page.locator('#theme-list [data-theme="cat.lux.theme.daylight"]').click();
+    await page.waitForFunction(() => document.querySelector("#player").player.getThemeReport().id === "cat.lux.theme.daylight");
     const report = await page.locator("#player").evaluate((element) => element.player.getThemeReport());
-    assert.equal(report.id, "cat.lux.theme.edge");
     assert.equal(report.applied, true);
   } finally {
     await context.close();
@@ -186,63 +861,68 @@ function assertPreviewPolicy(violations, errors) {
   assert.deepEqual({ violations, errors: unexpected }, { violations: [], errors: [] });
 }
 
-test("the homepage loads its preview engine only after Play", { skip, timeout: 120_000 }, async () => {
+test("the homepage has the real player ready and changes language without leaving the page", { skip: skip || !withDemoEngine, timeout: 60_000 }, async () => {
   const { context, page, violations, errors } = await watched();
-  const previewRequests = [];
-  page.on("request", (request) => {
-    const path = new URL(request.url()).pathname;
-    if (/^\/demo\/(?:engine\.mjs|(?:lux|engine|media)\/)/.test(path)) previewRequests.push(path);
-  });
   try {
-    for (const [path, label, themeLabel] of [
-      ["es/", "Reproducir vista previa", "Diseño"],
-      ["ca/", "Reprodueix la previsualització", "Tema"],
-      ["", "Play preview", "Theme"],
-    ]) {
-      await page.goto(`${origin}/${path}`, { waitUntil: "networkidle" });
-      const play = page.getByRole("button", { name: label, exact: true });
-      await play.and(page.locator(":enabled")).waitFor();
-      await page.getByRole("combobox", { name: themeLabel, exact: true }).and(page.locator(":enabled")).waitFor();
-      assert.deepEqual(previewRequests, [], path);
-    }
-    const themes = page.getByRole("combobox", { name: "Theme", exact: true });
-    await themes.selectOption("cat.lux.theme.edge");
-    assert.deepEqual(previewRequests, []);
-    await page.getByRole("button", { name: "Play preview", exact: true }).press("Enter");
-    if (withDemoEngine) {
-      await page.locator("#screen.started").waitFor();
-      await page.waitForFunction(() => document.querySelector("#player").currentTime > 0);
-      assert.ok(previewRequests.includes("/demo/engine/lux_web_bindings.wasm"));
-      const media = await page.evaluate(() =>
-        typeof MediaSource !== "function" && typeof ManagedMediaSource === "function" ? "index.m3u8" : "hero.webm");
-      assert.ok(previewRequests.includes(`/demo/media/hero/${media}`));
-      assert.equal(await page.locator("#poster").getAttribute("inert"), "");
-      const edge = page.locator('#player [data-region="edge"]');
-      await edge.waitFor({ state: "attached" });
-      const player = page.locator("#player");
-      const playback = await player.evaluateHandle((element) => element.player);
-      await themes.selectOption("cat.lux.theme.classic");
-      await edge.waitFor({ state: "detached" });
+    await serveHomeFilm(page);
+    await page.goto(`${origin}/`);
+    await page.locator("#screen.started").waitFor();
+    const player = page.locator("#player");
+    assert.equal(await player.evaluate((element) => element.player.paused), true);
+    assert.equal(await player.evaluate((element) => element.player.getThemeReport().id), "cat.lux.theme.dawn");
+    const playback = await player.evaluateHandle((element) => element.player);
+    await player.evaluate((element) => element.player.play());
+    await page.waitForFunction(() => document.querySelector("#player").player.currentTime > 0.3);
+    for (const [path, tag] of [...website.slice(1), website[0]]) {
+      const before = await player.evaluate((element) => element.player.currentTime);
+      await page.locator("#language").click();
+      await page.locator(`#languages a[lang="${tag}"]`).click();
+      await page.waitForFunction((lang) => document.documentElement.lang === lang, tag);
+      assert.equal(new URL(page.url()).pathname, `/${path}`);
+      assert.equal(await player.getAttribute("lang"), tag);
       assert.equal(await player.evaluate((element, original) => element.player === original, playback), true);
-      const report = await player.evaluate((element) => element.player.getThemeReport());
-      assert.equal(report.id, "cat.lux.theme.classic");
-      assert.equal(report.applied, true);
-      await playback.dispose();
-    } else {
-      await page.locator("#message", { hasText: "The Lux engine could not load in this browser." }).waitFor();
-      assert.equal(await page.getByRole("button", { name: "Play preview", exact: true }).isEnabled(), true);
+      assert.ok(await player.evaluate((element, time) => element.player.ended || element.player.currentTime >= time, before));
     }
-    assert.ok(previewRequests.includes("/demo/engine.mjs"));
+    await playback.dispose();
     assertPreviewPolicy(violations, errors);
   } finally {
     await context.close();
   }
 });
 
-test("the homepage offers another Play gesture when the browser blocks the first", { skip: skip || !withDemoEngine }, async () => {
+test("the homepage waits for Play when the visitor saves data", { skip, timeout: 60_000 }, async () => {
+  const { context, page, violations, errors } = await watched();
+  const requests = [];
+  page.on("request", (request) => {
+    const path = new URL(request.url()).pathname;
+    if (/^\/demo\/(?:engine\.mjs|(?:lux|engine|media)\/)/.test(path)) requests.push(path);
+  });
+  try {
+    await serveHomeFilm(page);
+    await page.addInitScript(() => Object.defineProperty(Navigator.prototype, "connection", { get: () => ({ saveData: true }) }));
+    await page.goto(`${origin}/`, { waitUntil: "networkidle" });
+    assert.deepEqual(requests, []);
+    await page.getByRole("button", { name: "Play preview", exact: true }).press("Enter");
+    if (withDemoEngine) {
+      await page.locator("#screen.started").waitFor();
+      await page.waitForFunction(() => document.querySelector("#player").player.currentTime > 0);
+      assert.equal(await page.locator("#poster").getAttribute("inert"), "");
+    } else {
+      await page.locator("#message", { hasText: "The Lux engine could not load in this browser." }).waitFor();
+      assert.equal(await page.getByRole("button", { name: "Play preview", exact: true }).isEnabled(), true);
+    }
+    assertPreviewPolicy(violations, errors);
+  } finally {
+    await context.close();
+  }
+});
+
+test("the homepage asks for another Play gesture when the browser blocks the first", { skip: skip || !withDemoEngine }, async () => {
   const { context, page, violations, errors } = await watched();
   try {
+    await serveHomeFilm(page);
     await page.addInitScript(async () => {
+      Object.defineProperty(Navigator.prototype, "connection", { get: () => ({ saveData: true }) });
       const { prototype } = await customElements.whenDefined("lux-player");
       const play = prototype.play;
       prototype.play = function () {
@@ -251,13 +931,11 @@ test("the homepage offers another Play gesture when the browser blocks the first
       };
     });
     await page.goto(`${origin}/`);
-    const play = page.getByRole("button", { name: "Play preview", exact: true });
-    await play.press("Enter");
-    await page.getByRole("alert").filter({ hasText: "Press play again to start the preview." }).waitFor();
-    assert.equal(await play.isEnabled(), true);
-    await play.press("Enter");
-    await page.locator("#screen.started").waitFor();
-    assert.equal(await page.locator("#message").isHidden(), true);
+    await page.getByRole("button", { name: "Play preview", exact: true }).press("Enter");
+    const message = page.locator("#message");
+    await message.filter({ hasText: "Press play again to start the preview." }).waitFor();
+    await page.locator("#player").evaluate((element) => element.play());
+    await message.waitFor({ state: "hidden" });
     assertPreviewPolicy(violations, errors);
   } finally {
     await context.close();

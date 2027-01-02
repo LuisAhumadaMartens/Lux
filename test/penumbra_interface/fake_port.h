@@ -62,6 +62,7 @@ struct FakeFaults {
   bool url_presents_after_end = false;
   bool url_stale_ticket_after_seek = false;
   bool url_selects_without_feature = false;
+  bool url_lists_break_only_at_start = false;
 };
 
 class FakePlayer;
@@ -115,6 +116,9 @@ class FakePlayer final : public Player {
                          std::optional<uint32_t> track_id = std::nullopt);
   void SetMediaTime(MediaTime time) { snapshot_.media_time = time; }
   void SetDroppedFrames(uint64_t count) { snapshot_.frames.dropped = count; }
+  void SetAudioUnderruns(std::optional<uint64_t> count) {
+    snapshot_.audio_underruns = count;
+  }
   void SetOutputConditions(OutputConditions conditions) {
     snapshot_.output = conditions;
   }

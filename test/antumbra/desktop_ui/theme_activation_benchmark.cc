@@ -1,6 +1,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "absl/status/statusor.h"
@@ -58,24 +59,23 @@ bool Activate(const std::string& id, int pixels_per_unit) {
       !reduced_animations.ok()) {
     return false;
   }
+  umbra::theme::IconMap icons;
   if (!animations->empty() || !reduced_animations->empty()) {
-    absl::StatusOr<umbra::theme::IconMap> drawings =
-        umbra::theme::DecodeIconsSection(icons_body);
-    absl::StatusOr<umbra::theme::IconMap> decorations =
-        umbra::theme::DecodeDecorationsSection(icons_body);
-    if (!drawings.ok() || !decorations.ok()) {
+    auto drawings = umbra::theme::DecodeDrawingsSection(icons_body);
+    if (!drawings.ok()) {
       return false;
     }
-    benchmark::DoNotOptimize(drawings);
-    benchmark::DoNotOptimize(decorations);
-  }
-  const absl::StatusOr<umbra::theme::IconMap> icons =
-      umbra::theme::DecodeIconsSection(icons_body);
-  if (!icons.ok()) {
-    return false;
+    benchmark::DoNotOptimize(drawings->decorations);
+    icons = std::move(drawings->icons);
+  } else {
+    auto drawings = umbra::theme::DecodeIconsSection(icons_body);
+    if (!drawings.ok()) {
+      return false;
+    }
+    icons = *std::move(drawings);
   }
   absl::StatusOr<IconCoverageAtlas> atlas =
-      IconCoverageAtlas::Create(*icons, pixels_per_unit, kAnimationCells);
+      IconCoverageAtlas::Create(icons, pixels_per_unit, kAnimationCells);
   if (!atlas.ok()) {
     return false;
   }
@@ -95,11 +95,11 @@ void ActivateEmbeddedTheme(benchmark::State& state, const char* id) {
     }
   }
 }
-BENCHMARK_CAPTURE(ActivateEmbeddedTheme, classic, "cat.lux.theme.classic")
+BENCHMARK_CAPTURE(ActivateEmbeddedTheme, daylight, "cat.lux.theme.daylight")
     ->Unit(benchmark::kMicrosecond);
-BENCHMARK_CAPTURE(ActivateEmbeddedTheme, inline, "cat.lux.theme.inline")
+BENCHMARK_CAPTURE(ActivateEmbeddedTheme, comet, "cat.lux.theme.comet")
     ->Unit(benchmark::kMicrosecond);
-BENCHMARK_CAPTURE(ActivateEmbeddedTheme, edge, "cat.lux.theme.edge")
+BENCHMARK_CAPTURE(ActivateEmbeddedTheme, laser, "cat.lux.theme.laser")
     ->Unit(benchmark::kMicrosecond);
 
 }

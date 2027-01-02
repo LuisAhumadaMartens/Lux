@@ -7,6 +7,7 @@
 #include <map>
 #include <optional>
 #include <set>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -101,6 +102,8 @@ struct TrackSpec {
   std::vector<uint32_t> chunk_descriptions;
   uint32_t trex_description = 1;
   std::optional<uint32_t> tfhd_description;
+  std::string handler;
+  std::vector<Bytes> trak_boxes;
 };
 
 Bytes WvttSampleEntry(std::string_view header,

@@ -469,7 +469,7 @@ builds there; to do so locally, run `vcpkg install --triplet=x64-windows-clang
 
 ### Design tokens
 
-The design tokens in `themes/classic/tokens/` generate CSS, TypeScript, Swift, Kotlin
+The design tokens in `tools/design/tokens/` generate CSS, TypeScript, Swift, Kotlin
 and C++ outputs, which are committed. After editing a token, regenerate them
 with `python3 tools/design/generate_tokens.py` (Python 3.9+, standard library
 only); never edit a generated file. The C++ header is the header-only target
@@ -484,8 +484,8 @@ the unit mapping and colour handling, and lists the commands.
 
 Official themes are folders under `themes/`, listed in order in `themes/index.json`; the first entry is the default
 look. Each folder holds `theme.json`, `tokens/`, `icons/`, `preview.svg` and `LICENCE`, and every file in it must
-pass `lux-theme check --strict`. The icons of a theme come from `design/icons/icons.json`: after changing that file,
-run `python3 tools/design/generate_theme_icons.py`, and `--check` fails on any difference. `python3
+pass `lux-theme check --strict`. The folders are written from `tools/design/official_themes/` with
+`python3 tools/design/generate_themes.py`, and `--check` fails on any difference. `python3
 tools/design/check_themes.py` checks the index against the folders; with `--tool <path to lux-theme>` it also runs
 the strict check on every listed theme and compares each committed bundle, `themes/<name>.lux`, and compiled
 theme, `themes/<name>.luxc`, with a fresh `lux-theme pack` and `lux-theme compile`; add `--update` to rewrite both after
@@ -493,6 +493,10 @@ changing a theme or the resolver. CI runs both whenever `design/`, `themes/` or 
 embeds the compiled themes through `LUX_THEMES`, which lists theme folders and defaults to `themes/index.json`; the
 first is the default theme, and a build with a UI needs at least one.
 [The theme folder reference](docs/architecture/theme-bundle.md) describes the format.
+
+`themes/dawn/` is generated from the shared base and the recipe in `tools/design/official_themes/`. Change those files and
+run `python3 tools/design/generate_themes.py`; `--check` fails on any difference.
+[Official themes from one base](docs/architecture/official-themes.md) lists the steps.
 
 ### Settings
 

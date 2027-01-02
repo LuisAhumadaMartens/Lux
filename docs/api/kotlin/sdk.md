@@ -49,7 +49,7 @@ Whether `close()` has run.
 
 ## `core.LuxPlayer.source`
 
-Address of the media, as `src`. Setting it cancels a pending `prepare` call.
+Address of the media, as `src`. A `file` URL plays a local file. Setting it cancels a pending `prepare` call.
 
 ## `core.LuxPlayer.autoplay`
 
@@ -274,7 +274,15 @@ Adds an empty text track and returns its position in `textTracks`.
 
 ## `core.LuxPlayer.addTextTrackFromUrl`
 
-Adds a text track filled from a subtitle file at `url` and returns its position in `textTracks`.
+Adds a text track filled from a subtitle file at `url` and returns its position in `textTracks`. The URL uses `http`,
+`https` or `file`. A `content` URI from the system document picker is not accepted: copy the document into the
+application's storage and pass the `file` URL of the copy.
+
+## `core.LuxPlayer.removeTextTrack`
+
+Removes the text track at `index` in `textTracks` and its captions from the picture. The tracks behind it move up by one
+position. Only a track that the application added can be removed. Another track throws a `LuxException` with
+`LuxStatus.InvalidArgument`.
 
 ## `core.LuxPlayer.activeCues`
 
@@ -311,8 +319,8 @@ Declares where a client-side advertising provider places its breaks. It returns 
 ## `core.LuxPlayer.setAdTimeMapping`
 
 Submits a provider's conversion between stream time and content time. A load uses the mapping only
-if it commits to stitched ads. This setter returns `Unit` even when the engine refuses the mapping.
-Pass `null` to clear it under any model.
+if it commits to stitched ads. The setter returns whether the player accepted the mapping.
+Passing `null` clears it under any model and returns true.
 
 ## `core.LuxPlayer.reportClientSideAdBreak`
 
@@ -998,6 +1006,10 @@ Number of the `LuxPlaybackPath` that the last load took. An unstable diagnostic 
 
 Number of the `LuxPlaybackPathReason` for `playbackPath`. An unstable diagnostic value.
 
+## `core.LuxStatistics.audioUnderruns`
+
+Number of times the audio output ran out of samples. An unstable diagnostic value.
+
 ## `core.LuxStatistics.isPresent`
 
 Whether the snapshot has a value for `statistic`.
@@ -1061,6 +1073,26 @@ Declared bitrate, or 0 when unknown.
 ## `core.LuxVideoTrack.codec`
 
 Codec string, possibly empty.
+
+## `core.LuxVideoTrack.width`
+
+Width in pixels, or 0 when unknown.
+
+## `core.LuxVideoTrack.codecFamily`
+
+Family of the video codec, for tags.
+
+## `core.LuxVideoTrack.frameRate`
+
+Frames per second, or 0 when unknown.
+
+## `core.LuxVideoTrack.dynamicRange`
+
+Dynamic range the manifest or stream declares.
+
+## `core.LuxVideoTrack.playable`
+
+Whether the platform reports that it can play the rendition.
 
 ## `core.LuxTextTrack`
 
@@ -2143,6 +2175,38 @@ Whether it is chosen or on.
 
 Nodes below it.
 
+## `core.LuxUiMenuNode.video`
+
+Attributes of the rendition a quality row stands for, or null.
+
+## `core.LuxUiMenuVideo`
+
+Video attributes of a quality menu row.
+
+## `core.LuxUiMenuVideo.width`
+
+Width in pixels, or 0 when unknown.
+
+## `core.LuxUiMenuVideo.height`
+
+Height in pixels, or 0 when unknown.
+
+## `core.LuxUiMenuVideo.frameRate`
+
+Frames per second, or 0 when unknown.
+
+## `core.LuxUiMenuVideo.codec`
+
+Codec family: `unknown`, `h264`, `hevc`, `av1`, `vp9`, `vp8` or `theora`.
+
+## `core.LuxUiMenuVideo.range`
+
+Dynamic range: `sdr`, `pq`, `hlg` or `dolby-vision`.
+
+## `core.LuxUiMenuVideo.bitrateBitsPerSecond`
+
+Declared bit rate, or 0 when unknown.
+
 ## `core.LuxUiMenu`
 
 The menu section.
@@ -2166,6 +2230,14 @@ Index of the highlighted item.
 ## `core.LuxUiMenu.root`
 
 Root of the tree, or `null` when there is no menu.
+
+## `core.LuxUiMenu.plugin`
+
+Whether the section shows a plug-in panel. Settings menus and older projections report `false`.
+
+## `core.LuxUiMenu.copy`
+
+Copies the menu while preserving whether it shows a plug-in panel.
 
 ## `core.LuxUiPlayhead`
 
@@ -2231,6 +2303,42 @@ Position of the thumb from 0 to 1.
 
 Media position under the thumb, in microseconds.
 
+## `core.LuxUiChapter`
+
+A chapter on the seek bar.
+
+## `core.LuxUiChapter.startUs`
+
+Start in microseconds.
+
+## `core.LuxUiChapter.endUs`
+
+End in microseconds.
+
+## `core.LuxUiChapter.title`
+
+Title of the chapter.
+
+## `core.LuxUiAdPlayback`
+
+The clock of the advertisement in progress.
+
+## `core.LuxUiAdPlayback.positionUs`
+
+Position in the advertisement in microseconds at the anchor.
+
+## `core.LuxUiAdPlayback.rate`
+
+Advertisement seconds for each second of the clock.
+
+## `core.LuxUiAdPlayback.anchorUs`
+
+Clock time of the position, in microseconds, on the clock of `LuxUi.nowUs`.
+
+## `core.LuxUiAdPlayback.durationUs`
+
+Duration of the advertisement in microseconds, or `null` when it is not known.
+
 ## `core.LuxUiSeekBar`
 
 The seek bar section.
@@ -2274,6 +2382,18 @@ Advertising markers.
 ## `core.LuxUiSeekBar.scrub`
 
 The drag in progress, or `null`.
+
+## `core.LuxUiSeekBar.chapters`
+
+Chapters of the media, empty when there are none.
+
+## `core.LuxUiSeekBar.ad`
+
+The clock of the advertisement in progress, or `null` outside an advertisement.
+
+## `core.LuxUiSeekBar.copy`
+
+Copy with the given members replaced that keeps the chapters and the advertisement clock.
 
 ## `core.LuxUiSeekBar.positionUsAt`
 
@@ -2476,6 +2596,18 @@ Whether trying again can help.
 
 A number that grows with every warning, so a repeated warning differs from the one already shown.
 
+## `core.LuxUiNotice`
+
+The warning a UI shows now, as a short notice that does not stop playback.
+
+## `core.LuxUiNotice.code`
+
+The `LUX-` error number.
+
+## `core.LuxUiNotice.sequence`
+
+The number of the warning behind the notice, so a repeated notice differs from the one already shown.
+
 ## `core.LuxUiAd`
 
 The advertising state.
@@ -2599,6 +2731,10 @@ What fills the bars around the picture.
 ## `core.LuxUiModes.videoFillColor`
 
 Colour of a solid fill, possibly empty.
+
+## `core.LuxUiModes.notice`
+
+The notice to show now, or null.
 
 ## `core.LuxUiModes.warning`
 

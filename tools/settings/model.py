@@ -15,6 +15,7 @@ class Setting:
     audience: str
     stability: str
     themeable: str
+    theme_owned: bool
     apply: str
     auto_policy: str
     deprecated: bool
@@ -57,6 +58,7 @@ def build(directory):
             audience=record["audience"],
             stability=record["stability"],
             themeable=record.get("themeable", "no"),
+            theme_owned=record.get("theme_owned", False),
             apply=record["apply"],
             auto_policy=record.get("auto", {}).get("policy", ""),
             deprecated=deprecation is not None,

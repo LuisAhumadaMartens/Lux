@@ -45,8 +45,9 @@ depends on both `umbra::ui` and `umbra::player`. Both are built when `LUX_BUILD_
   `SelectQuality`, `SelectAutomaticQuality`, `SelectText`, `HideText`, `SetRate` and `SeekToLive`. A precise seek is `currentTime`;
   the other is `fastSeek`.
 - **State:** `Sample()` returns a `PlayerSample`: whether a source is set, whether playback can start, paused,
-  ended, seeking, the position, the duration and whether it is known or live, whether a live presentation is at its live edge, the seekable window, the buffered
-  ranges, volume, muted, rate, resample ratio, the catalogue code of the current error, the latest warning of the
+  ended, seeking, the position, the duration and whether it is known or live, whether a live presentation is at
+  its live edge, the seekable window, whether it grows, whether DVR is enabled for this load, the buffered ranges, volume, muted, rate, resample
+  ratio, the catalogue code of the current error, the latest warning of the
   current load (its catalogue code with the severity and retry flag the event reported, and the sequence number the
   player gave it) and, when the player reports it, the picture's display size,
   sample aspect ratio, rotation and period number. `Tracks()` returns the
@@ -119,7 +120,7 @@ The driver turns a signal into engine events for the machine.
 
 | Signal | Engine events, in order |
 | --- | --- |
-| `kLoadStart` | `LoadStarted{paused}`, then every media event below from a fresh sample, then the menu. The manual quality choice and the last shown caption track are cleared. |
+| `kLoadStart` | `LoadStarted{paused, loading}`, then every media event below from a fresh sample, then the menu. The manual quality choice and the last shown caption track are cleared. |
 | `kEmptied` | `SourceCleared{paused}`, then the menu. The manual quality choice and the last shown caption track are cleared. |
 | `kCanPlay` | Changed media events, then `CanPlay` |
 | `kPlaying` | `PlaybackStarted` |
@@ -128,7 +129,8 @@ The driver turns a signal into engine events for the machine.
 | `kSeeking` | `Seeking` |
 | `kSeeked` | `Seeked{position}` |
 | `kTimeUpdate` | Changed ranges, then `TimeUpdate{position, anchor}` with the machine's clock as the anchor |
-| `kDurationChange`, `kVolumeChange`, `kResize` | Changed media events |
+| `kDurationChange` | Changed media events, then `SetMenu` if the playback speed entry changes |
+| `kVolumeChange`, `kResize` | Changed media events |
 | `kLiveEdgeChange` | Changed media events, which include `LiveEdgeChanged{at_live_edge}` for a live presentation |
 | `kRateChange` | Changed media events, then `SetMenu` when the speed selection moved |
 | `kProgress` | Changed ranges |
@@ -138,9 +140,12 @@ The driver turns a signal into engine events for the machine.
 | `kTracksChanged` | `SetMenu`, when the menu differs |
 | `kPlayRejected` | `PlayRejected` |
 
-`LoadStarted` and `SourceCleared` carry the player's `paused` attribute. The media load algorithm pauses a playing
-element without firing `pause`, so this is the only signal that moves the play button back to Play on a source change. A
-`play()` made before these signals arrive is kept, because the sample already reads as not paused.
+`LoadStarted` and `SourceCleared` carry the player's `paused` attribute. `LoadStarted` also carries whether the sample
+is loading. The media load algorithm pauses a playing element without firing `pause`, so this is the only signal that
+moves the play button back to Play on a source change. The driver keeps a `play()` request made before these signals
+arrive because the sample already reads as not paused. If the player has a source but no load is in progress, the
+playback region stays idle and the play control stays available. `Waiting` moves it to loading once playback waits for
+data.
 
 The **media events** are `DurationChanged` (only once the duration is known), `LiveEdgeChanged` (only for a live
 presentation), `VolumeChanged`, `RateChanged` and `PictureChanged` (only once the sample carries a picture, and marked
@@ -155,19 +160,19 @@ A driver can be created over a player in any state. It reads one sample and disp
 when a source is set; the media events and ranges; the menu; then `PlaybackFailed` when there is an error, or
 otherwise `PlaybackWarned` when the sample carries a warning, `CanPlay` when playback can start, `PlaybackStarted`
 when it can start and is not paused, `Seeking` or
-`Seeked{position}`, and `PlaybackEnded` when ended. A player that is not paused but cannot play yet shows as
-loading until its `canplay` or `playing` event arrives.
+`Seeked{position}`, and `PlaybackEnded` when ended. An unpaused player stays in the loading state until it receives its
+`canplay` or `playing` event. A source at rest stays idle until playback waits for data.
 
 ## Effects
 
 | Effect | Route |
 | --- | --- |
-| `PlayerPlay`, `PlayerPause`, `PlayerSeek`, `PlayerSetVolume`, `PlayerSetMuted` | Called on the `UiPlayer` |
+| `PlayerPlay`, `PlayerPause`, `PlayerSeek`, `PlayerScrubHold`, `PlayerSetVolume`, `PlayerSetMuted` | Called on the `UiPlayer` |
 | `PlayerSeekToLive` | Called as `UiPlayer::SeekToLive()`, which the adapter forwards to `Player::SeekToLive()`; the result is ignored because the next `liveedgechange` carries the outcome |
 | `PlayerToggleCaptions` | The driver hides the showing caption track, or shows the one shown last, or the first; then the menu is rebuilt |
 | `StartTimer{kind, generation, delay}` | Posted as a delayed task that dispatches `TimerFired{kind, generation}` |
 | `MenuChoice` with `audio:<id>`, `quality:track:<id>`, `quality:auto`, `captions:track:<id>`, `captions:off` or `speed:<rate>` | Called on the `UiPlayer`, then the menu is rebuilt |
-| Any other `MenuChoice`, `RequestPresentation`, `BackToApp`, `CustomAction`, `SkipAdRequested`, `SetCaptionMirroring`, `AdClickThroughRequested`, `AdPauseRequested`, `AdResumeRequested` | Appended to the host-effect queue |
+| Any other `MenuChoice`, `RequestPresentation`, `BackToApp`, `CustomAction`, `SkipAdRequested`, `SetCaptionMirroring`, `AdClickThroughRequested`, `AdPauseRequested`, `AdResumeRequested`, `PlayNextRequested` | Appended to the host-effect queue |
 
 The menu lists, in order, `audio` and `quality` when there is more than one choice, `captions` when the player has a
 subtitle or caption track (`captions:off`, then one `captions:track:<id>` per track; the chosen track is selected,
@@ -179,11 +184,46 @@ them. Descriptions, chapters and metadata tracks are not listed and are never to
 A quality choice the player accepts becomes the manual choice, which the menu shows as selected. Choosing
 automatic, a new load or an emptied source clears it. A choice the player refuses changes nothing.
 
-A `PlayerSeek` is precise or fast as the machine decided. A step, a click on the seek bar and the end of a scrub
-that did not move follow `UiConfig::default_seek_mode`, which `UiConfigFromSettings` reads from
-`playback.seek.default_mode`; the end of a drag is always precise. `UiDriver::SetDefaultSeekMode` changes the mode of
-a running machine. The desktop window and the C ABI follow the setting through the watch described under
-[Live configuration](#live-configuration).
+A `PlayerSeek` is precise or fast as the machine decided. A step and a click on the seek bar follow
+`UiConfig::default_seek_mode`, which `UiConfigFromSettings` reads from `playback.seek.default_mode`.
+`UiDriver::SetDefaultSeekMode` changes the mode of a running machine. The desktop window and the C ABI follow the
+setting through the watch described under [Live configuration](#live-configuration).
+
+### Dragging the seek bar
+
+`UiConfig::drag_seek_mode`, read from `playback.seek.drag_mode` on `ScrubBegin`, decides the seeks of a drag. The
+first change in fraction confirms the drag and seeks to that position. A release without movement sends a single seek
+using the default seek mode. A drag has at most one seek outstanding, and the newest position wins. When that seek
+lands, the machine waits `kDragFrameHoldUs` (34 ms) so the picture reaches the screen, then sends the newest position
+if it has changed.
+
+| Mode | Seeks during the drag | Release | Playback during the drag |
+|------|-----------------------|---------|--------------------------|
+| `accurate` (default) | Precise | Precise | Held |
+| `fast` | Fast | Precise | Runs |
+
+The hold is the `PlayerScrubHold` effect, which `UiPlayer::HoldForScrub` applies. The player stops its media clock
+without pausing: `paused` does not change, no `pause` or `play` event fires, and the end of the media is not reported
+until the hold ends. The effect follows the release seek, so the clock never runs between them. A release, a cancel,
+an ad break, picture-in-picture, a new load, a cleared source and a playback failure all end the drag and the hold, and
+so does destroying the adapter.
+
+`PlayerSignal::kSeeked` does not say which seek finished, and events are delivered after the player has moved on. The
+driver drops the signal while the player reports `seeking`, so an earlier seek neither sends the next drag position
+nor clears the seeking state of the release seek. That keeps the bar, the time and the picture from moving back.
+
+### Pointer leaving the player
+
+The host reports a mouse leaving or re-entering the whole player, including at the window edge, with
+`PointerLeftPlayer` and `PointerEnteredPlayer`. These are distinct from `PointerEntered` and `PointerLeft`, which
+pin and unpin the controls while the pointer is over them. Leaving the player also clears the controls' pointer pin.
+
+While content is playing, a player leave starts a 500 ms auto-hide delay. Reentry restores the configured pointer
+inactivity delay. An open menu or seek scrub keeps the controls shown; if the pointer is still outside when it
+closes or the scrub ends, the 500 ms starts then. Hosts defer a volume-drag leave until release outside, because
+volume dragging has no shared scrub state. Paused, loading, error and ended playback do not start the delay, and ads
+retain their normal auto-hide behaviour. A zero pointer delay keeps controls always on; touch and remote input keep
+their own delays. Shortening an existing deadline arms a new timer generation so the old timer cannot hide early.
 
 ## Live configuration
 
@@ -202,7 +242,7 @@ configuration equal to the current one changes nothing. Otherwise the machine:
 an internal hook beside the player's own change handler (`internal::PlayerAccess::AddSettingsListener`), because
 `Settings` keeps a single handler. The hook runs on the player's control sequence, after the player has applied the
 setting, so the driver sees the same sequence as its timers. For every key that `IsUiConfigSetting` accepts, which
-means `ui.*`, `ads.ui.*` and `playback.seek.default_mode`, the watch calls `UiConfigFromSettings` with the layout and
+means `ui.*`, `ads.ui.*`, `playback.seek.default_mode` and `playback.seek.drag_mode`, the watch calls `UiConfigFromSettings` with the layout and
 direction given at creation and hands the result to its callback. The returned subscription cancels the watch; a
 callback queued before the cancellation does not run.
 
@@ -266,7 +306,7 @@ All functions return a `lux_status`. In a build without the UI module every one 
 
 | Function | Purpose |
 | --- | --- |
-| `lux_ui_create(player, config, &ui)` | Attach. `config` gives the layout (`LUX_UI_LAYOUT_*`), the direction and whether the renderer draws [theme layouts](#layout). The other machine settings are read from the player's `ui.*` and `ads.ui.*` settings and from `playback.seek.default_mode` at this moment, and follow later changes to those settings. |
+| `lux_ui_create(player, config, &ui)` | Attach. `config` gives the layout (`LUX_UI_LAYOUT_*`), the direction and whether the renderer draws [theme layouts](#layout). The other machine settings are read from the player's `ui.*` and `ads.ui.*` settings, `playback.seek.default_mode` and `playback.seek.drag_mode` at this moment, and follow later changes to those settings. |
 | `lux_ui_destroy(ui)` | Detach. The player keeps playing. |
 | `lux_ui_dispatch(ui, &intent)` | Reduce one intent. |
 | `lux_ui_dispatch_key(ui, key, size, &handled)` | Map a key name to an intent and reduce it. `handled` is 1 when the map knows the key. |
@@ -307,6 +347,7 @@ value that is not finite or an unknown kind returns `LUX_STATUS_INVALID_ARGUMENT
 | `SCRUB_END`, `SCRUB_CANCEL` | — | — |
 | `SET_VOLUME` | — | Volume, 0 to 1 |
 | `SHOW_CONTROLS`, `HIDE_CONTROLS`, `TOGGLE_CONTROLS`, `POINTER_ACTIVITY`, `POINTER_ENTERED`, `POINTER_LEFT` | — | — |
+| `POINTER_LEFT_PLAYER`, `POINTER_ENTERED_PLAYER` | — | — |
 | `NAVIGATE`, `MOVE_FOCUS`, `MENU_NAVIGATE` | `LUX_UI_DIRECTION_*` | — |
 | `BACK`, `ACTIVATE_FOCUSED`, `FOCUS_CHROME`, `PASS_BACK` | — | — |
 | `ACTIVATE`, `FOCUS_CONTROL`, `ACTIVATE_CUSTOM` | A `control_id` from the controls section, 1 to 65535 | — |
@@ -316,6 +357,11 @@ value that is not finite or an unknown kind returns `LUX_STATUS_INVALID_ARGUMENT
 | `SKIP_AD` | — | — |
 | `POINTER_TRACK_DISTANCE` | — | Distance from the pointer to the progress track in logical pixels; zero or less means over the track |
 | `CYCLE_TIME_MODE` | — | — |
+| `DISMISS_NOTICE` | — | — |
+| `USE_INPUT` | The last input: 0 mouse, pen or trackpad, 1 touch, 2 remote control | — |
+| `PLAY_NEXT`, `CANCEL_UP_NEXT` | — | — |
+| `REPORT_UP_NEXT` | — | Above zero when the host has a next video |
+| `REPORT_AD_VOLUME` | — | Zero when the ad bar has no room for the volume control, above zero when it has |
 | `ENTER_PIP`, `EXIT_PIP`, `TOGGLE_PIP`, `CANCEL_PIP`, `APP_BACKGROUNDED`, `APP_FOREGROUNDED`, `TOGGLE_CAPTIONS`, `SEEK_TO_LIVE`, `AD_CLICK_THROUGH` | — | — |
 
 The kinds are numbered in the order of the `Intent` variant, and a static assertion ties the last one to the
@@ -326,6 +372,39 @@ Key names are those of the [shared keyboard map](ui.md#input): `Space`, `k`, `j`
 `ArrowRight`, `ArrowUp`, `ArrowDown`, `Enter`, `Escape`, `Tab`, `Shift+Tab`, `MediaPlayPause`, `MediaPlay` and
 `MediaPause`. A web renderer passes `KeyboardEvent.key`, with `" "` written as `Space` and Shift with Tab written
 as `Shift+Tab`. A renderer calls `preventDefault()` when `handled` is 1.
+
+### Up next and finished live streams
+
+A host that has a next video sends `REPORT_UP_NEXT`. While it does, a video that has ended outside an ad break
+adds `up_next_play` and `up_next_cancel` to the controls section, and the modes section carries
+`up_next.countdown_seconds` with the `label_key` of its heading. The countdown runs for eight seconds and holds
+while a menu is open or the viewer is scrubbing. When it ends, or on `PLAY_NEXT`, the machine emits
+`PlayNextRequested` once. `CANCEL_UP_NEXT` and Back stop the countdown, leave `up_next_play` and return focus to
+the bar. Focus that was in the player moves to `up_next_play` when the card appears.
+
+The machine remembers that a load was live. When such a stream ends, the modes section carries `live_ended` and
+no next video is offered. Replay is offered only if the stream could rewind.
+
+When it could not, there is nothing left to control. The seek bar, the clock and every built-in control leave the
+projection. The full screen button stays only while the player fills the screen, and picture-in-picture only while the
+video is in that window, so the viewer can always leave. Custom controls belong to the host and stay as it set them.
+
+Web and desktop write "This live stream has ended" in bold in the middle of the player: below the Replay button
+when there is one, and near the centre when there is none. The positions follow the player's width and are read
+from `ui/up_next.json`. Screen readers get the same text as a status. Below 240 px the line under the Replay button
+wraps to stay clear of the full screen button.
+
+A seek by the viewer after the end resumes playback, unless the target is the end itself.
+
+### Replay controls
+
+For an ended on-demand video, the `play_pause` button changes its label and icon to Replay. The
+`replay_centre` button joins the controls section while the video is ended and there is no ad break.
+It has its own focus entry and is placed over the video outside the theme's bar slots. Both buttons
+dispatch the regular play action through the shared UI. Activating the centre button returns focus to
+the bar when playback resumes. Desktop reports whether the centre target fits
+after laying out the transport. When space runs out, the shared focus graph
+keeps the bar action and moves focus there if the centre had focus.
 
 ### Custom controls
 
@@ -341,7 +420,7 @@ with the visibility it was last given when the break ends.
 
 Both calls return `LUX_STATUS_INVALID_ARGUMENT` and change nothing for an empty name, a name already registered, the
 name of a built-in control (`seek_bar`, `play_pause`, `mute`, `volume`, `live`, `settings`, `pip`,
-`fullscreen`, `skip_ad` or `ad_learn_more`), an
+`fullscreen`, `skip_ad`, `ad_learn_more` or `replay_centre`), an
 unknown slot, a registration after 64 controls, an update of a name that was never registered, or a field outside
 its range. The machine itself ignores such changes silently, so the projection checks them and reports them. A
 refused registration leaves `control_id` as it was.
@@ -436,7 +515,7 @@ golden file that records it.
 | Member | Value |
 | --- | --- |
 | `control_id` | Number to pass in `ACTIVATE`, `FOCUS_CONTROL` and `ACTIVATE_CUSTOM`. Built-in controls use 1 to 7; custom controls start at 64. |
-| `name` | Stable name, such as `play_pause`, `seek_bar`, `mute`, `volume`, `settings`, `pip`, `fullscreen`, `skip_ad`, `ad_learn_more`, or the name a custom control was registered with. The focus section refers to controls by name. |
+| `name` | Stable name, such as `play_pause`, `seek_bar`, `mute`, `volume`, `captions`, `settings`, `pip`, `fullscreen`, `skip_ad`, `ad_learn_more`, or the name a custom control was registered with. The focus section refers to controls by name. |
 | `kind` | `button`, `toggle_button`, `slider`, `menu_button` or `custom` |
 | `role` | `button`, `slider`, `menu`, `menuitem`, `menuitemradio` or `menuitemcheckbox` |
 | `slot` | `progress`, `leading` or `trailing` |
@@ -451,7 +530,9 @@ golden file that records it.
 ### `menu`
 
 `open`, `path` (the indices of the open submenus), `highlighted` (an index in the open level) and `root`. `root` is
-`null` or a node: `{id, label_key, kind, selected, label_args, children}`. `kind` is `submenu`, `choice` or `toggle`.
+`null` or a node: `{id, label_key, kind, selected, label_args, group, children}`. `kind` is `submenu`, `choice` or `toggle`.
+`group` is present only on a choice that is drawn with its neighbours as one control: `menu.quality` for the quality
+bars, and `menu.picture` or `menu.codec` for a segmented control inside a page. It is also the key of their label.
 `label_args` is present only when the label has arguments; a track label arrives as `label_key` `menu.literal` with
 the argument `text`.
 
@@ -459,6 +540,10 @@ the argument `text`.
 
 `playhead` (`{position_us, rate, anchor_us}`), `duration_us`, `duration_known`, `live`, `at_live_edge`, `window_us` (`[start, end]`),
 `buffered_us` (a list of `[start, end]`) and `scrub` (`null` or `{fraction, position_us}`).
+
+For live media with DVR enabled and at least 30 seconds to rewind, `live_offset_us`
+gives the signed offset from the window end when behind. At the edge it gives the
+elapsed duration of a growing event. Other live states omit the field.
 
 ### `focus`
 
@@ -473,6 +558,7 @@ the argument `text`.
 
 `phase` (`idle`, `loading`, `playing`, `paused`, `buffering`, `ended` or `error`), `spinner`, `error` (`null` or
 `{code, retryable}` with the catalogue code), `warning` (`null` or `{code, severity, retryable, sequence}`),
+`notice` (`null` or `{code, sequence}`),
 `chrome_visible`, `ad` (`{active, owner, skip, phase,
 provider_owns_skip, show_countdown, show_pod_position, countdown_seconds, pod_index, pod_size}`), `presentation`
 (`inline`, `fullscreen` or `picture_in_picture`), `pip` (`{suspended, held, restore, captions_mirrored}`), `layout`
@@ -490,8 +576,13 @@ created again during the same load, reports the notice with its original sequenc
 notice stands only while a source is loaded and playback has not failed. A new load, a
 cleared source or a fatal error sets it back to `null`, and a warning that arrives without a source or after the
 failure is dropped. The section carries no message: a renderer writes one from the code, as it does for `error`.
-Whether and how a warning is shown is left to the renderer and its theme (#2322). `warning` is absent from sections
+`notice` names the warning to show now, or is `null`; [ADR-0103](../adr/0103-time-playback-notices-in-the-shared-ui.md)
+gives the rules. How it looks is left to the renderer and its theme. `warning` is absent from sections
 written before the member existed, and a renderer then takes `null`. `golden/warning.json` records a standing notice.
+`skip` is present only while the feedback of a theme with `ui.controls.skip_feedback` shows. It holds the `side`
+(`back` or `forward`), the `seconds` that the skips in that direction have moved so far and a `sequence` that rises with
+each one, so a renderer can tell a second skip from a repeated section. The layout section names the look in
+`skip_feedback`.
 `video_fit` is absent from sections written before the key existed, and a renderer then takes `contain`.
 `video_fill_mode` (`solid` or `ambient`) and `video_fill_color` are the values of `ui.video.fill.mode` and
 `ui.video.fill.color`, and they are absent from older sections too. The colour is the setting as written, a token
@@ -518,6 +609,14 @@ Section 11. `active` (false unless a theme is attached and `lux_ui_config::draws
 has none) and `ad_band` (control names). Each row is a list of items `{item, grow}`. A `slot` item adds `slot` and
 `controls`, and a `progress` item adds `controls`. [UI](ui.md#theme-layouts) says how controls are placed.
 
+When a theme sets a positive `ui.controls.spacing.gap_px`, the section also carries `spacing` with `gap_px`,
+`button_gap_px`, `row_gap_px`, `side_px` and `bottom_px` in logical pixels, and `captions_px` when the theme sets the
+height of the captions. `shadows` is `true` when the theme puts
+shadows behind its controls. `glass` is `inset` or `awake` when the glass of the bottom controls is a panel, and
+`centre_play` is `bare`, `disc` or `glass` when the theme has a play button in the middle. `spinner_size_px` is the size
+of the spinner when the theme sets one. `volume_direction` is `upwards` when the volume slider must not open sideways.
+Each is absent otherwise.
+
 A theme layout reorders the `controls` section and the focus graph, so it applies only to a renderer that places its
 controls from this section. Such a renderer sets `draws_theme_layout`. A renderer that places controls by their `slot`
 leaves it at 0: the colours, tokens, icons, animations and surfaces of the theme still reach it, and the controls,
@@ -539,6 +638,13 @@ Section 12. It is published with or without a theme: `visible`, `awake`, `rest` 
 (`always`, `hover` or `proximity`), `proximity_px`, `knob` (`always`, `awake` or `never`), `segments` (`none` or
 `chapters`), `preview` (`none`, `time` or `thumbnail`), `idle` (`hidden` or `progress`), `time_mode` and `time_toggle`.
 [UI](ui.md#progress-track-time-display-and-idle-state) defines each one.
+
+When a theme sets a positive progress track height, the section also carries `rest_height_px`,
+`awake_height_px`, `rest_opacity`, `near_opacity` and `show_buffered`. A positive shade height adds
+`bottom_shade` with `height`, `smallest_height`, `rest_strength` and `near_strength`. Heights and strengths
+inside `bottom_shade` are fractions. Older themes omit these fields. `ad_marks` is present as `dot` when the theme
+marks ad breaks with dots. `time_separator` is present as `bar` or `dot` when
+the theme does not use a slash.
 
 ### `animation`
 
@@ -719,6 +825,8 @@ decoration, and a `path` or `clip` keyframe can.
 
 ### `theme_animations`
 
+`settings_menu` carries the theme's menu style for both motion contexts: `panel` for a theme on contract 2 that names
+no style. The member is absent for a theme on contract 1, which keeps the player's built-in menu.
 `palette` repeats the palette of the snapshot, and `animations` maps the name of each animation slot that the theme fills
 to `{loop, alternate, duration_ms, delay_ms, tracks}`. The animations are those of the active motion context: with reduced
 motion, a slot that the theme gives no reduced form is absent. `slots` lists every slot that the theme fills and
@@ -843,7 +951,8 @@ when that member is not `null`, else from the cue when the author styled it, els
 | `text` | The text colour as `#rrggbbaa` |
 | `edge_style` | `none`, `raised`, `depressed`, `uniform` or `drop_shadow` when the edge is the device's default, else `null` |
 | `outline` | `{colour, width}` with `width` in em of the caption font size, or `null`. Always `null` beside an `edge_style` |
-| `shadow` | `{colour, x, y}` with the offsets in em, right and down, or `null`. Always `null` beside an `edge_style` |
+| `shadow` | The first of `shadows` as `{colour, x, y}` with the offsets in em, right and down, or `null`. Always `null` beside an `edge_style`. Kept for renderers that draw one hard shadow |
+| `shadows` | Up to three `{colour, x, y, blur}`, top first, with lengths in em, or an empty list. Always empty beside an `edge_style` |
 | `background` | `{colour, padding, radius}`: the box behind the text of a cue, with `padding` and `radius` in em |
 | `window` | The window colour as `#rrggbbaa`; transparent unless the device has a default |
 | `font_family` | One of the family names of `preferences`; `default` unless the device has a default |

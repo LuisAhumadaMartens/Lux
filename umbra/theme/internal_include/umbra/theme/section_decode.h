@@ -17,6 +17,11 @@ namespace umbra::theme {
 using TokenMap = std::map<std::string, ResolvedToken>;
 using IconMap = std::map<std::string, SvgIcon>;
 
+struct Drawings {
+  IconMap icons;
+  IconMap decorations;
+};
+
 [[nodiscard]] absl::StatusOr<std::string> DecodeThemeId(
     std::string_view palette_body);
 
@@ -28,9 +33,22 @@ using IconMap = std::map<std::string, SvgIcon>;
 [[nodiscard]] absl::StatusOr<IconMap> DecodeDecorationsSection(
     std::string_view body);
 
+[[nodiscard]] absl::StatusOr<Drawings> DecodeDrawingsSection(
+    std::string_view body);
+
 using AnimationMap = std::map<std::string, ResolvedAnimation>;
 
 [[nodiscard]] absl::StatusOr<AnimationMap> DecodeAnimationsSection(
+    std::string_view body);
+
+[[nodiscard]] absl::StatusOr<std::string> DecodeSettingsMenu(
+    std::string_view body);
+
+[[nodiscard]] absl::StatusOr<bool> DecodeDetailed(std::string_view body);
+
+[[nodiscard]] absl::StatusOr<bool> DecodeThemedReconnect(std::string_view body);
+
+[[nodiscard]] absl::StatusOr<ThemeStatistics> DecodeStatisticsStyle(
     std::string_view body);
 
 struct DecodedSurface {

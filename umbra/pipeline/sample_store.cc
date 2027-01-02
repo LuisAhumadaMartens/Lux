@@ -495,6 +495,52 @@ std::optional<SampleStore::Range> SampleStore::BufferedRange() const {
   return Range{.start = *start, .end = *end};
 }
 
+penumbra::MediaTime SampleStore::ContiguousEnd(const Track& track,
+                                               penumbra::MediaTime position) {
+  constexpr auto kRoundingTolerance = penumbra::TimeDelta::FromMicroseconds(1);
+  std::vector<Range> ranges;
+  for (const Entry& entry : track.entries) {
+    if (entry.start.is_finite() && entry.end.is_finite() &&
+        entry.start < entry.end && entry.end >= position) {
+      ranges.push_back({.start = entry.start, .end = entry.end});
+    }
+  }
+  std::ranges::sort(ranges, {}, &Range::start);
+
+  auto end = position;
+  bool started = false;
+  for (const Range& range : ranges) {
+    const auto limit = started ? end + kRoundingTolerance : position;
+    if (range.start > limit) {
+      break;
+    }
+    started = true;
+    end = std::max(end, range.end);
+  }
+  return end;
+}
+
+penumbra::TimeDelta SampleStore::ContiguousAhead(
+    penumbra::MediaTime position) const {
+  if (!position.is_finite()) {
+    return penumbra::TimeDelta::Zero();
+  }
+  auto furthest = position;
+  auto limit = penumbra::MediaTime::Infinite();
+  for (const Track& track : tracks_) {
+    const auto end = ContiguousEnd(track, position);
+    furthest = std::max(furthest, end);
+    if (!track.ended ||
+        (track.buffered_end.is_finite() && end < track.buffered_end)) {
+      limit = std::min(limit, end);
+    }
+    if (limit == position) {
+      return penumbra::TimeDelta::Zero();
+    }
+  }
+  return std::min(limit, furthest) - position;
+}
+
 penumbra::MediaTime SampleStore::ClampToEnd(
     penumbra::MediaTime position) const {
   penumbra::MediaTime end = position;

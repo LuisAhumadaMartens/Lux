@@ -16,9 +16,9 @@ is not ready yet. HLS and DASH are covered in [HLS, DASH and live](live-streamin
 | `srt` | MPEG-TS | Yes, in a build that links libsrt | No |
 | `udp`, `rtp` | MPEG-TS, unicast or multicast | Yes | No |
 
-Browsers expose no raw sockets, so the web build registers only `http` and `https`. The Android port has yet to
-register the shared native protocol providers. [Data sources](../architecture/data-sources.md) documents each
-provider in full.
+Browsers expose no raw sockets, so the web build registers only `http` and `https`. The Android port registers `http`,
+`https` and `file`, and has yet to register the live protocols. [Data sources](../architecture/data-sources.md)
+documents each provider in full.
 
 On iOS, iPadOS and tvOS, `rtmp`, `rtmps` and `srt` are unavailable. `rtsp` is unavailable over interleaved TCP,
 unicast UDP and multicast UDP. `udp` and `rtp` are unavailable for both unicast and multicast. The Apple port

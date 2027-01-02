@@ -437,6 +437,9 @@ Bytes Hdlr(const TrackSpec& track) {
              track.codec == TestCodec::kWvtt) {
     handler = "text";
   }
+  if (!track.handler.empty()) {
+    handler = track.handler;
+  }
   writer.U32(0).Text(handler).Zeros(12).U8(0);
   return FullBox("hdlr", 0, 0, writer.Data());
 }
@@ -513,6 +516,7 @@ Bytes Trak(const TrackSpec& track, const std::vector<uint64_t>& offsets,
     parts.push_back(Box("edts", Elst(track)));
   }
   parts.push_back(mdia);
+  parts.insert(parts.end(), track.trak_boxes.begin(), track.trak_boxes.end());
   return Box("trak", Concat(parts));
 }
 

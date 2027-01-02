@@ -594,6 +594,28 @@ void TsDemuxer::OnPat(const ts::Pat& pat) {
   }
 }
 
+bool TsDemuxer::IsVideoStreamType(const ts::PmtStream& stream) {
+  switch (stream.stream_type) {
+    case 0x01:
+    case 0x02:
+    case 0x10:
+    case 0x20:
+    case 0x21:
+    case 0x32:
+    case 0x33:
+    case 0x42:
+    case 0xD1:
+    case 0xD2:
+    case 0xD4:
+    case 0xEA:
+      return true;
+    case 0x06:
+      return stream.descriptors.video;
+    default:
+      return false;
+  }
+}
+
 std::optional<ts::EsKind> TsDemuxer::Classify(const ts::PmtStream& stream) {
   switch (stream.stream_type) {
     case 0x1B:
@@ -637,6 +659,7 @@ void TsDemuxer::OnPmt(const ts::Pmt& pmt) {
   pcr_pid_ = pmt.pcr_pid;
   std::vector<Stream> next;
   size_t skipped = 0;
+  bool left_out_video = false;
   for (const ts::PmtStream& entry : pmt.streams) {
     const bool duplicate = std::ranges::any_of(
         next,
@@ -647,6 +670,7 @@ void TsDemuxer::OnPmt(const ts::Pmt& pmt) {
     }
     if (!kind.has_value()) {
       ++skipped;
+      left_out_video = left_out_video || IsVideoStreamType(entry);
       continue;
     }
     Stream stream;
@@ -654,6 +678,7 @@ void TsDemuxer::OnPmt(const ts::Pmt& pmt) {
     stream.kind = *kind;
     next.push_back(std::move(stream));
   }
+  left_out_video_ = left_out_video;
   const bool same =
       next.size() == streams_.size() &&
       std::ranges::equal(next, streams_, [](const Stream& a, const Stream& b) {

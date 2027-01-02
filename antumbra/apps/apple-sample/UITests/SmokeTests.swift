@@ -11,6 +11,8 @@ private struct Report: Decodable {
     let scrubPreviewCount: Int?
     let lastScrubPreviewPosition: Double?
     let duration: Double
+    let volume: Double
+    let muted: Bool
     let audio: String
     let captions: String
     let video: Bool
@@ -65,6 +67,10 @@ final class SmokeTests: XCTestCase {
         XCTFail("Timed out waiting for \(description): \(String(describing: last))", file: file, line: line)
     }
 
+    private func element(_ app: XCUIApplication, _ identifier: String) -> XCUIElement {
+        app.descendants(matching: .any)[identifier].firstMatch
+    }
+
     #if os(iOS)
     private func waitForBackground(_ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
         let backgrounded = XCTNSPredicateExpectation(
@@ -76,10 +82,6 @@ final class SmokeTests: XCTestCase {
         XCTAssertEqual(
             XCTWaiter.wait(for: [backgrounded], timeout: 10), .completed,
             "Lux stayed in state \(app.state.rawValue) after pressing Home", file: file, line: line)
-    }
-
-    private func element(_ app: XCUIApplication, _ identifier: String) -> XCUIElement {
-        app.descendants(matching: .any)[identifier].firstMatch
     }
 
     private func tap(_ app: XCUIApplication, _ identifier: String, file: StaticString = #filePath, line: UInt = #line) {
@@ -129,7 +131,7 @@ final class SmokeTests: XCTestCase {
 
     func testCatalogueToPlaybackAndBack() async throws {
         let stream = try await startServer()
-        let app = launch(["-lux-setting", "ui.controls.auto_hide_ms=60000"], catalogueFixture: stream)
+        let app = launch(["-lux-setting", "ui.theme.options=controls=always"], catalogueFixture: stream)
 
         let fixture = element(app, "sample.entry.ui-smoke-fixture")
         XCTAssertTrue(fixture.waitForExistence(timeout: 10))
@@ -220,7 +222,7 @@ final class SmokeTests: XCTestCase {
         device.orientation = .portrait
         addTeardownBlock { @MainActor in device.orientation = .portrait }
         let stream = try await startServer()
-        let app = launch(["-lux-url", stream, "-lux-loop", "-lux-setting", "ui.controls.auto_hide_ms=300000"])
+        let app = launch(["-lux-url", stream, "-lux-loop", "-lux-setting", "ui.theme.options=controls=always"])
         waitForPlayback(app, "metadata") { $0.state == "paused" && $0.duration > 29 }
         choose(app, submenu: "audio", itemPrefix: "audio:", label: "Espanol")
         closeMenu(app)
@@ -299,7 +301,7 @@ final class SmokeTests: XCTestCase {
 
     func testATapBringsHiddenControlsBack() async throws {
         let stream = try await startServer()
-        let app = launch(["-lux-url", stream, "-lux-loop", "-lux-setting", "ui.controls.auto_hide_ms=5000"])
+        let app = launch(["-lux-url", stream, "-lux-loop"])
         waitForPlayback(app, "metadata") { $0.state == "paused" && $0.duration > 29 }
         tap(app, "lux.control.play_pause")
         waitForPlayback(app, "playback") { $0.state == "playing" }
@@ -332,9 +334,28 @@ final class SmokeTests: XCTestCase {
     #endif
 
     #if os(tvOS)
+    func testRemoteEntersFullscreenWithVolumeLeftToTheTelevision() async throws {
+        let stream = try await startServer()
+        let app = launch(["-lux-url", stream, "-lux-setting", "ui.theme.options=controls=always"])
+        waitForPlayback(app, "metadata") { $0.state == "paused" && $0.duration > 29 }
+
+        let remote = XCUIRemote.shared
+        let fullscreenButton = element(app, "lux.control.fullscreen")
+        let fullscreen = element(app, "lux.fullscreen")
+        focusControl(fullscreenButton, in: app, remote: remote)
+        XCTAssertFalse(element(app, "lux.control.volume").exists)
+        XCTAssertFalse(element(app, "lux.control.mute").exists)
+        XCTAssertFalse(fullscreen.exists)
+        remote.press(.select)
+        XCTAssertTrue(fullscreen.waitForExistence(timeout: 10))
+        focusControl(fullscreenButton, in: app, remote: remote)
+        remote.press(.select)
+        XCTAssertTrue(fullscreen.waitForNonExistence(timeout: 10))
+    }
+
     func testRemoteChangesAudioAndCaptionsOnLoadedMedia() async throws {
         let stream = try await startServer()
-        let app = launch(["-lux-url", stream, "-lux-setting", "ui.controls.auto_hide_ms=60000"])
+        let app = launch(["-lux-url", stream, "-lux-setting", "ui.theme.options=controls=always"])
         waitForPlayback(app, "default tracks") {
             $0.state == "paused" && $0.duration > 29 && $0.audio == "en" && $0.captions.isEmpty
         }
@@ -354,7 +375,7 @@ final class SmokeTests: XCTestCase {
 
     func testRemoteSeeksForwardAndBackwardOnLoadedMedia() async throws {
         let stream = try await startServer()
-        let app = launch(["-lux-url", stream, "-lux-setting", "ui.controls.auto_hide_ms=60000",
+        let app = launch(["-lux-url", stream, "-lux-setting", "ui.theme.options=controls=always",
                           "-lux-setting", "ui.tv.seek_step_ms=2000"])
         waitForPlayback(app, "metadata") { $0.state == "paused" && $0.duration > 29 }
         let start = try XCTUnwrap(report(in: app)?.position)
@@ -407,29 +428,34 @@ final class SmokeTests: XCTestCase {
             NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "lux.menu.item.\(itemPrefix)", label)
         ).firstMatch
         selectMenuButton(item, in: menu, remote: remote)
+        XCTAssertTrue(menu.exists)
+        remote.press(.menu)
         XCTAssertTrue(menu.waitForNonExistence(timeout: 5))
     }
 
     private func focusSettings(_ app: XCUIApplication, remote: XCUIRemote) {
-        let settings = app.buttons["lux.control.settings"]
-        XCTAssertTrue(settings.waitForExistence(timeout: 10))
+        focusControl(app.buttons["lux.control.settings"], in: app, remote: remote)
+    }
+
+    private func focusControl(_ target: XCUIElement, in app: XCUIApplication, remote: XCUIRemote) {
+        XCTAssertTrue(target.waitForExistence(timeout: 10))
         let controls = app.descendants(matching: .any).matching(
             NSPredicate(format: "identifier BEGINSWITH %@", "lux.control.")
         )
-        for _ in 0..<controls.count where !settings.hasFocus {
+        for _ in 0..<controls.count where !target.hasFocus {
             if let focused = controls.allElementsBoundByIndex.first(where: \.hasFocus) {
                 XCTAssertTrue(focused.isEnabled, focused.identifier)
                 XCTAssertFalse(focused.frame.isEmpty, focused.identifier)
                 if focused.identifier == "lux.control.seek_bar" {
                     remote.press(.down)
                 } else {
-                    remote.press(focused.frame.midX < settings.frame.midX ? .right : .left)
+                    remote.press(focused.frame.midX < target.frame.midX ? .right : .left)
                 }
             } else {
                 remote.press(.down)
             }
         }
-        XCTAssertTrue(settings.hasFocus)
+        XCTAssertTrue(target.hasFocus)
     }
 
     private func selectMenuButton(_ button: XCUIElement, in menu: XCUIElement, remote: XCUIRemote) {

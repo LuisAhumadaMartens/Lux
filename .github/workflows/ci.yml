@@ -19,7 +19,8 @@ concurrency:
 
 jobs:
   changes:
-    name: Classify changes
+    name: ${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci' && 'Ignored label / ' || '' }}Classify changes
+    if: github.event.action != 'labeled' || github.event.label.name == 'full-ci'
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     outputs:
@@ -69,7 +70,7 @@ jobs:
           python3 tools/ui/test_generate_catalogue.py
 
   format:
-    name: Check C++ formatting
+    name: ${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci' && 'Ignored label / ' || '' }}Check C++ formatting
     needs: changes
     if: needs.changes.outputs.cxx == 'true'
     runs-on: ubuntu-26.04
@@ -89,7 +90,7 @@ jobs:
         run: scripts/format --check
 
   tidy:
-    name: Check C++ lint and feature policy (${{ matrix.shard }})
+    name: ${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci' && 'Ignored label / ' || '' }}Check C++ lint and feature policy (${{ matrix.shard }})
     needs: changes
     if: needs.changes.outputs.full_ci == 'true' && needs.changes.outputs.cxx == 'true'
     runs-on: ubuntu-26.04
@@ -148,7 +149,8 @@ jobs:
         run: scripts/tidy -j 2 --shard ${{ matrix.shard }} --shard-count 4
 
   actionlint:
-    name: Lint workflows
+    name: ${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci' && 'Ignored label / ' || '' }}Lint workflows
+    if: github.event.action != 'labeled' || github.event.label.name == 'full-ci'
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
@@ -182,7 +184,7 @@ jobs:
         run: '"$RUNNER_TEMP/ci-venv/bin/python" tools/ci/check_guide_samples.py'
 
   cpp-reference:
-    name: Build the C++ API reference
+    name: ${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci' && 'Ignored label / ' || '' }}Build the C++ API reference
     needs: changes
     if: needs.changes.outputs.full_ci == 'true' && needs.changes.outputs.cpp_reference == 'true'
     runs-on: ubuntu-26.04
@@ -208,14 +210,15 @@ jobs:
           if-no-files-found: error
 
   wasm:
-    name: WebAssembly builds and loader smoke
+    name: ${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci' && 'Ignored label / ' || '' }}WebAssembly builds and loader smoke
     needs: changes
-    if: needs.changes.outputs.wasm == 'true' || (github.event_name == 'pull_request' && needs.changes.outputs.full_ci == 'true')
+    if: needs.changes.outputs.wasm == 'true' || github.event_name == 'pull_request'
     runs-on: ubuntu-26.04
     timeout-minutes: 120
     env:
       WASM_CONFORMANCE: ${{ needs.changes.outputs.full_ci == 'true' && needs.changes.outputs.wasm == 'true' }}
-      WASM_COMPARE_BASE: ${{ github.event_name == 'pull_request' && needs.changes.outputs.full_ci == 'true' }}
+      WASM_COMPARE_BASE: ${{ github.event_name == 'pull_request' }}
+      WASM_TEST_ENGINE: ${{ needs.changes.outputs.wasm == 'true' || needs.changes.outputs.full_ci == 'true' }}
       VCPKG_ROOT: ${{ github.workspace }}/vcpkg
       VCPKG_BINARY_SOURCES: clear;files,${{ github.workspace }}/vcpkg-cache,readwrite
       VCPKG_DISABLE_METRICS: "1"
@@ -234,6 +237,17 @@ jobs:
           ref: ${{ github.event.pull_request.base.sha }}
           path: base
           persist-credentials: false
+      - name: Check whether the reports can share one build
+        id: wasm_inputs
+        if: env.WASM_COMPARE_BASE == 'true' && env.WASM_TEST_ENGINE == 'false'
+        working-directory: src
+        run: |
+          git fetch --no-tags --depth=1 ../base HEAD
+          if git diff --quiet --no-ext-diff --no-renames FETCH_HEAD HEAD -- . \
+              ':(exclude,glob)docs/**/*.md' ':(exclude)README.md' ':(exclude)CONTRIBUTING.md'; then
+            ln -s ../src/build ../base/build
+            echo "shared=true" >> "$GITHUB_OUTPUT"
+          fi
       - name: Read the pinned SDK and vcpkg baseline
         id: pins
         working-directory: src
@@ -269,9 +283,11 @@ jobs:
           echo "$EMSDK/upstream/emscripten" >> "$GITHUB_PATH"
           echo "$EMSDK/node/24.19.0_64bit/bin" >> "$GITHUB_PATH"
       - name: Install the locked TypeScript compiler
+        if: env.WASM_TEST_ENGINE == 'true'
         working-directory: src/tools/web/types
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Check the typed SDK declarations
+        if: env.WASM_TEST_ENGINE == 'true'
         working-directory: src/tools/web/types
         run: node --test check.test.mjs
       - name: Bootstrap vcpkg
@@ -289,6 +305,7 @@ jobs:
             cmake --build --preset "$preset" --target lux_web_bindings
           done
       - name: Replay the web SDK API conformance traces in Node.js
+        if: env.WASM_TEST_ENGINE == 'true'
         env:
           EMSDK: ${{ runner.temp }}/emsdk
         working-directory: src
@@ -305,11 +322,26 @@ jobs:
           done
       - name: Build base WASM release bundles
         id: wasm_base
-        if: env.WASM_COMPARE_BASE == 'true'
+        if: env.WASM_COMPARE_BASE == 'true' && steps.wasm_inputs.outputs.shared != 'true'
         env:
           EMSDK: ${{ runner.temp }}/emsdk
         working-directory: base
         run: |
+          base_sdk="$(cat cmake/emsdk-version.txt)"
+          head_sdk="$(cat ../src/cmake/emsdk-version.txt)"
+          [[ "$base_sdk" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          base_vcpkg="$(jq -r '."builtin-baseline"' vcpkg.json)"
+          [[ "$base_vcpkg" =~ ^[0-9a-f]{40}$ ]]
+          if ! git -C "$VCPKG_ROOT" cat-file -e "$base_vcpkg^{commit}"; then
+            git -C "$VCPKG_ROOT" fetch --no-tags --depth=1 origin "$base_vcpkg"
+          fi
+          if [ "$base_sdk" != "$head_sdk" ]; then
+            export EMSDK="$RUNNER_TEMP/base-emsdk"
+            mkdir -p "$EMSDK"
+            tar -xzf "$RUNNER_TEMP/emsdk.tar.gz" -C "$EMSDK" --strip-components=1
+            "$EMSDK/emsdk" install "$base_sdk"
+            "$EMSDK/emsdk" activate "$base_sdk"
+          fi
           source "$EMSDK/emsdk_env.sh"
           for preset in wasm-release wasm-threaded; do
             cmake --preset "$preset"
@@ -362,9 +394,11 @@ jobs:
         run: |
           source "$EMSDK/emsdk_env.sh"
           cmake --build --preset wasm-release --target lux_theme_check
-          ctest --preset wasm-release -R '^web_theme_check'
+          if [ "$WASM_TEST_ENGINE" = true ]; then
+            ctest --preset wasm-release -R '^web_theme_check'
+          fi
       - name: Test the playground with the theme checker in headless Chromium
-        if: ${{ !cancelled() && steps.wasm_build.outcome == 'success' }}
+        if: ${{ !cancelled() && env.WASM_TEST_ENGINE == 'true' && steps.wasm_build.outcome == 'success' }}
         working-directory: src
         run: |
           LUX_PLAYGROUND_ENGINE="$PWD/build/wasm-release/web" \
@@ -387,6 +421,9 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
       - name: Measure WASM startup and HLS playback
+        if: >-
+          ${{ !cancelled() && steps.chromium.outcome == 'success' && steps.wasm_build.outcome == 'success' &&
+          (steps.wasm_base.outcome == 'success' || steps.wasm_base.outcome == 'skipped') }}
         working-directory: src
         run: |
           base=()
@@ -396,13 +433,6 @@ jobs:
           fi
           node tools/site/scripts/wasm-startup-report.mjs build "$RUNNER_TEMP/wasm-startup-report" "${base[@]}"
           LUX_WASM_STARTUP_REPORT_DIR="$RUNNER_TEMP/wasm-startup-report" node --test tools/site/scripts/wasm-startup-report.test.mjs
-      - name: Publish WASM startup report
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: wasm-startup-report
-          path: ${{ runner.temp }}/wasm-startup-report
-          if-no-files-found: warn
       - name: Measure and check WASM bundle sizes
         if: >-
           ${{ !cancelled() && steps.wasm_build.outcome == 'success' &&
@@ -418,6 +448,34 @@ jobs:
           else
             "$EMSDK_NODE" tools/wasm/size-report.mjs build "$RUNNER_TEMP/wasm-size-report"
           fi
+      - name: Record the revisions in the WASM reports
+        if: ${{ !cancelled() && env.WASM_COMPARE_BASE == 'true' && steps.wasm_build.outcome == 'success' }}
+        working-directory: src
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          SHARED_BUNDLES: ${{ steps.wasm_inputs.outputs.shared }}
+        run: |
+          tested="$(git rev-parse HEAD)"
+          base="$(git -C ../base rev-parse HEAD)"
+          for report in "$RUNNER_TEMP/wasm-startup-report/startup.md" "$RUNNER_TEMP/wasm-size-report/sizes.md"; do
+            if [ -f "$report" ]; then
+              jq -n --arg head "$PR_HEAD" --arg tested "$tested" --arg base "$base" --arg shared "$SHARED_BUNDLES" \
+                '{head: $head, tested: $tested, base: $base, sharedBundles: ($shared == "true")}' > "${report%/*}/revisions.json"
+              {
+                printf '\n## Revisions\n\n- Pull request head: %s\n- Tested merge: %s\n- Base: %s\n' "$PR_HEAD" "$tested" "$base"
+                if [ "$SHARED_BUNDLES" = true ]; then
+                  printf '\nBoth revisions use the tested merge bundles. Their only differences are documentation files outside the build inputs.\n'
+                fi
+              } >> "$report"
+            fi
+          done
+      - name: Publish WASM startup report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: wasm-startup-report
+          path: ${{ runner.temp }}/wasm-startup-report
+          if-no-files-found: warn
       - name: Publish WASM size report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -426,12 +484,14 @@ jobs:
           path: ${{ runner.temp }}/wasm-size-report
           if-no-files-found: warn
       - name: Pack and test the installed web SDK
+        if: env.WASM_TEST_ENGINE == 'true'
         working-directory: src
         run: |
           tarball="$(node tools/web/pack-sdk.mjs build "$RUNNER_TEMP/web-sdk")"
           python3 tools/perf/budgets.py check-artifact-size size-web-npm-tarball "$tarball"
           LUX_WEB_SDK_TARBALL="$tarball" node --test tools/site/scripts/web-sdk-package.browser.test.mjs
       - name: Upload the tested web SDK tarball
+        if: env.WASM_TEST_ENGINE == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: web-sdk
@@ -666,7 +726,8 @@ jobs:
           if-no-files-found: ignore
 
   settings:
-    name: Validate settings
+    name: ${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci' && 'Ignored label / ' || '' }}Validate settings
+    if: github.event.action != 'labeled' || github.event.label.name == 'full-ci'
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
@@ -699,7 +760,8 @@ jobs:
           fi
 
   compatibility:
-    name: Validate compatibility matrix
+    name: ${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci' && 'Ignored label / ' || '' }}Validate compatibility matrix
+    if: github.event.action != 'labeled' || github.event.label.name == 'full-ci'
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
@@ -712,7 +774,8 @@ jobs:
       - name: Test matrix validation and generated tables
         run: python3 -m unittest discover -s tools/compatibility -p 'test_*.py'
   attribution:
-    name: Check AI attribution
+    name: ${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci' && 'Ignored label / ' || '' }}Check AI attribution
+    if: github.event.action != 'labeled' || github.event.label.name == 'full-ci'
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
@@ -726,7 +789,8 @@ jobs:
       - name: Reject the old repository casing in added lines
         run: python3 tools/ci/check_repository_casing.py
   conformance:
-    name: Validate conformance manifest
+    name: ${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci' && 'Ignored label / ' || '' }}Validate conformance manifest
+    if: github.event.action != 'labeled' || github.event.label.name == 'full-ci'
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
@@ -764,7 +828,7 @@ jobs:
           fi
 
   av_sync:
-    name: A/V synchronisation smoke check
+    name: ${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci' && 'Ignored label / ' || '' }}A/V synchronisation smoke check
     needs: changes
     if: github.event_name != 'pull_request' && needs.changes.outputs.av_sync == 'true'
     runs-on: ubuntu-26.04
@@ -832,7 +896,7 @@ jobs:
           if-no-files-found: error
 
   conformance-remote:
-    name: Probe remote conformance vectors
+    name: ${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci' && 'Ignored label / ' || '' }}Probe remote conformance vectors
     needs: changes
     if: needs.changes.outputs.full_ci == 'true'
     runs-on: ubuntu-26.04
@@ -854,7 +918,7 @@ jobs:
         run: python3 tools/conformance/assets.py --cache "$RUNNER_TEMP/assets" fetch --kind download --max-size 16777216 --probe
 
   licence:
-    name: Licence inventory (${{ matrix.name }})
+    name: ${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci' && 'Ignored label / ' || '' }}Licence inventory (${{ matrix.name }})
     needs: changes
     if: needs.changes.outputs.full_ci == 'true'
     runs-on: ${{ matrix.runner }}
@@ -962,7 +1026,7 @@ jobs:
           if-no-files-found: warn
 
   tokens:
-    name: Check design-token outputs
+    name: ${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci' && 'Ignored label / ' || '' }}Check design-token outputs
     needs: changes
     if: needs.changes.outputs.tokens == 'true'
     runs-on: ubuntu-26.04
@@ -1032,7 +1096,7 @@ jobs:
           python3 tools/design/golden_tokens.py --run java -jar "$RUNNER_TEMP/design-tokens.jar"
 
   tokens_validate:
-    name: Validate design tokens and check drift
+    name: ${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci' && 'Ignored label / ' || '' }}Validate design tokens and check drift
     needs: changes
     if: needs.changes.outputs.tokens == 'true'
     runs-on: ubuntu-26.04
@@ -1052,13 +1116,13 @@ jobs:
         run: python3 tools/design/generate_theme_reference.py --check
       - name: Check the theme identifier outputs for drift
         run: python3 tools/design/generate_theme_ids.py --check
-      - name: Check the official theme icons against the catalogue
-        run: python3 tools/design/generate_theme_icons.py --check
+      - name: Check the generated themes against the shared base and the recipes
+        run: python3 tools/design/generate_themes.py --check
       - name: Check the official theme index
         run: python3 tools/design/check_themes.py
 
   themes_official:
-    name: Check official themes strictly
+    name: ${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci' && 'Ignored label / ' || '' }}Check official themes strictly
     needs: changes
     if: needs.changes.outputs.tokens == 'true'
     runs-on: ubuntu-26.04
@@ -1109,7 +1173,7 @@ jobs:
           python3 tools/design/check_themes.py --tool "$tool"
 
   tokens_swift:
-    name: Check Swift design-token output
+    name: ${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci' && 'Ignored label / ' || '' }}Check Swift design-token output
     needs: changes
     if: needs.changes.outputs.tokens == 'true'
     runs-on: macos-26
@@ -1133,7 +1197,7 @@ jobs:
           python3 tools/design/golden_tokens.py --run "$RUNNER_TEMP/design-tokens"
 
   prose:
-    name: Check documentation prose
+    name: ${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci' && 'Ignored label / ' || '' }}Check documentation prose
     needs: changes
     if: needs.changes.outputs.site == 'true'
     runs-on: ubuntu-26.04
@@ -1187,7 +1251,7 @@ jobs:
           fi
 
   site:
-    name: Documentation site
+    name: ${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci' && 'Ignored label / ' || '' }}Documentation site
     needs: changes
     if: needs.changes.outputs.site == 'true'
     permissions:
@@ -1200,7 +1264,7 @@ jobs:
       include-dashboard: ${{ github.event_name != 'pull_request' }}
 
   deploy:
-    name: Deploy to GitHub Pages
+    name: ${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci' && 'Ignored label / ' || '' }}Deploy to GitHub Pages
     needs: site
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-26.04
@@ -1220,7 +1284,7 @@ jobs:
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346
 
   demo-smoke:
-    name: Smoke test the deployed demo
+    name: ${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci' && 'Ignored label / ' || '' }}Smoke test the deployed demo
     needs: deploy
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     permissions:
@@ -1228,7 +1292,7 @@ jobs:
     uses: ./.github/workflows/demo-smoke.yml
 
   shaders:
-    name: Check compiled shaders
+    name: ${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci' && 'Ignored label / ' || '' }}Check compiled shaders
     needs: changes
     if: needs.changes.outputs.shaders == 'true'
     runs-on: ubuntu-26.04
@@ -1298,7 +1362,7 @@ jobs:
           python3 tools/ci/check_required_ctest_results.py "$report" "$probe"
 
   parser-instructions:
-    name: Gate parser instruction counts
+    name: ${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci' && 'Ignored label / ' || '' }}Gate parser instruction counts
     needs: changes
     if: needs.changes.outputs.parser_perf == 'true'
     runs-on: ubuntu-26.04
@@ -1369,7 +1433,7 @@ jobs:
           if-no-files-found: ignore
 
   gcc-pull-request:
-    name: Linux x64 GCC 15 (pull request)
+    name: ${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci' && 'Ignored label / ' || '' }}Linux x64 GCC 15 (pull request)
     needs: changes
     if: github.event_name == 'pull_request' && needs.changes.outputs.full_ci == 'false' && needs.changes.outputs.gcc == 'true'
     runs-on: ubuntu-26.04
@@ -1456,7 +1520,7 @@ jobs:
           if-no-files-found: ignore
 
   macos-pull-request:
-    name: macOS arm64 Xcode 26.6 (pull request)
+    name: ${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci' && 'Ignored label / ' || '' }}macOS arm64 Xcode 26.6 (pull request)
     needs: changes
     if: github.event_name == 'pull_request' && needs.changes.outputs.full_ci == 'false' && needs.changes.outputs.gcc == 'true'
     runs-on: macos-26
@@ -1501,7 +1565,7 @@ jobs:
         run: cmake --build --preset debug -- -k 0
 
   build:
-    name: ${{ matrix.name }}
+    name: ${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci' && 'Ignored label / ' || '' }}${{ matrix.name }}
     needs: changes
     if: needs.changes.outputs.full_ci == 'true' && needs.changes.outputs.cxx == 'true'
     runs-on: ${{ matrix.runner }}
@@ -1727,7 +1791,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/reports"
           sysctl -n machdep.cpu.brand_string | tee -a "$GITHUB_STEP_SUMMARY"
           status=0
-          for theme in classic inline edge; do
+          for theme in daylight comet laser; do
             python3 tools/perf/budgets.py check-benchmark "bench-theme-activation-$theme" \
               --build-dir build/release --output "$RUNNER_TEMP/reports/theme-activation-$theme-budget.json" \
               2>&1 | tee -a "$GITHUB_STEP_SUMMARY" || status=1
@@ -1792,7 +1856,7 @@ jobs:
           if-no-files-found: error
 
   scheduled-playback:
-    name: Scheduled playback (${{ matrix.name }})
+    name: ${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci' && 'Ignored label / ' || '' }}Scheduled playback (${{ matrix.name }})
     needs: changes
     if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && needs.changes.outputs.cxx == 'true'
     runs-on: ${{ matrix.runner }}
@@ -1839,8 +1903,12 @@ jobs:
         run: |
           if [ "$RUNNER_OS" = "Linux" ]; then
             sudo apt-get install -y --no-install-recommends ffmpeg
-          elif ! command -v ffmpeg; then
-            brew install ffmpeg
+          elif ! command -v ffmpeg >/dev/null ||
+               ! ffprobe -hide_banner -demuxers | grep -E '[[:space:]]dash[[:space:]]' >/dev/null; then
+            brew install ffmpeg-full
+            ffmpeg_bin="$(brew --prefix ffmpeg-full)/bin"
+            "$ffmpeg_bin/ffprobe" -hide_banner -demuxers | grep -E '[[:space:]]dash[[:space:]]' >/dev/null
+            printf '%s\n' "$ffmpeg_bin" >> "$GITHUB_PATH"
           fi
       - name: Configure playback tests
         run: cmake --preset debug -DLUX_CONFORMANCE_ASSETS=ON
@@ -1927,7 +1995,7 @@ jobs:
           if-no-files-found: warn
 
   sanitizers:
-    name: ${{ matrix.name }}
+    name: ${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci' && 'Ignored label / ' || '' }}${{ matrix.name }}
     needs: changes
     if: github.event_name != 'pull_request' && needs.changes.outputs.cxx == 'true'
     runs-on: ${{ matrix.runner }}
@@ -2095,7 +2163,7 @@ jobs:
           if-no-files-found: warn
 
   fuzz:
-    name: Linux x64 Clang ${{ needs.changes.outputs.llvm_major }} libFuzzer smoke
+    name: ${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci' && 'Ignored label / ' || '' }}Linux x64 Clang ${{ needs.changes.outputs.llvm_major }} libFuzzer smoke
     needs: changes
     if: needs.changes.outputs.full_ci == 'true' && needs.changes.outputs.cxx == 'true'
     runs-on: ubuntu-26.04
@@ -2218,7 +2286,7 @@ jobs:
           if-no-files-found: warn
 
   windows:
-    name: Windows x64 clang-cl 22 MSVC STL
+    name: ${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci' && 'Ignored label / ' || '' }}Windows x64 clang-cl 22 MSVC STL
     needs: changes
     if: |
       ((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && needs.changes.outputs.cxx == 'true') ||
@@ -2356,9 +2424,9 @@ jobs:
           if-no-files-found: warn
 
   conformance-dashboard:
-    name: Build the conformance dashboard
+    name: ${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci' && 'Ignored label / ' || '' }}Build the conformance dashboard
     needs: build
-    if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.build.result != 'skipped'
+    if: always() && (github.event.action != 'labeled' || github.event.label.name == 'full-ci') && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.build.result != 'skipped'
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     permissions:
@@ -2445,9 +2513,9 @@ jobs:
           if-no-files-found: error
 
   coverage:
-    name: Publish coverage
+    name: ${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci' && 'Ignored label / ' || '' }}Publish coverage
     needs: build
-    if: always() && needs.build.result != 'skipped' && needs.build.result != 'cancelled' && github.event.pull_request.head.repo.fork != true
+    if: always() && (github.event.action != 'labeled' || github.event.label.name == 'full-ci') && needs.build.result != 'skipped' && needs.build.result != 'cancelled' && github.event.pull_request.head.repo.fork != true
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
@@ -2484,8 +2552,8 @@ jobs:
           fail_ci_if_error: false
 
   ci-ok:
-    name: ci-ok
-    if: always()
+    name: ${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci' && 'Ignored label / ' || '' }}ci-ok
+    if: always() && (github.event.action != 'labeled' || github.event.label.name == 'full-ci')
     needs:
       - changes
       - actionlint

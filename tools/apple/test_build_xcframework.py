@@ -105,6 +105,12 @@ class ArchiveClosureTest(unittest.TestCase):
             sorted([self.api, self.dependency, self.imported]),
         )
 
+    def test_the_official_themes_carry_their_schemes(self):
+        source = pathlib.Path(__file__).resolve().parents[2]
+        themes = {theme["path"]: theme for theme in build_xcframework.official_themes(source)["themes"]}
+        self.assertEqual(themes["daylight"]["schemes"], ["dark"])
+        self.assertEqual(themes["dawn"], {"id": "cat.lux.theme.dawn", "path": "dawn", "schemes": ["dark"]})
+
     def build_framework(self):
         source = pathlib.Path(__file__).resolve().parents[2]
         self.write_reply([self.api, self.dependency, self.imported])

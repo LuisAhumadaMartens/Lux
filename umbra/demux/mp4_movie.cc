@@ -48,6 +48,8 @@ constexpr uint32_t kMdia = FourCc('m', 'd', 'i', 'a');
 constexpr uint32_t kMinf = FourCc('m', 'i', 'n', 'f');
 constexpr uint32_t kStbl = FourCc('s', 't', 'b', 'l');
 constexpr uint32_t kEdts = FourCc('e', 'd', 't', 's');
+constexpr uint32_t kTref = FourCc('t', 'r', 'e', 'f');
+constexpr uint32_t kChap = FourCc('c', 'h', 'a', 'p');
 constexpr uint32_t kMvex = FourCc('m', 'v', 'e', 'x');
 
 constexpr size_t kNoTrack = static_cast<size_t>(-1);
@@ -162,6 +164,9 @@ class MovieParser {
     if (box.type == kStsd) {
       return ParseStsd(box.payload);
     }
+    if (box.type == kTref) {
+      return ParseTref(box.payload);
+    }
     return DispatchTableBox(box);
   }
 
@@ -262,6 +267,23 @@ class MovieParser {
     }
     Track().rotation = penumbra::VideoRotationFromDisplayMatrix(
         matrix[0], matrix[1], matrix[3], matrix[4]);
+    return absl::OkStatus();
+  }
+
+  absl::Status ParseTref(std::span<const uint8_t> payload) {
+    LUX_ASSIGN_OR_RETURN(const std::vector<ChildBox> references,
+                         SplitChildren(payload, 4));
+    for (const ChildBox& reference : references) {
+      if (reference.type != kChap) {
+        continue;
+      }
+      codec::RecordReader reader(reference.payload, "chap");
+      while (reader.remaining() >= 4 &&
+             movie_.chapter_track_ids.size() < kMaxTracks) {
+        LUX_ASSIGN_OR_RETURN(const uint32_t track_id, reader.U32());
+        movie_.chapter_track_ids.push_back(track_id);
+      }
+    }
     return absl::OkStatus();
   }
 

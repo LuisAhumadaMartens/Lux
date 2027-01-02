@@ -42,11 +42,11 @@ private const val CUSTOM = "bookmark"
 private const val TIMEOUT_MILLIS = 10_000L
 private const val ROW_PRESSES = 8
 private const val SEEK_TOLERANCE_SECONDS = 0.15
-private const val LIVE_PERIODS = 15
+private const val LIVE_PERIODS = 20
 private const val BEHIND_LIVE_SECONDS = 5.0
 private const val LIVE_EDGE_FRACTION = 0.7
 
-private val SPEEDS = listOf(0.5, 0.75, 1.0, 1.25, 1.5, 2.0)
+private val SPEEDS = listOf(0.5, 1.0, 1.25, 1.5, 2.0)
 private val LIVE_SEGMENTS = listOf("dash-init-1.mp4", "dash-1-1.m4s", "dash-1-2.m4s")
 
 private val ROW =
@@ -162,7 +162,7 @@ class LuxPlayerTelevisionTest {
         compose.runOnUiThread { player.addTextTrack(LuxTextTrackKind.Subtitles, "English", "en") }
         press(KeyEvent.KEYCODE_DPAD_RIGHT)
         compose.waitUntil(TIMEOUT_MILLIS) {
-            ui.menu.value.root?.children?.map { it.labelKey } == listOf("menu.captions", "menu.speed")
+            ui.menu.value.root?.children?.map { it.labelKey } == listOf("menu.subtitles", "menu.speed")
         }
         val (captions, speed) = requireNotNull(ui.menu.value.root).children
         assertEquals(2, captions.children.size)
@@ -250,7 +250,7 @@ class LuxPlayerTelevisionTest {
             } + ("/live.m3u8" to livePlaylist())
         LuxMediaServer(files).use { server ->
             compose.runOnUiThread {
-                player.setSetting(LuxSettings.UI_CONTROLS_AUTO_HIDE_MS, 60_000L)
+                player.setSetting(LuxSettings.UI_THEME_OPTIONS, listOf("controls=always"))
                 player.setSetting(LuxSettings.UI_CONTROLS_SEEK_STEP_MS, 10_000L)
                 player.setSetting(LuxSettings.LIVE_TARGET_LATENCY_MS, 5_000L)
                 player.setSetting(LuxSettings.LIVE_SEEK_TO_LIVE_THRESHOLD_MS, 1_000L)
@@ -286,6 +286,10 @@ class LuxPlayerTelevisionTest {
 
     @Test
     fun mediaKeysSeekAndTogglePlaybackStartingWithTheOverlayHidden() = withLoadedMedia {
+        compose.runOnUiThread {
+            player.setSetting(LuxSettings.UI_THEME_OPTIONS, listOf("controls=theme"))
+        }
+
         pressMediaKeyWithHiddenControls(KeyEvent.KEYCODE_MEDIA_FAST_FORWARD)
         awaitPosition(2.0)
         pressMediaKeyWithHiddenControls(KeyEvent.KEYCODE_MEDIA_REWIND)
@@ -348,7 +352,7 @@ class LuxPlayerTelevisionTest {
         val path = "/audio.mp4"
         LuxMediaServer(mapOf(path to audio)).use { server ->
             compose.runOnUiThread {
-                player.setSetting(LuxSettings.UI_CONTROLS_AUTO_HIDE_MS, 60_000L)
+                player.setSetting(LuxSettings.UI_THEME_OPTIONS, listOf("controls=always"))
                 player.setSetting(LuxSettings.UI_CONTROLS_SEEK_STEP_MS, 1_000L)
                 player.loop = true
                 player.source = server.url(path)
@@ -419,11 +423,18 @@ class LuxPlayerTelevisionTest {
         compose.waitUntil(TIMEOUT_MILLIS) { ui.menu.value.path == listOf(section) }
         highlight(entry)
         press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitUntil(TIMEOUT_MILLIS) { ui.menu.value.path == listOf(section) }
+        press(KeyEvent.KEYCODE_BACK)
+        compose.waitUntil(TIMEOUT_MILLIS) { ui.menu.value.path.isEmpty() }
+        press(KeyEvent.KEYCODE_BACK)
         compose.waitUntil(TIMEOUT_MILLIS) { !ui.menu.value.open }
     }
 
     private fun highlight(index: Int) {
-        repeat(index) { press(KeyEvent.KEYCODE_DPAD_DOWN) }
+        val offset = index - ui.menu.value.highlighted
+        repeat(kotlin.math.abs(offset)) {
+            press(if (offset < 0) KeyEvent.KEYCODE_DPAD_UP else KeyEvent.KEYCODE_DPAD_DOWN)
+        }
         compose.waitUntil(TIMEOUT_MILLIS) { ui.menu.value.highlighted == index }
     }
 

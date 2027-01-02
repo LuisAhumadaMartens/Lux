@@ -31,6 +31,7 @@ before(async () => {
     const path = request.url.split("?")[0];
     const files = new Map([
       ["/caption_layer.mjs", resolve(repositoryRoot, "web/caption_layer.mjs")],
+      ["/fullscreen_geometry.mjs", resolve(repositoryRoot, "web/fullscreen_geometry.mjs")],
       ["/tokens.css", resolve(repositoryRoot, "antumbra/generated/design-tokens.css")],
     ]);
     const file = files.get(path);
@@ -179,6 +180,29 @@ test("a roll-up scroll keeps the element of the row that stays", async () => {
   }
 });
 
+test("caption box padding leaves both rows visible in an authored scrolling region", async () => {
+  const documents = await goldens();
+  const { page, errors } = await openStage({ width: 640, height: 360 });
+  try {
+    const frame = documents.get("webvtt_scroll_up_region");
+    const rows = await page.evaluate((value) => {
+      globalThis.layer.paint(value);
+      return [...document.querySelectorAll("[data-caption-cue]")].map((node) => ({
+        text: node.textContent,
+        clip: node.style.clipPath,
+        box: getComputedStyle(node).backgroundImage,
+      }));
+    }, frame);
+    assert.equal(rows.length, 2);
+    assert.deepEqual(rows.map((row) => row.text), frame.cues.map((cue) => cue.runs.map((run) => run.text).join("")));
+    assert.ok(rows.every((row) => /^inset\(0px(?: 0px){0,3}\)$/.test(row.clip) &&
+      row.box.startsWith("linear-gradient(")), JSON.stringify(rows));
+    assert.deepEqual(errors, []);
+  } finally {
+    await page.close();
+  }
+});
+
 test("a text size preference overrides the size of every cue and leaves the colours", async () => {
   const documents = await goldens();
   const { page, errors } = await openStage({ width: 640, height: 360 });
@@ -188,7 +212,8 @@ test("a text size preference overrides the size of every cue and leaves the colo
     const measure = () => page.evaluate(() => {
       const span = document.querySelector("[data-caption-cue] span");
       const style = getComputedStyle(span);
-      return { size: Number.parseFloat(style.fontSize), color: style.color, background: style.backgroundColor };
+      const box = getComputedStyle(span.closest("[data-caption-cue]"));
+      return { size: Number.parseFloat(style.fontSize), color: style.color, background: box.backgroundImage };
     });
     const before = await measure();
     const preferred = structuredClone(author);
@@ -203,8 +228,77 @@ test("a text size preference overrides the size of every cue and leaves the colo
     coloured.preferences.background_opacity = 1;
     await page.evaluate((value) => globalThis.layer.paint(value), coloured);
     const background = await measure();
-    assert.equal(background.background, "rgb(16, 32, 48)");
+    assert.equal(background.background, "linear-gradient(rgb(16, 32, 48), rgb(16, 32, 48))");
     assert.equal(background.size, before.size);
+    assert.deepEqual(errors, []);
+  } finally {
+    await page.close();
+  }
+});
+
+test("plain WebVTT, styled WebVTT and IMSC use the frame style and keep authored runs", async () => {
+  const documents = await goldens();
+  const { page, errors } = await openStage({ width: 640, height: 360 });
+  try {
+    const imscStyle = documents.get("imsc_attached_style");
+    const measure = (frame) => page.evaluate((value) => {
+      globalThis.stage.style.setProperty("--lux-player-captions-text", "red");
+      globalThis.stage.style.setProperty("--lux-player-captions-window", "blue");
+      globalThis.layer.paint(value);
+      const cueNode = document.querySelector("[data-caption-cue]");
+      const style = getComputedStyle(cueNode);
+      return {
+        color: style.color, background: style.backgroundImage, window: style.backgroundColor,
+        padding: Number.parseFloat(style.paddingTop) / Number.parseFloat(style.fontSize),
+        radius: Number.parseFloat(style.borderTopLeftRadius) / Number.parseFloat(style.fontSize),
+        outline: Number.parseFloat(style.webkitTextStrokeWidth), shadow: style.textShadow,
+        runs: Array.from(cueNode.querySelectorAll("span"), (run) => {
+          const span = getComputedStyle(run);
+          return { color: span.color, background: span.backgroundColor, weight: span.fontWeight };
+        }),
+      };
+    }, frame);
+    for (const name of ["webvtt_default", "webvtt_styled_runs", "imsc_styled_runs"]) {
+      const frame = documents.get(name);
+      const bundled = await measure(frame);
+      const styled = await measure(name === "imsc_styled_runs" ? imscStyle : {
+        ...frame, version: frame.version + 1, style: imscStyle.style,
+      });
+      assert.equal(bundled.color, "rgb(248, 250, 252)", name);
+      if (name === "imsc_styled_runs") {
+        assert.equal(bundled.background, "none", name);
+        assert.equal(styled.background, "none", name);
+        assert.ok(bundled.runs.some((run) => /^rgba\(0, 0, 0, 0\.72/.test(run.background)), name);
+      } else {
+        assert.match(bundled.background, /linear-gradient\(rgba\(0, 0, 0, 0\.72/, name);
+        assert.equal(styled.background, "linear-gradient(rgba(0, 0, 0, 0), rgba(0, 0, 0, 0))", name);
+      }
+      assert.equal(bundled.window, "rgba(0, 0, 0, 0)", name);
+      assert.ok(Math.abs(bundled.padding - 0.667) < 0.01, name);
+      assert.ok(Math.abs(bundled.radius - 0.333) < 0.01, name);
+      assert.equal(bundled.outline, 0, name);
+      assert.equal(bundled.shadow, "none", name);
+      assert.equal(styled.color, "rgb(255, 255, 0)", name);
+      assert.ok(Math.abs(styled.padding - 0.25) < 0.01, name);
+      assert.ok(styled.outline > 0, name);
+      assert.match(styled.shadow, /rgba\(0, 0, 0, 0\.5/, name);
+      assert.deepEqual(styled.runs, bundled.runs.map((run) => run.color === bundled.color
+        ? { ...run, color: styled.color, background: "rgba(0, 0, 0, 0)" } : run), name);
+      if (name === "webvtt_styled_runs") {
+        assert.ok(styled.runs.some((run) => run.weight === "700"), name);
+      }
+      if (name === "imsc_styled_runs") {
+        assert.ok(styled.runs.some((run) => run.color === "rgb(51, 102, 153)" &&
+          /^rgba\(16, 32, 48, 0\.50?2?\)$/.test(run.background)), name);
+        const transparent = structuredClone(frame);
+        transparent.version += 2;
+        transparent.cues[0].runs.find((run) => run.background != null).background = "#10203000";
+        const transparentRuns = await measure(transparent);
+        assert.equal(transparentRuns.background, "none");
+        assert.ok(transparentRuns.runs.some((run) => run.color === "rgb(51, 102, 153)" &&
+          run.background === "rgba(16, 32, 48, 0)"));
+      }
+    }
     assert.deepEqual(errors, []);
   } finally {
     await page.close();

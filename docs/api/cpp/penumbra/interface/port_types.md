@@ -948,3 +948,6 @@ Whether the presented picture can be read back for the current load; FrameSampli
 
 \var SyncStatus penumbra::PlaybackSnapshot::sync
 Synchronisation mode in use and, after a fallback from display resample, its reason.
+
+\var std::optional<uint64_t> penumbra::PlaybackSnapshot::audio_underruns
+Times the audio outputs of this player ran out of samples since they started, summed over the sinks that count them. It does not reset on Seek or Flush and is absent when no sink counts underruns.

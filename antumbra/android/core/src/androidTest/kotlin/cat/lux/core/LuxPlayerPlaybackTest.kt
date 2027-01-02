@@ -6,6 +6,7 @@ import android.media.MediaCodecList
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.net.Uri
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.ParcelFileDescriptor
@@ -14,7 +15,10 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import cat.lux.LuxEvent
 import cat.lux.LuxEventType
+import cat.lux.LuxTextTrackKind
+import cat.lux.LuxTextTrackMode
 import cat.lux.testing.LuxMediaServer
+import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -24,6 +28,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -67,6 +72,24 @@ class LuxPlayerPlaybackTest {
     @Test
     fun playsAMuxedHlsMediaPlaylistIntoASurfaceToTheEnd() {
         withServedVideo(hlsFiles(), "/$HLS_PLAYLIST", WIDTH, HEIGHT, ::playsTheShortVideoToTheEnd)
+    }
+
+    @Test
+    fun datedHlsMapsMediaTimeToUnixMilliseconds() {
+        val files = hlsFiles().toMutableMap()
+        val path = "/$HLS_PLAYLIST"
+        val playlist = files.getValue(path).decodeToString()
+        files[path] = playlist.replaceFirst(
+            "#EXTINF:",
+            "#EXT-X-PROGRAM-DATE-TIME:2024-01-01T00:00:00.250Z\n#EXTINF:",
+        ).encodeToByteArray()
+        withServedVideo(files, path, WIDTH, HEIGHT) { player, _ ->
+            awaitPlayback(player) { _, timeline -> timeline.duration.isFinite() }
+            onMain {
+                assertEquals(1_704_067_200_250L, player.dateAtMillis(0.0))
+                assertEquals(1_704_067_201_500L, player.dateAtMillis(1.25))
+            }
+        }
     }
 
     @Test
@@ -154,7 +177,7 @@ class LuxPlayerPlaybackTest {
 
     @Test
     fun seekWhilePlayingReachesTheTargetAndThenTheEnd() {
-        withVideo("conformance/frame_numbered.mp4", 640, 360) { player, frames ->
+        withVideo("conformance/frame_numbered.mp4", 640, 360) { player: LuxPlayer, frames: AtomicInteger ->
             val trace = mutableListOf<LuxEvent>()
             var framesAtSeekCompletion = 0
             onMain {
@@ -191,6 +214,66 @@ class LuxPlayerPlaybackTest {
                 assertEquals(SEEK_TARGET, trace[1].currentTime, TOLERANCE_SECONDS)
                 assertTrue("No frames reached the surface after the seek", frames.get() > framesAtSeekCompletion)
             }
+        }
+    }
+
+    @Test
+    fun fastSeekMovesPausedOnDemandPlaybackToThePreviousKeyframe() {
+        withVideo("conformance/frame_numbered.mp4", 640, 360) { player: LuxPlayer, _: AtomicInteger ->
+            val seeked = CountDownLatch(1)
+            awaitPlayback(player) { _, timeline -> timeline.currentTime > 0.0 }
+            onMain {
+                player.pause()
+                assertTrue(player.currentTime < FAST_SEEK_KEYFRAME)
+                assertTrue(player.readyState > 0)
+                assertTrue(player.seekable.any { FAST_SEEK_TARGET in it.start..it.end })
+                assertNull(player.targetLatency)
+                assertNull(player.dateAtMillis(FAST_SEEK_TARGET))
+                assertFalse(player.isAtLiveEdge)
+                assertFalse(player.seekToLive())
+                player.listener = LuxPlayerListener { entry ->
+                    if (entry is LuxQueueEntry.Event && entry.event.type == LuxEventType.Seeked) {
+                        seeked.countDown()
+                    }
+                }
+                player.fastSeek(FAST_SEEK_TARGET)
+            }
+            assertTrue("Fast seek did not complete", seeked.await(TIMEOUT_MILLIS, TimeUnit.MILLISECONDS))
+            onMain {
+                assertNull(player.error)
+                assertTrue(player.paused)
+                assertFalse(player.seeking)
+                assertEquals(FAST_SEEK_KEYFRAME, player.currentTime, TOLERANCE_SECONDS)
+            }
+        }
+    }
+
+    @Test
+    fun playsALocalFileWithASideloadedLocalSubtitleFile() {
+        val cache = InstrumentationRegistry.getInstrumentation().targetContext.cacheDir
+        val directory = File(cache, "lux local files")
+        directory.deleteRecursively()
+        assertTrue(directory.mkdirs())
+        try {
+            val video = File(directory, "numbered caf\u00e9 #1.mp4")
+            video.writeBytes(asset("conformance/frame_numbered.mp4"))
+            val subtitles = File(directory, "captions 50%.vtt")
+            subtitles.writeText("WEBVTT\n\n00:00.000 --> 01:00.000\nFrom a local file\n")
+            withSurfacePlayer(640, 360, Uri.fromFile(video).toString(), { LuxPlayer() }) { player, frames ->
+                awaitOnMain(player, "the local video") { it.duration.isFinite() }
+                val index = onMain {
+                    player.addTextTrackFromUrl(LuxTextTrackKind.Subtitles, Uri.fromFile(subtitles).toString())
+                        .also { player.setTextTrackMode(it, LuxTextTrackMode.Showing) }
+                }
+                awaitOnMain(player, "the sideloaded cue") { it.activeCues(index).isNotEmpty() && frames.get() > 0 }
+                onMain {
+                    assertNull(player.error)
+                    assertEquals(CONFORMANCE_SECONDS, player.duration, TOLERANCE_SECONDS)
+                    assertEquals("From a local file", player.cues(index).single().runs.single().text)
+                }
+            }
+        } finally {
+            directory.deleteRecursively()
         }
     }
 
@@ -232,7 +315,7 @@ class LuxPlayerPlaybackTest {
                     },
                     Handler(thread.looper),
                 )
-                val player = onMain(create)
+                val player: LuxPlayer = onMain(create)
                 try {
                     onMain {
                         player.setVideoSurface(reader.surface)
@@ -318,7 +401,10 @@ class LuxPlayerPlaybackTest {
                     player.play()
                 }
                 awaitOnMain(player, "the end of the audio") { it.ended }
-                onMain { assertNull(player.error) }
+                onMain {
+                    assertNull(player.error)
+                    assertNotNull("The AudioTrack sink counts underruns", player.statistics.audioUnderruns)
+                }
             } finally {
                 onMain { player.close() }
             }
@@ -485,6 +571,8 @@ class LuxPlayerPlaybackTest {
         const val VIDEO_SECONDS = 2.0
         const val CONFORMANCE_SECONDS = 10.0
         const val SEEK_TARGET = 6.0
+        const val FAST_SEEK_TARGET = 8.625
+        const val FAST_SEEK_KEYFRAME = 8.0
         const val AUDIO_SECONDS = 1.0
         const val TOLERANCE_SECONDS = 0.25
         const val TRANSPORT_ORIGIN = "https://media.lux.test"

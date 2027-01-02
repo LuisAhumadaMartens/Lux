@@ -126,6 +126,21 @@ TEST(StatisticsModelTest, LiveLatencyBoundsAreUnstableDebugStatistics) {
       model.GetSnapshot(true).unstable_debug->live_max_latency_ms.value);
 }
 
+TEST(StatisticsModelTest, AudioUnderrunsAreAbsentUntilAPortCountsThem) {
+  StatisticsModel model(true);
+  EXPECT_FALSE(model.GetSnapshot(true).unstable_debug->audio_underruns.value);
+  model.OnMetricsEvent(At(AudioUnderruns{0}, 100));
+  EXPECT_EQ(model.GetSnapshot(true).unstable_debug->audio_underruns.value,
+            std::optional<std::uint64_t>(0));
+  model.OnMetricsEvent(At(AudioUnderruns{2}, 200));
+  model.OnMetricsEvent(At(AudioUnderruns{3}, 300));
+  EXPECT_EQ(model.GetSnapshot(true).unstable_debug->audio_underruns.value,
+            std::optional<std::uint64_t>(5));
+  model.SetEnabled(false);
+  model.SetEnabled(true);
+  EXPECT_FALSE(model.GetSnapshot(true).unstable_debug->audio_underruns.value);
+}
+
 TEST(StatisticsModelTest, TransportFiguresAreUnstableDebugStatistics) {
   StatisticsModel model(true);
   EXPECT_FALSE(

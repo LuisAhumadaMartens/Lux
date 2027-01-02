@@ -2,53 +2,63 @@
   {
     "cases": [
       {
-        "evidence": "https://github.com/LuisAhumadaMartens/Lux/actions/runs/52265309491/job/161628875448",
+        "evidence": "https://github.com/LuisAhumadaMartens/Lux/actions/runs/52643211098/job/162918682953",
         "id": "penumbra_apple_core_media_test.Clips/VideoToolboxDecodeTest.DecodesEverySampleOfTheClip/\"h264_high_bframes.mp4\"",
         "status": "passed"
       },
       {
-        "evidence": "https://github.com/LuisAhumadaMartens/Lux/actions/runs/52265309491/job/161628875448",
+        "evidence": "https://github.com/LuisAhumadaMartens/Lux/actions/runs/52643211098/job/162918682953",
         "id": "penumbra_apple_core_media_test.Clips/VideoToolboxDecodeTest.DecodesEverySampleOfTheClip/\"hevc_main_bframes.mp4\"",
         "status": "passed"
       },
       {
-        "evidence": "https://github.com/LuisAhumadaMartens/Lux/actions/runs/52265309491/job/161628875448",
+        "evidence": "https://github.com/LuisAhumadaMartens/Lux/actions/runs/52643211098/job/162918682953",
         "id": "penumbra_apple_core_media_test.CoreMediaAudioTest.AacSamplesDecodeThroughTheFormatDescription",
         "status": "passed"
       },
       {
-        "evidence": "https://github.com/LuisAhumadaMartens/Lux/actions/runs/52265309491/job/161628875448",
+        "evidence": "https://github.com/LuisAhumadaMartens/Lux/actions/runs/52643211098/job/162918682953",
+        "id": "penumbra_apple_core_media_test.CoreMediaAudioTest.Ac3SamplesDecodeThroughTheFormatDescription",
+        "status": "passed"
+      },
+      {
+        "evidence": "https://github.com/LuisAhumadaMartens/Lux/actions/runs/52643211098/job/162918682953",
+        "id": "penumbra_apple_core_media_test.CoreMediaAudioTest.Eac3SamplesDecodeThroughTheFormatDescription",
+        "status": "passed"
+      },
+      {
+        "evidence": "https://github.com/LuisAhumadaMartens/Lux/actions/runs/52643211098/job/162918682953",
         "id": "penumbra_apple_core_media_test.Versions/CoreMediaMp3Test.SamplesDecodeThroughTheFormatDescription/Mpeg1InQuickTime",
         "status": "passed"
       },
       {
-        "evidence": "https://github.com/LuisAhumadaMartens/Lux/actions/runs/52265309491/job/161628875448",
+        "evidence": "https://github.com/LuisAhumadaMartens/Lux/actions/runs/52643211098/job/162918682953",
         "id": "penumbra_apple_core_media_test.Versions/CoreMediaMp3Test.SamplesDecodeThroughTheFormatDescription/Mpeg25InQuickTime",
         "status": "passed"
       },
       {
-        "evidence": "https://github.com/LuisAhumadaMartens/Lux/actions/runs/52265309491/job/161628875448",
+        "evidence": "https://github.com/LuisAhumadaMartens/Lux/actions/runs/52643211098/job/162918682953",
         "id": "penumbra_apple_core_media_test.Versions/CoreMediaMp3Test.SamplesDecodeThroughTheFormatDescription/Mpeg2InMp4",
         "status": "passed"
       },
       {
-        "evidence": "https://github.com/LuisAhumadaMartens/Lux/actions/runs/52265309491/job/161628875448",
+        "evidence": "https://github.com/LuisAhumadaMartens/Lux/actions/runs/52643211098/job/162918682953",
         "id": "penumbra_apple_player_test.Codecs/SampleBufferPlayerSystemTest.PlaysTheClipToTheEndThroughTheRenderers/\"h264_high_bframes.mp4\"",
         "status": "passed"
       },
       {
-        "evidence": "https://github.com/LuisAhumadaMartens/Lux/actions/runs/52265309491/job/161628875448",
+        "evidence": "https://github.com/LuisAhumadaMartens/Lux/actions/runs/52643211098/job/162918682953",
         "id": "penumbra_apple_player_test.Codecs/SampleBufferPlayerSystemTest.PlaysTheClipToTheEndThroughTheRenderers/\"hevc_main10_bframes.mp4\"",
         "status": "passed"
       },
       {
-        "evidence": "https://github.com/LuisAhumadaMartens/Lux/actions/runs/52265309491/job/161628875448",
+        "evidence": "https://github.com/LuisAhumadaMartens/Lux/actions/runs/52643211098/job/162918682953",
         "id": "penumbra_apple_player_test.Codecs/SampleBufferPlayerSystemTest.PlaysTheClipToTheEndThroughTheRenderers/\"hevc_main_bframes.mp4\"",
         "status": "passed"
       }
     ],
-    "commit": "4e4f1944caa6c74eb64b2dce10cc5299c2f74aa2",
-    "created": "2026-12-28T10:11:42Z",
+    "commit": "819f91b1b61c994d08817864f366e4c47b8d542f",
+    "created": "2026-12-30T00:09:53Z",
     "environment": {
       "device": "iPhone SE (3rd generation)",
       "os": "26.5",
@@ -58,8 +68,8 @@
     "platform": "iOS, iPadOS, tvOS",
     "run": {
       "attempt": "1",
-      "id": "52265309491",
-      "url": "https://github.com/LuisAhumadaMartens/Lux/actions/runs/52265309491/attempts/1"
+      "id": "52643211098",
+      "url": "https://github.com/LuisAhumadaMartens/Lux/actions/runs/52643211098/attempts/1"
     },
     "schema": 1,
     "suite": "port",

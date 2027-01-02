@@ -24,6 +24,22 @@ const boxedDoubleBytesPerCall = 16;
 
 {
   const player = LuxPlayer.create(module);
+  try {
+    assert.equal(player.setAdTimeMapping({
+      contentTimeForStreamTime: (time) => time + 5,
+      streamTimeForContentTime: (time) => time - 5,
+      previousBreakForStreamTime: () => null
+    }), true);
+    assert.equal(player.contentTime, 5);
+    assert.equal(player.setAdTimeMapping(null), true);
+    assert.equal(player.contentTime, 0);
+  } finally {
+    player.dispose();
+  }
+}
+
+{
+  const player = LuxPlayer.create(module);
   const other = LuxPlayer.create(module);
   const key = "ui.double_tap_seek.devices";
   try {
@@ -388,10 +404,31 @@ assert.equal(LuxPlayer.instances.size, baseline);
 
 {
   const player = LuxPlayer.create(module);
+  player.setSetting("ui.theme.id", "cat.example.theme.nowhere");
+  player.setSetting("ui.theme.options", ["accent=amber"]);
+  const ui = LuxUi.create(player, { layout: "desktop", drawsThemeLayout: true, requestFrame: null });
+  ui.takeFrame();
+  assert.equal(ui.section("theme_palette").theme, "cat.lux.theme.dawn");
+  assert.equal(player.getThemeReport().applied, false);
+  ui.dispose();
+  player.dispose();
+}
+
+{
+  const player = LuxPlayer.create(module);
   const ui = LuxUi.create(player, { layout: "desktop", drawsThemeLayout: true, requestFrame: null });
   ui.takeFrame();
   assert.equal(ui.section("layout").active, true);
-  assert.equal(ui.section("layout").name, "two_row");
+  assert.equal(ui.section("layout").name, "two_rows");
+  player.setSetting("ui.time.mode", "remaining");
+  ui.takeFrame();
+  assert.equal(ui.section("progress").time_mode, "elapsed_total");
+  ui.dispatch("CYCLE_TIME_MODE");
+  ui.takeFrame();
+  assert.equal(ui.section("progress").time_mode, "elapsed_remaining");
+  player.setSetting("ui.theme.id", "cat.lux.theme.meridian");
+  ui.takeFrame();
+  assert.equal(ui.section("progress").time_mode, "split_remaining");
   ui.dispose();
   player.dispose();
 }
@@ -406,7 +443,7 @@ assert.equal(LuxPlayer.instances.size, baseline);
     assert.deepEqual(validateSection(name, ui.section(name)), [], name);
   }
   assert.equal(ui.section("layout").active, false);
-  assert.equal(ui.section("progress").rest, "buffered");
+  assert.equal(ui.section("progress").rest, "line");
   ui.reportContexts({ scheme: "light", contrast: "high", density: "phone", motion: "reduced", dynamicRange: "hdr" });
   assert.equal(ui.section("modes").phase, "idle");
   assert.equal(ui.section("modes").layout, "desktop");
@@ -545,11 +582,12 @@ assert.equal(LuxPlayer.instances.size, baseline);
   ui.takeFrame();
   const controlNames = () => ui.section("controls").items.map((control) => control.name);
   assert.ok(controlNames().includes("mute"));
+  assert.ok(!controlNames().includes("volume"));
   player.setSetting("ui.controls.hidden", ["mute"]);
   const changed = ui.takeFrame();
   assert.equal(changed.changed & (1 << luxUiSectionNames.indexOf("controls")), 1 << luxUiSectionNames.indexOf("controls"));
   assert.ok(!controlNames().includes("mute"));
-  assert.ok(controlNames().includes("volume"));
+  assert.ok(!controlNames().includes("volume"));
   assert.equal(ui.section("modes").layout, "tv");
   player.setSetting("ui.controls.hidden", []);
   ui.takeFrame();
@@ -584,11 +622,11 @@ assert.equal(LuxPlayer.instances.size, baseline);
   const ui = LuxUi.create(player, { layout: "desktop", drawsThemeLayout: true, requestFrame: null });
   ui.takeFrame();
   const { diagnostics: first, ...created } = player.getThemeReport();
-  assert.deepEqual(created, { operation: "selection", applied: true, id: "cat.lux.theme.classic" });
+  assert.deepEqual(created, { operation: "selection", applied: true, id: "cat.lux.theme.dawn" });
   assert.ok(first.every(({ severity }) => severity === "warning"));
-  player.setSetting("ui.theme.id", "cat.lux.theme.edge");
+  player.setSetting("ui.theme.id", "cat.lux.theme.laser");
   const { diagnostics: second, ...switched } = player.getThemeReport();
-  assert.deepEqual(switched, { operation: "selection", applied: true, id: "cat.lux.theme.edge" });
+  assert.deepEqual(switched, { operation: "selection", applied: true, id: "cat.lux.theme.laser" });
   assert.ok(second.every(({ severity }) => severity === "warning"));
   assert.notEqual(ui.takeFrame().changed, 0);
   player.setSetting("ui.theme.id", "cat.example.theme.nowhere");
@@ -596,7 +634,7 @@ assert.equal(LuxPlayer.instances.size, baseline);
   assert.equal(missing.applied, false);
   assert.equal(missing.id, "cat.example.theme.nowhere");
   assert.ok(missing.diagnostics.some(({ severity }) => severity === "error"));
-  player.setSetting("ui.theme.id", "cat.lux.theme.classic");
+  player.setSetting("ui.theme.id", "cat.lux.theme.daylight");
   assert.equal(player.getThemeReport().applied, true);
   ui.dispose();
   player.dispose();

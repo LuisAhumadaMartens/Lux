@@ -212,16 +212,16 @@ int RunCUiConsumer(lux_handle player) {
     return 19;
   }
   const int themed =
-      Contains(palette, palette_size, "\"theme\":\"cat.lux.theme.classic\"") &&
+      Contains(palette, palette_size, "\"theme\":\"cat.lux.theme.dawn\"") &&
       Contains(palette, palette_size, "\"palette\":\"display-p3\"");
   free(palette);
   if (!themed) {
     return 20;
   }
   static const char kThemeKey[] = "ui.theme.id";
-  static const char kEdge[] = "cat.lux.theme.edge";
-  if (lux_settings_set_app(player, kThemeKey, sizeof(kThemeKey) - 1, kEdge,
-                           sizeof(kEdge) - 1) != LUX_STATUS_OK ||
+  static const char kLaser[] = "cat.lux.theme.laser";
+  if (lux_settings_set_app(player, kThemeKey, sizeof(kThemeKey) - 1, kLaser,
+                           sizeof(kLaser) - 1) != LUX_STATUS_OK ||
       lux_ui_take_frame(ui, &frame) != LUX_STATUS_OK ||
       (frame.changed_sections & palette_bit) == 0 ||
       ReadSection(ui, LUX_UI_SECTION_THEME_PALETTE, &palette, &palette_size) !=
@@ -229,7 +229,7 @@ int RunCUiConsumer(lux_handle player) {
     return 22;
   }
   const int switched =
-      Contains(palette, palette_size, "\"theme\":\"cat.lux.theme.edge\"");
+      Contains(palette, palette_size, "\"theme\":\"cat.lux.theme.laser\"");
   free(palette);
   if (!switched) {
     return 23;

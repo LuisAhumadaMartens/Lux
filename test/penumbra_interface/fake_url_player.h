@@ -6,6 +6,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -26,6 +27,7 @@ struct FakeUrlFaults {
   bool presents_after_end = false;
   bool stale_ticket_after_seek = false;
   bool selects_without_feature = false;
+  bool lists_break_only_at_start = false;
 };
 
 struct FakeUrlMedia {
@@ -38,6 +40,7 @@ struct FakeUrlMedia {
   TimeDelta buffer_ahead = TimeDelta::FromSeconds(4);
   TimeDelta access_point_interval = TimeDelta::FromSeconds(2);
   std::optional<int64_t> zero_date_unix_micros;
+  std::vector<UrlInterstitial> interstitials;
 };
 
 class FakeUrlPlayer;
@@ -78,6 +81,7 @@ class FakeUrlPlayer final : public UrlPlayer {
   absl::Status Advance(absl::Duration elapsed);
   absl::Status ReportError(PortError error);
   absl::Status SetExternalPlaybackActive(bool active);
+  absl::Status SetReportedBufferedRanges(std::vector<TimeRange> ranges);
   void StallLoading(bool stalled) { stalled_ = stalled; }
   void FailNextSeek(absl::Status status) {
     seek_failures_.push_back(std::move(status));
@@ -123,6 +127,7 @@ class FakeUrlPlayer final : public UrlPlayer {
   absl::Status Present(absl::Duration elapsed);
   absl::Status Select(std::vector<UrlTrack>* tracks, std::string_view id,
                       bool feature, bool allow_none);
+  absl::Status AdvancePresentation(int64_t step);
   bool Buffer();
   [[nodiscard]] int64_t EndMicros() const;
   [[nodiscard]] SeekTicket EventTicket() const;
@@ -141,6 +146,9 @@ class FakeUrlPlayer final : public UrlPlayer {
   bool external_allowed_;
   bool external_active_ = false;
   std::optional<VideoCeiling> ceiling_;
+  std::set<std::string> played_interstitials_;
+  const UrlInterstitial* active_interstitial_ = nullptr;
+  MediaTime interstitial_time_ = MediaTime::Unknown();
   bool described_ = false;
   bool stalled_ = false;
   bool stopped_ = false;
@@ -149,6 +157,7 @@ class FakeUrlPlayer final : public UrlPlayer {
   bool position_known_ = false;
   int64_t buffered_start_micros_ = 0;
   int64_t buffered_end_micros_ = 0;
+  std::optional<std::vector<TimeRange>> reported_buffered_ranges_;
   std::vector<UrlTrack> audio_tracks_;
   std::vector<UrlTrack> text_tracks_;
   std::vector<OutputBounds> bounds_;

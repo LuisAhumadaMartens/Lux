@@ -8,6 +8,7 @@
 #include <iterator>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -276,13 +277,13 @@ TEST_F(AudioSinkTest, CountsUnderrunsAcrossTracks) {
   ASSERT_TRUE(sink_.Start(Stereo(), source_).ok());
   Track().underruns = 2;
   pacer_->Run();
-  EXPECT_EQ(sink_.Underruns(), 2);
+  EXPECT_EQ(sink_.GetUnderrunCount(), std::optional<uint64_t>(2));
   Track().route_changed = true;
   pacer_->Run();
   pacer_->Run();
   Track().underruns = 3;
   pacer_->Run();
-  EXPECT_EQ(sink_.Underruns(), 5);
+  EXPECT_EQ(sink_.GetUnderrunCount(), std::optional<uint64_t>(5));
 }
 
 TEST_F(AudioSinkTest, StopReleasesTheTrackAndEndsTheSink) {

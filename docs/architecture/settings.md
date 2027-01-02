@@ -6,6 +6,12 @@ modes. This page describes the generator that turns the schema into typed C++ an
 non-installed target, `umbra::settings`: its headers use Abseil `Status` and Lux task runners, so they follow the
 same internal-header rule as `umbra/base/internal_include`. A public settings surface belongs to the SDK work.
 
+## Settings ownership
+
+Use player settings for playback policies, feature availability, and host preferences. See the
+[ownership inventory](settings-ownership.md) for the distinction between player settings, theme presentation
+and choices declared by individual themes, including which presentation values still use the settings registry.
+
 ## Generator
 
 ```sh
@@ -111,6 +117,12 @@ store.Reset(Layer::kUser, kNetworkRetryMaxAttempts);
   Validation failure preserves the active theme. `ClearTheme` removes the layer and
   restores resolution through the remaining settings. A theme value leaves the snapshot's
   integrator, user, and source override indicator clear.
+- **Settings the theme owns** carry `theme_owned = true` in the schema
+  ([ADR-0106](../adr/0106-keep-player-policy-in-settings-and-presentation-in-the-theme.md)). While a theme is
+  attached, the integrator, user and source layers do not take part for such a key: the theme decides it, and a key
+  the theme leaves out keeps its port or compiled default. A write is still validated and kept, so it applies again
+  after `ClearTheme`. A player with no theme resolves these keys like any other. Only a themeable setting can be
+  owned by the theme.
 - **Validation.** A value that fails its type, range or allowed values, or a duration that is not a whole number of
   milliseconds, returns `InvalidArgument` (catalogue code `SettingsInvalid`, 8001) and leaves the store unchanged.
   Values are never clamped. The error detail context names `setting`, `setting_value`, `reason` and `allowed`.

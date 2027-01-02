@@ -1,3 +1,4 @@
+import { elementRect } from "./fullscreen_geometry.mjs";
 const fontFamilies = Object.freeze({
   monospace_serif: "\"Courier New\", Courier, monospace",
   proportional_serif: "Georgia, \"Times New Roman\", serif",
@@ -7,13 +8,16 @@ const fontFamilies = Object.freeze({
   cursive: "\"Apple Chancery\", \"Snell Roundhand\", cursive",
 });
 
-const edgeShadows = Object.freeze({
-  none: "none",
-  raised: "1px 1px 0 var(--lux-player-captions-window), -1px -1px 0 var(--lux-player-captions-text)",
-  depressed: "-1px -1px 0 var(--lux-player-captions-window), 1px 1px 0 var(--lux-player-captions-text)",
-  uniform: "0 0 3px var(--lux-player-captions-window), 0 0 3px var(--lux-player-captions-window), 0 0 3px var(--lux-player-captions-window)",
-  drop_shadow: "2px 2px 3px var(--lux-player-captions-window)",
-});
+function edgeShadows(edge, dark, light) {
+  switch (edge) {
+    case "none": return "none";
+    case "raised": return `1px 1px 0 ${dark}, -1px -1px 0 ${light}`;
+    case "depressed": return `-1px -1px 0 ${dark}, 1px 1px 0 ${light}`;
+    case "uniform": return Array(3).fill(`0 0 3px ${dark}`).join(", ");
+    case "drop_shadow": return `2px 2px 3px ${dark}`;
+    default: return "";
+  }
+}
 
 const maxAvoidanceSteps = 64;
 const regionScrollSeconds = 0.433;
@@ -65,9 +69,9 @@ function runColour(hex) {
   return colourText(hex.slice(0, 7), alpha);
 }
 
-function resolveRegionColour(preferenceColour, preferenceOpacity, authored) {
-  const rgb = preferenceColour ?? authored.slice(0, 7);
-  const alpha = preferenceOpacity ?? Number.parseInt(authored.slice(7, 9), 16) / 255;
+function resolveFrameColour(preferenceColour, preferenceOpacity, base) {
+  const rgb = preferenceColour ?? base.slice(0, 7);
+  const alpha = preferenceOpacity ?? Number.parseInt(base.slice(7, 9), 16) / 255;
   return colourText(rgb, alpha);
 }
 
@@ -80,6 +84,62 @@ function resolveColour(preferenceColour, preferenceOpacity, authorColour, token)
     return base;
   }
   return `color-mix(in srgb, ${base} ${preferenceOpacity * 100}%, transparent)`;
+}
+
+export function frameShadows(appearance) {
+  if (Array.isArray(appearance?.shadows) && appearance.shadows.length > 0) return appearance.shadows;
+  const shadow = appearance?.shadow;
+  return shadow == null ? [] : [{ ...shadow, blur: 0 }];
+}
+
+function paintEdge(css, preferences, appearance) {
+  const edge = preferences.edge_style ?? appearance?.edge_style;
+  const outline = edge == null ? appearance?.outline : null;
+  const shadowList = edge == null ? frameShadows(appearance) : [];
+  if (outline != null) {
+    css.setProperty("-webkit-text-stroke", `${2 * outline.width}em ${runColour(outline.colour)}`);
+    css.setProperty("paint-order", "stroke fill");
+  } else {
+    css.removeProperty("-webkit-text-stroke");
+    css.removeProperty("paint-order");
+  }
+  let shadows = "";
+  if (edge != null) {
+    const dark = appearance != null
+      ? colourText(appearance.background.colour, 1) : "var(--lux-player-captions-window)";
+    const light = appearance != null
+      ? colourText(appearance.text, 1) : "var(--lux-player-captions-text)";
+    shadows = edgeShadows(edge, dark, light);
+  } else if (shadowList.length > 0) {
+    shadows = shadowList.map(({ colour, x, y, blur }) => `${x}em ${y}em ${blur > 0 ? `${blur}em` : 0} ${runColour(colour)}`).join(", ");
+  }
+  if (shadows === "") css.removeProperty("text-shadow");
+  else css.setProperty("text-shadow", shadows);
+}
+
+function paintCueBackground(css, preferences, appearance, flow, boxColour) {
+  if (appearance == null) {
+    css.removeProperty("background-image");
+    css.removeProperty("border-radius");
+    if (preferences.window_color != null || preferences.window_opacity != null) {
+      css.setProperty("background-color", resolveColour(
+        preferences.window_color, preferences.window_opacity, "transparent", "--lux-player-captions-window"));
+    } else {
+      css.removeProperty("background-color");
+    }
+    return;
+  }
+  if (flow === null) {
+    css.setProperty("padding", `${appearance.background.padding}em`);
+  }
+  css.setProperty("border-radius", `${appearance.background.radius}em`);
+  css.setProperty("background-color", resolveFrameColour(
+    preferences.window_color, preferences.window_opacity, appearance.window));
+  if (boxColour !== null) {
+    css.setProperty("background-image", `linear-gradient(${boxColour}, ${boxColour})`);
+  } else {
+    css.removeProperty("background-image");
+  }
 }
 
 function splitLines(runs) {
@@ -113,6 +173,7 @@ function intersects(a, b) {
 
 const origin = Object.freeze({ x: 0, y: 0 });
 const avoidanceDuration = 135;
+const asideMotion = Object.freeze({ duration: 200, easing: "cubic-bezier(.2,.9,.25,1)", composite: "add" });
 const relaxDelay = 100;
 
 function clipped(rect, bounds) {
@@ -146,12 +207,38 @@ function clearOffset(home, area, obstacles, offset) {
     rect.y + rect.height <= area.height && !obstacles.some((other) => intersects(rect, other));
 }
 
-function nearestOffset(home, area, obstacles) {
+function coveredArea(rect, obstacles) {
+  return obstacles.reduce((sum, other) => {
+    const width = Math.min(rect.x + rect.width, other.x + other.width) - Math.max(rect.x, other.x);
+    const height = Math.min(rect.y + rect.height, other.y + other.height) - Math.max(rect.y, other.y);
+    return sum + Math.max(0, width) * Math.max(0, height);
+  }, 0);
+}
+
+function leastCoveringOffset(home, bottom, obstacles) {
+  const rows = [0, bottom];
+  for (const rect of obstacles) rows.push(rect.y - home.height, rect.y + rect.height);
+  let best = origin;
+  let covered = coveredArea(home, obstacles);
+  for (const row of rows) {
+    const y = Math.max(0, Math.min(bottom, row)) - home.y;
+    const area = coveredArea(translated(home, { x: 0, y }), obstacles);
+    const closer = Math.abs(y) - Math.abs(best.y);
+    if (area < covered || (area === covered && (closer < 0 || (closer === 0 && y < best.y)))) {
+      best = { x: 0, y };
+      covered = area;
+    }
+  }
+  return best;
+}
+
+function nearestOffset(home, area, obstacles, lane = { x: 0, width: area.width }) {
   if (!obstacles.some((other) => intersects(home, other))) return origin;
-  const right = area.width - home.width;
+  const left = lane.x;
+  const right = lane.x + lane.width - home.width;
   const bottom = area.height - home.height;
-  if (right < 0 || bottom < 0) return origin;
-  const columns = new Set([home.x, 0, right]);
+  if (right < left || bottom < 0) return origin;
+  const columns = new Set([home.x, left, right]);
   for (const rect of obstacles) {
     columns.add(rect.x - home.width).add(rect.x + rect.width);
   }
@@ -168,7 +255,7 @@ function nearestOffset(home, area, obstacles) {
     }
   };
   for (const x of columns) {
-    if (x < 0 || x > right) continue;
+    if (x < left || x > right) continue;
     let low = 0;
     for (const rect of byTop) {
       if (x <= rect.x - home.width || x >= rect.x + rect.width) continue;
@@ -179,7 +266,12 @@ function nearestOffset(home, area, obstacles) {
     }
     if (low <= bottom) consider(x, Math.max(low, Math.min(home.y, bottom)));
   }
-  return best;
+  return distance === Infinity ? leastCoveringOffset(home, bottom, obstacles) : best;
+}
+
+function middleOf(box) {
+  const { left, top, width, height } = box;
+  return { x: left + width / 2, y: top + height / 2 };
 }
 
 function displayedOffset(motion, now) {
@@ -275,6 +367,7 @@ export class CaptionLayer {
     this.container = container;
     this.document = options.document ?? container.ownerDocument;
     this.measure = options.measure ?? defaultMeasure;
+    this.rect = options.rect ?? elementRect;
     this.size = options.size ?? (() => ({
       width: container.clientWidth,
       height: container.clientHeight,
@@ -319,6 +412,7 @@ export class CaptionLayer {
     this.painted = null;
     this.paintedVersion = null;
     this.controlsTop = null;
+    this.aside = null;
     this.occupiedRects = options.occupiedRects ?? (() => []);
     this.reduceMotion = options.reduceMotion ??
       (() => this.document.defaultView?.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true);
@@ -405,6 +499,28 @@ export class CaptionLayer {
     this.updateAvoidance();
   }
 
+  setAside(aside) {
+    if (this.disposed || (this.aside?.left === aside?.left && this.aside?.right === aside?.right)) return;
+    this.aside = aside;
+    const moves = !this.reduceMotion() && this.painted?.avoid_controls === true;
+    const before = new Map();
+    for (const { node } of moves ? this.cues.values() : []) before.set(node, middleOf(this.rect(node)));
+    this.relayout();
+    for (const [node, from] of before) {
+      const to = middleOf(this.rect(node));
+      const x = from.x - to.x;
+      const y = from.y - to.y;
+      if (Math.abs(x) + Math.abs(y) > 1) node.animate?.([{ translate: `${x}px ${y}px` }, { translate: "0px 0px" }], asideMotion);
+    }
+  }
+
+  laneBeside(cue, start, fullWidth) {
+    if (this.aside === null || !this.painted.avoid_controls || cue.placement !== "flow" ||
+        cue.region !== null || isVertical(cue)) return null;
+    const { left, right } = this.aside;
+    return { x: left - start, width: Math.max(0, fullWidth - left - right) };
+  }
+
   setControlsTop(top) {
     const resolved = typeof top === "number" && Number.isFinite(top) ? top : null;
     if (resolved === this.controlsTop) {
@@ -440,6 +556,7 @@ export class CaptionLayer {
     }
     this.painted = document;
     const preferences = document.preferences ?? emptyPreferences;
+    const appearance = document.style;
     const cues = preferences.enabled === false ? [] : document.cues;
     const inset = document.safe_area.inset_percent;
     for (const edge of ["top", "right", "bottom", "left"]) {
@@ -465,14 +582,14 @@ export class CaptionLayer {
     const next = new Map();
     for (const cue of cues) {
       const flow = cue.region === null ? null : flows.get(`${cue.track}:${cue.region}`) ?? null;
-      const signature = JSON.stringify([cue, preferences, flow]);
+      const signature = JSON.stringify([cue, preferences, appearance, flow]);
       const key = cueKey(cue);
       const existing = this.cues.get(key);
       if (existing !== undefined && existing.signature === signature) {
         next.set(key, existing);
         continue;
       }
-      next.set(key, this.buildCue(cue, preferences, signature, existing, lineNodes, flow));
+      next.set(key, this.buildCue(cue, preferences, appearance, signature, existing, lineNodes, flow));
     }
     for (const [id, entry] of this.cues) {
       if (!next.has(id)) {
@@ -509,7 +626,7 @@ export class CaptionLayer {
       style.setProperty("top", `${background.y}%`);
       style.setProperty("width", `${background.width}%`);
       style.setProperty("height", `${background.height}%`);
-      style.setProperty("background-color", resolveRegionColour(
+      style.setProperty("background-color", resolveFrameColour(
         preferences.window_color, preferences.window_opacity, background.colour));
       next.set(key, node);
     }
@@ -582,7 +699,7 @@ export class CaptionLayer {
       const rect = safe.width > 0 && safe.height > 0
         ? placeBitmap(bitmap, picture, safe, this.pixelDensity())
         : null;
-      node.style.setProperty("visibility", rect === null ? "hidden" : "visible");
+      node.style.setProperty("visibility", rect === null ? "hidden" : "inherit");
       if (rect === null) continue;
       node.style.setProperty("left", `${rect.x}px`);
       node.style.setProperty("top", `${rect.y}px`);
@@ -594,7 +711,7 @@ export class CaptionLayer {
     }
   }
 
-  buildCue(cue, preferences, signature, existing, lineNodes, flow) {
+  buildCue(cue, preferences, appearance, signature, existing, lineNodes, flow) {
     const node = existing?.node ?? this.document.createElement("div");
     const style = node.style;
     node.setAttribute("data-caption-cue", cue.id);
@@ -639,7 +756,7 @@ export class CaptionLayer {
         style.removeProperty("transition");
       }
     }
-    const scale = preferences.font_size_scale ?? 1;
+    const scale = preferences.font_size_scale ?? appearance?.font_size_scale ?? 1;
     style.setProperty(
       "font-size",
       scale === 1
@@ -647,33 +764,30 @@ export class CaptionLayer {
         : `calc(var(--lux-player-captions-font_size) * ${scale})`,
     );
     style.setProperty("line-height", "1.3");
-    if (preferences.font_family !== null && preferences.font_family !== undefined) {
-      if (preferences.font_family === "small_caps") {
-        style.setProperty("font-variant", "small-caps");
-        style.removeProperty("font-family");
-      } else if (preferences.font_family === "default") {
-        style.removeProperty("font-family");
-        style.removeProperty("font-variant");
-      } else {
-        style.setProperty("font-family", fontFamilies[preferences.font_family]);
-        style.removeProperty("font-variant");
-      }
+    const family = preferences.font_family ?? appearance?.font_family;
+    if (family === "small_caps") {
+      style.setProperty("font-variant", "small-caps");
+      style.removeProperty("font-family");
+    } else if (Object.hasOwn(fontFamilies, family)) {
+      style.setProperty("font-family", fontFamilies[family]);
+      style.removeProperty("font-variant");
     } else {
       style.removeProperty("font-family");
       style.removeProperty("font-variant");
     }
-    if (preferences.window_color !== null && preferences.window_color !== undefined ||
-        preferences.window_opacity !== null && preferences.window_opacity !== undefined) {
-      style.setProperty("background-color", resolveColour(
-        preferences.window_color, preferences.window_opacity, "transparent", "--lux-player-captions-window"));
+    if (appearance != null) {
+      style.setProperty("color", resolveFrameColour(
+        preferences.text_color, preferences.text_opacity, appearance.text));
     } else {
-      style.removeProperty("background-color");
+      style.removeProperty("color");
     }
-    if (preferences.edge_style !== null && preferences.edge_style !== undefined) {
-      style.setProperty("text-shadow", edgeShadows[preferences.edge_style]);
-    } else {
-      style.removeProperty("text-shadow");
-    }
+    const runBackgrounds = appearance != null &&
+      (preferences.background_color == null || preferences.background_opacity == null) &&
+      cue.runs.some((run) => run.background != null && run.text !== "");
+    const background = appearance == null ? null : resolveFrameColour(
+      preferences.background_color, preferences.background_opacity, appearance.background.colour);
+    paintCueBackground(style, preferences, appearance, flow, runBackgrounds ? null : background);
+    paintEdge(style, preferences, appearance);
     const lines = [];
     const oldLines = existing?.lines ?? [];
     for (const old of oldLines) {
@@ -690,10 +804,11 @@ export class CaptionLayer {
       const pitch = basis > 0 && cue.line_height > 0 ? cue.line_height : 0;
       const mode = cue.writing_mode;
       const place = hasOutsideEmphasis(parts) ? Math.min(index, 1) : 0;
-      const signature = lineSignature([parts, preferences, cue.ruby, basis, pitch, mode, place]);
+      const signature = lineSignature([parts, preferences, appearance, runBackgrounds, cue.ruby, basis, pitch, mode, place]);
       let lineNode = reusable.get(signature)?.shift() ?? lineNodes.get(signature)?.shift();
       if (lineNode === undefined) {
-        lineNode = this.buildLine(parts, preferences, cue.ruby, basis, pitch, mode, place);
+        lineNode = this.buildLine(parts, preferences, appearance, runBackgrounds ? background : null,
+          cue.ruby, basis, pitch, mode, place);
       }
       node.appendChild(lineNode);
       lines.push({ signature, node: lineNode });
@@ -701,14 +816,14 @@ export class CaptionLayer {
     if (existing === undefined && cue.fade_in_us > 0 && typeof node.animate === "function") {
       node.animate([{ opacity: 0 }, { opacity: 1 }], { duration: cue.fade_in_us / 1000 });
     }
-    return { node, signature, lines, cue, flow };
+    return { node, signature, lines, cue, flow, beside: false };
   }
 
-  buildLine(parts, preferences, ruby, basis, pitch, writingMode = "horizontal", lineIndex = 0) {
+  buildLine(parts, preferences, appearance, runBackground, ruby, basis, pitch, writingMode, lineIndex) {
     const line = this.document.createElement("div");
     line.style.setProperty("display", "block");
+    const scale = preferences.font_size_scale ?? appearance?.font_size_scale ?? 1;
     if (pitch > 0) {
-      const scale = preferences.font_size_scale ?? 1;
       line.style.setProperty(
         "line-height",
         `calc(var(${frameHeightVariable}, 0px) * ${(pitch * scale) / basis})`,
@@ -717,7 +832,6 @@ export class CaptionLayer {
     if (parts.length === 0) {
       line.style.setProperty("min-height", pitch > 0 ? line.style.getPropertyValue("line-height") : "1.3em");
     }
-    const scale = preferences.font_size_scale ?? 1;
     for (const run of parts) {
       const span = this.document.createElement("span");
       span.textContent = run.text;
@@ -758,18 +872,27 @@ export class CaptionLayer {
             : `${run.font_size * scale}px`,
         );
       }
-      if (preferences.font_family === null || preferences.font_family === undefined) {
-        if (run.font_family !== null) {
-          style.setProperty("font-family", run.font_family);
+      if (preferences.font_family == null && run.font_family != null) {
+        style.setProperty("font-family", run.font_family);
+        style.setProperty("font-variant", "normal");
+      }
+      if (appearance == null) {
+        style.setProperty("color", resolveColour(
+          preferences.text_color, preferences.text_opacity,
+          run.colour == null ? null : runColour(run.colour), "--lux-player-captions-text"));
+        style.setProperty("background-color", resolveColour(
+          preferences.background_color, preferences.background_opacity,
+          run.background == null ? null : runColour(run.background), "--lux-player-captions-window"));
+      } else {
+        if (run.colour != null) {
+          style.setProperty("color", resolveFrameColour(
+            preferences.text_color, preferences.text_opacity, run.colour));
+        }
+        if (runBackground !== null) {
+          style.setProperty("background-color", run.background == null ? runBackground : resolveFrameColour(
+            preferences.background_color, preferences.background_opacity, run.background));
         }
       }
-      style.setProperty("color", resolveColour(
-        preferences.text_color, preferences.text_opacity,
-        run.colour === null ? null : runColour(run.colour), "--lux-player-captions-text"));
-      style.setProperty("background-color", resolveColour(
-        preferences.background_color, preferences.background_opacity,
-        run.background === null || run.background === undefined ? null : runColour(run.background),
-        "--lux-player-captions-window"));
       line.appendChild(span);
     }
     if (ruby !== null && ruby !== undefined) {
@@ -806,6 +929,13 @@ export class CaptionLayer {
     const stacks = new Map();
     for (const entry of this.cues.values()) {
       const cue = entry.cue;
+      const beside = this.laneBeside(cue, fullWidth * inset, fullWidth);
+      const lane = beside ?? { x: 0, width: area.width };
+      if (beside !== null || entry.beside) {
+        const extent = cue.box.horizontal.extent ?? 100;
+        entry.node.style.setProperty("max-width", beside === null ? `${extent}%` : `${beside.width * extent / 100}px`);
+        entry.beside = beside !== null;
+      }
       const size = this.measure(entry.node);
       if (entry.flow !== null) {
         const item = {
@@ -823,14 +953,14 @@ export class CaptionLayer {
         continue;
       }
       const rect = {
-        x: this.axisStart(cue.box.horizontal, area.width, size.width, lineHeight),
+        x: lane.x + this.axisStart(cue.box.horizontal, lane.width, size.width, lineHeight),
         y: this.axisStart(cue.box.vertical, area.height, size.height, lineHeight),
         width: size.width,
         height: size.height,
       };
-      rect.x = Math.min(Math.max(rect.x, 0), Math.max(0, area.width - rect.width));
+      rect.x = Math.min(Math.max(rect.x, lane.x), lane.x + Math.max(0, lane.width - rect.width));
       rect.y = Math.min(Math.max(rect.y, 0), Math.max(0, area.height - rect.height));
-      const item = { entry, cue, rect, home: { x: rect.x, y: rect.y }, clip: null };
+      const item = { entry, cue, rect, home: { x: rect.x, y: rect.y }, clip: null, lane };
       if (cue.placement === "flow") {
         if (limit !== null && rect.y + rect.height > limit) {
           rect.y = Math.max(0, limit - rect.height);
@@ -860,7 +990,7 @@ export class CaptionLayer {
       const y = cue.placement === "flow" ? rect.y + delta : rect.y;
       entry.node.style.setProperty("left", `${rect.x}px`);
       entry.node.style.setProperty("top", `${y}px`);
-      entry.node.style.setProperty("visibility", "visible");
+      entry.node.style.setProperty("visibility", "inherit");
       if (item.clip === null) {
         entry.node.style.removeProperty("clip-path");
       } else {
@@ -880,6 +1010,7 @@ export class CaptionLayer {
         ? `flow:${cue.track}:${cue.writing_mode}:${JSON.stringify(cue.box.horizontal)}`
         : `cue:${cueKey(cue)}`;
       const group = groupFor(cue.region === null ? identity : `region:${key}`);
+      group.lane = item.lane;
       const painted = { ...rect, y };
       addBounds(group, item.clip === null ? painted : clipped(painted, { ...item.clip, y: item.clip.y + delta }));
       group.nodes.push(entry.node);
@@ -944,15 +1075,15 @@ export class CaptionLayer {
         if (!intersects(earlier.home, group.home)) blockers.push(translated(earlier.home, earlier.motion.target));
       }
       if (!this.painted.avoid_controls) group.motion = null;
-      const target = this.painted.avoid_controls ? nearestOffset(group.home, area, blockers) : origin;
+      const target = this.painted.avoid_controls ? nearestOffset(group.home, area, blockers, group.lane) : origin;
       const offset = updateMotion(group, target, area, blockers, now, instant);
       placed.push(group);
       const motion = group.motion;
       this.moving ||= offset.x !== motion.target.x || offset.y !== motion.target.y ||
         (motion.relaxingSince !== null && now - motion.relaxingSince < relaxDelay);
-      const { home } = group;
+      const { home, lane = { x: 0, width: area.width } } = group;
       const x = offset.x === 0 ? 0 :
-        Math.max(-home.x, Math.min(offset.x, Math.max(0, area.width - home.width) - home.x));
+        Math.max(lane.x - home.x, Math.min(offset.x, lane.x + Math.max(0, lane.width - home.width) - home.x));
       const y = offset.y === 0 ? 0 :
         Math.max(-home.y, Math.min(offset.y, Math.max(0, area.height - home.height) - home.y));
       const value = x === 0 && y === 0 ? "" : `${x}px ${y}px`;

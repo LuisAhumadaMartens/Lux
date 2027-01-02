@@ -447,7 +447,8 @@ The port's answer comes after the request, so the machine works with two facts:
 
 | Behaviour | Issue |
 |-----------|-------|
-| `defaultPlaybackStartPosition` via `#t=`, `srcObject`, `<source>` children (the public API of #95 has `src`, the `MediaError` object, `preload` as a stored hint and `canPlayType()`) | sources, #127 |
+| `defaultPlaybackStartPosition` via `#t=`, `srcObject` (the public API of #95 has `src`, the `MediaError` object, `preload` as a stored hint and `canPlayType()`) | sources, #127 |
+| Ordered source candidates and `currentSrc` | [ADR-0108](../adr/0108-select-ordered-content-sources-within-one-load.md), #2840 |
 | `suspend` after metadata for `preload` `metadata` (the player prefetches instead, which HTML allows) | sources, #127 |
 | Recoverable and transient errors as telemetry | #50 |
 | Seekable ranges other than a source's known range | #91 |

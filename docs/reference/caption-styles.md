@@ -60,7 +60,7 @@ default. [Text styling](../architecture/text-styling.md) lists the preferences a
 | `name` | Yes | The name shown where a person picks a style, 1 to 64 characters |
 | `text` | No | `colour`: the colour of text that carries none of its own |
 | `outline` | No | `colour` and `width`: a line around every glyph. `width` is 0 to 0.25, and 0 draws none |
-| `shadow` | No | `colour`, `x` and `y`: a hard copy of every glyph behind it, moved right by `x` and down by `y`. Each offset is -0.5 to 0.5, and 0 for both draws none |
+| `shadow` | No | One shadow, or a list of one to three. Each has `colour`, `x` and `y`, and optionally `blur`: a copy of every glyph behind it, moved right by `x` and down by `y` and softened by `blur`. Each offset is -0.5 to 0.5 and `blur` is 0 to 1. A shadow with no offset and no blur draws none |
 | `background` | No | `colour`, and optionally `padding` and `radius`: the box behind the text of a cue. `padding` and `radius` are 0 to 1 |
 
 - A colour is sRGB, written `#rrggbb` or `#rrggbbaa`. The last two digits are the alpha, from `00` for transparent
@@ -69,6 +69,17 @@ default. [Text styling](../architecture/text-styling.md) lists the preferences a
 - A group the file leaves out says nothing: that part of the look comes from the device or from the bundled default.
   `outline` and `shadow` count as one part, the edge. A style with either decides the whole edge, so a style with only
   a shadow draws no outline.
+- `blur` is the blur radius of CSS `text-shadow`: the shadow fades out over that distance. A list draws its first
+  shadow on top, as CSS does, so a style can put a tight dark shadow over a wide soft one:
+
+  ```json
+  "shadow": [
+    { "colour": "#000000d9", "x": 0, "y": 0, "blur": 0.111 },
+    { "colour": "#000000bf", "x": 0, "y": 0.056, "blur": 0.222 },
+    { "colour": "#00000080", "x": 0, "y": 0.111, "blur": 0.667 }
+  ]
+  ```
+
 - A style has no font and no size. They come from the theme's density and from the viewer's settings.
 - A member this page does not list is refused.
 
@@ -96,15 +107,22 @@ A player checks a style when it is registered and refuses it on any error. It re
 
 A warning does not refuse a style.
 
-## The bundled default
+## The styles of the build
 
-Every build holds one style, `cat.lux.captions.default`, in
-[`captions/default.json`](../../captions/default.json). It is the look Lux had before caption styles: near-white
-text, no edge, and a rounded box of black at 72 per cent.
+Every build holds two styles.
+
+`cat.lux.captions.default`, in [`captions/default.json`](../../captions/default.json), is the look Lux had before
+caption styles. The bundled default pairs near-white text with a rounded black box at 72 per cent and uses no edge.
 
 Selecting it differs from selecting nothing. With an empty `text.caption_style.id`, the device's unrequired
 preferences fill the look before the default does. With `cat.lux.captions.default` attached, the default's text,
 edge and box come first.
+
+`cat.lux.captions.soft`, in [`captions/soft.json`](../../captions/soft.json), is the look of the official themes,
+which suggest it: white text with no box and three soft shadows, `0 0 2px` at 85 per cent, `0 1px 4px` at 75 per cent
+and `0 2px 12px` at 50 per cent black for 18 pixel text. A player without an official theme keeps the default box.
+
+The player reserves both identifiers for its built-in styles.
 
 ## Attaching a style
 
@@ -114,9 +132,24 @@ A player holds the bundled style and up to 64 registered ones. Registering an `i
 attaches nothing, and is attached at once when a style with that `id` is registered, so the order of the two steps
 does not matter.
 
+### A theme's suggestion
+
+A theme manifest may name a style with its `captionStyle` member:
+
+```json
+{ "captionStyle": "com.example.captions.cinema" }
+```
+
+The member is the theme layer of `text.caption_style.id`, as `fit` is of `ui.video.fit`, so the setting's usual order
+decides: a value the app or the viewer sets replaces the theme's suggestion, and an empty value there attaches no
+style at all. An identifier that is not a reverse-DNS name of three to eight lower-case labels refuses the theme with
+`theme.settings.value`. An identifier the player does not hold is accepted and attaches nothing, so a theme works
+without the style it names. See the [theme format](theme-format.md).
+
 Umbra resolves the attached style, the device's unrequired preferences and the bundled default into the `style`
 member of the [caption document](../architecture/ui-projection.md#the-document), which every renderer reads.
 
-The store, the setting and the `style` member exist today. The registration functions of the C ABI and the SDKs, and
-the renderers that draw from `style`, follow in the issues that ADR-0093 lists; until a renderer moves, it draws the
-bundled look from the theme's tokens as before.
+The store, the setting and the `style` member exist today. The desktop player draws from the resolved style
+([desktop captions](../architecture/desktop-ui.md#caption-styles)), and `lux-cli --caption-style <file>` registers one.
+The registration functions of the C ABI and the SDKs, and the other renderers that draw from `style`, follow in the
+issues that ADR-0093 lists; until a renderer moves, it draws the bundled look from the theme's tokens as before.

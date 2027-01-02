@@ -187,8 +187,13 @@ std::unique_ptr<Player> PlayerAccess::CreateWithPort(
   std::shared_ptr<abr::BandwidthEstimator> bandwidth =
       abr::CreateBandwidthEstimator();
   dependencies.bandwidth_estimate = [bandwidth] {
-    const auto bps = bandwidth->GetEstimate().bandwidth_bps;
-    return bps > 0 ? static_cast<std::uint64_t>(bps) : std::uint64_t{0};
+    const auto estimate = bandwidth->GetEstimate();
+    return internal::PlayerBandwidthEstimate{
+        .bits_per_second =
+            estimate.bandwidth_bps > 0
+                ? static_cast<std::uint64_t>(estimate.bandwidth_bps)
+                : std::uint64_t{0},
+        .measured = estimate.has_samples};
   };
   dependencies.resolve_source = WithLoadTimeouts(
       *idle_read,
@@ -200,7 +205,8 @@ std::unique_ptr<Player> PlayerAccess::CreateWithPort(
           port->GetCryptoProvider(),
           pipeline::CreateFallbackSlot(
               port,
-              std::static_pointer_cast<base::SequencedTaskRunner>(control)),
+              std::static_pointer_cast<base::SequencedTaskRunner>(control),
+              dependencies.capabilities),
           std::move(wall_clock)));
   dependencies.load_text_track = std::move(text_track_loader);
   return PlayerAccess::Create(std::move(options), std::move(control),

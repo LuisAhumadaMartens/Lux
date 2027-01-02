@@ -2,10 +2,11 @@ import contextlib
 import io
 import pathlib
 import shutil
-import stat
+import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 import hls_frame_comparison
 from evidence_playback import HarnessError
@@ -61,11 +62,6 @@ if mode != "silent":
 """
 
 
-def write_script(path, body):
-    path.write_text(f"#!{sys.executable}\n{body}", encoding="utf-8")
-    path.chmod(path.stat().st_mode | stat.S_IXUSR)
-
-
 def playlist(prefix, keys):
     lines = ["#EXTM3U", "#EXT-X-VERSION:3", "#EXT-X-TARGETDURATION:1", "#EXT-X-MEDIA-SEQUENCE:37"]
     for index in range(4):
@@ -93,7 +89,8 @@ class HlsFrameComparisonTest(unittest.TestCase):
         for key in ("a", "b"):
             (self.fixture / f"{NAME}-key-{key}.bin").write_bytes(key.encode() * 16)
         self.assets = self.directory / "assets.py"
-        write_script(self.assets, f"print({str(self.fixture / (NAME + '.m3u8'))!r})\n")
+        self.assets.write_text(f"print({str(self.fixture / (NAME + '.m3u8'))!r})\n",
+                               encoding="utf-8")
 
     def write_playlist(self, variant, keys):
         prefix = f"{NAME}-{variant}" if variant else NAME
@@ -103,11 +100,19 @@ class HlsFrameComparisonTest(unittest.TestCase):
                 f"{variant} segment {index}".encode())
 
     def compare(self, mode="match"):
-        player = self.directory / "lux-cli"
-        write_script(player, PLAYER.format(mode=mode))
+        player = self.directory / "player.py"
+        player.write_text(PLAYER.format(mode=mode), encoding="utf-8")
         output = io.StringIO()
         errors = io.StringIO()
-        with contextlib.redirect_stdout(output), contextlib.redirect_stderr(errors):
+        run = subprocess.run
+
+        def launch(command, **kwargs):
+            if command[0] == str(player):
+                command = [sys.executable, *command]
+            return run(command, **kwargs)
+
+        with (contextlib.redirect_stdout(output), contextlib.redirect_stderr(errors),
+              mock.patch.object(subprocess, "run", side_effect=launch)):
             status = hls_frame_comparison.main(str(self.assets), str(player))
         return status, output.getvalue(), errors.getvalue()
 

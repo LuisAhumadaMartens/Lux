@@ -249,6 +249,7 @@ public enum LuxUIEffect: Sendable, Equatable {
     case adClickThrough
     case adPause
     case adResume
+    case playNext
 }
 
 public struct LuxUIFrame: Sendable, Equatable {
@@ -448,6 +449,7 @@ public final class LuxUI {
         case LUX_UI_EFFECT_AD_CLICK_THROUGH: return .adClickThrough
         case LUX_UI_EFFECT_AD_PAUSE: return .adPause
         case LUX_UI_EFFECT_AD_RESUME: return .adResume
+        case LUX_UI_EFFECT_PLAY_NEXT: return .playNext
         default: return nil
         }
     }

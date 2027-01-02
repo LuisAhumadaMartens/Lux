@@ -46,6 +46,18 @@ android {
         targetSdk = providers.gradleProperty("lux.compileSdk").get().toInt()
         versionCode = 1
         versionName = providers.gradleProperty("lux.version").get()
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    flavorDimensions += "device"
+    productFlavors {
+        create("mobile") {
+            dimension = "device"
+        }
+        create("tv") {
+            dimension = "device"
+            applicationIdSuffix = ".tv"
+        }
     }
 
     buildTypes {
@@ -64,7 +76,12 @@ android {
 
     sourceSets.named("main") {
         assets.srcDir(generatedPresets.get().asFile)
+    }
+    sourceSets.named("tv") {
         res.srcDir(generatedBanner.get().asFile)
+    }
+    sourceSets.named("androidTest") {
+        assets.srcDir(rootDir.resolve("../../build/android-conformance-assets"))
     }
 
     packaging {
@@ -82,4 +99,8 @@ tasks.configureEach {
 dependencies {
     implementation(project(":compose"))
     implementation(libs.androidx.activity.compose)
+    androidTestImplementation(libs.androidx.test.core)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(libs.junit)
 }

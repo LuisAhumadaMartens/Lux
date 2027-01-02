@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -107,10 +108,15 @@ void CopyPlane(const VideoPlane& source, const PlaneSpec& spec,
   const auto rows = static_cast<size_t>(spec.height);
   const std::span<const uint8_t> input(source.data,
                                        ((rows - 1) * stride) + row_bytes);
+  if (stride == row_bytes) {
+    std::memcpy(destination.data(), input.data(), input.size());
+    return;
+  }
   for (size_t row = 0; row < rows; ++row) {
     const std::span<const uint8_t> line =
         input.subspan(row * stride, row_bytes);
-    std::ranges::copy(line, destination.subspan(row * row_bytes).begin());
+    std::memcpy(destination.subspan(row * row_bytes).data(), line.data(),
+                line.size());
   }
 }
 
@@ -379,11 +385,17 @@ absl::Status GpuPresenter::Initialize() {
                                        SDL_GPU_PRESENTMODE_VSYNC)) {
       return SdlError("SDL_SetGPUSwapchainParameters");
     }
-  } else if (absl::Status status =
-                 ResizeOffscreen(options_.offscreen_logical_size,
-                                 options_.offscreen_pixel_density);
-             !status.ok()) {
-    return status;
+  } else {
+    if (absl::Status status = ResizeOffscreen(options_.offscreen_logical_size,
+                                              options_.offscreen_pixel_density);
+        !status.ok()) {
+      return status;
+    }
+    const auto conversion =
+        PipelineFor(offscreen_format_, FullscreenPass::kConversion);
+    if (!conversion.ok()) {
+      return conversion.status();
+    }
   }
   RefreshDisplayState();
   return absl::OkStatus();
@@ -1588,11 +1600,10 @@ absl::StatusOr<PixelRect> GpuPresenter::RecordVideoPass(
     placement =
         PlaceVideoInTarget(shape.size, target.size, shape.sample_aspect_ratio,
                            request.bounds, request.fit);
-    placement.visible = IntersectPixelRects(
-        placement.visible, PixelRect{.x = 0,
-                                     .y = 0,
-                                     .width = target.size.width,
-                                     .height = target.size.height});
+    const auto vertical_offset = static_cast<int32_t>(std::lround(
+        picture_offset_.load(std::memory_order_relaxed) * pixel_density_));
+    placement = OffsetVideoPlacement(placement, vertical_offset, target.size,
+                                     request.bounds);
     const std::optional<ConversionParams> params =
         ComputeConversionParams(frame.format, frame.color, frame.size.width,
                                 frame.size.height, frame.rotation);

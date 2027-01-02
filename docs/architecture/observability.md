@@ -148,6 +148,7 @@ it.
 | `buffer` | `buffer_ahead_ms` | Counter | Playback state machine, when the buffered time ahead of the playhead changes |
 | `decode` | `frames_decoded` | Counter | Playback state machine, from the port snapshot |
 | `render` | `frames_dropped` | Counter | Playback state machine, from the port snapshot |
+| `audio` | `audio_underruns` | Counter | Playback state machine, from the port snapshot |
 | `text` | `glyph_rasterise` | Instant | Desktop UI glyph atlas, when a caption or interface glyph is missing from the atlas and is rasterised |
 
 Counters are recorded when their value changes, so a quiet counter does not fill the ring. Decode, decrypt,
@@ -205,6 +206,12 @@ a startup or buffering stall. Rendition switches count only updates that change 
 renderer-reported frame drops, and live latency is the latest live-edge-to-playhead distance. These Lux-
 specific metrics do not claim CTA-2066 status.
 
+Audio underruns are an unstable debug statistic. A port whose audio sink can count them answers
+`AudioSink::GetUnderrunCount`, and the statistic accumulates the increases that the state machine reads with each
+snapshot; a seek neither resets nor repeats them. The Android `AudioTrack` sink counts them from
+`AudioTrack.getUnderrunCount`, across the tracks it opens after a route change or an error. The other ports report
+nothing, so the statistic is absent there.
+
 The playback state machine produces `PlaybackStart`, `PlaybackStall`, `PlaybackFailed` and `PlaybackSessionEnded`
 from its state transitions, read against the tick clock of its configuration (a machine without a clock reports
 none of them). A session opens at the first play request after a load, whether from `play()` or from autoplay,
@@ -218,6 +225,42 @@ without a report, because seeking is not a buffering stall. `PlaybackFailed` is 
 with `during_startup` set while the session has not yet started, and a failure with no play request opens a
 session of its own so that it counts. `PlaybackSessionEnded` carries the time spent in Playing, which is the
 watched time of the stalled-time percentage.
+
+## Local playback history
+
+`PlayerAccess::EnablePlaybackHistory` starts or stops collection for an
+individual player on its control sequence. Collection starts off. Renderers can
+turn it on independently of `qoe.enabled`, trace categories and metrics sinks.
+Turning collection off or loading a source clears the window. The timer runs
+only while collection is active.
+
+The player samples once per second and keeps a rolling 60-second window. It reads
+contiguous buffer ahead from the sample store or the URL player's buffered
+ranges, including ranges that touch without a gap. The sample pipeline reports
+bandwidth once its adaptive bitrate estimator has measured a transfer. The
+estimator can retain its estimate across source changes.
+
+Sample coverage follows presentation timestamps on each track. Adjacent
+samples join across up to one microsecond of timestamp rounding. An ended
+track limits coverage at gaps before its final sample. The other tracks can
+continue once playback reaches that track's end.
+
+A read returns points in time order with their ages against the same monotonic
+clock. The player leaves unavailable values empty. This lets a renderer
+show unavailable values and gaps on a common time axis. Client-side linear ad
+playback on a separate pipeline leaves a gap in the content history. A fatal
+playback error stops new samples while the existing points age out.
+
+Each point also holds the bit rate of the chosen video rendition, the frames
+dropped since the point before, the delay behind a live broadcast and whether
+playback stalled in that second. While it collects, the player keeps a second
+statistics model that `qoe.enabled` does not reach, so the session totals are
+there when quality reporting is off. `PlayerAccess::ReadPlaybackReport` returns
+the points with those totals, a random session identifier for each load and the
+stream facts of the chosen video and audio. `lux_player_get_playback_report`
+serves the same report as JSON, after
+`lux_player_set_playback_report_enabled` has started it. Nothing leaves the
+device.
 
 ## Playback evidence
 

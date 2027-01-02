@@ -80,6 +80,7 @@ namespace {
 struct PlaybackConsumption {
   std::atomic<std::size_t> audio_bytes = 0;
   std::atomic<std::size_t> non_silent_samples = 0;
+  std::optional<std::uint64_t> underruns;
 };
 
 class CApiAudioSink final : public penumbra::AudioSink {
@@ -127,6 +128,10 @@ class CApiAudioSink final : public penumbra::AudioSink {
 
   absl::StatusOr<penumbra::TimeDelta> GetOutputLatency() const override {
     return penumbra::TimeDelta::Zero();
+  }
+
+  [[nodiscard]] std::optional<std::uint64_t> GetUnderrunCount() const override {
+    return consumption_->underruns;
   }
 
   absl::Status Stop() override {
@@ -862,6 +867,37 @@ TEST_F(CApiTextCueTest, StatisticsReportThePlaybackPathOfTheLoad) {
   EXPECT_EQ(statistics.playback_path, uint32_t{LUX_PLAYBACK_PATH_PIPELINE});
   EXPECT_EQ(statistics.playback_path_reason,
             uint32_t{LUX_PLAYBACK_PATH_REASON_DEFAULT});
+}
+
+TEST_F(CApiTextCueTest, PlaybackReportCopiesTheSessionAsJson) {
+  size_t size = 0;
+  EXPECT_EQ(lux_player_get_playback_report(0, nullptr, &size),
+            LUX_STATUS_INVALID_HANDLE);
+  EXPECT_EQ(lux_player_get_playback_report(handle_, nullptr, nullptr),
+            LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(lux_player_set_playback_report_enabled(handle_, 2),
+            LUX_STATUS_INVALID_ARGUMENT);
+  ASSERT_EQ(lux_player_set_playback_report_enabled(handle_, 1), LUX_STATUS_OK);
+  const std::string url = "https://example.test/a.mp4";
+  ASSERT_EQ(lux_player_set_source(handle_, url.data(), url.size()),
+            LUX_STATUS_OK);
+
+  ASSERT_EQ(lux_player_get_playback_report(handle_, nullptr, &size),
+            LUX_STATUS_BUFFER_TOO_SMALL);
+  std::string report(size, '\0');
+  ASSERT_EQ(lux_player_get_playback_report(handle_, report.data(), &size),
+            LUX_STATUS_OK);
+  EXPECT_NE(report.find("\"startup\":null"), std::string::npos) << report;
+  EXPECT_NE(report.find("\"stalls\":0"), std::string::npos) << report;
+  EXPECT_NE(report.find("\"points\":["), std::string::npos) << report;
+  EXPECT_EQ(report.find("\"session\":\"\""), std::string::npos) << report;
+
+  ASSERT_EQ(lux_player_set_playback_report_enabled(handle_, 0), LUX_STATUS_OK);
+  size = report.size();
+  ASSERT_EQ(lux_player_get_playback_report(handle_, report.data(), &size),
+            LUX_STATUS_OK);
+  report.resize(size);
+  EXPECT_NE(report.find("\"session\":\"\""), std::string::npos) << report;
 }
 
 TEST_F(CApiTextCueTest, LiveAttributesFollowALiveSource) {
@@ -1733,8 +1769,11 @@ TEST_F(CApiTextCueTest, AProviderTimeMappingAnswersContentTimeAndSnapsBack) {
   DrainEventTypes(handle_);
 
   ProviderMapping state;
+  uint8_t accepted = 0;
   const lux_ad_time_mapping mapping = ProviderMappingRecord(state);
-  ASSERT_EQ(lux_player_set_ad_time_mapping(handle_, &mapping), LUX_STATUS_OK);
+  ASSERT_EQ(lux_player_set_ad_time_mapping(handle_, &mapping, &accepted),
+            LUX_STATUS_OK);
+  EXPECT_EQ(accepted, 1);
   ASSERT_EQ(lux_player_set_current_time(handle_, 25.0), LUX_STATUS_OK);
   EXPECT_DOUBLE_EQ(ContentTime(handle_), 20.0);
   EXPECT_EQ(CurrentBreakId(handle_), "dai");
@@ -1758,14 +1797,18 @@ TEST_F(CApiTextCueTest, AProviderTimeMappingAnswersContentTimeAndSnapsBack) {
   EXPECT_EQ(CurrentBreakId(handle_), std::nullopt);
   EXPECT_EQ(state.releases, 0);
 
-  ASSERT_EQ(lux_player_set_ad_time_mapping(handle_, nullptr), LUX_STATUS_OK);
+  ASSERT_EQ(lux_player_set_ad_time_mapping(handle_, nullptr, &accepted),
+            LUX_STATUS_OK);
   EXPECT_EQ(state.releases, 1);
   EXPECT_DOUBLE_EQ(ContentTime(handle_), 25.0);
 
   ProviderMapping replaced;
   const lux_ad_time_mapping second = ProviderMappingRecord(replaced);
-  ASSERT_EQ(lux_player_set_ad_time_mapping(handle_, &second), LUX_STATUS_OK);
-  ASSERT_EQ(lux_player_set_ad_time_mapping(handle_, &mapping), LUX_STATUS_OK);
+  ASSERT_EQ(lux_player_set_ad_time_mapping(handle_, &second, &accepted),
+            LUX_STATUS_OK);
+  ASSERT_EQ(lux_player_set_ad_time_mapping(handle_, &mapping, &accepted),
+            LUX_STATUS_OK);
+  EXPECT_EQ(accepted, 1);
   EXPECT_EQ(replaced.releases, 1);
   ASSERT_EQ(lux_player_destroy(handle_), LUX_STATUS_OK);
   handle_ = 0;
@@ -1793,11 +1836,15 @@ TEST_F(CApiTextCueTest, ARefusedMappingIsReleasedBeforeTheCallReturns) {
     ADD_FAILURE() << "The player consulted a refused mapping";
     return 1;
   };
-  EXPECT_EQ(lux_player_set_ad_time_mapping(handle_, &mapping), LUX_STATUS_OK);
+  EXPECT_EQ(lux_player_set_ad_time_mapping(handle_, &mapping, &accepted),
+            LUX_STATUS_OK);
+  EXPECT_EQ(accepted, 0);
   EXPECT_EQ(state.releases, 1);
   EXPECT_DOUBLE_EQ(ContentTime(handle_), 0.0);
   EXPECT_EQ(CurrentBreakId(handle_), "pre");
-  EXPECT_EQ(lux_player_set_ad_time_mapping(handle_, nullptr), LUX_STATUS_OK);
+  EXPECT_EQ(lux_player_set_ad_time_mapping(handle_, nullptr, &accepted),
+            LUX_STATUS_OK);
+  EXPECT_EQ(accepted, 1);
   EXPECT_EQ(CurrentBreakId(handle_), "pre");
   EXPECT_EQ(lux_player_destroy(handle_), LUX_STATUS_OK);
   handle_ = 0;
@@ -1807,29 +1854,36 @@ TEST_F(CApiTextCueTest, ARefusedMappingIsReleasedBeforeTheCallReturns) {
 TEST_F(CApiTextCueTest, AdTimeMappingRejectsInvalidRecordsAndThreads) {
   ProviderMapping state;
   lux_ad_time_mapping mapping = ProviderMappingRecord(state);
-  EXPECT_EQ(lux_player_set_ad_time_mapping(0, &mapping),
+  uint8_t accepted = 7;
+  EXPECT_EQ(lux_player_set_ad_time_mapping(handle_, &mapping, nullptr),
+            LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(lux_player_set_ad_time_mapping(0, &mapping, &accepted),
             LUX_STATUS_INVALID_HANDLE);
   mapping.struct_size = sizeof(lux_ad_time_mapping) - 1;
-  EXPECT_EQ(lux_player_set_ad_time_mapping(handle_, &mapping),
+  EXPECT_EQ(lux_player_set_ad_time_mapping(handle_, &mapping, &accepted),
             LUX_STATUS_INVALID_ARGUMENT);
   mapping = ProviderMappingRecord(state);
   mapping.previous_break_for_stream_time = nullptr;
-  EXPECT_EQ(lux_player_set_ad_time_mapping(handle_, &mapping),
+  EXPECT_EQ(lux_player_set_ad_time_mapping(handle_, &mapping, &accepted),
             LUX_STATUS_INVALID_ARGUMENT);
   mapping = ProviderMappingRecord(state);
   mapping.has_mapping = nullptr;
-  EXPECT_EQ(lux_player_set_ad_time_mapping(handle_, &mapping),
+  EXPECT_EQ(lux_player_set_ad_time_mapping(handle_, &mapping, &accepted),
             LUX_STATUS_INVALID_ARGUMENT);
   mapping = ProviderMappingRecord(state);
   lux_status status = LUX_STATUS_OK;
   std::thread([&] {
-    status = lux_player_set_ad_time_mapping(handle_, &mapping);
+    status = lux_player_set_ad_time_mapping(handle_, &mapping, &accepted);
   }).join();
   EXPECT_EQ(status, LUX_STATUS_WRONG_THREAD);
   EXPECT_EQ(state.releases, 0);
+  EXPECT_EQ(accepted, 7);
   mapping.release = nullptr;
-  ASSERT_EQ(lux_player_set_ad_time_mapping(handle_, &mapping), LUX_STATUS_OK);
-  ASSERT_EQ(lux_player_set_ad_time_mapping(handle_, nullptr), LUX_STATUS_OK);
+  ASSERT_EQ(lux_player_set_ad_time_mapping(handle_, &mapping, &accepted),
+            LUX_STATUS_OK);
+  EXPECT_EQ(accepted, 1);
+  ASSERT_EQ(lux_player_set_ad_time_mapping(handle_, nullptr, &accepted),
+            LUX_STATUS_OK);
   EXPECT_EQ(state.releases, 0);
 }
 
@@ -2543,6 +2597,37 @@ TEST_F(CApiTextCueTest, ARejectedDownloadRemovesTheUrlTrack) {
   EXPECT_EQ(lux_text_track_release(added), LUX_STATUS_OK);
 }
 
+TEST_F(CApiTextCueTest, RemovesAnAddedTrackAndKeepsItsHandleUntilRelease) {
+  const std::string url = "https://example.test/subtitles.srt";
+  lux_track_handle added = 0;
+  ASSERT_EQ(lux_player_add_text_track_from_url(
+                handle_, LUX_TEXT_TRACK_SUBTITLES, url.data(), url.size(),
+                "English", 7, "en", 2, &added),
+            LUX_STATUS_OK);
+  EXPECT_EQ(lux_player_remove_text_track(0, added), LUX_STATUS_INVALID_HANDLE);
+  EXPECT_EQ(lux_player_remove_text_track(handle_, 0),
+            LUX_STATUS_INVALID_HANDLE);
+  lux_status wrong_thread = LUX_STATUS_OK;
+  std::thread([&] {
+    wrong_thread = lux_player_remove_text_track(handle_, added);
+  }).join();
+  EXPECT_EQ(wrong_thread, LUX_STATUS_WRONG_THREAD);
+  ASSERT_EQ(lux_player_remove_text_track(handle_, added), LUX_STATUS_OK);
+  size_t count = 0;
+  ASSERT_EQ(lux_player_text_track_count(handle_, &count), LUX_STATUS_OK);
+  EXPECT_EQ(count, 1U);
+  text_done_(std::string("1\n00:00:01,000 --> 00:00:02,000\nHallo\n"));
+  ASSERT_EQ(lux_player_text_track_count(handle_, &count), LUX_STATUS_OK);
+  EXPECT_EQ(count, 1U);
+  uint32_t kind = 99;
+  EXPECT_EQ(lux_text_track_get_kind(added, &kind), LUX_STATUS_OK);
+  EXPECT_EQ(lux_player_remove_text_track(handle_, added),
+            LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(lux_text_track_release(added), LUX_STATUS_OK);
+  EXPECT_EQ(lux_player_remove_text_track(handle_, added),
+            LUX_STATUS_INVALID_HANDLE);
+}
+
 TEST_F(CApiTextCueTest, AddingAUrlTrackRejectsInvalidArguments) {
   const std::string url = "https://example.test/subtitles.vtt";
   lux_track_handle added = 77;
@@ -2651,7 +2736,12 @@ void DescribeTwoRenditions(umbra::pipeline::test::SourceControl& source) {
        .selected = false,
        .height = 720,
        .bitrate_bps = 5000000000,
-       .codec = "avc1.64001f"}};
+       .codec = "avc1.64001f",
+       .width = 1280,
+       .frame_rate = 30,
+       .codec_family = umbra::player::VideoCodecFamily::kH264,
+       .dynamic_range = umbra::player::VideoDynamicRange::kSdr,
+       .playable = true}};
 }
 
 void OpenTwoRenditions(lux_handle player,
@@ -2908,11 +2998,25 @@ TEST_F(CApiTextCueTest, EnumeratesAudioAndVideoTracksWithTheirStrings) {
   EXPECT_EQ(video.label_size, 2U);
   EXPECT_EQ(video.language_size, 2U);
   EXPECT_EQ(video.codec_size, 11U);
+  EXPECT_EQ(video.width, 1280);
+  EXPECT_EQ(video.codec_family, uint32_t{LUX_VIDEO_CODEC_H264});
+  EXPECT_EQ(video.dynamic_range, uint32_t{LUX_VIDEO_RANGE_SDR});
+  EXPECT_EQ(video.playable, 1U);
   size = 0;
   ASSERT_EQ(lux_player_video_track_at(handle_, 0, &video, nullptr, &size),
             LUX_STATUS_BUFFER_TOO_SMALL);
   EXPECT_EQ(video.selected, 1U);
   EXPECT_EQ(video.label_size, 0U);
+
+  lux_video_track first_layout{};
+  first_layout.struct_size = offsetof(lux_video_track, width);
+  first_layout.width = 11;
+  size = 0;
+  ASSERT_EQ(
+      lux_player_video_track_at(handle_, 0, &first_layout, nullptr, &size),
+      LUX_STATUS_BUFFER_TOO_SMALL);
+  EXPECT_EQ(first_layout.selected, 1U);
+  EXPECT_EQ(first_layout.width, 11);
 }
 
 TEST_F(CApiTextCueTest, SelectsAudioAndVideoTracksAndClearsThePin) {
@@ -3007,7 +3111,7 @@ TEST_F(CApiTextCueTest, TrackEntryPointsRejectInvalidArgumentsAndThreads) {
             LUX_STATUS_INVALID_ARGUMENT);
   EXPECT_EQ(lux_player_video_track_at(handle_, 0, &video, nullptr, nullptr),
             LUX_STATUS_INVALID_ARGUMENT);
-  video.struct_size = sizeof(video) - 1;
+  video.struct_size = offsetof(lux_video_track, width) - 1;
   EXPECT_EQ(lux_player_video_track_at(handle_, 0, &video, nullptr, &size),
             LUX_STATUS_INVALID_ARGUMENT);
   EXPECT_EQ(lux_player_select_audio_track(0, "audio-es", 8, &result),
@@ -4001,6 +4105,7 @@ TEST(CApiConsumerTest, ReadsNonSilentPcmFromProgressiveFileAtEos) {
   const auto runner = environment.CreateSequencedTaskRunner(
       umbra::base::TaskPriority::kControl);
   const auto consumption = std::make_shared<PlaybackConsumption>();
+  consumption->underruns = 3;
   const DesktopAudioSinkFactoryReset reset_sink;
   penumbra::desktop::SetDefaultAudioSinkFactoryForTesting([consumption] {
     return absl::StatusOr<std::unique_ptr<penumbra::AudioSink>>(
@@ -4066,6 +4171,12 @@ TEST(CApiConsumerTest, ReadsNonSilentPcmFromProgressiveFileAtEos) {
     }
     std::this_thread::yield();
   }
+  lux_statistics statistics{};
+  statistics.struct_size = sizeof(statistics);
+  lux_status statistics_status = LUX_STATUS_INVALID_HANDLE;
+  run_on_sequence([&] {
+    statistics_status = lux_player_get_statistics(player, &statistics);
+  });
   int finish_status = 1;
   run_on_sequence([&] { finish_status = RunCPlaybackFinish(player); });
 
@@ -4079,6 +4190,11 @@ TEST(CApiConsumerTest, ReadsNonSilentPcmFromProgressiveFileAtEos) {
   EXPECT_GT(current_time, 0.0);
   EXPECT_GT(consumption->audio_bytes.load(), 0U);
   EXPECT_GT(consumption->non_silent_samples.load(), 0U);
+  EXPECT_EQ(statistics_status, LUX_STATUS_OK);
+  EXPECT_NE(
+      statistics.present_mask & (uint64_t{1} << LUX_STATISTIC_AUDIO_UNDERRUNS),
+      0U);
+  EXPECT_EQ(statistics.audio_underruns, 3U);
 }
 #endif
 

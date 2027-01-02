@@ -85,6 +85,23 @@ public enum LuxVideoTrackKind: UInt32 {
   case metadata = 8
 }
 
+public enum LuxVideoCodecFamily: UInt32 {
+  case unknown = 0
+  case h264 = 1
+  case hevc = 2
+  case av1 = 3
+  case vp9 = 4
+  case vp8 = 5
+  case theora = 6
+}
+
+public enum LuxVideoDynamicRange: UInt32 {
+  case sdr = 0
+  case pq = 1
+  case hlg = 2
+  case dolbyVision = 3
+}
+
 public enum LuxStyledCueFlag: UInt32 {
   case snapToLines = 1
   case lineAuto = 2
@@ -171,6 +188,7 @@ public enum LuxStatistic: UInt32 {
   case renditionCapReason = 14
   case playbackPath = 15
   case playbackPathReason = 16
+  case audioUnderruns = 17
 }
 
 public enum LuxRenditionCapReason: UInt32 {
@@ -308,6 +326,7 @@ public enum LuxUiEffect: UInt32 {
   case adClickThrough = 6
   case adPause = 7
   case adResume = 8
+  case playNext = 9
 }
 
 public enum LuxUiIntent: UInt32 {
@@ -357,6 +376,22 @@ public enum LuxUiIntent: UInt32 {
   case adClickThrough = 43
   case pointerTrackDistance = 44
   case cycleTimeMode = 45
+  case useInput = 46
+  case dismissNotice = 47
+  case playNext = 48
+  case cancelUpNext = 49
+  case reportUpNext = 50
+  case statisticsHoldBegin = 51
+  case statisticsHoldMove = 52
+  case statisticsHoldEnd = 53
+  case statisticsHoldCancel = 54
+  case statisticsShowCode = 55
+  case statisticsEnterCode = 56
+  case statisticsClose = 57
+  case reportAdVolume = 58
+  case toggleErrorDetails = 59
+  case pointerLeftPlayer = 60
+  case pointerEnteredPlayer = 61
 }
 
 public enum LuxEvent {

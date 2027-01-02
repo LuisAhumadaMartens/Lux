@@ -5,6 +5,7 @@ import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 plugins {
     alias(libs.plugins.android.library)
     alias(libs.plugins.dokka)
+    `maven-publish`
 }
 
 base.archivesName.set("lux-core")
@@ -133,6 +134,13 @@ android {
 
 kotlin {
     explicitApi()
+}
+
+afterEvaluate {
+    publishing.publications.register<MavenPublication>("release") {
+        artifactId = "lux-core"
+        from(components["release"])
+    }
 }
 
 val abiRuntime = configurations.create("abiRuntime") {

@@ -698,11 +698,13 @@ absl::Status MatroskaDemuxer::Announce() {
   std::vector<Track> built;
   size_t skipped = 0;
   std::string unsupported_codec;
+  bool left_out_video = false;
   for (const MkvTrack& raw : raw_tracks_) {
     LUX_ASSIGN_OR_RETURN(std::optional<MkvTrackConfig> config,
                          BuildPlayableTrack(raw, *base));
     if (!config.has_value()) {
       ++skipped;
+      left_out_video = left_out_video || IsMkvMovingPicture(raw);
       if (unsupported_codec.empty() && !raw.codec_id.empty()) {
         unsupported_codec = raw.codec_id;
       }
@@ -726,6 +728,7 @@ absl::Status MatroskaDemuxer::Announce() {
         unsupported_codec));
   }
   stats_.skipped_tracks += skipped;
+  left_out_video_ = left_out_video;
   scale_base_ = *base;
   tracks_ = std::move(built);
   announced_ = true;

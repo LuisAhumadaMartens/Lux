@@ -1,15 +1,43 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
+import { AD_DOTS_STYLE } from "./ad_dots.mjs";
+import { CENTRE_PLAY_STYLE } from "./centre_play.mjs";
+import { playerWidthMetrics } from "./generated/player_widths.mjs";
 import { GLASS_STYLE } from "./glass_surface.mjs";
+import { LIST_MENU_STYLE } from "./menu_list.mjs";
+import { MENU_MOTION_STYLE } from "./menu_motion.mjs";
+import { SHEET_MENU_STYLE } from "./menu_sheet.mjs";
+import { SETTINGS_MENU_STYLE } from "./settings_menu.mjs";
 
 const source = readFileSync(new URL("./lux_player_element.mjs", import.meta.url), "utf8");
-const style = source.match(/const STYLE = `([\s\S]*?)`;/)[1].replace("${GLASS_STYLE}", () => GLASS_STYLE);
+const style = source.match(/const STYLE = `([\s\S]*?)`;/)[1]
+  .replace("${GLASS_STYLE}", () => GLASS_STYLE).replace("${CENTRE_PLAY_STYLE}", () => CENTRE_PLAY_STYLE)
+  .replace("${AD_DOTS_STYLE}", () => AD_DOTS_STYLE);
 const icons = JSON.parse(readFileSync(new URL("./generated/icons/tokens.json", import.meta.url), "utf8"));
 
 function declarations(css) {
   return css.split("\n").filter((line) => /^\s+[a-z-]+:/.test(line));
 }
+
+test("settings clip and fade their scrolling content inside the menu surface", () => {
+  for (const css of [style, SETTINGS_MENU_STYLE, LIST_MENU_STYLE, SHEET_MENU_STYLE, MENU_MOTION_STYLE]) {
+    const rules = [...css.matchAll(/^([^{}\n]+) \{\n([^{}]*)\}/gm)];
+    const surfaces = rules.filter(([, selector]) =>
+      /\.menu(?:\[[^\]]+\]|:[\w-]+(?:\([^)]*\))?)*$/.test(selector));
+    for (const [rule] of surfaces) {
+      assert.doesNotMatch(rule, /\n +(?:overflow(?:-[xy])?|mask-image):/);
+    }
+    for (const [rule, selector] of rules) {
+      if (selector.endsWith(".menu-scroll")) assert.doesNotMatch(rule, /\n +border-radius:/);
+    }
+  }
+  assert.match(style, /\.menu-scroll \{[^}]+overflow: auto;/);
+  assert.match(style, /\.menu-scroll\[data-more\] \{\n  mask-image:/);
+  assert.match(SHEET_MENU_STYLE, /\.menu-scroll\[data-more\] \{\n  mask-image:/);
+  assert.match(LIST_MENU_STYLE, /ul\[data-more\] \{\n  mask-image:/);
+  assert.match(MENU_MOTION_STYLE, /\.menu\[data-turning\] > \.menu-scroll \{\n  --menu-scroll-side:/);
+});
 
 test("the stylesheet holds no literal colours", () => {
   for (const line of declarations(style)) {
@@ -32,11 +60,13 @@ test("the stylesheet holds no literal lengths outside the screen-reader clip and
 test("every colour and size reaches the stylesheet through a token", () => {
   const names = new Set([...style.matchAll(/var\((--lux-[a-z0-9_-]+)/g)].map((match) => match[1]));
   const tokens = readFileSync(new URL("../antumbra/generated/design-tokens.css", import.meta.url), "utf8");
+  const widthMetrics = new Set(Object.keys(playerWidthMetrics).map((metric) =>
+    `--lux-width-${metric.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}`));
   for (const name of names) {
     if (name === "--lux-icon" || name === "--lux-ad-controls-inset" || name === "--lux-ad-reserved" || name === "--lux-video-fill" || name === "--lux-volume-level") {
       continue;
     }
-    assert.ok(tokens.includes(`${name}:`), `${name} is not a generated token`);
+    assert.ok(tokens.includes(`${name}:`) || widthMetrics.has(name), `${name} is not a generated token or player width metric`);
   }
 });
 

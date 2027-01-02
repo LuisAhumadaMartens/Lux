@@ -63,12 +63,19 @@ class IconGoldenTest(unittest.TestCase):
         android = json.loads((ROOT / generate.ANDROID.parent / 'icon_tokens.json').read_text())
         apple = json.loads((ROOT / generate.APPLE.parent / 'icon_tokens.json').read_text())
         web_only = generate.load_web_only(ROOT)
-        self.assertEqual(len(web), sum(1 + len(icon.get('aliases', [])) for icon in icons) + len(web_only))
+        theme_glyphs = [icon for icon in generate.load_catalogue(ROOT) if 'svg' in icon]
+        self.assertEqual(len(web), sum(1 + len(icon.get('aliases', [])) for icon in icons)
+                         + len(web_only) + len(theme_glyphs))
         for icon in web_only:
             svg = ET.parse(ROOT / generate.WEB / (icon['name'] + '.svg')).getroot()
             self.assertEqual(svg[0].attrib['d'], icon['path'])
             self.assertEqual(web['icon.' + icon['name']], icon['name'] + '.svg')
-        self.assertNotIn('stats', [icon['name'] for icon in icons])
+        for icon in theme_glyphs:
+            name = icon['name']
+            svg = ET.parse(ROOT / generate.WEB / (name + '.svg')).getroot()
+            expected = {'d': icon['legacyPath']} if 'legacyPath' in icon else ET.fromstring(icon['svg']).attrib
+            self.assertEqual(svg[0].attrib, expected)
+            self.assertEqual(web['icon.' + name], name + '.svg')
         for icon in icons:
             name = icon['name']
             svg = ET.parse(ROOT / generate.WEB / (name + '.svg')).getroot()
@@ -81,6 +88,21 @@ class IconGoldenTest(unittest.TestCase):
                 self.assertEqual(web['icon.' + token], name + '.svg')
                 self.assertEqual(android['icon.' + token], 'icon_' + name)
                 self.assertEqual(apple['icon.' + token], 'icon_' + name)
+
+    def test_stroked_drawings_reach_both_players(self):
+        strokes = generate.load_strokes(ROOT)
+        module = (ROOT / generate.WEB / 'strokes.mjs').read_text()
+        header = (ROOT / generate.HEADERS / 'stroked_drawings.h').read_text()
+        for stroke in strokes:
+            for part in (stroke['arc'], stroke['tip']):
+                self.assertIn(f'"{part}"', module)
+                self.assertIn(f'<path d="{part}"', header)
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            (root / generate.SOURCE).parent.mkdir(parents=True)
+            (root / generate.SOURCE).write_text(json.dumps({'strokes': [{'name': 'ring', 'arc': 'M1 1"', 'tip': 'M1 1z'}]}))
+            with self.assertRaisesRegex(ValueError, 'invalid stroked drawing'):
+                generate.load_strokes(root)
 
     def test_android_resource_arrays_resolve_every_token(self):
         root = ROOT / generate.ANDROID
@@ -146,7 +168,7 @@ class IconGoldenTest(unittest.TestCase):
             )
 
     def test_golden_sheet(self):
-        self.assertEqual(hashlib.sha256((ROOT / generate.WEB / 'sheet.svg').read_bytes()).hexdigest(), '2c6a1dcbf470fd141b368ad7798827732a15c7a568e4d7e65fb02b78a3cb5b5d')
+        self.assertEqual(hashlib.sha256((ROOT / generate.WEB / 'sheet.svg').read_bytes()).hexdigest(), 'a0fc19e242280f3c34c3dcb59eb1bfed8a8fbb7b671d3a3ec0fcf8cf78d8d0ae')
 
     def test_visual_sheet(self):
         image = (ROOT / 'tools/icons/golden/icon_sheet.png').read_bytes()

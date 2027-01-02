@@ -2,6 +2,7 @@
 
 - **Status:** Accepted on merge
 - **Date:** 2026-12-25
+- **Amended:** 2026-12-29, a file whose video cannot be decoded at all fails instead of playing its sound (#2839)
 - **Deciders:** @LuisAhumadaMartens
 - **Definition issue:** #2238
 
@@ -63,7 +64,8 @@ load on every port that does not decode it yet.
   four-character code when it skips an audio or video track. The progressive source asks the port's
   `CapabilityProvider::QueryDecoding` about each audio and video stream and leaves out a stream the port refuses,
   with a warning naming the codec, as long as another stream can be decoded. When the port can decode none of
-  them, every stream is kept and the load fails with `LUX-4001` as before. The request is the one the player
+  them, every stream is kept and the load fails with `LUX-4001` as before. A file with video is the exception,
+  described below. The request is the one the player
   sends when it creates the track, a MIME type with the codec string in its `codecs` parameter included, so
   admission and initialisation cannot get different answers. The source decides once, when it opens: a later
   announcement of the same tracks neither revives a skipped track nor drops one that is playing, so the track
@@ -101,10 +103,28 @@ The desktop port decodes both with libavcodec: the `alac` decoder, and `pcm_u8`,
 `pcm_f32le` for the four canonical layouts, added to the reviewed component list. Neither is patent-encumbered, so
 the patent-free build keeps them.
 
+- **A file with video needs one video track that can be decoded.** When a file has video and the device can decode
+  none of it, the load fails with `LUX-4001` even if the sound could play. Maintainer decision, 2026-12-29: sound
+  over a black picture reads as a broken player and gives the viewer no reason, and an error lets the application
+  or the source list offer a version that plays. This covers tracks the port refuses and tracks a demuxer leaves
+  out because of their codec or protection, which each demuxer reports through `Demuxer::LeftOutVideo`. A file with
+  several video tracks plays the first one the port can decode. A file with only audio, and a file whose video
+  plays but whose audio does not, behave as before.
+- **A still picture is not video.** In MP4 and QuickTime a single JPEG, Motion JPEG (format A) or PNG sample is
+  treated as cover art. A video track named as a chapter track is also ignored. Cover art in the `covr` box is not
+  a track. Matroska stores cover art as an attachment, but muxers, FFmpeg included, also write it as a Motion JPEG
+  or PNG video track, and the track list alone does not tell such a picture from Motion JPEG video. Matroska and
+  WebM tracks in those two codecs therefore never count, so a file with Motion JPEG video and audio still plays
+  its sound. The desktop fallback demuxer applies the same two codecs, to a track of one frame in any container and
+  to every such track in Matroska, and leaves out FFmpeg's attached pictures. MPEG-TS and FLV have no cover
+  pictures.
+
 ## Consequences
 
 - PCM and ALAC in MP4 and QuickTime files play on desktop. The web, Apple and Android ports report both as
   unsupported until they add them, so such a file plays there without that audio track and with a warning.
+- A file with video in a codec the device lacks and audio it can play now fails to load, where it used to play
+  the sound.
 - A file with a supported picture and an audio codec the device lacks (AC-3 in a patent-free build, for example)
   now plays without sound, as browsers do, where it used to fail. The warning is the only signal: no event reaches
   the application yet.

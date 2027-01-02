@@ -1,8 +1,11 @@
 import argparse
+import collections
+import json
 import pathlib
 import re
 import sys
 
+from cpp_inventory import installed_headers, public_declarations
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools/web"))
@@ -15,9 +18,16 @@ PLAYER_HEADER = PLAYER_INCLUDE / "player.h"
 TEXT_TRACK_HEADER = PLAYER_INCLUDE / "text_track.h"
 EVENTS_HEADER = PLAYER_INCLUDE / "events.h"
 C_API_HEADER = ROOT / "umbra/c_api/include/umbra/c_api/c_api.h"
-JNI_DIRECTORY = ROOT / "antumbra/android/core/src/main/cpp"
-KOTLIN_API = ROOT / "antumbra/android/core/api/lux-core.api"
+ANDROID_DIRECTORY = ROOT / "antumbra/android"
+JNI_DIRECTORY = ANDROID_DIRECTORY / "core/src/main/cpp"
+KOTLIN_API = ANDROID_DIRECTORY / "core/api/lux-core.api"
 COVERAGE_REPORT = ROOT / "docs/api/kotlin/bindings-coverage.md"
+CPP_CLASSIFICATIONS = pathlib.Path(__file__).with_name("kotlin_cpp_classifications.json")
+
+KOTLIN_COMMENTS_AND_LITERALS = re.compile(
+    r'"""[\s\S]*?"""|"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'|//[^\n]*|/\*'
+)
+KOTLIN_BLOCK_COMMENT_DELIMITER = re.compile(r"/\*|\*/")
 
 PLAYER_BINDINGS = {
     "Create": (["LuxPlayer.<init>"], "Bound through lux_player_create."),
@@ -58,6 +68,7 @@ PLAYER_BINDINGS = {
     "text_tracks": (["LuxPlayer.textTracks"], "Bound as LuxTextTrack snapshots."),
     "AddTextTrack": (["LuxPlayer.addTextTrack"], "Bound."),
     "AddTextTrackFromUrl": (["LuxPlayer.addTextTrackFromUrl"], "Bound."),
+    "RemoveTextTrack": (["LuxPlayer.removeTextTrack"], "Bound."),
     "audio_tracks": (["LuxPlayer.audioTracks"], "Bound as LuxAudioTrack snapshots."),
     "video_tracks": (["LuxPlayer.videoTracks"], "Bound as LuxVideoTrack snapshots."),
     "SelectAudioTrack": (["LuxPlayer.selectAudioTrack"], "Bound."),
@@ -183,15 +194,21 @@ PUBLIC_TYPES = {
     "TraceRecord": (["LuxTraceRecord"], "Bound."),
     "TraceSink": (["LuxTraceSink"], "Bound; records are posted to the player's looper."),
     "UnstableDebugStatistics": (["LuxStatistics"], "Bound with the members the C ABI carries."),
+    "VideoCodecFamily": (["LuxVideoCodecFamily"], "Bound."),
+    "VideoDynamicRange": (["LuxVideoDynamicRange"], "Bound."),
     "VideoOutputResult": (["LuxPlayer.setVideoSurface"], "Bound as success or the LuxStatus of the thrown LuxException."),
     "VideoTrack": (["LuxVideoTrack"], "Bound."),
     "VideoTrackKind": (["LuxVideoTrackKind"], "Bound."),
 }
 
+CLASSIFICATION_STATUSES = {"Bound", "Follow-up", "Internal", "Proposed exclusion"}
+
 C_API_EXCLUSIONS = {
     "lux_player_poll_entry": "Superseded by lux_player_poll_entry_with_detail, which the bindings call.",
     "lux_player_poll_event": "Superseded by lux_player_poll_entry_with_detail, which the bindings call.",
     "lux_player_read_caption_bitmap": "Excluded until the Compose renderer draws bitmap cues.",
+    "lux_player_set_playback_report_enabled": "Excluded until the Compose renderer draws the statistics panel.",
+    "lux_player_get_playback_report": "Excluded until the Compose renderer draws the statistics panel.",
 }
 
 
@@ -245,6 +262,85 @@ def check_surfaces(kind, bindings, classes):
         raise RuntimeError(f"{kind} bindings name missing Kotlin API: " + ", ".join(missing))
 
 
+KOTLIN_PARAMETER = r"[a-zA-Z_]\w*(?:\s*:\s*[a-zA-Z_]\w*\??)?"
+KOTLIN_PARAMETERS = rf"{KOTLIN_PARAMETER}(?:\s*,\s*{KOTLIN_PARAMETER})*"
+KOTLIN_RECEIVER_TOKENS = re.compile(
+    rf"\bfun\s+[a-zA-Z_]\w*\s*\(\s*(?P<function_parameters>{KOTLIN_PARAMETERS})\s*,?\s*\)"
+    r"(?:\s*:\s*[a-zA-Z_]\w*\??)?\s*\{"
+    rf"|(?P<scope>\{{)(?:\s*(?P<parameters>{KOTLIN_PARAMETERS})\s*,?\s*->)?"
+    r"|(?P<end>\})"
+    r"|\b(?:val|var)\s+(?P<local>[a-zA-Z_]\w*)(?:\s*:\s*(?P<type>[a-zA-Z_]\w*))?"
+    r"|(?<![.\w])(?P<receiver>[a-zA-Z_]\w*)\s*\??\.\s*(?P<member>[a-zA-Z_]\w*)\b"
+    r"(?P<write>\s*=(?!=))?"
+    r"|\b(?P<constructor>LuxPlayer)\s*(?=\()"
+)
+
+
+def references_in_source(code):
+    scopes = [{}]
+    for token in KOTLIN_RECEIVER_TOKENS.finditer(code):
+        if token["scope"] or token["function_parameters"]:
+            scope = {}
+            parameters = token["parameters"] or token["function_parameters"] or ""
+            for parameter in parameters.split(","):
+                name, _, owner = parameter.partition(":")
+                if name:
+                    scope[name.strip()] = owner.strip().removesuffix("?")
+            scopes.append(scope)
+        elif token["end"]:
+            scopes.pop()
+        elif token["local"]:
+            scopes[-1][token["local"]] = token["type"]
+        elif token["constructor"]:
+            yield f'{token["constructor"]}.<init>'
+        else:
+            for scope in reversed(scopes):
+                if token["receiver"] in scope:
+                    owner = scope[token["receiver"]]
+                    if owner:
+                        suffix = "=" if token["write"] else ""
+                        yield f'{owner}.{token["member"]}{suffix}'
+                    break
+
+
+def strip_comments_and_literals(code):
+    parts = []
+    position = 0
+    while token := KOTLIN_COMMENTS_AND_LITERALS.search(code, position):
+        parts.extend((code[position:token.start()], " "))
+        position = token.end()
+        if token[0] == "/*":
+            depth = 1
+            for delimiter in KOTLIN_BLOCK_COMMENT_DELIMITER.finditer(code, position):
+                depth += 1 if delimiter[0] == "/*" else -1
+                if depth == 0:
+                    position = delimiter.end()
+                    break
+            else:
+                position = len(code)
+    parts.append(code[position:])
+    return "".join(parts)
+
+
+def instrumented_references(directory):
+    references = set()
+    for source in directory.glob("*/src/androidTest/**/*.kt"):
+        code = strip_comments_and_literals(source.read_text(encoding="utf-8"))
+        references.update(references_in_source(code))
+    return references
+
+
+def check_instrumented_bindings(kind, bindings, references):
+    missing = []
+    for declaration, (surfaces, _) in sorted(bindings.items()):
+        if not surfaces:
+            continue
+        if references.isdisjoint(surfaces):
+            missing.append(f"{declaration} ({', '.join(surfaces)})")
+    if missing:
+        raise RuntimeError(f"{kind} bindings missing from instrumented Kotlin tests: " + ", ".join(missing))
+
+
 def jni_identifiers(directory):
     names = set()
     for source in sorted(directory.iterdir()):
@@ -254,8 +350,12 @@ def jni_identifiers(directory):
     return names
 
 
+def c_api_functions():
+    return set(re.findall(r"^\w[\w ]*?\b(lux_\w+)\(", C_API_HEADER.read_text(encoding="utf-8"), re.M))
+
+
 def check_c_api():
-    functions = set(re.findall(r"^\w[\w ]*?\b(lux_\w+)\(", C_API_HEADER.read_text(encoding="utf-8"), re.M))
+    functions = c_api_functions()
     called = jni_identifiers(JNI_DIRECTORY) & functions
     stale = sorted(set(C_API_EXCLUSIONS) - (functions - called))
     if stale:
@@ -264,6 +364,78 @@ def check_c_api():
     if unbound:
         raise RuntimeError("C ABI functions neither bound by JNI nor excluded: " + ", ".join(unbound))
     return len(called)
+
+
+def additional_declarations(events):
+    player_namespace = "umbra::player::"
+    tracked = collections.Counter(
+        [player_namespace + name for name in (*PUBLIC_TYPES, *events)]
+        + [player_namespace + "Player::" + name for name in PLAYER_BINDINGS]
+        + [player_namespace + "TextTrack::" + name for name in TEXT_TRACK_BINDINGS]
+    )
+    tracked[player_namespace + "Player::settings"] = 2
+    results = {}
+    for name, path in installed_headers(ROOT):
+        if name in results:
+            raise RuntimeError(f"Installed C++ header appears twice: {name}")
+        declarations = public_declarations(path)
+        if name.startswith("umbra/player/"):
+            declarations -= tracked
+        if name == "umbra/c_api/c_api.h":
+            declarations -= collections.Counter(c_api_functions())
+        results[name] = declarations
+    return results
+
+
+def kotlin_constant(symbol):
+    return re.sub(r"^(?:k(?=[A-Z])|LUX_ERROR_)", "", symbol).replace("_", "").lower()
+
+
+def check_generated_bindings(header, classification, classes):
+    owner = classification.get("kotlin")
+    if owner not in classes:
+        raise RuntimeError(f"{header}: bound declarations name a missing Kotlin class: {owner}")
+    members = {member.lower() for member in classes[owner]}
+    missing = sorted(
+        symbol
+        for names in classification["symbols"].values()
+        for symbol in names.split()
+        if symbol != owner and kotlin_constant(symbol) not in members
+    )
+    if missing:
+        raise RuntimeError(f"{header}: missing Kotlin members in {owner}: " + ", ".join(missing))
+
+
+def check_cpp_classifications(declarations, classes):
+    classifications = json.loads(CPP_CLASSIFICATIONS.read_text(encoding="utf-8"))
+    check_classified("installed C++ header", set(declarations), classifications)
+    rows = []
+    for header, symbols in sorted(declarations.items()):
+        recorded = collections.Counter()
+        for classification in classifications[header]:
+            if classification["status"] not in CLASSIFICATION_STATUSES:
+                raise RuntimeError(f"{header}: unknown classification status: {classification['status']}")
+            if classification["status"] == "Bound":
+                check_generated_bindings(header, classification, classes)
+            group = collections.Counter(
+                owner + name for owner, members in classification["symbols"].items()
+                for name in members.split()
+            )
+            overlap = sorted(recorded.keys() & group.keys())
+            if overlap:
+                raise RuntimeError(f"{header}: multiple classifications: " + ", ".join(overlap))
+            recorded.update(group)
+            rows.append((header, sum(group.values()), classification["status"], classification["reason"]))
+        if symbols != recorded:
+            details = []
+            for label, difference in (
+                ("unclassified declarations", symbols - recorded),
+                ("stale classifications", recorded - symbols),
+            ):
+                if difference:
+                    details.append(label + ": " + ", ".join(sorted(difference.elements())))
+            raise RuntimeError(f"{header}: " + "; ".join(details))
+    return rows
 
 
 def table(title, column, prefix, bindings):
@@ -288,11 +460,12 @@ def report():
     if unbound:
         raise RuntimeError("Events without a Kotlin class: " + ", ".join(unbound))
     called = check_c_api()
+    additional = check_cpp_classifications(additional_declarations(events), classes)
 
     lines = [
         "# Kotlin binding coverage",
         "",
-        "Generated by `tools/android/kotlin_coverage.py` from the installed C++ player headers, the C ABI header,",
+        "Generated by `tools/android/kotlin_coverage.py` from the installed headers,",
         "the JNI sources and the Kotlin binary-compatibility baseline.",
         "",
         "A bound surface is a public class or member listed in `antumbra/android/core/api/lux-core.api`.",
@@ -311,6 +484,18 @@ def report():
     lines.extend(table("Public types", "C++ type", "", PUBLIC_TYPES))
     lines.extend([
         "",
+        "## Other installed declarations",
+        "",
+        "`tools/android/kotlin_cpp_classifications.json` lists the names covered by each row.",
+        "Proposed exclusions await maintainer review.",
+        "",
+        "| Installed header | Declarations | Status | Reason |",
+        "|---|---:|---|---|",
+    ])
+    lines.extend(f"| `{header}` | {count} | {status} | {reason} |"
+                 for header, count, status, reason in additional)
+    lines.extend([
+        "",
         "## C ABI functions",
         "",
         f"The JNI sources call {called} C ABI functions. These are not called.",
@@ -323,15 +508,35 @@ def report():
     return "\n".join(lines)
 
 
+def check_report(result):
+    references = instrumented_references(ANDROID_DIRECTORY)
+    check_instrumented_bindings("Player", PLAYER_BINDINGS, references)
+    check_instrumented_bindings("TextTrack", TEXT_TRACK_BINDINGS, references)
+    if COVERAGE_REPORT.read_text(encoding="utf-8") != result:
+        raise SystemExit("Kotlin binding coverage report is stale; run tools/android/kotlin_coverage.py --output")
+
+
+def check_installed_headers(directory):
+    installed = sorted(path.relative_to(directory).as_posix() for path in directory.rglob("*") if not path.is_dir())
+    if not installed:
+        raise RuntimeError(f"No installed headers in {directory}")
+    missed = set(installed) - {name for name, _ in installed_headers(ROOT)}
+    if missed:
+        raise RuntimeError("CMake installed headers that the coverage scan did not find: " + ", ".join(sorted(missed)))
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--output", action="store_true")
+    parser.add_argument("--installed-headers", type=pathlib.Path)
     arguments = parser.parse_args()
+    if arguments.installed_headers:
+        check_installed_headers(arguments.installed_headers)
+        return
     result = report()
     if arguments.check:
-        if COVERAGE_REPORT.read_text(encoding="utf-8") != result:
-            raise SystemExit("Kotlin binding coverage report is stale; run tools/android/kotlin_coverage.py --output")
+        check_report(result)
     elif arguments.output:
         COVERAGE_REPORT.write_text(result, encoding="utf-8")
     else:

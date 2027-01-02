@@ -44,7 +44,28 @@ struct LuxCaptionMotion {
             }
             if low <= lastY { consider(x: x, y: min(max(home.minY, low), lastY)) }
         }
-        return best
+        return distance.isFinite ? best : leastCovering(home: home, safe: safe, obstacles: obstacles)
+    }
+
+    private static func leastCovering(home: CGRect, safe: CGRect, obstacles: [CGRect]) -> CGVector {
+        let bottom = safe.maxY - home.height
+        let left = min(max(home.minX, safe.minX), safe.maxX - home.width)
+        let top = min(max(home.minY, safe.minY), bottom)
+        func score(_ y: CGFloat) -> (CGFloat, CGFloat, CGFloat) {
+            let rect = CGRect(x: left, y: y, width: home.width, height: home.height)
+            let covered = obstacles.reduce(CGFloat.zero) { sum, obstacle in
+                let shared = rect.intersection(obstacle)
+                return shared.isNull ? sum : sum + shared.width * shared.height
+            }
+            return (covered, abs(y - top), y)
+        }
+        let rows = [safe.minY, bottom] + obstacles.flatMap { [$0.minY - home.height, $0.maxY] }
+        var best = score(top)
+        for row in rows {
+            let candidate = score(min(max(row, safe.minY), bottom))
+            if candidate < best { best = candidate }
+        }
+        return CGVector(dx: left - home.minX, dy: best.2 - home.minY)
     }
 
     private func sample(at time: TimeInterval) -> CGVector {

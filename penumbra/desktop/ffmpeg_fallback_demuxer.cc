@@ -214,9 +214,16 @@ absl::Status StatusOfAvError(int error, std::string_view what) {
   return absl::InternalError(message);
 }
 
-bool IsPlayableKind(const AVStream& stream) {
+bool IsStillPicture(const AVStream& stream, std::string_view container) {
+  const AVCodecID codec = stream.codecpar->codec_id;
+  return (codec == AV_CODEC_ID_MJPEG || codec == AV_CODEC_ID_PNG) &&
+         (stream.nb_frames == 1 || container.starts_with("matroska"));
+}
+
+bool IsPlayableKind(const AVStream& stream, std::string_view container) {
   const AVMediaType type = stream.codecpar->codec_type;
-  if ((stream.disposition & AV_DISPOSITION_ATTACHED_PIC) != 0) {
+  if ((stream.disposition & AV_DISPOSITION_ATTACHED_PIC) != 0 ||
+      IsStillPicture(stream, container)) {
     return false;
   }
   return type == AVMEDIA_TYPE_VIDEO || type == AVMEDIA_TYPE_AUDIO;
@@ -656,7 +663,7 @@ class Session final : public FallbackDemuxer {
     info.container = format_->iformat != nullptr ? format_->iformat->name : "";
     const std::span<AVStream*> streams(format_->streams, format_->nb_streams);
     for (AVStream* stream : streams) {
-      if (!IsPlayableKind(*stream)) {
+      if (!IsPlayableKind(*stream, info.container)) {
         stream->discard = AVDISCARD_ALL;
         continue;
       }

@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "absl/status/status.h"
+#include "absl/strings/str_cat.h"
 #include "gtest/gtest.h"
 #include "penumbra/interface/port_types.h"
 #include "player_fixture.h"
@@ -89,6 +90,29 @@ class CaptionFrameTest : public player::test::PlayerFixture {
   void SetUser(std::string_view key, std::string_view value) {
     Do([&] {
       ASSERT_TRUE(player::internal::SettingsAccess::SetUserFromString(
+                      player_->settings(), key, value)
+                      .ok())
+          << key;
+    });
+  }
+
+  void SuggestStyle(std::string_view id) {
+    const std::string theme = absl::StrCat(
+        R"({"ui.progress.rest":"line","ui.progress.wake":"hover",)",
+        R"("ui.progress.knob":"awake","ui.progress.segments":"none",)",
+        R"("ui.progress.preview":"time","ui.time.mode":"elapsed_total",)",
+        R"("ui.video.fill.mode":"solid","ui.video.fill.color":"#000000",)",
+        R"("text.caption_style.id":")", id, R"("})");
+    Do([&] {
+      ASSERT_TRUE(player::internal::SettingsAccess::ReplaceTheme(
+                      player_->settings(), theme)
+                      .ok());
+    });
+  }
+
+  void SetApp(std::string_view key, std::string_view value) {
+    Do([&] {
+      ASSERT_TRUE(player::internal::SettingsAccess::SetAppFromString(
                       player_->settings(), key, value)
                       .ok())
           << key;
@@ -255,7 +279,7 @@ TEST_F(CaptionFrameTest, UserPreferencesOverrideOnlyTheirOwnField) {
 
 constexpr std::string_view kBundledStyle =
     R"("style":{"id":null,"text":"#f8fafcff","edge_style":null,)"
-    R"("outline":null,"shadow":null,)"
+    R"("outline":null,"shadow":null,"shadows":[],)"
     R"("background":{"colour":"#000000b8","padding":0.667,"radius":0.333},)"
     R"("window":"#00000000","font_family":"default","font_size_scale":1})";
 
@@ -288,12 +312,68 @@ TEST_F(CaptionFrameTest, ARegisteredStyleIsAttachedThroughItsSetting) {
       R"("style":{"id":"com.example.captions.yellow","text":"#ffff00ff",)"
       R"("edge_style":null,"outline":{"colour":"#000000ff","width":0.06},)"
       R"("shadow":{"colour":"#00000080","x":0.08,"y":-0.08},)"
+      R"("shadows":[{"colour":"#00000080","x":0.08,"y":-0.08,"blur":0}],)"
       R"("background":{"colour":"#00000000","padding":0.25,"radius":0.333},)"
       R"("window":"#00000000","font_family":"default","font_size_scale":1})"))
       << Json();
   SetUser("text.caption_style.id", "");
   EXPECT_TRUE(Take().changed);
   EXPECT_TRUE(Contains(Json(), kBundledStyle)) << Json();
+}
+
+TEST_F(CaptionFrameTest, AThemeSuggestsAStyleWhenTheAppAndViewerSetNone) {
+  AddVtt("00:00.000 --> 00:05.000\nHello", 1.0);
+  Do([this] {
+    EXPECT_TRUE(projector_->CaptionStyles().Register(kYellowStyle).registered);
+  });
+  Take();
+  SuggestStyle("com.example.captions.yellow");
+  EXPECT_TRUE(Take().changed);
+  EXPECT_TRUE(Contains(Json(), R"("id":"com.example.captions.yellow")"))
+      << Json();
+}
+
+TEST_F(CaptionFrameTest, TheAppAndTheViewerReplaceTheThemesSuggestion) {
+  AddVtt("00:00.000 --> 00:05.000\nHello", 1.0);
+  Do([this] {
+    EXPECT_TRUE(projector_->CaptionStyles().Register(kYellowStyle).registered);
+  });
+  SuggestStyle("com.example.captions.yellow");
+  SetApp("text.caption_style.id", "cat.lux.captions.default");
+  Take();
+  EXPECT_TRUE(Contains(Json(), R"("id":"cat.lux.captions.default")")) << Json();
+  SetUser("text.caption_style.id", "com.example.captions.yellow");
+  Take();
+  EXPECT_TRUE(Contains(Json(), R"("id":"com.example.captions.yellow")"))
+      << Json();
+  SetUser("text.caption_style.id", "");
+  Take();
+  EXPECT_TRUE(Contains(Json(), kBundledStyle)) << Json();
+}
+
+TEST_F(CaptionFrameTest,
+       AThemeSuggestingAStyleThePlayerDoesNotHoldAttachesNone) {
+  AddVtt("00:00.000 --> 00:05.000\nHello", 1.0);
+  SuggestStyle("com.example.captions.missing");
+  Take();
+  EXPECT_TRUE(Contains(Json(), kBundledStyle)) << Json();
+}
+
+TEST_F(CaptionFrameTest,
+       TheSoftStyleOfTheOfficialThemesListsItsBlurredShadows) {
+  AddVtt("00:00.000 --> 00:05.000\nHello", 1.0);
+  SuggestStyle("cat.lux.captions.soft");
+  Take();
+  const std::string json = Json();
+  EXPECT_TRUE(Contains(
+      json, R"("style":{"id":"cat.lux.captions.soft","text":"#ffffffff",)"
+            R"("edge_style":null,"outline":null,)"
+            R"("shadow":{"colour":"#000000d9","x":0,"y":0},)"
+            R"("shadows":[{"colour":"#000000d9","x":0,"y":0,"blur":0.111},)"
+            R"({"colour":"#000000bf","x":0,"y":0.056,"blur":0.222},)"
+            R"({"colour":"#00000080","x":0,"y":0.111,"blur":0.667}],)"
+            R"("background":{"colour":"#00000000","padding":0,"radius":0},)"))
+      << json;
 }
 
 TEST_F(CaptionFrameTest, AStyleRegisteredAfterItsSettingIsAttachedAtOnce) {
@@ -358,7 +438,7 @@ TEST_F(CaptionFrameTest, DeviceDefaultsFillTheStyleAndRequiredValuesStayApart) {
   EXPECT_TRUE(Contains(
       json,
       R"("style":{"id":null,"text":"#aabbccff","edge_style":"drop_shadow",)"
-      R"("outline":null,"shadow":null,)"
+      R"("outline":null,"shadow":null,"shadows":[],)"
       R"("background":{"colour":"#000000b8","padding":0.667,"radius":0.333},)"
       R"("window":"#04050680","font_family":"casual","font_size_scale":1.25})"))
       << json;
@@ -738,6 +818,28 @@ TEST_F(CaptionFrameTest, GoldenWebVttStyledRuns) {
       1.0);
   Take();
   CheckGolden("webvtt_styled_runs");
+}
+
+TEST_F(CaptionFrameTest, GoldenImscWithAndWithoutAnAttachedStyle) {
+  auto track = AddTrack(TextTrackKind::kSubtitles);
+  ASSERT_TRUE(player::internal::LoadTextTrackPayload(
+      *track,
+      R"(<tt xmlns="http://www.w3.org/ns/ttml"
+             xmlns:tts="http://www.w3.org/ns/ttml#styling">
+           <body><div><p begin="0s" end="5s">Default
+             <span tts:color="#336699" tts:backgroundColor="#10203080">styled</span>
+           </p></div></body>
+         </tt>)",
+      "utf-8", false));
+  track->Update(1.0);
+  ASSERT_EQ(Take().cue_count, 1U);
+  CheckGolden("imsc_styled_runs");
+  Do([this] {
+    EXPECT_TRUE(projector_->CaptionStyles().Register(kYellowStyle).registered);
+  });
+  SetUser("text.caption_style.id", "com.example.captions.yellow");
+  ASSERT_TRUE(Take().changed);
+  CheckGolden("imsc_attached_style");
 }
 
 struct CeaFeed {

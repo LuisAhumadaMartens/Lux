@@ -33,6 +33,40 @@ TEST(ArgumentsTest, ParsesTheHeadlessDisplaySize) {
   EXPECT_EQ(result.options.display_size->height, 360);
 }
 
+TEST(ArgumentsTest, ParsesTheNextVideoAndItsTitle) {
+  const ParseResult result = ParseArguments(
+      {"--next", "two.mkv", "--next-title", "Part two", "one.mkv"});
+  EXPECT_EQ(result.error, "");
+  EXPECT_EQ(result.options.next_source, "two.mkv");
+  EXPECT_EQ(result.options.next_title, "Part two");
+  EXPECT_EQ(result.options.source, "one.mkv");
+}
+
+TEST(ArgumentsTest, TheNextVideoNeedsAWindow) {
+  EXPECT_EQ(
+      ParseArguments({"--headless", "--next", "two.mkv", "one.mkv"}).error,
+      "--next cannot be combined with --headless");
+  EXPECT_EQ(ParseArguments({"--next-title", "Part two", "one.mkv"}).error,
+            "--next-title requires --next");
+  EXPECT_FALSE(ParseArguments({"one.mkv", "--next"}).error.empty());
+}
+
+TEST(ArgumentsTest, ParsesACaptionStyleFileForAWindow) {
+  const ParseResult result =
+      ParseArguments({"--caption-style", "cinema.json", "one.mkv"});
+  EXPECT_EQ(result.error, "");
+  EXPECT_EQ(result.options.caption_style_path, "cinema.json");
+  EXPECT_FALSE(
+      ParseArguments({"one.mkv"}).options.caption_style_path.has_value());
+  EXPECT_EQ(ParseArguments(
+                {"--headless", "--caption-style", "cinema.json", "one.mkv"})
+                .error,
+            "--caption-style cannot be combined with --headless");
+  EXPECT_EQ(ParseArguments({"--caption-style", "", "one.mkv"}).error,
+            "--caption-style requires a non-empty path");
+  EXPECT_FALSE(ParseArguments({"one.mkv", "--caption-style"}).error.empty());
+}
+
 TEST(ArgumentsTest, TheDisplaySizeIsUnsetByDefault) {
   const ParseResult result = ParseArguments({"--headless", "movie.mkv"});
   ASSERT_TRUE(result.error.empty());

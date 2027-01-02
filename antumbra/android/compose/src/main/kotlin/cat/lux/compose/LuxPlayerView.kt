@@ -90,7 +90,9 @@ internal fun PlayerViewContent(
         } else {
             val layout = remember(state) { LuxCaptionLayoutState() }
             val modes = state.modes.value
-            if (!modes.pictureInPicture.suspended && modes.presentation != LuxUiPresentation.PictureInPicture) {
+            val pictureInPicture = modes.pictureInPicture
+            val suspended = pictureInPicture.suspended || modes.presentation == LuxUiPresentation.PictureInPicture
+            if (!suspended || pictureInPicture.captionsMirrored) {
                 captions(layout)
             }
             LuxPlayerChrome(state, layout, Modifier.fillMaxSize(), tokens, title)

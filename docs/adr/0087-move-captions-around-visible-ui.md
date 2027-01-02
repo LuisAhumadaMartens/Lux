@@ -36,13 +36,19 @@ text and decorations. A caption therefore never rests in a gap between the contr
 different widths take the same place above it. A transparent container that only positions unrelated items, such as
 the ad band or an app's overlay, contributes each visible item separately.
 
+A theme can set the height at which captions rest above its bottom controls. The view then adds a strip of that height
+along the lower edge to the obstacles, and a lower strip while the controls are hidden. The bottom controls count with
+what they draw instead of with their targets, because the theme's height already leaves the distance it wants. A caption
+still moves above anything taller than the strip. An ad break has no strip.
+
 First lay out the caption as usual, including authored placement and user preferences. Take its painted rectangle
 as its home. Keep lines in a region and rows of a caption window together. If the home intersects an obstacle,
 find the smallest translation inside the safe area that clears all obstacles. Touching edges are clear. Candidate
 coordinates are the home, safe edges and the near and far edges of each obstacle offset by the cue's extent.
 Minimise squared distance, then choose the highest candidate, then the leftmost. If no translation can clear the
-UI, keep the caption inside the safe area and preserve its content. A home that intersects nothing stays where the
-layout put it. Disabling avoidance restores normal layout.
+UI, keep the caption inside the safe area, preserve its content and move it up or down to where it covers the
+least UI. A home that intersects nothing stays where the layout put it. Disabling avoidance restores normal
+layout.
 
 Reserve the homes of groups that already clear the UI first. Preserve intentional overlaps between authored
 groups. For groups that were apart, include each settled target when placing the next group.
@@ -78,8 +84,10 @@ Renderers can measure native text and UI at their actual size. The numeric layou
 a display or a media clock. New painted UI must participate in the occupied rectangle snapshot. System-owned
 picture-in-picture continues to use its native caption presentation.
 
-Four renderers implement the same placement and timing in their own language. Each keeps the same numeric cases in
-its tests, and a change to this contract changes all four. A caption beside a sparse region, such as a single
+Four renderers implement the same placement and timing in their own language. All four run the placement cases in
+`test/umbra/text/caption_placement_cases.json`, and each keeps the same timing cases in its tests. A change to this
+contract changes all four. Swift and Kotlin get the cases as generated source: after changing the file, run
+`python3 tools/captions/placement_cases.py`. A caption beside a sparse region, such as a single
 centred play button, still keeps its place, because the region occupies only the bounds of what it shows.
 
 ## References

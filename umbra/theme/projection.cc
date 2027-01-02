@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <array>
-#include <charconv>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -18,6 +17,7 @@
 #include "absl/strings/escaping.h"
 #include "json_access.h"
 #include "umbra/base/json.h"
+#include "umbra/base/number_format.h"
 #include "umbra/theme/animation.h"
 #include "umbra/theme/colour.h"
 #include "umbra/theme/feed.h"
@@ -43,14 +43,11 @@ base::JsonValue Text(std::string_view text) {
 base::JsonValue Flag(bool flag) { return base::JsonValue{.value = flag}; }
 
 base::JsonValue Number(double number) {
-  std::array<char, 40> buffer{};
   const double scaled = number * kNumberScale;
   const double rounded = std::isfinite(scaled)
                              ? (std::round(scaled) / kNumberScale) + 0.0
                              : number;
-  const auto encoded =
-      std::to_chars(buffer.data(), std::to_address(buffer.end()), rounded);
-  const std::string_view literal(buffer.data(), encoded.ptr);
+  const std::string literal = base::FormatShortest(rounded);
   return base::JsonValue{
       .value =
           base::JsonNumber::FromLiteral(literal).value_or(base::JsonNumber())};
@@ -341,36 +338,66 @@ base::JsonValue TrackValue(const ResolvedTrack& track, Palette palette) {
             .Add("easing", EasingValue(keyframe.easing))
             .Build());
   }
-  return ObjectBuilder()
-      .Add("target", Text(track.target))
+  ObjectBuilder body;
+  body.Add("target", Text(track.target))
       .Add("property", Text(PropertyName(track.property)))
       .Add("origin", NumberArray(track.origin))
       .Add("stop", Integer(track.stop))
       .Add("stagger_ms", Integer(track.stagger_ms))
-      .Add("keyframes", Array(std::move(keyframes)))
-      .Build();
+      .Add("keyframes", Array(std::move(keyframes)));
+  if (track.bottom_height.has_value()) {
+    body.Add(
+        "bottom_height",
+        ObjectBuilder()
+            .Add("desktop_scale", Number(track.bottom_height->desktop_scale))
+            .Add("extra_px", Number(track.bottom_height->extra_px))
+            .Build());
+  }
+  return body.Build();
+}
+
+base::JsonValue AnimationValue(const ResolvedAnimation& animation,
+                               Palette palette) {
+  base::JsonValue::Array tracks;
+  for (const ResolvedTrack& track : animation.tracks) {
+    tracks.push_back(TrackValue(track, palette));
+  }
+  ObjectBuilder body;
+  body.Add("loop", Flag(animation.is_loop))
+      .Add("alternate", Flag(animation.alternate))
+      .Add("duration_ms", Integer(animation.duration_ms))
+      .Add("delay_ms", Integer(animation.delay_ms))
+      .Add("tracks", Array(std::move(tracks)));
+  if (animation.tv != nullptr) {
+    body.Add("tv", AnimationValue(*animation.tv, palette));
+  }
+  return body.Build();
 }
 
 base::JsonValue AnimationsBody(const ResolvedTheme& theme) {
   base::JsonValue::Object animations;
   for (const auto& [slot, animation] : theme.animations) {
-    base::JsonValue::Array tracks;
-    for (const ResolvedTrack& track : animation.tracks) {
-      tracks.push_back(TrackValue(track, theme.palette));
-    }
     animations.push_back(base::JsonMember{
-        .key = slot,
-        .value = ObjectBuilder()
-                     .Add("loop", Flag(animation.is_loop))
-                     .Add("alternate", Flag(animation.alternate))
-                     .Add("duration_ms", Integer(animation.duration_ms))
-                     .Add("delay_ms", Integer(animation.delay_ms))
-                     .Add("tracks", Array(std::move(tracks)))
-                     .Build()});
+        .key = slot, .value = AnimationValue(animation, theme.palette)});
   }
-  return ObjectBuilder()
-      .Add("palette", Text(PaletteIdentifier(theme.palette)))
-      .Add("animations", base::JsonValue{.value = std::move(animations)})
+  ObjectBuilder body;
+  body.Add("palette", Text(PaletteIdentifier(theme.palette)));
+  if (!theme.settings_menu.empty()) {
+    body.Add("settings_menu", Text(theme.settings_menu));
+  }
+  if (!theme.statistics.surface.empty()) {
+    body.Add("statistics_surface", Text(theme.statistics.surface));
+  }
+  if (theme.statistics.in_settings) {
+    body.Add("statistics_in_settings", Flag(true));
+  }
+  if (theme.themed_reconnecting) {
+    body.Add("themed_reconnecting", Flag(true));
+  }
+  if (theme.detailed) {
+    body.Add("detailed", Flag(true));
+  }
+  return body.Add("animations", base::JsonValue{.value = std::move(animations)})
       .Add("slots", TextArray(theme.animated_slots))
       .Add("reduced_slots", TextArray(theme.reduced_animation_slots))
       .Build();

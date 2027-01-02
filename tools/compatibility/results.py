@@ -27,6 +27,21 @@ PROGRESSIVE_FEATURES = {
     "matroska": "Progressive WebM / MKV",
 }
 PROTOCOL_FEATURES = {"hls": "HLS (TS, fMP4/CMAF)", "dash": "DASH"}
+ANDROID_PLATFORM = "Android / Google TV"
+ANDROID_EMULATORS = {
+    "phone-api28": (28, "Phone emulator, API 28"),
+    "phone-api36": (36, "Phone emulator, API 36"),
+    "phone-16kb-api36": (36, "16 KiB phone emulator, API 36"),
+    "android-tv-api36": (36, "Android TV emulator, API 36"),
+    "google-tv-api36": (36, "Google TV emulator, API 36"),
+    "atd-api36": (36, "Automated Test Device emulator, API 36"),
+}
+ANDROID_STREAM_CASES = {
+    "cat.lux.core.LuxPlayerPlaybackTest.seekWhilePlayingReachesTheTargetAndThenTheEnd":
+        ("Progressive MP4 / fMP4", "H.264 MP4 seek and end of stream"),
+    "cat.lux.core.LuxPlayerPlaybackTest.playsAMuxedHlsMediaPlaylistIntoASurfaceToTheEnd":
+        ("HLS (TS, fMP4/CMAF)", "HLS fMP4 playback"),
+}
 APPLE_VIDEO_PLAYBACK = ("penumbra_apple_player_test.Codecs/SampleBufferPlayerSystemTest."
                         "PlaysTheClipToTheEndThroughTheRenderers/")
 APPLE_VIDEO_DECODE = ("penumbra_apple_core_media_test.Clips/VideoToolboxDecodeTest."
@@ -152,6 +167,32 @@ def from_junit(path, *, commit, created, run, platform, environment, versions, f
                         "run": run, "versions": versions, "platform": platform,
                         "environment": environment, "cases": cases})
     return results
+
+
+def from_android_report(report, *, commit, created, run, job_id, emulator):
+    if emulator not in ANDROID_EMULATORS or not POSITIVE.fullmatch(job_id):
+        raise ResultError("expected a known Android emulator and a positive job id")
+    if (not isinstance(report, dict) or type(report.get("schema")) is not int or report["schema"] != 1
+            or report.get("outcome") != "passed" or not isinstance(report.get("cases"), list)):
+        raise ResultError("expected a successful Android core instrumentation report with schema 1")
+    cases = []
+    seen = set()
+    for case in report["cases"]:
+        if (not isinstance(case, dict) or not isinstance(case.get("name"), str) or not case["name"]
+                or case.get("outcome") not in ("passed", "skipped") or case["name"] in seen):
+            raise ResultError("invalid or duplicate Android instrumentation case")
+        name = case["name"]
+        seen.add(name)
+        if name in ANDROID_STREAM_CASES:
+            cases.append({"id": name, "status": case["outcome"], "feature": ANDROID_STREAM_CASES[name][0],
+                          "evidence": f"{RUN_URL}/{run['id']}/job/{job_id}"})
+    if not cases:
+        raise ResultError("no recognised Android stream cases in the instrumentation report")
+    api, _ = ANDROID_EMULATORS[emulator]
+    return {"schema": SCHEMA, "suite": "stream", "commit": commit, "created": created, "run": run,
+            "versions": {}, "platform": ANDROID_PLATFORM,
+            "environment": {"device": emulator, "os": f"API {api}", "output_mode": "emulator"},
+            "cases": sorted(cases, key=lambda case: case["id"])}
 
 
 def from_web_report(report, created):

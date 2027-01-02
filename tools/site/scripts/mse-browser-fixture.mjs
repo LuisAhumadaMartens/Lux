@@ -232,6 +232,7 @@ export async function createFixtureServer({ addFiles } = {}) {
     if (!entry.opaque) {
       headers["access-control-expose-headers"] = "content-range, accept-ranges, content-length";
     }
+    Object.assign(headers, entry.headers);
     if (entry.ranges && range) {
       const first = Number(range[1]);
       const last = Math.min(range[2] === "" ? entry.body.length - 1 : Number(range[2]), entry.body.length - 1);

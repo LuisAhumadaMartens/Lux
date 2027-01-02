@@ -56,7 +56,7 @@
 namespace {
 
 static_assert(std::variant_size_v<umbra::ui::Intent> ==
-              LUX_UI_INTENT_CYCLE_TIME_MODE + 1);
+              LUX_UI_INTENT_POINTER_ENTERED_PLAYER + 1);
 static_assert(umbra::ui::kSections.size() == LUX_UI_VIEW_MODEL_SECTION_COUNT);
 
 struct TailSection {
@@ -131,6 +131,7 @@ struct UiContext {
   std::array<std::optional<std::string>, LUX_UI_VIEW_MODEL_SECTION_COUNT> json;
   std::array<std::optional<std::string>, kTailSections.size()> tail_json;
   ThemeState theme;
+  std::uint64_t clock_theme_generation = 1;
   uint32_t gamut = LUX_UI_GAMUT_SRGB;
   umbra::ui::Layout layout = umbra::ui::Layout::kDesktop;
   bool right_to_left = false;
@@ -357,6 +358,23 @@ std::optional<umbra::ui::Intent> Fractional(double value) {
   return T{.fraction = value};
 }
 
+constexpr std::uint32_t kPickSectionShift = 16;
+constexpr std::uint32_t kPickIndexMask = 0xFFFF;
+
+std::optional<umbra::ui::Intent> PickedItem(int32_t argument) {
+  if (argument < 0) {
+    return std::nullopt;
+  }
+  const auto packed = static_cast<std::uint32_t>(argument);
+  umbra::ui::MenuPick pick{.index = packed & kPickIndexMask,
+                           .presented_item = nullptr,
+                           .section = std::nullopt};
+  if (const std::uint32_t section = packed >> kPickSectionShift; section > 0) {
+    pick.section = section - 1;
+  }
+  return pick;
+}
+
 std::optional<umbra::ui::Intent> ToIntent(const lux_ui_intent& intent) {
   namespace ui = umbra::ui;
   switch (intent.kind) {
@@ -366,8 +384,14 @@ std::optional<umbra::ui::Intent> ToIntent(const lux_ui_intent& intent) {
       return ui::Play{};
     case LUX_UI_INTENT_PAUSE:
       return ui::Pause{};
-    case LUX_UI_INTENT_SEEK_STEPS:
-      return ui::SeekSteps{.steps = intent.argument};
+    case LUX_UI_INTENT_SEEK_STEPS: {
+      std::optional<bool> chrome_visible;
+      if (intent.value == 1.0 || intent.value == -1.0) {
+        chrome_visible = intent.value > 0.0;
+      }
+      return ui::SeekSteps{.steps = intent.argument,
+                           .chrome_visible = chrome_visible};
+    }
     case LUX_UI_INTENT_SEEK_TO_FRACTION:
       return Fractional<ui::SeekToFraction>(intent.value);
     case LUX_UI_INTENT_SCRUB_BEGIN:
@@ -401,6 +425,10 @@ std::optional<umbra::ui::Intent> ToIntent(const lux_ui_intent& intent) {
       return ui::PointerEntered{};
     case LUX_UI_INTENT_POINTER_LEFT:
       return ui::PointerLeft{};
+    case LUX_UI_INTENT_POINTER_LEFT_PLAYER:
+      return ui::PointerLeftPlayer{};
+    case LUX_UI_INTENT_POINTER_ENTERED_PLAYER:
+      return ui::PointerEnteredPlayer{};
     case LUX_UI_INTENT_POINTER_TRACK_DISTANCE:
       if (!std::isfinite(intent.value)) {
         return std::nullopt;
@@ -408,6 +436,52 @@ std::optional<umbra::ui::Intent> ToIntent(const lux_ui_intent& intent) {
       return ui::PointerTrackDistance{.distance_px = intent.value};
     case LUX_UI_INTENT_CYCLE_TIME_MODE:
       return ui::CycleTimeMode{};
+    case LUX_UI_INTENT_DISMISS_NOTICE:
+      return ui::DismissNotice{};
+    case LUX_UI_INTENT_TOGGLE_ERROR_DETAILS:
+      return ui::ToggleErrorDetails{};
+    case LUX_UI_INTENT_USE_INPUT:
+      if (intent.argument < 0 ||
+          intent.argument > static_cast<std::int32_t>(ui::InputKind::kRemote)) {
+        return std::nullopt;
+      }
+      return ui::UseInput{.kind = static_cast<ui::InputKind>(intent.argument)};
+    case LUX_UI_INTENT_PLAY_NEXT:
+      return ui::PlayNext{};
+    case LUX_UI_INTENT_CANCEL_UP_NEXT:
+      return ui::CancelUpNext{};
+    case LUX_UI_INTENT_REPORT_UP_NEXT:
+      return ui::ReportUpNext{.available = intent.value > 0};
+    case LUX_UI_INTENT_STATISTICS_HOLD_BEGIN:
+      if (intent.argument < 0 || intent.argument > 3) {
+        return std::nullopt;
+      }
+      return ui::BeginStatisticsHold{.touch = (intent.argument & 1) != 0,
+                                     .key = (intent.argument & 2) != 0};
+    case LUX_UI_INTENT_STATISTICS_HOLD_MOVE:
+      if (!std::isfinite(intent.value)) {
+        return std::nullopt;
+      }
+      return ui::MoveStatisticsHold{.distance_px = intent.value};
+    case LUX_UI_INTENT_STATISTICS_HOLD_END:
+      return ui::EndStatisticsHold{};
+    case LUX_UI_INTENT_STATISTICS_HOLD_CANCEL:
+      return ui::CancelStatisticsHold{};
+    case LUX_UI_INTENT_STATISTICS_SHOW_CODE:
+      return ui::ShowStatisticsCode{.touch = intent.value > 0};
+    case LUX_UI_INTENT_STATISTICS_ENTER_CODE: {
+      const std::optional<ui::Direction> direction =
+          ToDirection(intent.argument);
+      if (!direction) {
+        return std::nullopt;
+      }
+      return ui::EnterStatisticsCode{.direction = *direction,
+                                     .touch = intent.value > 0};
+    }
+    case LUX_UI_INTENT_STATISTICS_CLOSE:
+      return ui::CloseStatistics{};
+    case LUX_UI_INTENT_REPORT_AD_VOLUME:
+      return ui::ReportAdVolume{.fits = intent.value > 0};
     case LUX_UI_INTENT_NAVIGATE:
       return Directed<ui::Navigate>(intent.argument);
     case LUX_UI_INTENT_BACK:
@@ -436,10 +510,7 @@ std::optional<umbra::ui::Intent> ToIntent(const lux_ui_intent& intent) {
     case LUX_UI_INTENT_MENU_ACTIVATE:
       return ui::MenuActivate{};
     case LUX_UI_INTENT_MENU_PICK:
-      if (intent.argument < 0) {
-        return std::nullopt;
-      }
-      return ui::MenuPick{.index = static_cast<std::uint32_t>(intent.argument)};
+      return PickedItem(intent.argument);
     case LUX_UI_INTENT_SKIP_AD:
       return ui::SkipAd{};
     case LUX_UI_INTENT_ACTIVATE_CUSTOM:
@@ -473,6 +544,8 @@ constexpr uint32_t kAdFlags =
     LUX_UI_AD_FLAG_SKIPPABLE | LUX_UI_AD_FLAG_PROVIDER_RENDERS_UI |
     LUX_UI_AD_FLAG_PROVIDER_OWNS_SKIP | LUX_UI_AD_FLAG_CLICK_THROUGH;
 constexpr double kMaximumAdSeconds = 1e9;
+constexpr std::size_t kMinimumAdEventSize =
+    offsetof(lux_ui_ad_event, duration_seconds);
 
 std::optional<umbra::ads::AdProviderEvent::Type> ToAdEventType(uint32_t type) {
   using Type = umbra::ads::AdProviderEvent::Type;
@@ -529,6 +602,8 @@ EffectView Describe(const umbra::ui::SequencedEffect& sequenced) {
     view.text = choice->item_id;
   } else if (std::holds_alternative<ui::SkipAdRequested>(sequenced.effect)) {
     view.effect.kind = LUX_UI_EFFECT_SKIP_AD;
+  } else if (std::holds_alternative<ui::PlayNextRequested>(sequenced.effect)) {
+    view.effect.kind = LUX_UI_EFFECT_PLAY_NEXT;
   } else if (std::holds_alternative<ui::AdClickThroughRequested>(
                  sequenced.effect)) {
     view.effect.kind = LUX_UI_EFFECT_AD_CLICK_THROUGH;
@@ -630,6 +705,14 @@ std::string ThemeReport(std::string_view operation,
   return text.ok() ? *std::move(text) : std::string("{}");
 }
 
+bool IsUnknownTheme(const std::vector<umbra::theme::Diagnostic>& problems) {
+  return std::ranges::any_of(
+      problems, [](const umbra::theme::Diagnostic& problem) {
+        return problem.rule == "theme.registry.unknown" ||
+               problem.rule == "theme.library.unknown";
+      });
+}
+
 std::string_view LayoutClass(umbra::ui::Layout layout) {
   switch (layout) {
     case umbra::ui::Layout::kDesktop:
@@ -728,6 +811,32 @@ std::uint16_t SlotBits(const umbra::base::JsonValue* names) {
   return bits;
 }
 
+std::uint16_t TvSlotBits(const umbra::base::JsonValue* animations) {
+  const auto* slots =
+      animations == nullptr
+          ? nullptr
+          : std::get_if<umbra::base::JsonValue::Object>(&animations->value);
+  std::uint16_t bits = 0;
+  if (slots == nullptr) {
+    return bits;
+  }
+  for (const auto& entry : *slots) {
+    const auto slot = umbra::ui::AnimationSlotNamed(entry.key);
+    if (slot.has_value() && entry.value.Find("tv") != nullptr) {
+      bits |= umbra::ui::AnimationSlotBit(*slot);
+    }
+  }
+  return bits;
+}
+
+umbra::ui::FlatMenu FlatMenuOf(const std::string* style) {
+  if (style != nullptr && *style == "sheet") {
+    return umbra::ui::FlatMenu::kSheet;
+  }
+  return style != nullptr && *style == "drawer" ? umbra::ui::FlatMenu::kDrawer
+                                                : umbra::ui::FlatMenu::kNone;
+}
+
 umbra::ui::UiConfig ThemedConfig(const UiContext& context,
                                  umbra::ui::UiConfig config) {
   config.theme_layout = context.theme_layout;
@@ -737,6 +846,8 @@ umbra::ui::UiConfig ThemedConfig(const UiContext& context,
   if (context.theme.feed == nullptr) {
     return config;
   }
+  umbra::player_ui::ApplyThemeClock(config, context.theme.feed->Settings(),
+                                    context.clock_theme_generation);
   const absl::StatusOr<umbra::base::JsonValue> animations =
       umbra::base::ParseJson(
           context.theme.published.at(static_cast<std::size_t>(
@@ -746,6 +857,19 @@ umbra::ui::UiConfig ThemedConfig(const UiContext& context,
     config.animated_slots = SlotBits(animations->Find("slots"));
     config.reduced_animation_slots =
         SlotBits(animations->Find("reduced_slots"));
+    config.tv_animation_slots = TvSlotBits(animations->Find("animations"));
+    const umbra::base::JsonValue* menu = animations->Find("settings_menu");
+    config.themed_menu = menu != nullptr;
+    const std::string* style = menu == nullptr || !context.draws_theme_layout
+                                   ? nullptr
+                                   : std::get_if<std::string>(&menu->value);
+    config.list_menu = style != nullptr && *style == "list";
+    config.panel_menu = style != nullptr && *style == "panel";
+    config.detailed_menu = animations->Find("detailed") != nullptr;
+    config.flat_menu = FlatMenuOf(style);
+    config.statistics_in_menu =
+        context.draws_theme_layout &&
+        animations->Find("statistics_in_settings") != nullptr;
   }
   return config;
 }
@@ -906,6 +1030,7 @@ lux_status AttachFeed(UiContext* context,
     return LUX_STATUS_UNSUPPORTED;
   }
   context->theme.feed = std::move(feed);
+  ++context->clock_theme_generation;
   context->theme_layout = std::move(layout);
   context->applied = contexts;
   PublishTheme(context->theme);
@@ -965,6 +1090,13 @@ void FollowThemeSettings(UiContext* context) {
       SelectTheme(context, std::move(request), selected.id, diagnostics);
   context->themes->report =
       ThemeReport("selection", std::nullopt, applied, selected, diagnostics);
+}
+
+bool PlayerHasUi(lux_handle player) {
+  const std::scoped_lock lock(GetRegistry().mutex);
+  return std::ranges::any_of(GetRegistry().slots, [player](const UiSlot& slot) {
+    return slot.ui != nullptr && slot.ui->player == player;
+  });
 }
 
 }
@@ -1027,13 +1159,8 @@ lux_status lux_ui_create(lux_handle player, const lux_ui_config* config,
   if (!layout) {
     return LUX_STATUS_INVALID_ARGUMENT;
   }
-  {
-    const std::scoped_lock lock(GetRegistry().mutex);
-    for (const UiSlot& slot : GetRegistry().slots) {
-      if (slot.ui != nullptr && slot.ui->player == player) {
-        return LUX_STATUS_INVALID_ARGUMENT;
-      }
-    }
+  if (umbra::c_api::internal::PlayerHasUi(player)) {
+    return LUX_STATUS_INVALID_ARGUMENT;
   }
   const std::shared_ptr<PlayerThemes> themes = ThemesOf(player, *bridge.player);
   ThemeRequest request = RequestOf(*bridge.player);
@@ -1044,6 +1171,16 @@ lux_status lux_ui_create(lux_handle player, const lux_ui_config* config,
   std::vector<umbra::theme::Diagnostic> problems;
   std::unique_ptr<umbra::theme::ThemeFeed> feed =
       themes->store->Open(selection, problems);
+  const bool fell_back = feed == nullptr && IsUnknownTheme(problems);
+  if (fell_back) {
+    umbra::theme::ThemeSelection fallback = selection;
+    fallback.id = {};
+    feed = themes->store->Open(fallback, problems);
+    if (feed == nullptr && !fallback.options.empty()) {
+      fallback.options = {};
+      feed = themes->store->Open(fallback, problems);
+    }
+  }
   if (feed == nullptr) {
     themes->report =
         ThemeReport("selection", std::nullopt, false, selected, problems);
@@ -1094,12 +1231,12 @@ lux_status lux_ui_create(lux_handle player, const lux_ui_config* config,
       [driver = context->driver.get()](umbra::ui::EngineEvent event) {
         driver->Dispatch(std::move(event));
       });
-  context->theme_needs_signature =
-      !request.require_signature && themes->store->NeedsSignature(selected.id);
+  context->theme_needs_signature = !fell_back && !request.require_signature &&
+                                   themes->store->NeedsSignature(selected.id);
   context->theme_request = std::move(request);
   problems.insert(problems.end(), diagnostics.begin(), diagnostics.end());
   themes->report =
-      ThemeReport("selection", std::nullopt, true, selected, problems);
+      ThemeReport("selection", std::nullopt, !fell_back, selected, problems);
   context->themes = themes;
   context->theme_watch = umbra::player_ui::WatchThemeSelection(
       *bridge.player, [ui_context = context.get()] {
@@ -1253,6 +1390,7 @@ lux_status lux_ui_report_contexts(lux_ui_handle ui,
     }
   }
   context.reported = reported;
+  context.driver->SetDisplayHdr(reported->hdr);
   context.driver->Dispatch(umbra::ui::EngineEvent{
       umbra::ui::SystemMotionChanged{.reduced = reported->reduced_motion}});
   return umbra::c_api::internal::PumpPlayer(context.player);
@@ -1264,7 +1402,7 @@ lux_status lux_ui_report_ad_event(lux_ui_handle ui,
   if (resolved.status != LUX_STATUS_OK) {
     return resolved.status;
   }
-  if (event == nullptr || event->struct_size < sizeof(lux_ui_ad_event) ||
+  if (event == nullptr || event->struct_size < kMinimumAdEventSize ||
       (event->flags & ~kAdFlags) != 0U) {
     return LUX_STATUS_INVALID_ARGUMENT;
   }
@@ -1280,6 +1418,9 @@ lux_status lux_ui_report_ad_event(lux_ui_handle ui,
   translated.skippable = (event->flags & LUX_UI_AD_FLAG_SKIPPABLE) != 0U;
   translated.current_time = ToAdTime(event->position_seconds);
   translated.skip_offset = ToAdTime(event->skip_offset_seconds);
+  if (event->struct_size >= sizeof(lux_ui_ad_event)) {
+    translated.duration = ToAdTime(event->duration_seconds);
+  }
   umbra::ads::ProviderCapabilities capabilities;
   capabilities.renders_own_ui =
       (event->flags & LUX_UI_AD_FLAG_PROVIDER_RENDERS_UI) != 0U;

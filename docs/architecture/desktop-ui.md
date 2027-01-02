@@ -30,6 +30,8 @@ platform headers. It is built when
   press state and the chrome's fade value. It reads no clock and no GPU state, so its output is deterministic.
 - The playhead is extrapolated per frame with `position + rate × (t − anchor)`, clamped to the seekable window,
   as ADR-0028 specifies. The seek bar therefore moves smoothly at 120 and 144 Hz without a snapshot per refresh.
+- On macOS, the opt-in fullscreen slide applies a resistive vertical offset to the video placement. The presenter
+  clips the translated picture to the fixed target; reduced motion leaves it at rest.
 - `UiOverlayBuilder` implements `penumbra::desktop::OverlaySource`. It turns the draw list into an `OverlayFrame`
   (vertices, batches and atlas updates) and includes no GPU header, so any presenter can draw it. `DesktopUi` passes
   it to `Presenter::SetOverlaySource`; the presenter calls `BuildOverlay` once per `Present` after it has acquired
@@ -164,7 +166,7 @@ atlas holds coverage only, so a `stop_color` track changes the stop's opacity an
 [performance budgets](performance-budgets.md#theme-animation).
 
 The desktop tests read the [animation reference vectors](theme-bundle.md#reference-vectors) and compare the sampler
-with every entry. They also put that section into the `edge` theme and, for every slot, draw it playing, skipped,
+with every entry. They also put that section into the `laser` theme and, for every slot, draw it playing, skipped,
 giving way part of the way through and with reduced motion. A captions button registered by the test stands in for
 `captionsToggle`, because the default controls have none. They also publish loading, playing and buffering to a
 recording accessibility bridge, and check that the accessibility tree and announcements are the same with and without
@@ -201,10 +203,37 @@ every theme layout:
   `ui.controls.idle = progress` the track stays at full opacity when the other controls hide, and a progress item that
   shared its region with other rows then moves down to where the remaining rows are. The renderer reports
   `PointerTrackDistance` in logical pixels on every pointer movement, zero anywhere in the seek bar's hit target.
-  Chapter segments and thumbnail previews are not drawn yet.
-- A layout with both `time_primary` and `time_secondary` splits the clock as `ui.time.mode` asks. A layout with only
-  one of them shows the whole time text in that item. The `title` item draws nothing yet, because the ViewModel
-  carries no title.
+  Thumbnail previews are not drawn yet.
+- With `spacing` in the `layout` section, `BarSpacingFor` turns the values of the theme into the distances for the
+  window, with the limits of small windows, portrait, touch and television. The icons then sit at the margins and their
+  targets reach beyond them by the distances in [the shared interface](ui.md). `ButtonTarget` and `SeekTarget` end a
+  target in the middle of the space to its neighbour, or at the lower edge of the window. Outside television,
+  the seek bar's target is `SeekArea`: the awake track with 14 logical pixels above and below for a pointer, and 26
+  above and 14 below by touch. A bar between two rows has 12 above and 16 below by touch, and an `edge` bar 14 above by
+  pointer and 46 by touch, with nothing below. Buttons win where they overlap it, and a finger press keeps the larger
+  grab area around the track. At rest, `WholePixels` in `compose.cc` moves the edges of
+  the drawn track to whole pixels of the display, as a browser does. An `edge` row lies on the lower edge, and its track
+  grows upwards. During an ad break `AdBarSizesFor` derives the distances of the ad bar from them.
+- `Layout::captions` holds the height of the captions for the size of the window when the theme sets `captions_px`. The
+  painter counts a strip of that height along the lower edge as occupied, so the text of a
+  caption rests on top of it and its background box reaches a little below
+  ([ADR-0087](../adr/0087-move-captions-around-visible-ui.md)). The targets of the bottom controls no longer count then,
+  only what they draw.
+- `Layout::centre_play` holds the centre play button for the size of the window. It is not among the controls, so hit
+  testing for hover, keyboard traversal and the accessibility tree never return it. `InputTranslator` toggles playback
+  when a press on the picture ends inside it.
+- With round ad marks, `CutTrackForAds` finds the gaps, and `CutBarCommand` draws each bar of the track with concave ends
+  at them. The dots then sit in the gaps, and `ThemedChromeMotion` fades them with the track.
+- A glass panel has rounded corners. The overlay builder draws its backdrop as a fan of triangles that follows the
+  corners and its tint and fallback as rounded boxes.
+- The shadow of a glass panel is a mesh of rings around the panel. The opacity of each vertex is that of a blurred box, and
+  nothing is drawn inside the panel, so the shadow never darkens the glass.
+- With `shadows`, each icon and clock is drawn 13 times at small offsets under the control. The opacities add up to
+  that of one soft shadow, so the shadow needs no blur pass or extra texture.
+- A layout with both `time_primary` and `time_secondary` splits the clock according to the active theme's clock mode.
+  A layout with only one of them shows the whole time text in that item. Click or tap either label to advance through
+  the cycle on an on-demand clock with a known duration. The elapsed-only label in a small player is read-only.
+  The `title` item draws nothing yet, because the ViewModel carries no title.
 - A region that names a surface is painted as the theme's surface says: `solid` and `scrim` in the surface's colour,
   `none` not at all and `glass` as [glass](desktop-video.md#glass-surfaces). Glass is off, and the surface takes its
   solid fallback colour, unless `ui.surface.glass.enabled` is `true`. It also takes it under the low-memory profile or
@@ -225,10 +254,15 @@ every theme layout:
   The integrator can set `ui.controls.rtl_layout` to `menus-only` to keep the bar left to right.
 - The play, pause, seek, skip-ad and speaker icons retain their orientation in both modes. Each clock keeps its
   digits in reading order.
-- The volume slider is three targets wide. The clock reserves the width of its widest text. A control is never
-  removed to make room, because keyboard focus and assistive technology can still reach it. When a row does not fit,
-  the layout first narrows the volume slider, down to one target. A row that holds the progress item and buttons then
-  gives the progress item its own row above them. Next the clock is dropped, and the controls that still do not fit
+- The volume slider follows [Volume](ui.md#volume): the theme's side and direction, its lengths and its look. It takes no
+  space in the control row until it opens. TV layouts omit it from the layout and focus order. A window too narrow for
+  it keeps the mute button only, and leaves the slider out of keyboard focus and the accessibility tree; the arrow keys
+  still change the volume. The pointer target reaches past the painted line.
+- The [narrow-player thresholds](theme-bundle.md#narrow-players) apply before packing the remaining controls and
+  building their focus order. The clock reserves the width of its widest text. When a row does not fit, a row that
+  holds the progress item and buttons first
+  gives the progress item its own row above them, because that item is never narrower than three targets, or one with
+  the `spacing` of a theme. Next the clock is dropped, and the controls that still do not fit
   wrap onto further rows in their focus order. The space above and below the band shrinks before a row leaves the
   window.
 - The `centre` region stays in the middle only while it clears the `top` rows above it and the band below it. In a
@@ -240,20 +274,109 @@ every theme layout:
   its accessible name and shows the focus ring. A one-line English caption covers no control while the controls show.
   Every settings entry can be reached, and the dark-scheme ring stands out at least 3:1 from the bar over a black
   picture. Smaller windows are not covered.
-- The error panel is centred in the area above the band. Its icon and text are aligned to the start edge, which is the
-  right edge in the mirrored pseudo-locale. The title and message wrap at spaces so that every line, and therefore
-  the trailing error code, stays inside the panel at narrow viewports. A single word wider than the panel breaks at a
-  character boundary, and the panel grows taller to hold the wrapped lines.
-- The spinner is eight dots on a circle at the centre of the window.
+- The error panel is centred over the picture. Its heading, advice and copyable error code stay within the
+  viewport and use a compact layout in short windows. The retry button appears when the projection marks
+  the error as retryable. The fullscreen exit
+  remains reachable by pointer, keyboard and the accessibility tree.
+- With `ui.error.details`, More details sits after the retry button in the focus order and `ArrangeErrorDetails` in
+  `error_details_layout.cc` places the rows. Escape closes them before it leaves full screen. The alert's
+  description carries the open rows.
+- A theme's menu style chooses the card of the error and of the notice, as the
+  [theme guide](../guides/designing-a-theme.md#error-card-notice-and-up-next-card) lists. `PlaceError` and `PlaceNotice` in
+  `layout.cc` place them, and the numbers come from `tools/design/error_defaults.py` and `notice_defaults.py`,
+  which the web player reads too. A themed error fades in for 160 ms while its card arrives for 220 ms; reduced
+  motion shows it at once.
+- The spinner is eight dots on a circle at the centre of the window. A theme can set its size. A theme with a
+  centre play button draws [the loading ring](#the-loading-ring) instead.
+
+### The loading ring
+
+In a theme with a centre play button, the loading and buffering ring stands exactly where the triangle of the big play
+button is, with the same centre and the same drawing area of 24 units. In those units the ring has radius 7, a line of
+2.4, round ends and an arc of 288°.
+
+| Player width | Drawing area | Ring height | Line | Centre |
+|---|---|---|---|---|
+| 620 and up, or upright | 72 (Laser and Beam 60) | 49 (41) | 7.2 (6) | 50% |
+| 480 to 620 | 54 | 37 | 5.4 | 50% |
+| 340 to 480 | 52 | 36 | 5.2 | 41% |
+| 240 to 340 | 42 | 29 | 4.2 | 37%, or 28% where the bar is tall |
+| Under 240 | 36 | 25 | 3.6 | 46%, where the small play button is |
+
+With a disc (Lantern, Haze, Opal, Firefly and Daylight) the drawing area is 36, 30, then 28 below 480 px. From 240 to
+340 px there is no big play button, and the bar is tall in Opal and, while a live stream can rewind, in the glass themes
+and Horizon. The player works that out from the layout: a glass bar with two rows, or a live stream that can rewind with
+a glass bar or three rows.
+
+- A theme with a disc keeps the same disc behind the ring. When play turns into loading the disc neither moves nor
+  blinks; only the drawing inside changes, in 0.16 s. Without a disc, the ring and its still soft shadow fade in
+  together in 0.16 s, and out again the same way.
+- The ring turns once a second, and once every 3 seconds with reduced motion. Only the ring turns; its shadow stays
+  still.
+- "Reconnecting…" stands 10 px below the ring, or below its disc in a theme with one, and the ring does not move for
+  it. In glass players under 480 px the attempt number is on the same line. With statistics open, the ring still moves to the free side.
+- The wait before the ring appears, `ui.spinner.delay_ms`, is unchanged.
+
+`loading_ring.cc` places the ring (`PlaceLoadingRing`), `reconnect_layout.cc` puts the status below it, and
+`compose.cc` draws the disc, the shadow and the ring.
 
 ## States
 
 | State | What is drawn |
 |-------|---------------|
-| Playing, paused, ended | The band, with buffered ranges, the played part and a thumb on hover, focus or scrub; play or pause, mute and fullscreen buttons, the volume slider and the clock |
+| Playing, paused | The band, with buffered ranges, the played part and a thumb on hover, focus or scrub; play or pause, mute and fullscreen buttons, the volume popup and the clock |
+| On-demand video ended | A full-window shade, in place of the bottom shade, and Replay in the centre and in the bar. In short windows the centre button needs space clear of the controls |
+| Ended with a next video | The above and the "Up next" card |
+| Live stream finished | The full-window shade and "This live stream has ended", with Replay only if the stream could rewind |
 | Buffering, loading | The spinner after `ui.spinner.delay_ms`, plus the controls |
-| Error | The error panel with its icon, title and message from the catalogue, plus the controls |
+| Error | The centred error panel with its icon, localised heading and advice, and the available actions |
 | Controls hidden | Nothing, so the video is untouched |
+
+Click or tap either Replay button, or activate it from the keyboard.
+Both use the same circular icon and the shared playback action.
+Replay uses built-in theme defaults for the shade, centre placement, and entrance motion.
+A theme with a disc or glass centre play button puts Replay on the same disc, with the smaller glyph. A solid theme
+surface named `replay-disc` overrides the disc colour.
+While a post-roll ad is active, the ad overlay takes over from Replay.
+
+### Up next
+
+The application names the next video with `DesktopWindow::SetNextVideo`. The shared UI owns the eight-second
+countdown, its cancellation and the focus moves; the window keeps the title, duration and picture, and on
+`PlayNextRequested` offers the video to the handler of `SetPlayNextHandler` before loading the source itself. A load
+destroys the presenter, so a frame drawn from the display refresh leaves host effects queued for the next
+`RenderFrame`. The countdown holds while a menu is open or during a scrub. The card uses the values of `ui/up_next.json`, the same ones
+as the web element:
+
+| Window width | Card |
+|--------------|------|
+| 620 and wider | Panel with thumbnail and countdown ring, above the bar at its end side, with the centre Replay button |
+| Under 620 | The same panel without the centre Replay button |
+| Under 480 | Centred text and buttons, no thumbnail |
+| Under 340 | Also no duration and no seek bar |
+| Under 240 | The title and Play now |
+
+The theme's `settingsMenu` sets the look from 480 pixels, as it does for error cards:
+
+| `settingsMenu` | Card |
+|----------------|------|
+| `panel` | The panel above |
+| `sheet` | A wider glass panel |
+| `drawer` | The full height at the end side: the picture over the text and buttons, narrower under 620 |
+| `list` | Plain text over a scrim at the end side, with text buttons and no picture |
+
+The card rests `CaptionPlacement::card` above the lower edge, the height of the theme's captions, and 6 pixels more in an
+upright window. The drawer under 620 pixels ends its content there. A theme without `captions_px` keeps two rows of
+targets free.
+
+A full-height card lies under the control bar, so the bar keeps its clicks. On an upright themed player the card lies
+along the bottom in every style from 240 pixels, and the centre Replay button keeps its full size at 38% of the
+height. In other players under 480 pixels every style is the centred text; `list` keeps its text buttons. On a television Play now is dimmed until it has focus, and
+the focused button turns white and grows. A theme without `settingsMenu` keeps the panel.
+
+The card slides in and the line of a finished live stream rises, unless motion is reduced. The card stays when the
+rest of the chrome is hidden, and clicks on it never reach the video. `lux-cli` offers a next video with `--next` and
+`--next-title`.
 
 The chrome fades with `motion.duration.medium` and `motion.easing.standard`, and the spinner turns once every
 three `motion.duration.long`. In reduced motion mode those durations are zero, so the chrome appears and disappears
@@ -280,7 +403,52 @@ A `MenuChoice` effect ends in the driver, which calls `PlayerUiAdapter`, which c
 type) or `Player::ClearVideoTrackSelection` (which resumes it). The ids are `audio:<id>`, `quality:track:<id>` and
 `quality:auto`, parsed by `ParsePlayerMenuChoice` in `umbra/ui/player_menu.h`.
 
-`PlaceMenu` (`menu_layout.cc`) places the panel in logical pixels from the style alone:
+A theme whose `settingsMenu` is `panel` gets the panel of the design from the `SettingsPanel` class of `menu_layout.cc`:
+
+- It has the sizes of the [web player](web-player-element.md): rows of 29 pixels and headers of 32, both 42 with touch and
+  1.5 times as high on a television, 286 pixels wide and 16 pixels from the side of the window. Below 480 pixels it fills
+  the window. In an upright window it spans the width, and the controls and the captions are hidden while it is open.
+- A submenu row shows its value and a chevron icon, a page has a back icon, and a check marks the choice. The icons are
+  those of the theme.
+- The panel shows its lower fade when more than 6 pixels of content remain below the visible area.
+- The driver lists Quality, Audio, Subtitles and Speed in that order (`UiConfig::themed_menu`). In an upright window
+  Mute follows them, because the bar has no volume button there.
+- An official theme has the bar of `ViewportControls::kUpright` in a window that is higher than wide, from 240 pixels.
+  It leaves out the volume and picture-in-picture buttons and shows the time at every width. A bar of one row
+  shows the elapsed time alone, unless its theme puts the two times apart or the progress bar at the edge. Its progress
+  bar and bottom shade look as they do with the pointer near the bar, whether or not there is a pointer.
+- The speeds are 0.5×, 1×, 1.25×, 1.5× and 2×. Another speed that an app has set, such as 0.75×, has a row of its own
+  while it is in use. While the sound is off, the Mute row says "Unmute", so it is a plain menu item without a checked
+  state. Both apply to every theme with a menu style, on the web too.
+- `MenuRowTextOf` (`menu_values.cc`) gives each row its text, as on the web: "Auto, 1080p" with an HDR tag for Quality,
+  "Auto, HDR" for Picture, and the tags 4K and HD on the quality page.
+- `MenuMotion` (`menu_motion.cc`) compares the layout of each frame with the last one and gives the painter a `MenuPose`.
+  The motion has the times and distances of `web/menu_motion.mjs`: the panel grows out of the settings button, pages
+  slide in from their side, a new check mark grows, and controls and captions that the panel covers fade with it. It
+  does not run with reduced motion, during an ad or beside an error.
+- When the rows do not fit, the panel takes all the room that it may, and the row after the last whole one shows as far
+  as it fits. At the end of the list, the row before the first whole one does.
+- After a click or a tap no row has a focus ring until a key is pressed. On a television the current row is always white.
+
+A theme whose `settingsMenu` is `list` gets the two columns of the
+[web player](web-player-element.md) from `PlaceListMenu` (`menu_list.cc`), with the same sizes, motion and navigation:
+
+- The panel is the whole viewport, so the controls and the captions that it covers leave. A click beside the two
+  columns does nothing, and the close button, Back or the settings shortcut closes the menu.
+- Category rows and choice rows have their own accessibility identifiers, `kAccessibleMenuCategoryBase` and
+  `kAccessibleMenuItemBase`, so that a screen reader can tell the columns apart. The shown category reports itself as
+  expanded.
+- The desktop player ships one weight of its font, so it thickens the chosen rows synthetically. The other rows keep
+  the regular weight, where the web player uses a medium one.
+
+A theme whose `settingsMenu` is `sheet` or `drawer` shows every section at once (`menu_sheet.cc`), with the sizes
+and the motion of the [web player](web-player-element.md). The sheet is blurred glass above the bar where the renderer
+draws glass surfaces, and the drawer covers the whole height of the end side. Each choice is one node of the
+accessibility tree, named by its section and its label.
+
+Themes without a style get the built-in menu, and so do the panels of plug-ins under a `panel` theme. For that
+`PlaceMenu`
+(`menu_layout.cc`) places the panel in logical pixels from the style alone:
 
 - The panel's trailing edge lines up with the settings button and its bottom edge sits `spacing.small` above the band.
   Rows are `target.minimum` high. The width fits the widest row and is capped at the window width minus the margins.
@@ -300,6 +468,37 @@ keyboard-highlighted row while the pointer is over the panel.
 does not toggle playback, and a press on a control activates that control. The wheel over the panel moves the
 highlight instead of changing the volume. Keyboard and D-pad input use the UI machine's menu navigation.
 
+### App panels
+
+Call `DesktopWindow::ShowPanel` on the player's control sequence. For example, a chapter picker can use the
+current theme's settings surface, option rows and Back button.
+
+```cpp
+using lux::desktop_ui::PanelItem;
+using lux::desktop_ui::PanelItemKind;
+PanelItem chapters;
+chapters.id = "chapters";
+chapters.label = "Chapters";
+chapters.kind = PanelItemKind::kPage;
+PanelItem opening;
+opening.id = "opening";
+opening.label = "Opening";
+opening.selected = true;
+chapters.children.push_back(opening);
+PanelItem credits;
+credits.id = "credits";
+credits.label = "Credits";
+chapters.children.push_back(credits);
+const bool shown = window.ShowPanel(chapters);
+```
+
+Register a handler with `DesktopWindow::SetPanelChoiceHandler`. Choosing Credits calls the handler with
+`"chapters"` and `"credits"`. The app can then seek to the corresponding chapter. The callback receives each
+selection on the player's control sequence. A toggle stays open so the app can show its updated state.
+If the app replaces the panel while a viewer is pressing a row, the viewer must press the row again.
+A screen-reader action from the previous panel is also discarded, even if a new choice occupies the same row.
+The app supplies labels in the viewer's language. An ad break dismisses the panel.
+
 ## Styling and the literal lint
 
 `StyleOf` turns a theme's tokens into the renderer's style, reading each token by its generated identifier
@@ -309,7 +508,8 @@ spacing, radii, type sizes, durations and easing from the style, and its icons f
 `DesktopUiOptions` takes a `ThemeFeed` and the contexts to show, and the renderer decodes the token and icon section
 bodies that the other renderers receive (`umbra/theme/section_decode.h`). A compiled theme and a runtime theme are
 therefore drawn by the same code, and changing a theme changes the screenshot with no renderer change. The tests prove this with an override of `player.seekbar.played`.
-The window opens the theme that `ui.theme.id` names and the desktop layout that `ui.layout.desktop` names.
+The volume slider takes its thickness from the theme's seek line and its colour from the played part. The window opens the theme that `ui.theme.id` names and the desktop layout that
+`ui.layout.desktop` names.
 [Switching and registering themes](#switching-and-registering-themes) says what happens when a name is unknown.
 
 ### Palette and gamut
@@ -336,7 +536,8 @@ sRGB, and a target that stores values outside 0 to 1 can show more than sRGB.
 
 `DesktopWindow` also installs the theme's settings as the player's
 [theme layer](theme-bundle.md#theme-layer-settings) whenever it opens a theme, so integrator and user values still
-outrank them, and clears the layer when the window is destroyed. A theme whose settings the store refuses is drawn
+outrank them except for the [settings the theme owns](settings-ownership.md#what-the-registry-enforces), and clears
+the layer when the window is destroyed. A theme whose settings the store refuses is drawn
 with no theme layer and a logged warning.
 
 ### Switching and registering themes
@@ -359,8 +560,8 @@ stays in Display P3 ([palette and gamut](#palette-and-gamut)).
 
 The window differs from the C ABI in three ways:
 
-- A window cannot refuse to exist, so at creation an unknown or unusable theme falls back to the default theme, with
-  `applied` false in the report and a logged warning.
+- A window cannot refuse to exist, so at creation an unusable theme falls back to the default theme as an unknown one
+  does, with `applied` false in the report and a logged warning.
 - `RegisterTheme` takes the themes into the window, not into the player.
 - The call returns the report as a `ThemeReport` value.
 
@@ -388,23 +589,88 @@ needs no conversion.
 | Left button on the seek bar | `ScrubBegin`, then `ScrubMove` on motion and `ScrubEnd` on release |
 | Left button on the volume slider | `SetVolume` on press and on motion |
 | Left click on the video | `TogglePlay` by default |
-| Touch on the seek bar | The same scrub intents, with the final finger position applied before `ScrubEnd` |
+| Finger on or near the seek bar | `ScrubBegin` at contact, then `ScrubMove` and a final position before `ScrubEnd` |
 | Tap on the video | `ToggleControls` on release, or `SeekSteps` for an enabled double tap |
 | Mouse wheel | `VolumeSteps`, or a menu move while the pointer is over the settings panel |
+| Sideways scroll that starts on the seek bar | `ScrubBegin`, `ScrubMove` and `ScrubEnd`, from the pointer |
 | Left button on a settings row, released over the same row | `MenuPick`, or `MenuBack` for the back row |
 | Left button on the video or the scrim outside an open settings panel | `OpenMenu`, which closes it, and no `TogglePlay` |
 | Key down | The shared keyboard map (`KeyToIntent`) from the SDL keycode; keys with Ctrl, Alt or Cmd are left to the app |
 
-The first pointer to press owns the gesture until it ends. SDL supplies logical coordinates
-through its touch-generated mouse events and distinguishes a completed touch from cancellation
-with the following finger event. Touch clears mouse hover and leaves the chrome free to hide.
-While the chrome is visible, touch keeps the seek bar awake even in a theme that uses hover.
-After touch release, the renderer selects the theme's tablet density, including its minimum
-target size. Mouse activity restores desktop density. Density changes wait until the gesture
-ends so the layout stays in place while a finger is on a control.
+A drag of the seek bar or the volume slider also ends when a release never arrives: at the first mouse
+move without the left button, which changes nothing; at a right click; and when the window loses focus,
+is hidden or minimised, or the mouse is removed. The value stays at the last held place, so the seek bar
+sends `ScrubEnd`. SDL captures the mouse while a button is held and does not report a lost capture, and the
+desktop player has no page to leave, so neither of those two cases exists here.
 
-`DesktopUi` sends each input to `UiDriver::Dispatch` and reads snapshots with `UiDriver::TakeSnapshot`. It keeps no
-timers and applies no effects.
+The themed seek bar shows where a click would go. Its solid part is where playback is, and a soft part in the
+played colour at 50% runs from the dot to the pointer, over the empty and buffered parts. Behind the dot, the
+solid part ends at the pointer. The soft part grows out of the dot in 170 ms with a cubic ease-out, follows the
+pointer, and slides back when the pointer leaves. A press, a skip or another jump glides the dot in the same
+time, from where it is drawn. A held dot stays under the pointer. Touch, the television layout and ads have no
+soft part, and nothing glides with reduced motion or during an ad. `LineMotion` in `line_pointing.cc` holds
+these rules.
+
+The first pointer to press owns the gesture until it ends. SDL supplies logical coordinates in
+synthetic mouse events, then sends a finger event to distinguish release from cancellation. The
+finger grab area extends 30 logical pixels from the top of the track, 18 from its bottom, and 12
+past either end. Other controls, menu interactions, and the provider's reserved area keep their
+own targets. Within the provider's reserved area, movement leaves the playhead where it was and release
+cancels the scrub. The bar and its time otherwise follow the finger's horizontal position on contact and
+throughout the drag, including when the finger leaves the bar. The bar stays awake during the drag and returns
+to the theme's resting behaviour on release. The track height follows the theme throughout.
+The grab area also applies to a visible resting bar when the rest of the chrome is hidden.
+Finger contact clears mouse hover. When content is playing, release starts the controls'
+normal auto-hide delay, which defaults to three seconds. The
+renderer selects `tablet` density when the finger lifts. Mouse activity restores desktop density.
+Density changes wait until the gesture ends so the layout stays in place.
+
+Resting on the mute button opens the volume slider, and keyboard focus or the wheel opens it at once, as
+[Volume](ui.md#volume) describes. The first tap opens it for 2.6 seconds and another tap in that time toggles mute.
+Leaving the window or releasing a mouse drag outside the slider closes it after 300 ms. Lifting a finger after dragging
+keeps it open for 2.2 seconds. The wheel adjusts volume over the button or the slider. For the sideways slider,
+scrolling along its main axis also adjusts volume. When the up or down arrow changes the volume with no control focused,
+the slider shows for 1.2 seconds.
+Desktop wheel clicks use one configured volume step so the popup honours
+[`ui.controls.volume_step`](../reference/settings/ui.md#ui.controls.volume_step) like the other desktop wheel targets.
+Touching the volume controls keeps the existing control row density. Desktop draws the capsule, the line, the dot and
+their shadows with the overlay's shape primitives.
+
+`DesktopUi` sends each input to `UiDriver::Dispatch` and reads snapshots with `UiDriver::TakeSnapshot`. The desktop
+renderer tracks scroll and volume popup deadlines against the same clock as the driver.
+
+[`ui.scroll_on_line`](../reference/settings/ui.md#ui.scroll_on_line) selects `both`, `seek`, `volume` or `none`,
+defaulting to `both`. A mouse wheel or trackpad scroll on the seek line seeks when the mode includes `seek`;
+the 14 px target follows the line centre. A mouse-wheel tick sends one configured seek step. Continuous input
+starts at the playhead, follows `playback.seek.drag_mode` and ends after 420 ms without scrolling, a press or a key.
+SDL's trackpad deltas are scaled by ten points per unit, and the wheel tick count is trusted only when the movement
+itself is at least one unit; accumulated integer deltas alone do not turn a trackpad movement into a click. The
+dominant wheel axis supplies motion at 1 px per 1 px, so vertical trackpad movement can seek along a horizontal line;
+moving up or right advances. Scrolling on the speaker or volume slider changes the volume when the mode includes
+`volume`; wheel ticks use one configured volume step (5% by default). Continuous motion uses the slider's length on
+its main axis and 96 px on the other axis; moving up or right raises volume. The glide tail is ignored so inertial
+movement does not continue changing either value. Direct touch input continues to control the line regardless of
+this setting.
+An explicit legacy `ui.seek_on_horizontal_scroll` value maps `true` to `both` and `false` to `volume`, unless
+`ui.scroll_on_line` is explicitly overridden.
+
+On a touchscreen Mac, AppKit can deliver a finger drag as a scroll. SDL skips direct touches in its Cocoa
+backend and forwards finger and trackpad scrolls with the same mouse ID and the last pointer position. The wheel event
+carries neither a fresh contact position nor an end phase. Finger drags that arrive through this path therefore use the
+same setting, hit target and 420 ms idle period as a trackpad. SDL leaves momentum off by default through
+`SDL_MAC_SCROLL_MOMENTUM`. Native finger events on platforms that provide them drag the bar with either setting.
+
+With [`ui.fullscreen.swipe_gesture`](../reference/settings/ui.md#ui.fullscreen.swipe_gesture) enabled, slide up on
+the picture to enter real fullscreen on macOS or down to leave it. The picture follows the slide after 14 points
+and stays clipped to the player. The gesture arms at 72 points with a soft pull, disarms below 52 points and
+springs back on an early release. With reduced motion the same gesture works while the picture stays still.
+
+The AppKit bridge compares the scroll location with a settled cursor location, using the same 12-sample history,
+8 ms settling time and 4-point displacement as the web player. It leaves other wheel events to SDL, excludes
+controls and overlays, and finishes at momentum or after 420 ms. For phase-less events, a bounded decay
+estimator also ends the slide at an inferred lift. Both heuristics can misclassify input. Testing on a physical
+touchscreen would verify how scroll events map to AppKit locations. SDL's Cocoa backend skips direct touches
+and can emit finger events for a trackpad.
 
 ## Window and driver
 
@@ -512,8 +778,10 @@ tree on every snapshot and compare it with the last one.
   collapsed state, a choice is a radio item and a toggle is a checkbox item, each with its checked state, its position
   and the size of the level. The header row is a menu item in the expanded state that goes back a level. The
   highlighted row has focus while the menu is open; otherwise focus follows the machine's focus target.
-- Node identifiers are stable across builds: 1 is the root, 2 the error, 3 the menu, 4 the ad status, 256 plus the
-  control identifier for a control, 65536 for the menu header and 65537 plus the item index for a menu item.
+- A playback notice is a status named by its text, with a Dismiss button when the card has one.
+- Node identifiers are stable across builds: 1 is the root, 2 the error, 3 the menu, 4 the ad status, 6 and 7 the
+  notice and its button, 8 the line of a finished live stream, 9 the "Up next" card, 256 plus the control identifier
+  for a control, 65536 for the menu header and 65537 plus the item index for a menu item.
 - Announcements newer than the sequence the bridge last announced are resolved through the catalogue with their
   politeness, so a bridge posts each one once as a polite or assertive announcement.
 - `IntentForAction` and `IntentForValue` turn a platform action back into a machine intent: press becomes `Activate`,
@@ -568,10 +836,11 @@ and role, and appends the root to the view's own accessibility children.
 ## Strings and pseudo-locales
 
 `StringCatalogue` uses the generated table from the shared [UI string catalogue](../reference/ui-strings.md) (#335).
-English and Russian messages use the ICU MessageFormat subset enforced by the generator; `value.time_of_total` uses
-English and Russian plural selection, and the error message uses a select argument. The two screenshot pseudo-locales
+English, Spanish, Catalan and Russian messages use the ICU MessageFormat subset enforced by the generator;
+`value.time_of_total` uses the plural selection of each language, and the error message uses a select argument. The two screenshot pseudo-locales
 remain accented and expanded (`en-XA`) and right-to-left (`ar-XB`). The clock is built from digits and always runs left
-to right. Non-desktop outputs are catalogue data only; their runtime formatting remains pending as described in the
+to right. A menu label or value too long for its row is drawn up to an ellipsis, while accessibility keeps the
+whole string. Non-desktop outputs are catalogue data only; their runtime formatting remains pending as described in the
 [catalogue reference](../reference/ui-strings.md).
 
 ## Tests
@@ -579,7 +848,7 @@ to right. Non-desktop outputs are catalogue data only; their runtime formatting 
 | Target | Covers |
 |--------|--------|
 | `desktop_ui_unit_test` | The accessibility tree (roles, names, values, stable identifiers, hidden chrome, the menu, the error panel, announcements and the action mapping), the updates between two trees (added, removed and changed nodes, focus and announcements posted once), the publisher (one update per change, each announcement once, requests resolved against the published tree), on macOS the NSAccessibility elements (roles, values, frames, actions as requests, removal and teardown), shaping (kerning, tabular digits, right-to-left order), the glyph atlas, icons, strings, easing and fades, layout invariants (minimum targets, no overlap, narrowing and wrapping in small windows, mirrored controls and slider coordinates, token density), the accessibility audit of every official theme, the rows of each example theme layout, the time modes, theme and layout fallbacks, the settings menu (track and quality lists, panel placement, scrolling, mirroring, pointer picks, dismissal, hover and wheel), the draw list's determinism the extrapolated playhead at 144 Hz and theme animation timing, state, posing and the reference vectors. No GPU |
-| `desktop_ui_golden_test` (label `golden`) | Golden screenshots through the real SDL_GPU path (Metal on macOS, lavapipe on Linux CI) for playing with controls, paused, buffering, error, controls hidden, the focus ring, high contrast, both pseudo-locales and the settings menu at its top level, scrolled in a submenu and mirrored; the two-row television, inline, edge and hybrid layouts; a token override; reduced motion; `edge` theme animations at fixed times, each also checked to end where a skipped one does and loaded from the committed compiled theme whatever `LUX_THEMES` embeds; every animation slot playing, skipped, giving way and with reduced motion; HiDPI; resource leak counters; and injected SDL keyboard and mouse events that drive play, pause, seek and volume |
+| `desktop_ui_golden_test` (label `golden`) | Golden screenshots through the real SDL_GPU path (Metal on macOS, lavapipe on Linux CI) for playing with controls, paused, buffering, error, controls hidden, the focus ring, high contrast, both pseudo-locales and the settings menu at its top level, scrolled in a submenu and mirrored; the two-row television, inline, edge and hybrid layouts; a token override; reduced motion; Laser theme animations at fixed times, each also checked to end where a skipped one does and loaded from the committed compiled theme whatever `LUX_THEMES` embeds; every animation slot playing, skipped, giving way and with reduced motion; HiDPI; resource leak counters; and injected SDL keyboard and mouse events that drive play, pause, seek and volume |
 | `desktop_ui_literal_lint`, `desktop_ui_literal_lint.unit` | The literal-value lint and its tests |
 | `conformance.desktop_vast_playback` | The built-in VAST provider in a real window, with creatives and beacons from a loopback server. See [Ad scenarios](#ad-scenarios) |
 
@@ -626,6 +895,40 @@ the build tree, and the CI build job uploads both with its reports.
 
 `conformance.desktop_vast_playback` runs the scenarios of the [web ad matrix](../guides/ima-ads-web.md#regression-matrix)
 against the built-in provider, one process per case.
+
+The row that holds Play also shows the ad's progress: the time left and a bar that cannot be sought. With
+`ui.progress.segments` set to `chapters`, which every official theme sets, the seek bar is cut at each boundary of the
+[chapters track](../adr/0109-take-chapters-from-a-text-track-and-ad-progress-from-provider-events.md) with a real gap.
+`chapter_gaps.cc` works out the gaps, and `compose.cc` draws every part of the line (empty, buffered, soft and filled)
+clipped to the pieces between them, so nothing is painted in a gap and the cut ends are straight while the ends of the
+whole line stay round. The soft shadow under the filled part is clipped the same way, so the picture shows through the
+gap unshaded. The gap is 3 px wide where the line at rest is up to 5 px high, and 4 px in the others. A cut
+closer than 16 px to the clear space around an ad mark, dot or dash is left out until that ad has played. There are no
+chapters on a live stream, during an ad, in a window under 240 px or on the volume.
+
+While the mouse points at the seek bar, while a pointer drags it and on a television while it seeks, the time of the
+place pointed at is drawn above the line with the same numbers as the web element: 12 px tabular figures, white with a
+1 px shadow blurred over 3 px and no box, the chapter's name in bold 1 px above it and cut with an ellipsis at 148 px,
+its lower edge 14 px above the line and its centre at least 60 px from either end. While a finger drags these are 34 px
+and 80 px, and over a line along the lower edge of the window 50 px, or 57 px under a finger. Over an ad mark not yet played a bold
+"Ad" in the ad mark colour stands beside the time, and on a live stream it shows the time behind live. It fades in and
+out in 0.12 s, at once with reduced motion. Captions keep 5 px away from it, and in a window under 480 px they hide while
+a finger drags. `seek_preview.cc` holds its placement, and `compose.cc` draws it. The desktop font has one bold weight,
+which stands in for the design's 650.
+
+A theme with `spacing` draws one row for the ad, `Layout::ad_bar`: Play, the pod position, the time left, the progress,
+Learn more, Skip, the volume and fullscreen. `ad_bar.h` holds its numbers and `Packer::PlaceAdRow` places it, with the
+[rules of the web player](web-player-element.md#ad-geometry): the opaque strip is measured from its controls, so
+nothing reaches over the ad, and `ShowsAdVolume` decides where the volume button appears. Elsewhere a muted ad offers
+Unmute first in the group on the right. `AdBarMotion` in `ad_motion.h` keeps the speaker and the fitted contents in place
+while the button fades, and gives `FrameInput::ad_pose` to the composer. Below 240 px the bar keeps Play, Unmute, Skip
+and fullscreen over a 3 px progress line.
+
+In every other theme the ad band uses the player width in logical pixels. Below 620 px it shortens the pod position to
+“Ad 1/2” and uses the Learn more icon with its full accessible name. Below 480 px it tightens the insets and reserves
+a line of text for status. Below 340 px it drops the pod position and volume slider while keeping mute. Below 240 px
+it drops Learn more and shortens the waiting message to “Skip in 3”. Play, mute, fullscreen and available Skip remain
+in the band and keep their minimum hit areas. The built-in provider's input area ends at the band's upper edge.
 
 | Scenario | What the desktop cases prove |
 |----------|------------------------------|
@@ -679,6 +982,10 @@ frame, then supplies those rectangles to Umbra to resolve the caption's final di
   keeps its authored position when that position is clear. Captions in a region move with their clip and
   background. Adjacent automatic lines move as a stack.
 
+  While the settings panel of a theme is open in a wide window, captions wrap in the room beside it and slide to the
+  middle of that room in 200 ms, as on the web. `MenuPanelLook::captions_aside` is the width that the menu takes.
+  Captions in a region, vertical, ASS and image captions only move when the panel overlaps them.
+
 The compositor checks for overlap after applying the viewer's position offset. The caption moves over 135 ms on the
 presentation clock. A collision moves it at once. A move that no collision forces, such as the return when the UI
 hides, waits 100 ms first. Reduced motion applies the target position directly. Pausing playback still allows the
@@ -704,6 +1011,40 @@ sees the cue and releases the texture when a draw list no longer holds it
 ([the overlay](desktop-presenters.md#the-overlay)). The track's memory budget already bounds the cue pixels, and the
 presenter holds textures only for cues that are active, so bitmap memory stays inside that budget. An unchanged cue
 set uploads nothing.
+
+## Caption styles
+
+`RefreshCaptionFrame` resolves the caption look with `umbra::text::ResolveCaptionAppearance` on every frame, beside the
+caption preferences, and passes it to `DesktopUi::SetCaptionAppearance`. The window owns a `CaptionStyleStore`.
+`DesktopWindow::RegisterCaptionStyle` takes the JSON of a [caption style](../reference/caption-styles.md) and returns
+the report as a value: whether it was registered, its `id` and each diagnostic. Changing `text.caption_style.id`, or
+registering the style it names, changes the next frame.
+
+The compositor takes these defaults from the appearance, and no longer from the theme's text, scrim, spacing and radius
+tokens:
+
+- the colour of text that carries none of its own, the colour of the box behind it and the colour of the window;
+- the padding of the box and the radius of its corners, in em of the caption font size;
+- the outline and up to three shadows, in em, under the text with the first shadow on top. If the style has no outline
+  or shadows, the device's edge style applies. `GlyphAtlas` uses a Gaussian of half the blur radius and caches the
+  blurred glyph beside the sharp one. If the atlas fills, the renderer retries with sharp glyphs so captions stay legible.
+- the font family and size scale of the device, when the viewer set none.
+
+The rule of [ADR-0093](../adr/0093-attach-caption-styles-apart-from-themes-and-resolve-them-beneath-author-styling.md)
+holds one field at a time: a caption preference wins, then the author's colour, background and font, then the
+appearance. A `preferences.edge_style` replaces the outline, the shadow and the appearance's edge style together.
+
+With no style attached and no device default, the appearance is the bundled style: near-white text and a black box at
+72 per cent, padded by 0.667 em with corners of 0.333 em, each rounded to a whole pixel. In the default theme at the
+default density that is the padding and radius the spacing and radius tokens gave, so its caption frames are
+unchanged. At other densities, and in themes whose caption font, text colour or scrim differ from the default theme,
+the box now follows the caption font size and the bundled colours instead of the theme's tokens, as
+[ADR-0093](../adr/0093-attach-caption-styles-apart-from-themes-and-resolve-them-beneath-author-styling.md#consequences)
+expects. The caption font size is the theme's `player.captions.font_size`, as on the web, limited by the caption
+placement's size in small players. The golden frames `official_captions_*` draw the soft style of the official themes
+in Dawn at 960, 600, 400 and 300 pixels wide and upright, with the controls shown and hidden, over a white picture, and
+with each required preference. The golden frames `caption_style_attached_*` draw a style with an outline, a shadow and
+a transparent box over plain WebVTT, styled WebVTT and IMSC, and with a text, box and edge preference on top.
 
 ## Cue placement
 

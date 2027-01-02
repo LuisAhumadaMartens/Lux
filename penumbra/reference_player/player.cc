@@ -837,6 +837,7 @@ class PlayerCore final : public Player,
   [[nodiscard]] const Track* AudioMaster() const;
   absl::Status InitialiseTrack(StreamConfig& stream);
   [[nodiscard]] bool HoldsProtectedTrack() const;
+  [[nodiscard]] std::optional<uint64_t> AudioUnderruns() const;
   void HoldProtectedSamples();
   [[nodiscard]] DisplaySettings SinkDisplay(bool joining_protected) const;
   void ApplyDisplaySettings();
@@ -1760,8 +1761,7 @@ absl::Status PlayerCore::Initialise() {
   if (limits.ok()) {
     truncation_guard_ = limits->truncation_guard;
   }
-  audio_converter_ =
-      dynamic_cast<ReferenceAudioConverterProvider*>(&port_.get());
+  audio_converter_ = options_.audio_converter;
   if (audio_converter_ != nullptr) {
     auto status = audio_converter_->ConfigureAudioRateRange(
         config_.minimum_audible_rate, config_.maximum_audible_rate);
@@ -2524,6 +2524,20 @@ absl::Status PlayerCore::SetDisplaySettings(const DisplaySettings& display) {
   return absl::OkStatus();
 }
 
+std::optional<uint64_t> PlayerCore::AudioUnderruns() const {
+  std::optional<uint64_t> total;
+  for (const auto& track : tracks_) {
+    if (track.audio_sink == nullptr) {
+      continue;
+    }
+    if (const auto underruns = track.audio_sink->GetUnderrunCount();
+        underruns.has_value()) {
+      total = total.value_or(0) + *underruns;
+    }
+  }
+  return total;
+}
+
 bool PlayerCore::HoldsProtectedTrack() const {
   return holds_protected_samples_ ||
          std::ranges::any_of(tracks_, [](const Track& track) {
@@ -2602,6 +2616,7 @@ absl::StatusOr<PlaybackSnapshot> PlayerCore::GetSnapshot() const {
     return status;
   }
   PlaybackSnapshot result = snapshot_;
+  result.audio_underruns = AudioUnderruns();
   RefreshAudioClock();
   result.media_time = clock_->Now(monotonic_micros_());
   bool found_audio_sink = false;
@@ -2747,7 +2762,7 @@ absl::StatusOr<std::unique_ptr<Player>> CreateReferencePlayer(
     static_cast<void>(player->Stop());
     return status;
   }
-  class SharedPlayer final : public Player, public ReferencePlayerTestHooks {
+  class SharedPlayer final : public Player, public PlayerTestHooks {
    public:
     explicit SharedPlayer(std::shared_ptr<PlayerCore> core)
         : core_(std::move(core)) {}
@@ -2795,6 +2810,7 @@ absl::StatusOr<std::unique_ptr<Player>> CreateReferencePlayer(
       return core_->GetCurrentFrame(track_id);
     }
     absl::Status Stop() override { return core_->Stop(); }
+    [[nodiscard]] PlayerTestHooks* TestHooks() override { return this; }
     absl::Status InjectError(PortError error) override {
       return core_->InjectError(std::move(error));
     }

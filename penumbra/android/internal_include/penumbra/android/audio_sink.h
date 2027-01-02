@@ -34,10 +34,10 @@ class AndroidAudioSink final : public AudioSink {
   [[nodiscard]] bool OutputLatencyIncludesQueue() const override {
     return true;
   }
+  [[nodiscard]] std::optional<uint64_t> GetUnderrunCount() const override;
   absl::Status Stop() override;
 
   absl::Status Flush();
-  [[nodiscard]] int64_t Underruns() const;
   [[nodiscard]] int64_t Reopens() const;
 
  private:
@@ -74,8 +74,8 @@ class AndroidAudioSink final : public AudioSink {
   int32_t idle_ticks_ = 0;
   bool has_audio_ = false;
   TimeDelta latency_ = TimeDelta::Unknown();
-  int64_t retired_underruns_ = 0;
-  int64_t track_underruns_ = 0;
+  uint64_t retired_underruns_ = 0;
+  uint64_t track_underruns_ = 0;
   int64_t reopens_ = 0;
 };
 

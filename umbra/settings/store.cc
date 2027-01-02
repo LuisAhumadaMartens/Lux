@@ -95,12 +95,20 @@ bool Store::IsExplicitlySetValue(std::size_t index) const {
   return ExplicitValue(index);
 }
 
+bool Store::DecidedByTheme(std::size_t index) const {
+  return !theme_.empty() && registry_.settings[index].theme_owned;
+}
+
 bool Store::ExplicitValue(std::size_t index) const {
-  return registry_.settings[index].explicitly_set && !user_locked_[index] &&
+  return registry_.settings[index].explicitly_set && !DecidedByTheme(index) &&
+         !user_locked_[index] &&
          layers_.at(LayerIndex(Layer::kUser))[index].has_value();
 }
 
 bool Store::Overridden(std::size_t index) const {
+  if (DecidedByTheme(index)) {
+    return false;
+  }
   return layers_.at(LayerIndex(Layer::kIntegrator))[index].has_value() ||
          (!user_locked_[index] &&
           layers_.at(LayerIndex(Layer::kUser))[index].has_value()) ||
@@ -140,13 +148,15 @@ std::vector<bool> Store::ExplicitValues() const {
 }
 
 Value Store::Resolve(std::size_t index) const {
-  for (const Layer layer : kPrecedence) {
-    if (layer == Layer::kUser && user_locked_[index]) {
-      continue;
-    }
-    const auto& stored = layers_.at(LayerIndex(layer))[index];
-    if (stored.has_value()) {
-      return *stored;
+  if (!DecidedByTheme(index)) {
+    for (const Layer layer : kPrecedence) {
+      if (layer == Layer::kUser && user_locked_[index]) {
+        continue;
+      }
+      const auto& stored = layers_.at(LayerIndex(layer))[index];
+      if (stored.has_value()) {
+        return *stored;
+      }
     }
   }
   if (!theme_.empty()) {
@@ -310,11 +320,13 @@ void Store::ClearTheme() { CommitTheme({}); }
 
 void Store::CommitTheme(std::vector<std::optional<Value>> values) {
   const base::AutoLock lock(lock_);
+  const std::vector<bool> previous_explicit = ExplicitValues();
   theme_.swap(values);
   for (std::size_t index = 0; index < registry_.settings.size(); ++index) {
-    if ((!theme_.empty() && theme_[index].has_value()) ||
+    if (registry_.settings[index].theme_owned ||
+        (!theme_.empty() && theme_[index].has_value()) ||
         (!values.empty() && values[index].has_value())) {
-      Refresh(index, ExplicitValue(index));
+      Refresh(index, previous_explicit[index]);
     }
   }
 }

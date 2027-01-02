@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "absl/status/status.h"
+#include "absl/strings/str_cat.h"
 #include "absl/time/time.h"
 #include "fake_sample_source.h"
 #include "fixture_source.h"
@@ -24,6 +25,7 @@
 #include "umbra/pipeline/live_timeline.h"
 #include "umbra/player/events.h"
 #include "umbra/player/media_error.h"
+#include "umbra/player/media_state.h"
 #include "umbra/player/player.h"
 #include "umbra/player/settings.h"
 #include "umbra/player/settings_access.h"
@@ -953,15 +955,37 @@ TEST_F(PlayerUiAdapterTest, TracksMapTheAudioTracks) {
 TEST_F(PlayerUiAdapterTest, TracksMapTheVideoTracks) {
   Attach();
   ToTracks();
-  const std::vector<ui::QualityOption> expected = {{.id = "video-low",
-                                                    .label = "360p",
-                                                    .height = 360,
-                                                    .bitrate_bps = 500000},
-                                                   {.id = "video-high",
-                                                    .label = "720p",
-                                                    .height = 720,
-                                                    .bitrate_bps = 1500000}};
+  const std::vector<ui::QualityOption> expected = {
+      {.id = "video-low",
+       .label = "360p",
+       .height = 360,
+       .bitrate_bps = 500000,
+       .width = 640,
+       .frame_rate = 30,
+       .codec = ui::QualityCodec::kH264,
+       .current = true},
+      {.id = "video-high",
+       .label = "720p",
+       .height = 720,
+       .bitrate_bps = 1500000,
+       .width = 1280,
+       .frame_rate = 30,
+       .codec = ui::QualityCodec::kH264}};
   EXPECT_EQ(adapter_->Tracks().quality, expected);
+}
+
+TEST_F(PlayerUiAdapterTest, TheVideoChoiceIsKeptInTheSettings) {
+  Attach();
+  ToTracks();
+  const ui::VideoChoice chosen = {.range = ui::RangePreference::kSdr,
+                                  .codec = ui::QualityCodec::kAv1};
+  Do([this, &chosen] { EXPECT_TRUE(adapter_->SetVideoChoice(chosen)); });
+  EXPECT_EQ(adapter_->Tracks().video, chosen);
+  EXPECT_EQ(player_->settings().Get("video.preferred_range"),
+            std::optional<player::SettingValue>(std::string("sdr")));
+  EXPECT_EQ(player_->settings().Get("video.preferred_codec"),
+            std::optional<player::SettingValue>(std::string("av1")));
+  EXPECT_TRUE(adapter_->Tracks().hdr_output_allowed);
 }
 
 TEST_F(PlayerUiAdapterTest, TracksFollowTheEnabledAudioTrack) {
@@ -1583,6 +1607,28 @@ TEST_F(UiConfigWatchTest, TwoWatchesBothHearAChange) {
   Do([&second] { second.Cancel(); });
 }
 
+TEST_F(PlayerUiAdapterTest, TouchAndTelevisionHaveTheirOwnHideDelay) {
+  Attach();
+  const auto delay = [&](ui::Layout layout) {
+    return UiConfigFromSettings(*player_, layout, false).auto_hide_ms;
+  };
+  EXPECT_EQ(delay(ui::Layout::kMobile), 3000);
+  SetUser("ui.controls.auto_hide_ms", "1500");
+  EXPECT_EQ(delay(ui::Layout::kMobile), 1500);
+  EXPECT_EQ(delay(ui::Layout::kTv), 1500);
+  SetUser("ui.controls.auto_hide_touch_ms", "2000");
+  SetUser("ui.controls.auto_hide_tv_ms", "4000");
+  EXPECT_EQ(delay(ui::Layout::kDesktop), 1500);
+  EXPECT_EQ(delay(ui::Layout::kMobile), 2000);
+  EXPECT_EQ(delay(ui::Layout::kTv), 4000);
+  for (const ui::Layout layout :
+       {ui::Layout::kDesktop, ui::Layout::kMobile, ui::Layout::kTv}) {
+    EXPECT_EQ(UiConfigFromSettings(*player_, layout, false).hide_delays,
+              (ui::HideDelays{
+                  .pointer_ms = 1500, .touch_ms = 2000, .remote_ms = 4000}));
+  }
+}
+
 TEST_F(PlayerUiAdapterTest, ConfigFollowsTheAutoHideSetting) {
   Attach();
   SetUser("ui.controls.auto_hide_ms", "1234");
@@ -1621,6 +1667,113 @@ TEST_F(PlayerUiAdapterTest, ConfigFollowsTheSpinnerDelaySetting) {
   EXPECT_EQ(Config().spinner_delay_ms, 0);
   SetUser("ui.spinner.delay_ms", "750");
   EXPECT_EQ(Config().spinner_delay_ms, 750);
+}
+
+TEST_F(PlayerUiAdapterTest, AThemeDecidesTheSpinnerDelayOverTheApp) {
+  Attach();
+  SetUser("ui.spinner.delay_ms", "750");
+  constexpr std::string_view kRequired = R"(
+          "ui.progress.knob": "never",
+          "ui.progress.preview": "time",
+          "ui.progress.rest": "line",
+          "ui.progress.segments": "none",
+          "ui.progress.wake": "hover",
+          "ui.time.mode": "elapsed_total",
+          "ui.video.fill.color": "#000000",
+          "ui.video.fill.mode": "solid")";
+  ASSERT_TRUE(
+      player::internal::SettingsAccess::ReplaceTheme(
+          player_->settings(),
+          absl::StrCat("{", kRequired, R"(,"ui.spinner.delay_ms":900})"))
+          .ok());
+  EXPECT_EQ(Config().spinner_delay_ms, 900);
+  ASSERT_TRUE(player::internal::SettingsAccess::ReplaceTheme(
+                  player_->settings(), absl::StrCat("{", kRequired, "}"))
+                  .ok());
+  EXPECT_EQ(Config().spinner_delay_ms, 500);
+  player::internal::SettingsAccess::ClearTheme(player_->settings());
+  EXPECT_EQ(Config().spinner_delay_ms, 750);
+}
+
+TEST_F(PlayerUiAdapterTest, ControlSpacingNeedsAGap) {
+  Attach();
+  EXPECT_FALSE(Config().control_spacing);
+  EXPECT_FALSE(Config().control_shadows);
+  EXPECT_EQ(Config().centre_play, ui::CentrePlay::kNone);
+  EXPECT_EQ(Config().control_glass, ui::ControlGlass::kFull);
+  EXPECT_EQ(Config().volume_direction, ui::VolumeDirection::kSideways);
+  EXPECT_EQ(Config().time_separator, ui::TimeSeparator::kSlash);
+
+  SetUser("ui.controls.spacing.side_px", "36");
+  EXPECT_FALSE(Config().control_spacing);
+
+  SetUser("ui.controls.spacing.gap_px", "22");
+  SetUser("ui.controls.spacing.bottom_px", "24");
+  EXPECT_EQ(Config().control_spacing, (ui::ControlSpacing{.gap_px = 22,
+                                                          .button_gap_px = 22,
+                                                          .row_gap_px = 12,
+                                                          .side_px = 36,
+                                                          .bottom_px = 24}));
+
+  SetUser("ui.controls.spacing.captions_px", "72");
+  ASSERT_TRUE(Config().control_spacing);
+  EXPECT_EQ(Config().control_spacing->captions_px, 72);
+
+  SetUser("ui.controls.spacing.button_gap_px", "26");
+  SetUser("ui.controls.shadows", "true");
+  SetUser("ui.time.separator", "bar");
+  SetUser("ui.controls.centre_play", "glass");
+  SetUser("ui.controls.glass", "awake");
+  SetUser("ui.progress.ad_marks", "dot");
+  SetUser("ui.spinner.size_px", "56");
+  SetUser("ui.controls.volume_direction", "upwards");
+  EXPECT_EQ(Config().volume_direction, ui::VolumeDirection::kUpwards);
+  EXPECT_EQ(Config().control_spacing->button_gap_px, 26);
+  EXPECT_TRUE(Config().control_shadows);
+  EXPECT_EQ(Config().time_separator, ui::TimeSeparator::kBar);
+  EXPECT_EQ(Config().centre_play, ui::CentrePlay::kGlass);
+  EXPECT_EQ(Config().control_glass, ui::ControlGlass::kAwake);
+  EXPECT_EQ(Config().ad_marks, ui::AdMarks::kDot);
+  EXPECT_EQ(Config().spinner_size_px, 56);
+}
+
+TEST_F(PlayerUiAdapterTest, ProgressAndShadeStylingOptInIndependently) {
+  Attach();
+  EXPECT_FALSE(Config().progress_style);
+  EXPECT_FALSE(Config().bottom_shade);
+
+  SetUser("ui.progress.rest_height_px", "4");
+  SetUser("ui.progress.rest_opacity", "0");
+  SetUser("ui.progress.near_opacity", "0.18");
+  SetUser("ui.progress.show_buffered", "false");
+  const auto progress = Config().progress_style;
+  ASSERT_TRUE(progress);
+  EXPECT_EQ(progress->rest_height_px, 4);
+  EXPECT_EQ(progress->awake_height_px, 4);
+  EXPECT_DOUBLE_EQ(progress->rest_opacity, 0);
+  EXPECT_DOUBLE_EQ(progress->near_opacity, 0.18);
+  EXPECT_FALSE(progress->show_buffered);
+  EXPECT_FALSE(Config().bottom_shade);
+
+  SetUser("ui.progress.awake_height_px", "8");
+  SetUser("ui.surface.bottom_shade.height", "0.42");
+  SetUser("ui.surface.bottom_shade.rest_strength", "0.85");
+  SetUser("ui.surface.bottom_shade.near_strength", "1");
+  const auto styled = Config();
+  ASSERT_TRUE(styled.progress_style);
+  ASSERT_TRUE(styled.bottom_shade);
+  EXPECT_EQ(styled.progress_style->awake_height_px, 8);
+  EXPECT_DOUBLE_EQ(styled.bottom_shade->height, 0.42);
+  EXPECT_DOUBLE_EQ(styled.bottom_shade->smallest_height, 0.42);
+  EXPECT_DOUBLE_EQ(styled.bottom_shade->rest_strength, 0.85);
+  EXPECT_DOUBLE_EQ(styled.bottom_shade->near_strength, 1);
+
+  SetUser("ui.progress.rest_height_px", "0");
+  SetUser("ui.surface.bottom_shade.smallest_height", "0.60");
+  const auto shade_only = Config();
+  EXPECT_FALSE(shade_only.progress_style);
+  ASSERT_TRUE(shade_only.bottom_shade);
+  EXPECT_DOUBLE_EQ(shade_only.bottom_shade->smallest_height, 0.60);
 }
 
 TEST_F(PlayerUiAdapterTest, ConfigFollowsTheHiddenControlsSetting) {
@@ -1755,6 +1908,35 @@ class PlayerUiDriverTest : public PlayerUiAdapterTest {
   int frames_requested_ = 0;
   std::unique_ptr<ui::UiDriver> driver_;
 };
+
+TEST_F(PlayerUiDriverTest,
+       DisabledDvrHidesTheRailAndClockAcrossALongEdgeRange) {
+  Drive();
+  Do([this] {
+    ASSERT_FALSE(
+        player_->settings().Set("live.dvr.enabled", false).has_value());
+  });
+  SetSrc("https://example.test/event.m3u8");
+  DescribeLiveSource(*source_);
+  auto& live = *source_->description.live;
+  live.edge = penumbra::MediaTime::FromSeconds(120);
+  live.target_latency = penumbra::TimeDelta::FromSeconds(30);
+  live.edge_step = penumbra::TimeDelta::FromSeconds(10);
+  live.segment_duration = live.edge_step;
+  live.growing_window = true;
+  source_->description.start_position = penumbra::MediaTime::FromSeconds(90);
+  source_->first_sample_ms = 90000;
+  Open();
+  Dispatch();
+  const auto snapshot = driver_->TakeSnapshot();
+  ASSERT_TRUE(snapshot->seek_bar.live);
+  ASSERT_TRUE(snapshot->seek_bar.at_live_edge);
+  EXPECT_GT(
+      snapshot->seek_bar.window_end_us - snapshot->seek_bar.window_start_us,
+      30'000'000);
+  EXPECT_FALSE(snapshot->progress.visible);
+  EXPECT_FALSE(snapshot->seek_bar.live_offset_us.has_value());
+}
 
 TEST_F(PlayerUiDriverTest, AnIdlePlayerShowsTheIdlePhase) {
   Drive();
@@ -2018,6 +2200,93 @@ TEST_F(PlayerUiDriverTest, DestroyingDriverThenAdapterThenPlayerIsClean) {
   }
   EXPECT_EQ(frames_requested_, frames);
   EXPECT_EQ(player_, nullptr);
+}
+
+TEST_F(PlayerUiDriverTest,
+       PreloadNoneRestsIdleWithPlayEnabledWhenSourceIsSetBeforeUiStarts) {
+  Attach();
+  Do([this] { player_->set_preload(player::Preload::kNone); });
+  SetSrc(std::string(kUrl));
+  Dispatch();
+  CreateDriver();
+  const auto initial = driver_->TakeSnapshot();
+  EXPECT_EQ(initial->modes.phase, ui::PlaybackPhase::kIdle);
+  EXPECT_FALSE(initial->modes.spinner);
+  EXPECT_TRUE(timers_.empty());
+  const ui::ControlView* play = nullptr;
+  for (const ui::ControlView& control : initial->controls.controls) {
+    if (control.id == ui::ControlId::kPlayPause) {
+      play = &control;
+      break;
+    }
+  }
+  ASSERT_NE(play, nullptr);
+  EXPECT_TRUE(play->visible);
+  EXPECT_TRUE(play->enabled);
+
+  Send(ui::TogglePlay{});
+  Dispatch();
+  const auto loading = driver_->TakeSnapshot();
+  EXPECT_EQ(loading->modes.phase, ui::PlaybackPhase::kLoading);
+  EXPECT_FALSE(loading->modes.spinner);
+  ASSERT_EQ(timers_.size(), 1U);
+  timers_.front()();
+  EXPECT_TRUE(driver_->TakeSnapshot()->modes.spinner);
+}
+
+TEST_F(PlayerUiDriverTest,
+       PreloadNoneRestsIdleWithPlayEnabledWhenSourceIsSetAfterUiStarts) {
+  Drive();
+  Do([this] { player_->set_preload(player::Preload::kNone); });
+  SetSrc(std::string(kUrl));
+  Dispatch();
+  const auto initial = driver_->TakeSnapshot();
+  EXPECT_EQ(initial->modes.phase, ui::PlaybackPhase::kIdle);
+  EXPECT_FALSE(initial->modes.spinner);
+  EXPECT_TRUE(timers_.empty());
+  const ui::ControlView* play = nullptr;
+  for (const ui::ControlView& control : initial->controls.controls) {
+    if (control.id == ui::ControlId::kPlayPause) {
+      play = &control;
+      break;
+    }
+  }
+  ASSERT_NE(play, nullptr);
+  EXPECT_TRUE(play->visible);
+  EXPECT_TRUE(play->enabled);
+
+  Send(ui::TogglePlay{});
+  Dispatch();
+  const auto loading = driver_->TakeSnapshot();
+  EXPECT_EQ(loading->modes.phase, ui::PlaybackPhase::kLoading);
+  EXPECT_FALSE(loading->modes.spinner);
+  ASSERT_EQ(timers_.size(), 1U);
+  timers_.front()();
+  EXPECT_TRUE(driver_->TakeSnapshot()->modes.spinner);
+}
+
+TEST_F(PlayerUiAdapterTest, ChaptersComeFromAnEnabledChaptersTrack) {
+  Attach();
+  ToTracks();
+  Do([this] {
+    const std::shared_ptr<player::TextTrack> track = player_->AddTextTrack(
+        player::TextTrackKind::kChapters, "Chapters", "en");
+    player::TextCue cue;
+    cue.start_time = 1.0;
+    cue.end_time = 4.0;
+    cue.runs.resize(2);
+    cue.runs.front().text = "The ";
+    cue.runs.back().text = "start";
+    ASSERT_TRUE(track->AddCue(cue));
+  });
+  EXPECT_TRUE(adapter_->Tracks().chapters.empty());
+  Do([this] {
+    player_->text_tracks().item(0)->set_mode(player::TextTrackMode::kHidden);
+  });
+  const std::vector<ui::Chapter> expected{
+      {.start_us = 1'000'000, .end_us = 4'000'000, .title = "The start"}};
+  EXPECT_EQ(adapter_->Tracks().chapters, expected);
+  EXPECT_TRUE(adapter_->Tracks().text.empty());
 }
 
 }

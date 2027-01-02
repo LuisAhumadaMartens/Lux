@@ -59,11 +59,11 @@ entries:
     kind: download
     urls:
       - https://ftp.halifax.rwth-aachen.de/blender/demo/movies/ToS/tears_of_steel_720p.mov
-      - https://ftp.nluug.nl/pub/graphics/blender/demo/movies/ToS/tears_of_steel_720p.mov
+      - https://mirror.clarkson.edu/blender/demo/movies/ToS/tears_of_steel_720p.mov
     sha256: "efa9062d9cdb7a338e40ad530dfdf234806743f29ae6a1a136b97ece4e588e8f"
     size: 372178639
     file: tears_of_steel_720p.mov
-    provenance: Blender Foundation Mango open movie (2012), the "HD rendered" 720p release listed at https://mango.blender.org/download/ and served by the Blender mirrors named there; the canonical copy is https://download.blender.org/demo/movies/ToS/tears_of_steel_720p.mov.
+    provenance: Blender Foundation Mango open movie (2012), the "HD rendered" 720p release listed at https://mango.blender.org/download/ and served by official Blender mirrors; the canonical copy is https://download.blender.org/demo/movies/ToS/tears_of_steel_720p.mov.
     licence:
       spdx: CC-BY-3.0
       url: https://creativecommons.org/licenses/by/3.0/
@@ -96,8 +96,8 @@ entries:
     title: Tears of Steel English subtitles
     kind: download
     urls:
-      - https://ftp.nluug.nl/pub/graphics/blender/demo/movies/ToS/subtitles/TOS-en.srt
       - https://ftp.halifax.rwth-aachen.de/blender/demo/movies/ToS/subtitles/TOS-en.srt
+      - https://mirror.clarkson.edu/blender/demo/movies/ToS/subtitles/TOS-en.srt
       - https://media.xiph.org/mango/subtitles/TOS-en.srt
     sha256: "ce9578f6fe098a5821045a38884b229160f9e7ba27890448a92f5be330c6e6fe"
     size: 4764
@@ -2234,3 +2234,33 @@ text_golden_cases:
     source: api
     golden: caption_style_disabled.png
     style_keys: []
+  - id: text-golden-style-attached-webvtt
+    format: webvtt
+    source: sidecar
+    golden: caption_style_attached_webvtt.png
+    style_keys: [text.style_source]
+  - id: text-golden-style-attached-webvtt-authored
+    format: webvtt
+    source: sidecar
+    golden: caption_style_attached_webvtt_authored.png
+    style_keys: [text.style_source]
+  - id: text-golden-style-attached-imsc
+    format: imsc-text
+    source: sidecar
+    golden: caption_style_attached_imsc.png
+    style_keys: [text.style_source]
+  - id: text-golden-style-attached-text-preference
+    format: cue
+    source: api
+    golden: caption_style_attached_text_preference.png
+    style_keys: [text.text_colour]
+  - id: text-golden-style-attached-background-preference
+    format: cue
+    source: api
+    golden: caption_style_attached_background_preference.png
+    style_keys: [text.background_colour, text.background_opacity_percent]
+  - id: text-golden-style-attached-edge-preference
+    format: cue
+    source: api
+    golden: caption_style_attached_edge_preference.png
+    style_keys: [text.edge]

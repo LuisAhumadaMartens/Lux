@@ -167,8 +167,9 @@ final class LuxPlayerStageTests: XCTestCase {
     }
 
     @MainActor
-    func testTheStageShowsTheVideoWithTheFitAndFillSettings() throws {
-        let (player, _, stage) = try makeStage(settings: ["ui.video.fit": "cover", "ui.video.fill.color": "#112233"])
+    func testTheStageShowsTheAppsFitAndTheThemesFill() throws {
+        let (player, model, stage) = try makeStage(
+            settings: ["ui.video.fit": "cover", "ui.video.fill.color": "#112233"])
         let controller = LuxPlayerStageController(rootView: stage)
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
         window.rootViewController = controller
@@ -177,8 +178,10 @@ final class LuxPlayerStageTests: XCTestCase {
         settle(controller.view)
 
         let presentation = try video(in: controller.view).presentation
+        let backdrop = try XCTUnwrap(model.viewModel.theme.color(.playerVideoBackdrop))
         XCTAssertEqual(presentation.fit, .cover)
-        XCTAssertEqual(presentation.fill, LuxUIThemeColor(hex: "#112233"))
+        XCTAssertNotEqual(backdrop, LuxUIThemeColor(hex: "#112233"))
+        XCTAssertEqual(presentation.fill, backdrop)
         withExtendedLifetime(player) {}
     }
 
@@ -235,7 +238,8 @@ final class LuxPlayerStageTests: XCTestCase {
 
     @MainActor
     func testEveryThemedRegionKeepsCaptionsClear() throws {
-        let (player, model, stage) = try makeStage(theme: "cat.lux.theme.edge")
+        let (player, model, stage) = try makeStage()
+        addThemedRegion("centre", row: #"[{"item":"slot","controls":["play_pause"]}]"#, to: model)
         let controller = LuxPlayerStageController(rootView: stage)
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
         window.rootViewController = controller
@@ -257,6 +261,7 @@ final class LuxPlayerStageTests: XCTestCase {
     @MainActor
     func testAThemedRegionThatDrawsNothingLeavesCaptionsAlone() throws {
         let (player, model, stage) = try makeStage(layout: .tv)
+        addThemedRegion("top", row: #"[{"item":"spacer","grow":true}]"#, to: model)
         let controller = LuxPlayerStageController(rootView: stage)
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 844, height: 390))
         window.rootViewController = controller
@@ -269,6 +274,19 @@ final class LuxPlayerStageTests: XCTestCase {
         XCTAssertFalse(view.captionObstacles.isEmpty)
         XCTAssertTrue(view.captionObstacles.allSatisfy { $0.minY > view.bounds.midY })
         withExtendedLifetime(player) {}
+    }
+
+    @MainActor
+    private func addThemedRegion(_ name: String, row: String, to model: LuxUIModel) {
+        let layout = """
+            {"version":1,"active":true,"name":"caption_obstacles","ad_band":[],"regions":[
+                {"region":"\(name)","rows":[\(row)]},
+                {"region":"bottom","rows":[[{"item":"slot","controls":["settings","fullscreen"]}]]}
+            ]}
+            """
+        model.apply(LuxUIFrame(changedSections: [.layout], nowMicroseconds: 0, versions: [])) { _ in
+            Data(layout.utf8)
+        }
     }
 
     @MainActor

@@ -19,6 +19,7 @@
   "tokens": {
     "base": [
       "tokens/primitives.tokens.json",
+      "tokens/theme.tokens.json",
       "tokens/semantic.tokens.json",
       "tokens/components.tokens.json",
       "tokens/type.tokens.json"

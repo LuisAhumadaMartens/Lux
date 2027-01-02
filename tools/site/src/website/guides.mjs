@@ -3,13 +3,17 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { docsRoot, repositoryRoot } from "../docs.mjs";
 import { sitePath } from "../site.mjs";
-import { localeRoot, translator } from "./languages.mjs";
+import { languages, localeRoot, translator } from "./languages.mjs";
 import { markdown } from "./markdown.mjs";
 import { summaries } from "./summaries.mjs";
 
 export const groups = [
   ["Get started", [
-    ["web", "Web"], ["apple", "Swift"], ["cpp-cmake", "C++"], ["lux-cli", "Command line"]
+    ["start", "Start here"], ["web", "Web"], ["frameworks", "React, Vue and Angular"], ["apple", "Swift"], ["cpp-cmake", "C++"], ["lux-cli", "Command line"]
+  ]],
+  ["How to", [
+    ["control-the-player-from-code", "Control it from code"], ["change-the-theme", "Change the theme"],
+    ["add-subtitles", "Add subtitles"], ["player-behaviour", "How the player behaves"]
   ]],
   ["Playback", [
     ["live-streaming", "HLS, DASH and live"], ["quality-tracks-and-buffering", "Quality and buffering"],
@@ -18,7 +22,7 @@ export const groups = [
     ["sample-films", "Sample films"]
   ]],
   ["Ads and protection", [
-    ["ads", "Ads"], ["ima-ads-web", "IMA ads on the web"], ["ima-dai-web", "IMA DAI on the web"], ["drm", "DRM"]
+    ["ads", "Ads"], ["ima-ads-android", "IMA ads on Android"], ["ima-ads-web", "IMA ads on the web"], ["ima-dai-web", "IMA DAI on the web"], ["drm", "DRM"]
   ]],
   ["Player themes", [
     ["designing-a-theme", "Design your own theme"], ["theme-icons", "Theme icons"], ["theme-fonts", "Theme fonts"], ["animating-a-theme", "Animating a theme"],
@@ -31,6 +35,11 @@ export const groups = [
 
 export const guidePath = slug => "guides/" + slug + "/";
 export const guideFile = slug => join(docsRoot, "guides", slug + ".md");
+
+const isFallback = (lang, slug) => lang !== "en" && slug !== "web";
+
+export const guideFallbacks = new Set(languages.flatMap(({ id }) => groups.flatMap(([, pages]) => pages)
+  .filter(([slug]) => isFallback(id, slug)).map(([slug]) => localeRoot(id) + guidePath(slug))));
 
 function translateWeb(source, lang) {
   const blocks = new Map([...source.matchAll(/^```(\w+)[^]*?^```/gm)].map(match => [match[1], match[0]]));
@@ -50,7 +59,7 @@ export async function guides(lang) {
     const file = guideFile(page.slug);
     const source = readFileSync(file, "utf8");
     const title = source.split("\n")[0].replace(/^#\s+/, "");
-    const fallback = lang !== "en" && page.slug !== "web";
+    const fallback = isFallback(lang, page.slug);
     const intro = fallback ? summaries[page.slug]?.[lang === "es" ? 0 : 1] ?? "" : "";
     const body = lang !== "en" && !fallback ? "# " + title + "\n\n" + translateWeb(source, lang) : source;
     const { code, metadata } = await render.render(body, { fileURL: pathToFileURL(file) });

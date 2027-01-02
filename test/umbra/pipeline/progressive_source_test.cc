@@ -24,6 +24,7 @@
 #include "absl/time/time.h"
 #include "fake_data_source.h"
 #include "fake_port.h"
+#include "flv_builder.h"
 #include "gmock/gmock.h"
 #include "gtest/gtest.h"
 #include "mkv_builder.h"
@@ -1382,21 +1383,6 @@ TEST_F(ProgressiveSeekResolutionTest, SkipsATrackThePortCannotDecode) {
   Run();
 }
 
-TEST_F(ProgressiveSeekResolutionTest, SkipsVideoThePortCannotDecode) {
-  auto source =
-      OpenBytes(Fixture("h264_aac_rebased.flv"), 1000, true,
-                std::make_shared<RefusingCodec>(penumbra::CodecId::kH264));
-  ASSERT_NE(source, nullptr);
-  ASSERT_FALSE(sink_->error.has_value());
-  const SourceDescription& description = *sink_->description;
-  ASSERT_EQ(description.streams.size(), 1U);
-  EXPECT_EQ(description.streams[0].info.codec, penumbra::CodecId::kAac);
-  EXPECT_TRUE(description.video_tracks.empty());
-  ASSERT_EQ(description.audio_tracks.size(), 1U);
-  ASSERT_TRUE(runner_->PostTask([raw = source.get()] { raw->Close(); }));
-  Run();
-}
-
 TEST_F(ProgressiveSeekResolutionTest, DecidesWhichTracksToSkipOnceAtOpening) {
   std::vector<uint8_t> joined = TwoAudio(demux::test::MkvTestCodec::kAc3);
   const std::vector<uint8_t> again = joined;
@@ -1418,15 +1404,15 @@ TEST_F(ProgressiveSeekResolutionTest, DecidesWhichTracksToSkipOnceAtOpening) {
   EXPECT_EQ(source->SelectedAudioTrackId(), "2");
 }
 
-TEST_F(ProgressiveSeekResolutionTest, KeepsEveryTrackWhenThePortDecodesNone) {
+TEST_F(ProgressiveSeekResolutionTest, KeepsTheAudioWhenThePortDecodesNone) {
   auto warnings = std::make_shared<WarningRecorder>();
   observability::SetSink(warnings);
-  auto source = OpenBytes(Fixture("h264_aac_rebased.flv"), 1000, true,
+  auto source = OpenBytes(Fixture("audio_priming.m4a"), 1000, true,
                           std::make_shared<AnsweringCapabilities>(false));
   observability::SetSink(nullptr);
   ASSERT_NE(source, nullptr);
   ASSERT_FALSE(sink_->error.has_value());
-  EXPECT_EQ(sink_->description->streams.size(), 2U);
+  EXPECT_EQ(sink_->description->streams.size(), 1U);
   EXPECT_TRUE(warnings->messages.empty());
   ASSERT_TRUE(runner_->PostTask([raw = source.get()] { raw->Close(); }));
   Run();
@@ -1468,6 +1454,232 @@ demux::test::Bytes AlacSampleEntry() {
 demux::test::Bytes PcmSampleEntry() {
   return demux::test::Box(
       "sowt", demux::test::SoundSampleEntryPayload(2, 16, 44100, {}));
+}
+
+class VideoRuleTest : public ProgressiveSeekResolutionTest {
+ protected:
+  void ExpectNoVideoFailure(std::vector<uint8_t> bytes,
+                            std::shared_ptr<const penumbra::CapabilityProvider>
+                                capabilities = nullptr) {
+    source_data_ = std::make_shared<source::test::FakeDataSource>(
+        std::move(bytes), true, true, runner_);
+    auto created =
+        ProgressiveSource::Create(source_data_, runner_, redactor_, {}, {},
+                                  nullptr, nullptr, std::move(capabilities));
+    ASSERT_TRUE(created.ok());
+    auto source = std::move(*created);
+    auto sink = std::make_shared<RecordingSink>();
+    ASSERT_TRUE(
+        runner_->PostTask([raw = source.get(), sink] { raw->Open(sink); }));
+    Run();
+    EXPECT_FALSE(sink->description.has_value());
+    ASSERT_TRUE(sink->error.has_value());
+    EXPECT_EQ(sink->error->code, base::ErrorCode::kCodecUnsupported);
+    EXPECT_EQ(sink->error->severity, base::ErrorSeverity::kFatal);
+  }
+
+  void ExpectPlays(std::vector<uint8_t> bytes,
+                   std::optional<penumbra::CodecId> video,
+                   std::shared_ptr<const penumbra::CapabilityProvider>
+                       capabilities = nullptr) {
+    auto source = OpenBytes(std::move(bytes), 0, true, std::move(capabilities));
+    ASSERT_NE(source, nullptr);
+    ASSERT_FALSE(sink_->error.has_value());
+    std::vector<penumbra::CodecId> videos;
+    size_t audios = 0;
+    for (const penumbra::StreamConfig& stream : sink_->description->streams) {
+      if (stream.info.type() == penumbra::StreamType::kVideo) {
+        videos.push_back(stream.info.codec);
+      } else {
+        ++audios;
+      }
+    }
+    if (video.has_value()) {
+      EXPECT_THAT(videos, ::testing::ElementsAre(*video));
+    } else {
+      EXPECT_TRUE(videos.empty());
+    }
+    EXPECT_EQ(audios, 1U);
+    ASSERT_TRUE(runner_->PostTask([raw = source.get()] { raw->Close(); }));
+    Run();
+  }
+
+  static std::shared_ptr<const penumbra::CapabilityProvider> Refusing(
+      penumbra::CodecId codec) {
+    return std::make_shared<RefusingCodec>(codec);
+  }
+
+  static demux::test::TrackSpec Mp4Video(uint32_t id,
+                                         demux::test::TestCodec codec,
+                                         size_t samples = 6) {
+    demux::test::TrackSpec track = OneChunkOfVideo(samples);
+    track.id = id;
+    track.codec = codec;
+    track.handler = "vide";
+    return track;
+  }
+
+  static std::vector<uint8_t> Mp4(std::vector<demux::test::TrackSpec> videos,
+                                  const std::vector<uint32_t>& chapters = {}) {
+    demux::test::TrackSpec audio = OneChunkOfAudio(8);
+    audio.id = 9;
+    if (!chapters.empty()) {
+      demux::test::Writer ids;
+      for (const uint32_t id : chapters) {
+        ids.U32(id);
+      }
+      audio.trak_boxes = {
+          demux::test::Box("tref", demux::test::Box("chap", ids.Data()))};
+    }
+    demux::test::ProgressiveSpec spec;
+    spec.tracks = std::move(videos);
+    spec.tracks.push_back(audio);
+    return demux::test::BuildProgressive(spec).Flatten();
+  }
+
+  static demux::test::MkvTrackSpec MkvVideo(std::string codec_id,
+                                            std::string_view fourcc = {}) {
+    demux::test::MkvTrackSpec track = Video();
+    track.codec = demux::test::MkvTestCodec::kUnsupported;
+    track.codec_id = std::move(codec_id);
+    if (!fourcc.empty()) {
+      track.codec_private.assign(40, 0);
+      std::ranges::copy(fourcc, track.codec_private.begin() + 16);
+    }
+    return track;
+  }
+
+  static std::vector<uint8_t> Mkv(
+      std::vector<demux::test::MkvTrackSpec> tracks) {
+    return demux::test::BuildMkv(Webm(std::move(tracks), true)).bytes;
+  }
+
+  static std::vector<uint8_t> Ts(uint8_t video_stream_type) {
+    demux::test::TsWriter writer;
+    std::vector<demux::test::Bytes> packets = writer.Pat({{1, 0x100}});
+    const auto append =
+        [&packets](const std::vector<demux::test::Bytes>& more) {
+          packets.insert(packets.end(), more.begin(), more.end());
+        };
+    append(writer.Pmt(
+        0x100, 1, 0x102,
+        {{.stream_type = video_stream_type, .pid = 0x101, .descriptors = {}},
+         {.stream_type = 0x0F, .pid = 0x102, .descriptors = {}}}));
+    for (uint64_t index = 0; index < 8; ++index) {
+      demux::test::PesOptions options;
+      options.pts = 900000 + (index * demux::test::kAudioPesTicks);
+      options.stream_id = 0xC0;
+      options.pcr = options.pts;
+      append(writer.Pes(
+          0x102, demux::test::AdtsFrames(demux::test::kAudioFramesPerPes, 100),
+          options));
+    }
+    return demux::test::Flatten(packets);
+  }
+
+  static std::vector<uint8_t> Flv(const demux::test::Bytes& video_tag) {
+    namespace flv = demux::test::flv;
+    std::vector<demux::test::Bytes> parts{
+        flv::Header(true, true), flv::AacSequence(0, flv::AacConfigRecord())};
+    for (uint32_t index = 0; index < 8; ++index) {
+      parts.push_back(flv::RawVideoTag(index * 23, video_tag));
+      parts.push_back(flv::AacFrame(index * 23, demux::test::Bytes(40, 1)));
+    }
+    return flv::Concat(parts);
+  }
+};
+
+TEST_F(VideoRuleTest, AnMp4WhoseOnlyVideoThePortRefusesFails) {
+  ExpectNoVideoFailure(Mp4({Mp4Video(1, demux::test::TestCodec::kAvc)}),
+                       Refusing(penumbra::CodecId::kH264));
+}
+
+TEST_F(VideoRuleTest, AnMp4WhoseVideoTheDemuxerLeavesOutFails) {
+  ExpectNoVideoFailure(Mp4({Mp4Video(1, demux::test::TestCodec::kUnknown)}));
+}
+
+TEST_F(VideoRuleTest, AnMp4PlaysTheFirstVideoThePortDecodes) {
+  ExpectPlays(Mp4({Mp4Video(1, demux::test::TestCodec::kHevc),
+                   Mp4Video(2, demux::test::TestCodec::kAvc)}),
+              penumbra::CodecId::kH264, Refusing(penumbra::CodecId::kHevc));
+}
+
+TEST_F(VideoRuleTest, AnMp4PlaysTheVideoBesideOneTheDemuxerLeavesOut) {
+  ExpectPlays(Mp4({Mp4Video(1, demux::test::TestCodec::kUnknown),
+                   Mp4Video(2, demux::test::TestCodec::kAvc)}),
+              penumbra::CodecId::kH264);
+}
+
+TEST_F(VideoRuleTest, AnMp4PictureOfOneSampleIsNotVideo) {
+  auto picture = Mp4Video(1, demux::test::TestCodec::kUnknown, 1);
+  picture.sample_entry = demux::test::Box("jpeg", demux::test::Bytes(28, 0));
+  ExpectPlays(Mp4({picture}), std::nullopt);
+}
+
+TEST_F(VideoRuleTest, AnMp4TimedVideoOfOneSampleStillCounts) {
+  ExpectNoVideoFailure(Mp4({Mp4Video(1, demux::test::TestCodec::kAvc, 1)}),
+                       Refusing(penumbra::CodecId::kH264));
+}
+
+TEST_F(VideoRuleTest, AnMp4ChapterPictureTrackIsNotVideo) {
+  ExpectPlays(Mp4({Mp4Video(1, demux::test::TestCodec::kAvc)}, {1}),
+              std::nullopt);
+}
+
+TEST_F(VideoRuleTest, AnMp4ChapterPictureCannotReplaceUndecodableVideo) {
+  ExpectNoVideoFailure(Mp4({Mp4Video(1, demux::test::TestCodec::kAvc),
+                            Mp4Video(2, demux::test::TestCodec::kHevc)},
+                           {1}),
+                       Refusing(penumbra::CodecId::kHevc));
+}
+
+TEST_F(VideoRuleTest, AWebmWhoseOnlyVideoThePortRefusesFails) {
+  ExpectNoVideoFailure(Mkv({Video(), Opus()}),
+                       Refusing(penumbra::CodecId::kVp9));
+}
+
+TEST_F(VideoRuleTest, AWebmWhoseVideoTheDemuxerLeavesOutFails) {
+  ExpectNoVideoFailure(Mkv({MkvVideo("V_UNKNOWN"), Opus()}));
+}
+
+TEST_F(VideoRuleTest, AMatroskaStillPictureIsNotVideo) {
+  ExpectPlays(Mkv({MkvVideo("V_MJPEG"), Opus()}), std::nullopt);
+  ExpectPlays(Mkv({MkvVideo("V_MS/VFW/FOURCC", "MPNG"), Opus()}), std::nullopt);
+  ExpectPlays(Mkv({MkvVideo("V_MS/VFW/FOURCC", "MJPG"), Opus()}), std::nullopt);
+}
+
+TEST_F(VideoRuleTest, AMatroskaVideoForWindowsTrackIsVideo) {
+  ExpectNoVideoFailure(Mkv({MkvVideo("V_MS/VFW/FOURCC", "MP42"), Opus()}));
+}
+
+TEST_F(VideoRuleTest, AWebmPlaysTheFirstVideoThePortDecodes) {
+  demux::test::MkvTrackSpec second = Video();
+  second.number = 3;
+  second.codec = demux::test::MkvTestCodec::kVp8;
+  ExpectPlays(Mkv({Video(), Opus(), second}), penumbra::CodecId::kVp8,
+              Refusing(penumbra::CodecId::kVp9));
+}
+
+TEST_F(VideoRuleTest, ATransportStreamWhoseVideoThePortRefusesFails) {
+  ExpectNoVideoFailure(Fixture("h264_aac.ts"),
+                       Refusing(penumbra::CodecId::kH264));
+}
+
+TEST_F(VideoRuleTest, ATransportStreamWithAnUnsupportedVideoTypeFails) {
+  ExpectNoVideoFailure(Ts(0x02));
+}
+
+TEST_F(VideoRuleTest, ATransportStreamWithOtherUnknownDataPlays) {
+  ExpectPlays(Ts(0x86), std::nullopt);
+}
+
+TEST_F(VideoRuleTest, AnFlvWhoseVideoThePortRefusesFails) {
+  ExpectNoVideoFailure(Fixture("h264_aac_rebased.flv"),
+                       Refusing(penumbra::CodecId::kH264));
+}
+
+TEST_F(VideoRuleTest, AnFlvWithAnUnsupportedVideoCodecFails) {
+  ExpectNoVideoFailure(Flv({0x12, 0, 0, 0, 0, 0}));
 }
 
 TEST_F(ProgressiveSeekResolutionTest,
@@ -2395,7 +2607,14 @@ TEST_F(ProgressiveSeekResolutionTest,
 }
 
 TEST_F(ProgressiveSeekResolutionTest, ATrackThePortCannotDecodeIsNotSelected) {
-  auto source = OpenBytes(TwoAudio(demux::test::MkvTestCodec::kAc3), 0, true,
+  auto spec = TwoAudioWebm(demux::test::MkvTestCodec::kAc3);
+  spec.tracks.erase(spec.tracks.begin());
+  for (demux::test::MkvClusterSpec& cluster : spec.clusters) {
+    std::erase_if(cluster.blocks, [](const demux::test::MkvBlockSpec& block) {
+      return block.track == 1;
+    });
+  }
+  auto source = OpenBytes(demux::test::BuildMkv(spec).bytes, 0, true,
                           std::make_shared<const AnsweringCapabilities>(false));
   ASSERT_NE(source, nullptr);
   ASSERT_EQ(sink_->description->audio_tracks.size(), 2U);
