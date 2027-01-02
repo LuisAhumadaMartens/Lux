@@ -2458,6 +2458,8 @@ test("touch, mouse, keyboard and the remote each have one accessible Pause at ev
           element.style.width = `${size}px`;
           element.style.height = `${size * 9 / 16}px`;
         }, width);
+        await tab.evaluate(() => new Promise((done) =>
+          requestAnimationFrame(() => requestAnimationFrame(done))));
         const picture = await surface.boundingBox();
         assert.equal(await root.evaluate((node) => node.clientWidth), width);
         if (!television) {
