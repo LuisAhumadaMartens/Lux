@@ -17,7 +17,8 @@ capability rank among their renditions. A supported punch-out or smooth
 texture path ranks ahead of uncertain support, and an unsupported choice
 ranks last. Ties preserve the matching set across periods and use manifest
 order at startup.
-If the browser refuses the selected DASH video configuration before the
+If the browser refuses the selected Dynamic Adaptive Streaming over HTTP
+(DASH) video configuration before the
 first decoded frame, the pipeline tries the highest-ranked remaining set
 and chooses its output again. Refused sets stay unavailable in that period
 for the current load. The pipeline preserves the playback request and
