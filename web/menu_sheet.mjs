@@ -1,5 +1,6 @@
 const SHEET_BOTTOM = Object.freeze({ usual: 84, tall: 98 });
 const SHEET_END = 20;
+const SHEET_TOUCH_LANDSCAPE_WIDTH = 800;
 const TV_BAR = 1.5;
 const INLINE_CHOICES = 2;
 const PAGED_SECTIONS = new Set(["audio", "captions"]);
@@ -144,7 +145,7 @@ ${ROOT}[data-touch] {
 .root .controls[dir="rtl"] + .menu[data-menu-sheet] {
   direction: rtl;
 }
-${ROOT}[data-compact] {
+${ROOT}:is([data-compact], [data-sheet-touch-landscape]) {
   bottom: var(--sheet-compact-bottom);
   max-height: var(--sheet-compact-height);
 }
@@ -171,9 +172,6 @@ ${ROOT}[data-menu-style="drawer"][data-mirrored] {
   inset: 0 auto 0 0;
 }
 ${ROOT}[data-small] {
-  --menu-pad-block: var(--sheet-small-pad-block);
-  --menu-pad-inline: var(--sheet-small-pad-inline);
-  --menu-pad-bottom: var(--menu-pad-block);
   --menu-corner-radius: var(--lux-spacing-none);
   inset: 0;
   width: auto;
@@ -184,7 +182,13 @@ ${ROOT}[data-small] {
   box-shadow: none;
 }
 ${ROOT}[data-menu-style="sheet"][data-small] {
+  --menu-pad-block: var(--sheet-small-pad-block);
+  --menu-pad-inline: var(--sheet-small-pad-inline);
+  --menu-pad-bottom: var(--menu-pad-block);
   background: var(--sheet-small-glass);
+}
+${ROOT}[data-small][data-sheet-touch-landscape] {
+  max-height: var(--sheet-compact-height);
 }
 ${ROOT}[data-portrait] {
   --menu-corner-radius: var(--sheet-radius);
@@ -464,12 +468,16 @@ ${ROOT}:is([data-menu-style="drawer"], [data-compact]) .menu-title {
 ${ROOT} .menu-close {
   display: none;
 }
+${ROOT}[data-small] {
+  --sheet-close-top: var(--lux-width-small-menu-close-top);
+  --sheet-close-end: var(--lux-width-small-menu-close-end);
+}
 ${ROOT}:is([data-menu-style="drawer"], [data-compact]) .menu-close {
   position: absolute;
   display: grid;
   place-items: center;
-  top: calc(var(--sheet-close-edge) - var(--menu-scroll-inset));
-  inset-inline-end: calc(var(--sheet-close-edge) - var(--menu-scroll-side, var(--lux-spacing-none)));
+  top: calc(var(--sheet-close-top, var(--sheet-close-edge)) - var(--menu-scroll-inset));
+  inset-inline-end: calc(var(--sheet-close-end, var(--sheet-close-edge)) - var(--menu-scroll-side, var(--lux-spacing-none)));
   z-index: 1;
   width: var(--sheet-close);
   height: var(--sheet-close);
@@ -537,6 +545,8 @@ export function applySheetMenu(menu, style, context) {
   menu.setAttribute("data-menu-style", style);
   menu.setAttribute("data-menu-sheet", "");
   const small = context.small && !context.portrait;
+  menu.toggleAttribute("data-sheet-touch-landscape", style === "sheet" && context.touch
+    && !context.portrait && context.width < SHEET_TOUCH_LANDSCAPE_WIDTH);
   const flags = {
     portrait: context.portrait, touch: context.touch, small, compact: context.compact && !context.portrait,
     narrow: context.narrow, mirrored: context.mirrored,
@@ -551,6 +561,7 @@ export function applySheetMenu(menu, style, context) {
 
 export function clearSheetMenu(menu) {
   menu.removeAttribute("data-menu-sheet");
+  menu.removeAttribute("data-sheet-touch-landscape");
 }
 
 const rangeOf = (video) => video.range === "sdr" ? "SDR" : "HDR";
