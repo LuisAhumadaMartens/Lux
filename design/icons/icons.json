@@ -173,5 +173,35 @@
       "arc": "M6.5 6.7A8.6 8.6 0 1 0 12 4.7",
       "tip": "M12.4 2.5v4.4l-3.5-2.2z"
     }
-  ]
+  ],
+  "website": {
+    "inline": {
+      "add": "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M12 5v14M5 12h14\"/></svg>",
+      "chevron_right": "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"m9 6 6 6-6 6\"/></svg>",
+      "clear": "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"m5 5 14 14M19 5 5 19\"/></svg>",
+      "close": "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"m6 6 12 12M18 6 6 18\"/></svg>",
+      "colour_scheme": "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\">\n          <g class=\"sun\">\n            <circle cx=\"12\" cy=\"12\" r=\"4\"/>\n            <path d=\"M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5\"/>\n          </g>\n          <path class=\"moon\" d=\"M21 13A9.05 9.05 0 1 1 11 3a7.5 7.5 0 0 0 10 10Z\"/>\n        </svg>",
+      "film": "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M8 5.5v13a1 1 0 0 0 1.5.86l10.6-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5Z\"/></svg>",
+      "language": "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"9\"/><ellipse cx=\"12\" cy=\"12\" rx=\"4\" ry=\"9\"/><path d=\"M3 12h18\"/></svg>",
+      "play": "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M6 3 21 12 6 21Z\"/></svg>",
+      "remote_arrow": "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"m8 14 4-4 4 4\"/></svg>",
+      "remote_back": "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M9 7 5 11l4 4M5 11h9a4.500 4.500 0 0 1 0 9h-3\"/></svg>",
+      "remote_louder": "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M12 7v10M7 12h10\"/></svg>",
+      "remote_mute": "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M4 10v4h3l4 3.500v-11L7 10zM15.500 10l4 4M19.500 10l-4 4\"/></svg>",
+      "remote_play": "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"m4 7 7 5-7 5zM15.500 7v10M19.500 7v10\"/></svg>",
+      "remote_quieter": "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M7 12h10\"/></svg>",
+      "remote_settings": "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M4 8h6M16 8h4M4 16h2M12 16h8M16 8a3 3 0 1 1-6 0 3 3 0 0 1 6 0M12 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0\"/></svg>",
+      "remove": "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M4.5 7h15M10 11v5.5M14 11v5.5M6.5 7l.8 11.2a2 2 0 0 0 2 1.8h5.4a2 2 0 0 0 2-1.8L17.5 7M9 7V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5V7\"/></svg>",
+      "reset": "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M4.5 9.5A8 8 0 1 1 4 13M4.5 4.5v5h5\"/></svg>",
+      "saved": "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"m5 12.5 4.5 4.5L19 7.5\"/></svg>",
+      "search": "<svg viewBox=\"0 0 24 24\" width=\"18\" height=\"18\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" aria-hidden=\"true\"><circle cx=\"10.5\" cy=\"10.5\" r=\"7.5\"/><path d=\"m16 16 5 5\"/></svg>",
+      "step_less": "<svg viewBox=\"0 0 24 24\"><path d=\"M5 12h14\"/></svg>",
+      "step_more": "<svg viewBox=\"0 0 24 24\"><path d=\"M5 12h14M12 5v14\"/></svg>",
+      "tour_progress": "<svg viewBox=\"0 0 44 44\" aria-hidden=\"true\"><circle class=\"rim\" cx=\"22\" cy=\"22\" r=\"20\"/><circle class=\"left\" cx=\"22\" cy=\"22\" r=\"20\" pathLength=\"100\"/><path class=\"pause\" d=\"M17.500 15v14M26.500 15v14\"/><path class=\"play\" d=\"M17 14 31 22 17 30Z\"/></svg>"
+    },
+    "images": {
+      "notice": "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'><circle cx='12' cy='12' r='9'/><path d='M12 7.5v5.5M12 16.5v.1'/></svg>",
+      "select_chevron": "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='#8794ac' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'><path d='m6 9.5 6 6 6-6'/></svg>"
+    }
+  }
 }
