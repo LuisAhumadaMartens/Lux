@@ -97,6 +97,8 @@ The [Web ad matrix workflow](../process.md#continuous-integration) runs
 
 The desktop Safari job in the [Web MSE conformance workflow](../process.md#continuous-integration)
 also checks IMA Skip and the canary using Safari WebDriver and a locally served MP4 creative.
+An inline VMAP schedule checks that content holds during a mid-roll, resumes afterwards and stays ended after the
+post-roll, with the ad container clear in both breaks.
 It sends the click from the page viewport so the canary can intercept it. After the canary is
 removed, a second click ends the break and content playback resumes. The job saves a screenshot
 with the conformance traces if the check fails.
