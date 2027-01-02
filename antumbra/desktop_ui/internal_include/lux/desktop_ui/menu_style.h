@@ -78,6 +78,7 @@ inline constexpr float kPillTouchPaddingX = 14;
 inline constexpr float kPillTouchHeight = 44;
 inline constexpr float kPillText = 12.5F;
 inline constexpr float kPillOpacity = 0.14F;
+inline constexpr float kPillRemoteOpacity = 0.26F;
 inline constexpr float kSegmentPicture = 6;
 inline constexpr float kSegmentTop = 2;
 inline constexpr float kSegmentEnd = 8;

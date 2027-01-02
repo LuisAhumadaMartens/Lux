@@ -2456,6 +2456,36 @@ test("keeps mini list categories padded and gives the remaining width to options
   });
 });
 
+test("paints the TV quality Auto pill and segments with their selected fills", { skip }, async () => {
+  const tv = frames.find(({ name }) => name === "tv");
+  const size = { width: 1920, height: 1080 };
+  for (const theme of ["lumen", "spectrum"]) {
+    await withPlayer({ ...inFrame(tv, `cat.lux.theme.${theme}`), size,
+      context: { viewport: size, reducedMotion: "reduce" } }, async (tab) => {
+      await tab.evaluate(() => {
+        const choice = (id, text, selected, extra = {}) => ({
+          id, label_key: "menu.literal", label_args: { text }, kind: "choice", selected, children: [], ...extra,
+        });
+        const quality = {
+          id: "quality", label_key: "menu.quality", label_args: {}, kind: "submenu", children: [
+            choice("1440p", "1440p", false, { group: "menu.quality", video: { height: 1440 } }),
+            choice("quality:auto", "Auto", true, { video: { height: 1440 } }),
+            choice("av1", "AV1", true, { group: "menu.codec" }),
+          ],
+        };
+        globalThis.fixture.ui.update({
+          menu: { open: true, path: [0], highlighted: 0, root: { children: [quality] } },
+        });
+      });
+      const pill = tab.locator('lux-player .menu-pill[aria-checked="true"]');
+      const segment = tab.locator('lux-player .menu-segment [aria-checked="true"]');
+      const background = (item) => item.evaluate((node) => getComputedStyle(node).backgroundColor);
+      assert.equal(await background(pill), "rgba(255, 255, 255, 0.26)");
+      assert.equal(await background(segment), "rgba(255, 255, 255, 0.3)");
+    });
+  }
+});
+
 test("keeps the settings menu of a short wide player inside it", { skip }, async () => {
   const [desktop] = frames;
   const size = { width: 640, height: 200 };

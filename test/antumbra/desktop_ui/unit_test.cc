@@ -10486,6 +10486,35 @@ TEST_F(LayoutTest, TheQualityPageHasTagsAndTheResolutionThatPlays) {
   }
 }
 
+TEST_F(LayoutTest, TelevisionQualityPillsAndSegmentsUseTheirOwnSelectedFill) {
+  style_.text_primary = Rgba{1, 1, 1, 1};
+  MenuLayout menu;
+  menu.panel = Rect{0, 0, 286, 120};
+  menu.look.emplace().television = true;
+  MenuRowLayout& row = menu.rows.emplace_back();
+  row.hit = Rect{16, 32, 66, 30};
+  row.selected = true;
+
+  for (const auto& [shape, selected_alpha] :
+       {std::pair{MenuRowShape::kPill, 0.26F},
+        std::pair{MenuRowShape::kSegment, 0.30F}}) {
+    row.shape = shape;
+    for (const bool highlighted : {false, true}) {
+      row.highlighted = highlighted;
+      DrawList list;
+      PaintMenu(list, menu, style_, Interaction{}, 1);
+      const auto fill = std::ranges::find_if(
+          list.Commands(), [&](const DrawCommand& command) {
+            const auto* box = std::get_if<RoundedRectCommand>(&command);
+            return box != nullptr && box->rect == row.hit;
+          });
+      ASSERT_NE(fill, list.Commands().end());
+      EXPECT_EQ(std::get<RoundedRectCommand>(*fill).fill,
+                (Rgba{1, 1, 1, highlighted ? 1.0F : selected_alpha}));
+    }
+  }
+}
+
 TEST_F(LayoutTest, TheSettingsPanelFollowsTheSizeOfThePlayer) {
   settings_menu_ = "panel";
   const Layout compact = Compute(MenuInQuality, Size{560, 315});
