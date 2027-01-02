@@ -187,6 +187,10 @@ const update = (page, patch) => page.evaluate(async (value) => {
   globalThis.fixture.ui.update(resolved);
 }, patch);
 const text = (page, selector) => page.locator(`lux-player ${selector}`).textContent();
+const scalePlayer = (page, scale) => fixture(page, ({ element }, factor) => {
+  element.style.transformOrigin = "top left";
+  element.style.transform = `scale(${factor})`;
+}, scale);
 
 test("a themed Replay disc keeps its smaller glyph across the responsive widths", async () => {
   const colour = { red: 16 / 255, green: 18 / 255, blue: 30 / 255, alpha: .62 };
@@ -697,6 +701,24 @@ test("during an ad break the container stops above the band and the controls, an
   });
 });
 
+test("a CSS-scaled player reserves the same layout space for ads", async () => {
+  const sizes = [];
+  for (const scale of [1, .78, .5]) {
+    await withPlayer({ reducedMotion: "reduce" }, { settings: defaults, state: playing, sections: { phase: "playing" } }, async (page) => {
+      await scalePlayer(page, scale);
+      await startAdBreak(page);
+      const box = await rects(page);
+      const gap = (box.controls.top - box.band.bottom) / scale;
+      assert.ok(gap >= -.01 && gap < 1.01, `${scale}: ${gap}`);
+      assert.ok(Math.abs(box.container.bottom - box.band.top) < .01, JSON.stringify(box));
+      const size = await fixture(page, ({ element }) => [element.adContainer.clientWidth, element.adContainer.clientHeight]);
+      assert.ok(size.every((value) => value > 0));
+      sizes.push(size);
+    });
+  }
+  assert.deepEqual(sizes, [sizes[0], sizes[0], sizes[0]]);
+});
+
 test("the probe reports Lux chrome that overlaps the ad container", async () => {
   await withPlayer({}, {
     settings: defaults,
@@ -950,6 +972,30 @@ for (const sideways of [false, true]) {
       await update(page, { layout: upwards });
     }
   };
+
+  test(`a CSS-scaled player keeps the ${orientation} volume level under the pointer`, async () => {
+    for (const scale of [.5, .78, 1]) {
+      await withPlayer({ reducedMotion: "reduce" }, { settings: defaults, sections }, async (page) => {
+        await arranged(page);
+        await scalePlayer(page, scale);
+        const mute = page.getByRole("button", { name: "Mute" });
+        await mute.hover();
+        await expanded(mute, true);
+        const track = page.locator("lux-player .volume-track");
+        const line = await track.boundingBox();
+        const along = (fraction) => sideways
+          ? [line.x + line.width * fraction, line.y + line.height / 2]
+          : [line.x + line.width / 2, line.y + line.height * (1 - fraction)];
+        await page.mouse.move(...along(.25));
+        await page.mouse.down();
+        await page.mouse.move(...along(.75), { steps: 3 });
+        await page.mouse.up();
+        const levels = (await intents(page)).filter(([kind]) => kind === "SET_VOLUME").map(([, { value }]) => value);
+        assert.ok(Math.abs(levels[0] - .25) < .02, `${scale}: ${levels}`);
+        assert.ok(Math.abs(levels.at(-1) - .75) < .02, `${scale}: ${levels}`);
+      });
+    }
+  });
 
   test(`the ${orientation} volume animates pointing and successive level changes`, async () => {
     await withPlayer({}, { settings: defaults, sections: { volume: 0.5 } }, async (page) => {
@@ -2919,6 +2965,51 @@ test("pointing at the seek bar shows the time there 14 px above the line, kept 6
     await label.waitFor({ state: "hidden", timeout: 1000 });
   });
 });
+
+for (const rtl of [false, true]) {
+  test(`a CSS-scaled player places the seek preview in ${rtl ? "right-to-left" : "left-to-right"} layout`, async () => {
+    const scales = rtl ? [.78] : [.5, .78, 1];
+    for (const scale of scales) {
+      await withPlayer({ reducedMotion: "reduce" }, { settings: defaults, state: playing }, async (page) => {
+        if (rtl) {
+          await fixture(page, ({ element }, factor) => {
+            const host = document.createElement("div");
+            host.style.transformOrigin = "top left";
+            host.style.transform = `scale(${factor})`;
+            element.before(host);
+            host.append(element);
+          }, scale);
+          await update(page, { modes: { control_bar_rtl: true } });
+        } else {
+          await scalePlayer(page, scale);
+        }
+        await fixture(page, async ({ ui }) => {
+          const { LuxUiViewSection } = await import("/web/lux_ui.mjs");
+          ui.sections.progress = { rest_height_px: 4, awake_height_px: 8, wake: "hover", rest: "line", knob: "awake" };
+          ui.dispatchEvent(new CustomEvent("frame", { detail: { changed: 1 << LuxUiViewSection.PROGRESS } }));
+        });
+        const seekbar = page.locator("lux-player [part=seekbar]");
+        const track = page.locator("lux-player [part=seekbar-track]");
+        const label = page.locator("lux-player .scrub-time");
+        const bar = await seekbar.boundingBox();
+        assert.ok(bar.width / scale > 600);
+        for (const fraction of [.1, .5, .9, .01, .99]) {
+          await restCursorOnSeekBar(page, fraction);
+          const preview = await label.boundingBox();
+          const line = await track.boundingBox();
+          const expected = Math.min(bar.width - 60 * scale, Math.max(60 * scale, bar.width * fraction));
+          assert.ok(preview !== null, `${scale} at ${fraction}`);
+          const centre = preview.x + preview.width / 2;
+          const gap = (line.y - preview.y - preview.height) / scale;
+          assert.ok(Math.abs(centre - bar.x - expected) < 1, `${scale} at ${fraction}: ${centre - bar.x}`);
+          assert.ok(Math.abs(gap - 14) < .1, `${scale} at ${fraction}: ${gap}`);
+          const seconds = Math.round(100 * (rtl ? 1 - fraction : fraction));
+          assert.equal(await label.textContent(), `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`);
+        }
+      });
+    }
+  });
+}
 
 test("a single chapter spanning the film names the seek preview without a cut", async () => {
   await withSeekBar(async (page) => {
@@ -6056,6 +6147,62 @@ test("the page fullscreen player grows and turns for 280 ms in both directions",
       ];
     });
     assert.deepEqual(animations, [[280, "0deg", "90deg"], [280, "90deg", "0deg"]]);
+  });
+});
+
+test("a CSS-scaled player keeps seek coordinates through the fullscreen turn", async () => {
+  const settings = { ...defaults, "ui.fullscreen.mode": "pseudo" };
+  await withPlayer(iphone, { settings, state: playing, init: iphoneSafari, sections: { phase: "playing" } }, async (page) => {
+    await scalePlayer(page, .78);
+    await setVideoDimensions(page, 1280, 720);
+    const samples = await fixture(page, async ({ element, ui }) => {
+      const root = element.shadowRoot.querySelector(".root");
+      const dialog = element.shadowRoot.querySelector(".frame").shadowRoot.querySelector("dialog");
+      dialog.style.transformOrigin = "top left";
+      dialog.style.transform = "scale(.78)";
+      await element.requestFullscreen();
+      const turn = root.getAnimations().find(({ effect }) => effect.getKeyframes().some(({ rotate }) => rotate));
+      turn.pause();
+      await turn.ready;
+      const line = root.querySelector("[part=seekbar]");
+      const seek = (fraction) => {
+        const box = line.getBoundingClientRect();
+        const style = getComputedStyle(root);
+        const angle = parseFloat(style.rotate) * Math.PI / 180;
+        const offset = (fraction - .5) * line.offsetWidth * .78 * (parseFloat(style.scale) || 1);
+        const point = {
+          clientX: box.left + box.width / 2 + Math.cos(angle) * offset,
+          clientY: box.top + box.height / 2 + Math.sin(angle) * offset,
+        };
+        for (const type of ["pointerdown", "pointerup"]) {
+          line.dispatchEvent(new PointerEvent(type, {
+            ...point, bubbles: true, composed: true, pointerType: "touch", pointerId: 7, isPrimary: true, button: 0,
+          }));
+        }
+        return ui.calls.findLast(([, kind]) => kind === "SCRUB_BEGIN")?.[2].value;
+      };
+      turn.currentTime = 55;
+      const duringTurn = seek(.2);
+      turn.finish();
+      const afterTurn = seek(.8);
+      const before = root.getBoundingClientRect();
+      await element.exitFullscreen();
+      const back = root.getAnimations().find(({ effect }) => effect.getKeyframes().some(({ rotate }) => rotate));
+      back.pause();
+      await back.ready;
+      back.currentTime = 0;
+      const start = root.getBoundingClientRect();
+      return {
+        duringTurn, afterTurn,
+        centreShift: Math.hypot(start.left + start.width / 2 - before.left - before.width / 2,
+          start.top + start.height / 2 - before.top - before.height / 2),
+        longEdgeShift: start.height - before.height,
+      };
+    });
+    assert.ok(Math.abs(samples.duringTurn - .2) < .01, JSON.stringify(samples));
+    assert.ok(Math.abs(samples.afterTurn - .8) < .01, JSON.stringify(samples));
+    assert.ok(samples.centreShift < .1, JSON.stringify(samples));
+    assert.ok(Math.abs(samples.longEdgeShift) < .1, JSON.stringify(samples));
   });
 });
 
