@@ -7,6 +7,7 @@ import xml.etree.ElementTree as ET
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 SAMPLE = ROOT / "antumbra/apps/android-sample"
 TV_BANNER = SAMPLE / "src/tv/res/drawable/tv_banner.xml"
+TV_LAUNCHER_ICON = SAMPLE / "src/tv/res/drawable/tv_launcher_icon.xml"
 ANDROID = "{http://schemas.android.com/apk/res/android}"
 
 LUX_IMPORTS = re.compile(r"^[ \t]*import[ \t]+(cat\.lux\.[\w.*]+)", re.MULTILINE)
@@ -59,7 +60,9 @@ class SampleAppTest(unittest.TestCase):
                 activity = manifest.find("application/activity")
                 self.assertEqual(activity.get(ANDROID + "name"), "cat.lux.sample.MainActivity")
                 if variant != "tv":
-                    self.assertIsNone(manifest.find("application").get(ANDROID + "banner"))
+                    application = manifest.find("application")
+                    self.assertIsNone(application.get(ANDROID + "banner"))
+                    self.assertIsNone(application.get(ANDROID + "icon"))
 
     def test_tv_apk_requires_leanback_and_supports_remotes_without_touch(self):
         manifest = ET.parse(SAMPLE / "src/tv/AndroidManifest.xml").getroot()
@@ -69,14 +72,19 @@ class SampleAppTest(unittest.TestCase):
         }
         self.assertEqual(features["android.software.leanback"], "true")
         self.assertEqual(features["android.hardware.touchscreen"], "false")
-        banner = manifest.find("application").get(ANDROID + "banner")
-        self.assertEqual(banner, "@drawable/tv_banner")
-        self.assertTrue(TV_BANNER.is_file())
+        application = manifest.find("application")
+        self.assertEqual(application.get(ANDROID + "banner"), "@drawable/tv_banner")
+        self.assertEqual(application.get(ANDROID + "icon"), "@drawable/tv_launcher_icon")
 
-    def test_tv_banner_draws_the_brand_wordmark(self):
-        layers = ET.parse(TV_BANNER).getroot()
-        self.assertIn("@drawable/tv_banner_wordmark",
-                      [item.get(ANDROID + "drawable") for item in layers.findall("item")])
+    def test_tv_launcher_assets_use_the_wordmark_and_xhdpi_dimensions(self):
+        for asset, width, height in ((TV_BANNER, "160dp", "90dp"), (TV_LAUNCHER_ICON, "80dp", "80dp")):
+            with self.subTest(asset=asset.name):
+                layers = ET.parse(asset).getroot()
+                size = layers.find("item/shape/size")
+                self.assertEqual(size.get(ANDROID + "width"), width)
+                self.assertEqual(size.get(ANDROID + "height"), height)
+                self.assertIn("@drawable/tv_banner_wordmark",
+                              [item.get(ANDROID + "drawable") for item in layers.findall("item")])
         build = (SAMPLE / "build.gradle.kts").read_text(encoding="utf-8")
         self.assertIn('"../../tools/site/branding/wordmark.json"', build)
         self.assertIn('"drawable/tv_banner_wordmark.xml"', build)
