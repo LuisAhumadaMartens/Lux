@@ -97,7 +97,8 @@ struct PlayerScreen: View {
         guard session == nil else { return }
         do {
             let session = try PlaybackSession(
-                stream: entry.id, title: entry.title, settings: settings.overrides, log: log)
+                stream: entry.id, title: entry.title, settings: settings.overrides,
+                drawsThemeLayout: options.drawsThemeLayout, log: log)
             session.model.effectHandler = { effect in
                 handle(effect)
             }
