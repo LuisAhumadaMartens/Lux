@@ -2504,7 +2504,7 @@ export class LuxPlayerElement extends HTMLElement {
   #timeObserver = null;
   #timeFrame = null;
   #themeLayout = null;
-  #themeSheet = null;
+  #emptyThemeSheet = null;
   #themeSheetCache = new Map();
   #themeFonts = new ThemeFonts();
   #inheritedFontProbe = null;
@@ -3114,11 +3114,11 @@ export class LuxPlayerElement extends HTMLElement {
 
   #adoptStyles() {
     this.#themeSheetCache.clear();
-    this.#themeSheet = adoptedSheet(this.ownerDocument, ":host {}");
+    this.#emptyThemeSheet = adoptedSheet(this.ownerDocument, ":host {}");
     this.#sizeSheet = adoptedSheet(this.ownerDocument, this.#sizeRule);
     this.#frame.shadowRoot.adoptedStyleSheets = [adoptedSheet(this.ownerDocument, DIALOG_STYLE)];
     this.shadowRoot.adoptedStyleSheets = [
-      adoptedSheet(this.ownerDocument, withVolumeDefaults(STYLE)), this.#themeSheet, this.#sizeSheet,
+      adoptedSheet(this.ownerDocument, withVolumeDefaults(STYLE)), this.#emptyThemeSheet, this.#sizeSheet,
     ];
   }
 
@@ -3152,13 +3152,22 @@ export class LuxPlayerElement extends HTMLElement {
     return sheet;
   }
 
+  #filledThemeSheet(properties) {
+    const sheet = new this.ownerDocument.defaultView.CSSStyleSheet();
+    sheet.insertRule(":host {}");
+    const style = sheet.cssRules[0].style;
+    for (const [name, value] of properties) {
+      style.setProperty(name, value);
+    }
+    return sheet;
+  }
+
   #applyThemeTokens() {
     const families = this.#themeFonts.families;
     const themed = !this.hasAttribute("page-tokens");
     const readInheritedFont = families.size > 0 && this.isConnected;
     if (!themed || readInheritedFont) {
-      this.#themeSheet.cssRules[0].style.cssText = "";
-      this.#useThemeSheet(this.#themeSheet);
+      this.#useThemeSheet(this.#emptyThemeSheet);
     }
     this.#root.toggleAttribute("data-lux-fonts", themed && drawsThemeFont(this.#sections.theme_tokens?.tokens, families));
     this.#syncInheritedFontWatch();
@@ -3170,20 +3179,8 @@ export class LuxPlayerElement extends HTMLElement {
     const fontOptions = { families, inherited: this.#inheritedFont };
     const properties = tokenProperties(this.#sections.theme_tokens?.tokens, fontOptions);
     const declarations = themeDeclarations(properties);
-    if (declarations !== null && families.size === 0) {
-      this.#useThemeSheet(this.#cachedThemeSheet(declarations));
-      return;
-    }
-    this.#useThemeSheet(this.#themeSheet);
-    if (declarations !== null) {
-      this.#themeSheet.replaceSync(`:host {${declarations}}`);
-      return;
-    }
-    const style = this.#themeSheet.cssRules[0].style;
-    style.cssText = "";
-    for (const [name, value] of properties) {
-      style.setProperty(name, value);
-    }
+    this.#useThemeSheet(declarations === null
+      ? this.#filledThemeSheet(properties) : this.#cachedThemeSheet(declarations));
   }
 
   #syncInheritedFontWatch() {
