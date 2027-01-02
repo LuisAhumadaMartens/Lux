@@ -6083,7 +6083,8 @@ test("the playing video keeps its state while the player enters and leaves pseud
 });
 
 test("an upright iPhone turns a wide player sideways in page fullscreen until the phone turns", async () => {
-  await withPlayer({ ...iphone, reducedMotion: "reduce" }, { settings: defaults, state: playing, init: iphoneSafari }, async (page) => {
+  const settings = { ...defaults, "ui.fullscreen.mode": "pseudo" };
+  await withPlayer({ ...iphone, reducedMotion: "reduce" }, { settings, state: playing, init: iphoneSafari }, async (page) => {
     await setVideoDimensions(page, 1280, 720);
     assert.equal(await fixture(page, ({ element }) => element.fullscreenMode), "pseudo");
     await emitPresentation(page, 1, 1);
@@ -6126,7 +6127,8 @@ test("the rotate hint text can be replaced when the player stays upright", async
 });
 
 test("the page fullscreen player grows and turns for 280 ms in both directions", async () => {
-  await withPlayer(iphone, { settings: defaults, state: playing, init: iphoneSafari }, async (page) => {
+  const settings = { ...defaults, "ui.fullscreen.mode": "pseudo" };
+  await withPlayer(iphone, { settings, state: playing, init: iphoneSafari }, async (page) => {
     await setVideoDimensions(page, 1280, 720);
     const animations = await fixture(page, async ({ element }) => {
       const root = element.shadowRoot.querySelector(".root");
@@ -6204,7 +6206,8 @@ test("a CSS-scaled player keeps seek coordinates through the fullscreen turn", a
 });
 
 test("sideways fullscreen keeps an ad container upright and its own button reachable", async () => {
-  await withPlayer({ ...iphone, reducedMotion: "reduce" }, { settings: defaults, state: playing, init: iphoneSafari }, async (page) => {
+  const settings = { ...defaults, "ui.fullscreen.mode": "pseudo" };
+  await withPlayer({ ...iphone, reducedMotion: "reduce" }, { settings, state: playing, init: iphoneSafari }, async (page) => {
     await setVideoDimensions(page, 1280, 720);
     await emitPresentation(page, 1, 1);
     const turned = page.locator("lux-player .root[data-turned]");
@@ -6299,6 +6302,24 @@ const fullscreenState = (page) => fixture(page, ({ element }) => ({
   dialog: element.shadowRoot.querySelector(".frame").shadowRoot.querySelector("dialog").matches(":modal"),
   requests: globalThis.nativeRequests,
 }));
+
+test("iPhone auto enters native video fullscreen synchronously from the fullscreen button", async () => {
+  await withPlayer(iphone, { settings: defaults, state: playing, init: iphoneSafari }, async (page) => {
+    await recordNativeRequests(page);
+    const button = page.getByRole("button", { name: "Full screen" });
+    await button.evaluate((node) => {
+      node.addEventListener("click", () => globalThis.fixture.ui.emitEffect({
+        kind: 0, sequence: 1, presentation: 1, enabled: false, text: "",
+      }), { once: true });
+    });
+    await button.click();
+    assert.deepEqual(await fixture(page, () => globalThis.nativeRequests), ["enter"]);
+    await confirmNativeFullscreen(page, true);
+    assert.deepEqual(await fullscreenState(page), { mode: "native-video", dialog: false, requests: ["enter"] });
+    await confirmNativeFullscreen(page, false);
+    await page.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector(".root").dataset.presentation === "inline");
+  });
+});
 
 test("iPhone auto hands native fullscreen to the client-side ad dialog and waits for native restoration", async () => {
   await withPlayer(iphone, { settings: defaults, state: playing, init: iphoneSafari }, async (page) => {

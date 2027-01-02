@@ -4,14 +4,18 @@ import { FullscreenMode, isPhone, orientationLockFor, PresentationController, re
 
 const capable = { element: true, pseudo: true, nativeVideo: true };
 
-test("auto picks element fullscreen where the browser has it", () => {
+test("auto picks element fullscreen where the browser has it on a non-phone", () => {
   assert.equal(resolveFullscreenMode({ ...capable }), FullscreenMode.ELEMENT);
   assert.equal(resolveFullscreenMode({ preference: "auto", element: true, pseudo: false, nativeVideo: false }), FullscreenMode.ELEMENT);
+  assert.equal(resolveFullscreenMode({ ...capable, phone: true }), FullscreenMode.NATIVE_VIDEO);
 });
 
 test("auto prefers native video on phones and preserves the tablet fallback", () => {
   assert.equal(resolveFullscreenMode({ element: false, pseudo: true, nativeVideo: true, phone: true }), FullscreenMode.NATIVE_VIDEO);
   assert.equal(resolveFullscreenMode({ element: false, pseudo: true, nativeVideo: false, phone: true }), FullscreenMode.PSEUDO);
+  assert.equal(resolveFullscreenMode({
+    element: true, pseudo: true, nativeVideo: true, phone: true,
+  }), FullscreenMode.NATIVE_VIDEO);
   assert.equal(resolveFullscreenMode({ element: false, pseudo: true, nativeVideo: true }), FullscreenMode.PSEUDO);
   const canvas = setup({ phone: false, doc: { fullscreenEnabled: false }, visible: false });
   assert.equal(canvas.controller.fullscreenMode, "pseudo");
@@ -227,6 +231,7 @@ function setup({ prefixed = false, settings = {}, doc = {}, orientation = {}, po
     delete win.screen.orientation.lock;
   }
   const reports = [];
+  const errors = [];
   const events = [];
   const intents = [];
   const hints = [];
@@ -246,6 +251,7 @@ function setup({ prefixed = false, settings = {}, doc = {}, orientation = {}, po
       document.dispatchEvent(new Event("fullscreenchange"));
     },
     report: (presentation) => reports.push(presentation),
+    reportError: (error) => errors.push(error),
     emit: (type, detail) => events.push([type, detail]),
     intent: (kind) => intents.push(kind),
     hint: (visibleNow) => hints.push(visibleNow),
@@ -263,11 +269,14 @@ function setup({ prefixed = false, settings = {}, doc = {}, orientation = {}, po
     ad = active;
     controller.updateAdBreak();
   };
-  return { controller, host, dialog, layouts, video, style, document, win, windows, locks, handlers, queries, reports, events, intents, hints, turns, flush, timers, setAd };
+  return {
+    controller, host, dialog, layouts, video, style, document, win, windows, locks, handlers, queries, reports, errors,
+    events, intents, hints, turns, flush, timers, setAd,
+  };
 }
 
 test("element fullscreen is reported, resized once and left through the document", async () => {
-  const t = setup({});
+  const t = setup({ settings: { "ui.fullscreen.mode": "element" } });
   t.controller.attach();
   await t.controller.enterFullscreen();
   t.flush();
@@ -283,7 +292,10 @@ test("element fullscreen is reported, resized once and left through the document
 });
 
 test("the prefixed API is used where the standard one is missing", async () => {
-  const t = setup({ prefixed: true, doc: { fullscreenEnabled: undefined, webkitFullscreenEnabled: true } });
+  const t = setup({
+    prefixed: true, settings: { "ui.fullscreen.mode": "element" },
+    doc: { fullscreenEnabled: undefined, webkitFullscreenEnabled: true },
+  });
   t.controller.attach();
   assert.equal(t.controller.fullscreenMode, "element");
   await t.controller.enterFullscreen();
@@ -373,7 +385,7 @@ test("a request with no available mode rejects", async () => {
   await assert.rejects(t.controller.enterFullscreen(), { name: "NotSupportedError" });
 });
 
-test("native video fullscreen follows the begin and end events of the video", async () => {
+test("native video fullscreen follows begin and end events and can re-enter", async () => {
   const t = setup({ settings: { "ui.fullscreen.mode": "native_video" } });
   t.controller.attach();
   assert.equal(t.controller.fullscreenMode, "native-video");
@@ -385,6 +397,49 @@ test("native video fullscreen follows the begin and end events of the video", as
   t.flush();
   assert.deepEqual(t.reports, ["fullscreen", "inline"]);
   assert.deepEqual(t.events.map(([, detail]) => detail.presentation), ["fullscreen", "inline"]);
+  await t.controller.enterFullscreen();
+  t.flush();
+  assert.equal(t.controller.fullscreen, true);
+  await t.controller.exitFullscreen();
+  t.flush();
+  assert.deepEqual(t.reports, ["fullscreen", "inline", "fullscreen", "inline"]);
+  assert.deepEqual(t.events.map(([, detail]) => detail.presentation),
+    ["fullscreen", "inline", "fullscreen", "inline"]);
+});
+
+test("native entry runs synchronously from the request while an MSE video is still unready", async () => {
+  const automatic = setup();
+  automatic.video.readyState = 0;
+  automatic.video.webkitSupportsFullscreen = false;
+  automatic.video.srcObject = { managedMediaSource: true };
+  let automaticEntries = 0;
+  automatic.video.webkitEnterFullscreen = () => {
+    automaticEntries += 1;
+    automatic.video.dispatchEvent(new Event("webkitbeginfullscreen"));
+  };
+  automatic.controller.attach();
+  assert.equal(automatic.controller.fullscreenMode, "native-video");
+  const automaticRequest = automatic.controller.enterFullscreen();
+  assert.equal(automaticEntries, 1);
+  await automaticRequest;
+
+  const explicitNative = setup({ settings: { "ui.fullscreen.mode": "native_video" } });
+  explicitNative.video.webkitSupportsFullscreen = false;
+  assert.equal(explicitNative.controller.fullscreenMode, "element");
+
+  for (const muted of [false, true]) {
+    const t = setup({ doc: { fullscreenEnabled: false } });
+    t.video.readyState = 0;
+    t.video.muted = muted;
+    t.video.srcObject = { managedMediaSource: true };
+    let entries = 0;
+    t.video.webkitEnterFullscreen = () => { entries += 1; };
+    t.controller.attach();
+    const request = t.controller.enterFullscreen();
+    assert.equal(entries, 1);
+    await request;
+    assert.deepEqual(t.errors, []);
+  }
 });
 
 test("native video fullscreen is skipped during an ad break", () => {
@@ -401,7 +456,7 @@ test("native video fullscreen is skipped while the page still turns the MSE pict
 });
 
 test("the landscape lock is requested on entry and released on exit", async () => {
-  const t = setup({ settings: { "ui.fullscreen.lock_orientation": "landscape" } });
+  const t = setup({ settings: { "ui.fullscreen.mode": "element", "ui.fullscreen.lock_orientation": "landscape" } });
   t.controller.attach();
   await t.controller.enterFullscreen();
   await Promise.resolve();
@@ -411,19 +466,19 @@ test("the landscape lock is requested on entry and released on exit", async () =
 });
 
 test("the lock follows the video shape under the content setting", async () => {
-  const wide = setup({ settings: { "ui.fullscreen.lock_orientation": "content" } });
+  const wide = setup({ settings: { "ui.fullscreen.mode": "element", "ui.fullscreen.lock_orientation": "content" } });
   wide.controller.attach();
   await wide.controller.enterFullscreen();
   await Promise.resolve();
   assert.deepEqual(wide.locks, [["lock", "landscape"]]);
-  const tall = setup({ settings: { "ui.fullscreen.lock_orientation": "content" } });
+  const tall = setup({ settings: { "ui.fullscreen.mode": "element", "ui.fullscreen.lock_orientation": "content" } });
   tall.video.videoWidth = 720;
   tall.video.videoHeight = 1280;
   tall.controller.attach();
   await tall.controller.enterFullscreen();
   await Promise.resolve();
   assert.deepEqual(tall.locks, [["lock", "portrait"]]);
-  const forced = setup({ settings: { "ui.fullscreen.lock_orientation": "landscape" } });
+  const forced = setup({ settings: { "ui.fullscreen.mode": "element", "ui.fullscreen.lock_orientation": "landscape" } });
   forced.video.videoWidth = 720;
   forced.video.videoHeight = 1280;
   forced.controller.attach();
@@ -448,7 +503,7 @@ test("pseudo-fullscreen uses the compensated MSE shape for its lock and CSS turn
 });
 
 test("a video that changes shape in fullscreen relocks under the content setting only", async () => {
-  const t = setup({ settings: { "ui.fullscreen.lock_orientation": "content" } });
+  const t = setup({ settings: { "ui.fullscreen.mode": "element", "ui.fullscreen.lock_orientation": "content" } });
   t.controller.attach();
   await t.controller.enterFullscreen();
   await Promise.resolve();
@@ -461,7 +516,7 @@ test("a video that changes shape in fullscreen relocks under the content setting
   assert.deepEqual(t.locks, [["lock", "landscape"], ["lock", "portrait"]]);
   await t.controller.exitFullscreen();
   assert.deepEqual(t.locks.at(-1), ["unlock"]);
-  const fixed = setup({ settings: { "ui.fullscreen.lock_orientation": "landscape" } });
+  const fixed = setup({ settings: { "ui.fullscreen.mode": "element", "ui.fullscreen.lock_orientation": "landscape" } });
   fixed.controller.attach();
   await fixed.controller.enterFullscreen();
   await Promise.resolve();
@@ -472,14 +527,14 @@ test("a video that changes shape in fullscreen relocks under the content setting
 });
 
 test("a resize outside fullscreen never locks", () => {
-  const t = setup({ settings: { "ui.fullscreen.lock_orientation": "content" } });
+  const t = setup({ settings: { "ui.fullscreen.mode": "element", "ui.fullscreen.lock_orientation": "content" } });
   t.controller.attach();
   t.video.dispatchEvent(new Event("resize"));
   assert.deepEqual(t.locks, []);
 });
 
 test("content orientation follows dimensions discovered after entering fullscreen", async () => {
-  const t = setup({ settings: { "ui.fullscreen.lock_orientation": "content" } });
+  const t = setup({ settings: { "ui.fullscreen.mode": "element", "ui.fullscreen.lock_orientation": "content" } });
   t.video.videoWidth = 0;
   t.video.videoHeight = 0;
   t.controller.attach();
@@ -506,7 +561,7 @@ test("content orientation follows the canvas picture when video is hidden", asyn
 });
 
 test("a superseded lock rejection leaves the latest fullscreen request in place", async () => {
-  const t = setup({ settings: { "ui.fullscreen.lock_orientation": "content" } });
+  const t = setup({ settings: { "ui.fullscreen.mode": "element", "ui.fullscreen.lock_orientation": "content" } });
   const requests = [];
   t.win.screen.orientation.lock = (wanted) => new Promise((resolve, reject) => {
     requests.push({ wanted, resolve, reject });
@@ -594,8 +649,8 @@ test("a refused lock turns the wide picture in portrait and leaves it upright af
   assert.deepEqual(t.locks, [["lock", "landscape"]]);
 });
 
-test("a wide phone video uses page fullscreen when the browser only offers native video", async () => {
-  const settings = { "ui.fullscreen.lock_orientation": "content" };
+test("explicit pseudo-fullscreen turns a wide phone video despite native video support", async () => {
+  const settings = { "ui.fullscreen.mode": "pseudo", "ui.fullscreen.lock_orientation": "content" };
   const t = setup({ settings, doc: { fullscreenEnabled: false }, portrait: true, orientation: { absent: true } });
   t.controller.attach();
   assert.equal(t.controller.fullscreenMode, "pseudo");
@@ -952,10 +1007,24 @@ test("prefixed fullscreen events and exit work when the standard API is also pre
 
 test("a phone falls back to its dialog if native fullscreen refuses the request", async () => {
   const t = setup({ doc: { fullscreenEnabled: false } });
-  t.video.webkitEnterFullscreen = () => { throw new DOMException("gesture", "NotAllowedError"); };
+  const error = new DOMException("gesture", "NotAllowedError");
+  t.video.webkitEnterFullscreen = () => { throw error; };
   t.controller.attach();
   await t.controller.enterFullscreen();
   assert.equal(t.controller.fullscreenMode, "pseudo");
+  assert.deepEqual(t.errors, [error]);
+});
+
+test("an asynchronous native fullscreen refusal is reported and falls back to the dialog", () => {
+  const t = setup({ doc: { fullscreenEnabled: false } });
+  t.controller.attach();
+  t.video.webkitEnterFullscreen = () => {};
+  t.controller.enterFullscreen();
+  t.video.dispatchEvent(new Event("webkitfullscreenerror"));
+  assert.equal(t.controller.fullscreenMode, "pseudo");
+  assert.equal(t.dialog.open, true);
+  assert.equal(t.errors.length, 1);
+  assert.equal(t.errors[0].name, "NotAllowedError");
 });
 
 test("a tablet fills the page after a slide if the browser refuses fullscreen without a tap", async () => {
@@ -1138,13 +1207,16 @@ test("the rotate hint expires once per portrait visit and can be dismissed for a
   assert.equal(t.hints.at(-1), false);
 });
 
-test("a phone whose browser refuses element fullscreen can still use its native video", async () => {
-  const t = setup();
+test("a refused explicit element request falls back to page fullscreen without late native entry", async () => {
+  const t = setup({ settings: { "ui.fullscreen.mode": "element" } });
   t.win.Element.prototype.requestFullscreen = () => Promise.reject(new DOMException("denied", "NotAllowedError"));
+  let nativeEntries = 0;
+  t.video.webkitEnterFullscreen = () => { nativeEntries += 1; };
   t.controller.attach();
   await t.controller.enterFullscreen();
-  assert.equal(t.controller.fullscreenMode, "native-video");
+  assert.equal(t.controller.fullscreenMode, "pseudo");
   assert.equal(t.controller.fullscreen, true);
+  assert.equal(nativeEntries, 0);
 });
 
 test("a late native confirmation respects a user who has already closed the ad dialog", async () => {
