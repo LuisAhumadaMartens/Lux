@@ -127,6 +127,25 @@
       "enum": ["panel", "list", "sheet", "drawer"],
       "default": "panel"
     },
+    "cardStyles": {
+      "description": "Independent presentations for playback errors, notices, reconnecting labels and the Up next card.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "error": { "type": "string", "enum": ["panel", "list", "sheet", "drawer"] },
+        "notice": { "type": "string", "enum": ["panel", "list", "sheet", "drawer"] },
+        "reconnecting": {
+          "description": "Overrides the legacy reconnecting presentation. If omitted, that presentation is unchanged.",
+          "type": "string",
+          "enum": ["panel", "list", "sheet", "drawer"]
+        },
+        "endCard": {
+          "description": "Presentation style for the Up next card. If omitted, it follows settingsMenu.",
+          "type": "string",
+          "enum": ["panel", "list", "sheet", "drawer"]
+        }
+      }
+    },
     "reconnecting": {
       "description": "Presentation of the reconnecting label. Use the plain label or give it the settings menu's notice treatment.",
       "type": "string",
@@ -230,10 +249,17 @@
     "preview": { "$ref": "#/$defs/svgPath" }
   },
   "anyOf": [
-    { "properties": { "requires": { "properties": { "contract": { "minimum": 2 } } } } },
+    { "properties": { "requires": { "properties": { "contract": { "minimum": 3 } } } } },
+    {
+      "properties": {
+        "requires": { "properties": { "contract": { "minimum": 2 } } },
+        "cardStyles": false
+      }
+    },
     {
       "properties": {
         "settingsMenu": false,
+        "cardStyles": false,
         "statistics": false,
         "detailed": false,
         "reconnecting": false,

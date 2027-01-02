@@ -239,11 +239,11 @@ absl::StatusOr<Style> StyleOf(const umbra::theme::ThemeFeed& feed,
   if (!surfaces.ok()) {
     return surfaces.status();
   }
-  const absl::StatusOr<std::string> settings_menu =
-      umbra::theme::DecodeSettingsMenu(feed.Bodies().at(
+  const absl::StatusOr<umbra::theme::ThemeCardStyles> cards =
+      umbra::theme::DecodeCardStyles(feed.Bodies().at(
           static_cast<std::size_t>(umbra::theme::ThemeSection::kAnimations)));
-  if (!settings_menu.ok()) {
-    return settings_menu.status();
+  if (!cards.ok()) {
+    return cards.status();
   }
   const absl::StatusOr<umbra::theme::ThemeStatistics> statistics =
       umbra::theme::DecodeStatisticsStyle(feed.Bodies().at(
@@ -267,7 +267,11 @@ absl::StatusOr<Style> StyleOf(const umbra::theme::ThemeFeed& feed,
   style.themed_reconnecting = *reconnecting;
   style.detailed = *detailed;
   style.surfaces = SurfaceStylesOf(*surfaces, style, palette);
-  style.settings_menu = *settings_menu;
+  style.settings_menu = cards->settings_menu;
+  style.error_style = cards->error;
+  style.notice_style = cards->notice;
+  style.reconnecting_style = cards->reconnecting;
+  style.end_card_style = cards->end_card;
   style.statistics = *statistics;
   return style;
 }

@@ -229,17 +229,17 @@ export const RECONNECT_STYLE = `
 .root[data-themed-reconnect] .reconnecting {
   font-weight: var(--lux-typography-font_weight-regular);
 }
-.root[data-themed-reconnect][data-theme-style="sheet"] .reconnecting-body {
+.root[data-themed-reconnect][data-reconnecting-style="sheet"] .reconnecting-body {
   border: var(--lux-notice-sheet-border-width) solid var(--lux-notice-sheet-border);
   border-radius: var(--lux-notice-sheet-radius);
   background: var(--lux-notice-sheet-surface);
   -webkit-backdrop-filter: blur(var(--lux-notice-sheet-blur)) saturate(var(--lux-notice-sheet-saturation));
   backdrop-filter: blur(var(--lux-notice-sheet-blur)) saturate(var(--lux-notice-sheet-saturation));
 }
-.root[data-themed-reconnect][data-theme-style="drawer"] .reconnecting-body {
+.root[data-themed-reconnect][data-reconnecting-style="drawer"] .reconnecting-body {
   background: var(--lux-notice-drawer-surface);
 }
-.root[data-themed-reconnect][data-theme-style="list"] .reconnecting-body {
+.root[data-themed-reconnect][data-reconnecting-style="list"] .reconnecting-body {
   background: none;
   box-shadow: none;
   text-shadow: 0 var(--lux-notice-list-shadow-offset) var(--lux-notice-list-shadow-blur) var(--lux-notice-list-shadow), 0 0 var(--lux-notice-list-glow-blur) var(--lux-notice-list-glow);

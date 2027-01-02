@@ -23,7 +23,7 @@ function fixture(style, width, full = true) {
   const rows = node();
   const root = {
     clientWidth: width,
-    dataset: { themeStyle: style },
+    dataset: { errorStyle: style },
     hasAttribute: (name) => name === "data-theme-full" && full,
   };
   const error = {

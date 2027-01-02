@@ -170,8 +170,9 @@ void PlaceReconnect(Layout& layout, const LayoutInput& input) {
   }
 
   ReconnectLayout status;
-  if (input.style->themed_reconnecting) {
-    status.style = CardStyleOf(*input.style);
+  const std::string_view style = input.style->ReconnectingCardStyle();
+  if (!style.empty()) {
+    status.style = CardStyleOf(style);
     box.left += kNoticePaddingInline;
     box.right -= kNoticePaddingInline;
     box.top += kNoticePaddingBlock;

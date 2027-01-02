@@ -6,6 +6,7 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "absl/status/statusor.h"
@@ -73,9 +74,32 @@ struct Style {
   std::int64_t spinner_period_us = 0;
   CubicBezier easing;
   std::string settings_menu;
+  std::string error_style;
+  std::string notice_style;
+  std::string reconnecting_style;
+  std::string end_card_style;
   bool detailed = false;
   bool themed_reconnecting = false;
   umbra::theme::ThemeStatistics statistics;
+
+  [[nodiscard]] std::string_view ErrorCardStyle() const {
+    return error_style.empty() ? settings_menu : error_style;
+  }
+
+  [[nodiscard]] std::string_view NoticeCardStyle() const {
+    return notice_style.empty() ? settings_menu : notice_style;
+  }
+
+  [[nodiscard]] std::string_view ReconnectingCardStyle() const {
+    if (!reconnecting_style.empty()) {
+      return reconnecting_style;
+    }
+    return themed_reconnecting ? NoticeCardStyle() : std::string_view{};
+  }
+
+  [[nodiscard]] std::string_view EndCardStyle() const {
+    return end_card_style.empty() ? settings_menu : end_card_style;
+  }
 };
 
 [[nodiscard]] Style StyleOf(

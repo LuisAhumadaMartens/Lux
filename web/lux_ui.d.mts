@@ -521,6 +521,10 @@ export interface LuxUiThemeIconsSection extends LuxUiThemeDocument {
 
 export interface LuxUiThemeAnimationsSection extends LuxUiThemeDocument {
   readonly settings_menu?: "panel" | "list" | "sheet" | "drawer";
+  readonly error_style?: "panel" | "list" | "sheet" | "drawer";
+  readonly notice_style?: "panel" | "list" | "sheet" | "drawer";
+  readonly reconnecting_style?: "panel" | "list" | "sheet" | "drawer";
+  readonly end_card_style?: "panel" | "list" | "sheet" | "drawer";
   readonly statistics_surface?: "bare" | "box" | "glass" | "corner";
   readonly statistics_in_settings?: boolean;
   readonly detailed?: boolean;

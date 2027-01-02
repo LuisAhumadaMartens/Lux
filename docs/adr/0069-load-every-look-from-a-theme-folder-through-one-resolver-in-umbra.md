@@ -724,6 +724,18 @@ is off by default. The rows and graphs are the same in every theme, and a theme 
 stays with the application and its `ui.statistics.enabled` setting. A theme that sets the member declares a minimum
 contract version of 2. The resolved `theme_animations` section carries both values.
 
+### Playback card styles
+
+Contract version 3 adds the optional `cardStyles` member. Its `error` and `notice` slots each accept `panel`,
+`list`, `sheet` or `drawer`. A card without an explicit style follows `settingsMenu`, using the built-in panel
+for contract version 1. The error choice also styles the error details. The notice choice styles playback notices,
+including the notices when a connection drops and returns. The loading ring and reconnecting label still use the
+theme's play button placement and its `detailed` flag.
+
+Web and desktop read the explicit choices as `error_style` and `notice_style` in `theme_animations`. Runtime
+and compiled themes omit these fields when the manifest omits the corresponding slots. The shared card layouts
+apply their existing responsive and reduced-motion rules to the chosen styles.
+
 ### Identity, versions and compatibility
 
 - `format` is the major version of the folder layout; a player rejects a format it does not know.
@@ -974,6 +986,14 @@ change, draws the default theme when a UI is created, and the selection report s
 No code names a removed identifier. The other refusals are unchanged: a signature that is required and missing, or a
 theme that cannot be resolved, still fails the call in the C ABI. The drawing code that works without a theme remains
 only as the fallback for a theme that cannot be loaded.
+
+### Amendment, 2027-01-02: independent reconnecting and end-card styles
+
+Contract version 3's `cardStyles` also accepts `reconnecting` and `endCard`, each with the `panel`, `list`, `sheet`
+and `drawer` styles. An omitted `endCard` follows `settingsMenu`. An explicit `reconnecting` style overrides the
+older root `reconnecting` member; when omitted, that member retains its plain or settings-menu behaviour. The
+resolved `theme_animations` section carries explicit choices as `reconnecting_style` and `end_card_style` for both
+runtime and compiled themes.
 
 ## Consequences
 
