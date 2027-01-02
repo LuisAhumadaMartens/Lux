@@ -550,8 +550,10 @@ export class StatisticsEntry {
 
   place() {
     if (!this.#open) return;
-    this.#root.toggleAttribute("data-statistics-portrait", this.element.clientHeight > this.element.clientWidth);
-    const lift = statisticsCodeLift(this.element.clientHeight, this.#content.offsetHeight, this.#host.controlsTop());
+    const rect = this.#host.rectReader();
+    const area = rect(this.element);
+    this.#root.toggleAttribute("data-statistics-portrait", area.height > area.width);
+    const lift = statisticsCodeLift(area.height, rect(this.#content).height, this.#host.controlsTop(rect, area.top));
     this.#content.style.setProperty("--statistics-code-lift", `${lift}px`);
   }
 

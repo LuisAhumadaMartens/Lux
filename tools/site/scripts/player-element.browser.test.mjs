@@ -328,7 +328,7 @@ test("the skip circle stays around its number while it turns", async () => {
         const { middles, degrees } = await player.locator(".skip-feedback").evaluate((feedback) => {
           const face = feedback.querySelector(".skip-face");
           const ring = face.querySelector("svg");
-          const turn = ring.getAnimations().find((animation) => animation.effect.getKeyframes().some(({ rotate }) => rotate !== undefined));
+          const turn = ring.parentElement.getAnimations().find((animation) => animation.effect.getKeyframes().some(({ rotate }) => rotate !== undefined));
           for (const animation of face.getAnimations()) animation.finish();
           turn.pause();
           const around = (selector) => {
@@ -7820,8 +7820,8 @@ test("an early release or a drifting mouse leaves the settings button alone", as
   });
 });
 
-for (const reducedMotion of ["no-preference", "reduce"]) {
-  test(`the statistics code clears the controls and hides captions with ${reducedMotion} motion`, async () => {
+for (const [reducedMotion, scale] of [["no-preference", 1], ["reduce", 1], ["no-preference", .75], ["reduce", 1.25]]) {
+  test(`the statistics code clears the controls and hides captions with ${reducedMotion} motion at scale ${scale}`, async () => {
     await withPlayer({ reducedMotion }, { settings: defaults, state: playing }, async (page) => {
       await page.evaluate((document) => {
         const { element, player } = globalThis.fixture;
@@ -7834,6 +7834,7 @@ for (const reducedMotion of ["no-preference", "reduce"]) {
         player.tracks = [{ id: "en", kind: 0, label: "English", language: "en", mode: 2 }];
         player.emit("loadedmetadata");
       }, captionDocument);
+      await scalePlayer(page, scale);
       const cue = page.locator("lux-player [data-caption-cue]");
       await cue.waitFor();
       await update(page, { modes: { chrome_visible: false } });
@@ -7860,11 +7861,11 @@ for (const reducedMotion of ["no-preference", "reduce"]) {
         };
       });
       const hidden = await measure();
-      assert.deepEqual([hidden.width, hidden.height], [240, 135]);
+      assert.deepEqual([hidden.width, hidden.height], [240 * scale, 135 * scale]);
       assert.ok(Math.abs(hidden.centre - hidden.height / 2) < .1);
       await update(page, { modes: { chrome_visible: true } });
       const shown = await measure();
-      assert.ok(shown.top - (shown.height + shown.blockHeight) / 2 < 10);
+      assert.ok((shown.top - (shown.height + shown.blockHeight) / 2) / scale < 10);
       assert.ok(Math.abs(shown.centre - shown.top / 2) < 1, JSON.stringify(shown));
       assert.deepEqual(shown.durations, reducedMotion === "reduce" ? [] : [300]);
       await update(page, { modes: { chrome_visible: false } });

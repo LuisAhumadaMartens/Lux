@@ -4389,7 +4389,8 @@ export class LuxPlayerElement extends HTMLElement {
           }
         },
         keepAwake: () => this.#send("POINTER_ACTIVITY"),
-        controlsTop: () => this.#statisticsControlsTop(),
+        rectReader: () => this.#rectReader(),
+        controlsTop: (rect, origin) => this.#statisticsControlsTop(rect, origin),
         landed: (event) => this.#cursorIsElsewhere(event),
         icon: (node, token) => this.#setIcon(node, token),
         restoreFocus: (target) => this.#focusAfterStatistics(target),
@@ -9102,21 +9103,15 @@ export class LuxPlayerElement extends HTMLElement {
       .map(([label, value]) => ({ id: `extra:${label}`, label, value: String(value) }));
   }
 
-  #statisticsControlsTop() {
+  #statisticsControlsTop(rect, origin) {
     if (!this.controls || !this.#chromeVisible()) return null;
     const { controls, minimalChrome } = this.#parts;
     let top = Infinity;
     for (const bar of [controls, minimalChrome]) {
       for (const node of bar.querySelectorAll(".track, button[data-control], .time:not(:empty)")) {
-        if (node.closest(".minimal-play") !== null || node.getClientRects().length === 0
-          || getComputedStyle(node).visibility !== "visible") continue;
-        let y = 0;
-        let offset = node;
-        while (offset !== null && offset !== this.#root) {
-          y += offset.offsetTop;
-          offset = offset.offsetParent;
-        }
-        if (offset === this.#root) top = Math.min(top, y);
+        if (node.closest(".minimal-play") !== null || getComputedStyle(node).visibility !== "visible") continue;
+        const box = rect(node);
+        if (box.width > 0 && box.height > 0) top = Math.min(top, box.top - origin);
       }
     }
     return Number.isFinite(top) ? top : null;
