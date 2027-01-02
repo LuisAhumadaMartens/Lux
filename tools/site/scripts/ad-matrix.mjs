@@ -154,10 +154,10 @@ export function omidScript(sessionUrl) {
   return `(${omidClient})(window, Image, ${JSON.stringify(sessionUrl)});`;
 }
 
-export function vmap(breaks) {
+export function vmap(breaks, origin) {
   const entries = breaks.map(({ offset, ad }) => `<vmap:AdBreak timeOffset="${offset === "end" ? "end" : `${clock(offset)}.000`}" breakType="linear" breakId="${ad.id}">`
     + `<vmap:AdSource id="${ad.id}" allowMultipleAds="false" followRedirects="true"><vmap:VASTAdData>`
-    + `<VAST version="3.0">${inlineAd(ad)}</VAST>`
+    + `<VAST version="3.0">${inlineAd(ad, origin)}</VAST>`
     + "</vmap:VASTAdData></vmap:AdSource></vmap:AdBreak>").join("");
   return `<?xml version="1.0" encoding="UTF-8"?><vmap:VMAP xmlns:vmap="http://www.iab.net/videosuite/vmap" version="1.0">${entries}</vmap:VMAP>`;
 }

@@ -14,12 +14,12 @@ namespace antumbra::android {
 
 namespace {
 
-constexpr std::size_t kViewSectionCount = LUX_UI_SECTION_MODES + 1;
-constexpr jsize kFrameLongCount = 2 + kViewSectionCount;
+constexpr std::size_t kFrameSectionCount = LUX_UI_SECTION_COUNT;
+constexpr jsize kFrameLongCount = 2 + kFrameSectionCount;
 constexpr jsize kEffectLongCount = 4;
 constexpr auto kFrameSize =
     static_cast<uint32_t>(offsetof(lux_ui_frame, section_versions) +
-                          (kViewSectionCount * sizeof(uint64_t)));
+                          (kFrameSectionCount * sizeof(uint64_t)));
 
 lux_handle ToPlayer(jlong handle) { return static_cast<lux_handle>(handle); }
 
@@ -126,7 +126,7 @@ void UiTakeFrame(JNIEnv* env, [[maybe_unused]] jclass owner, jlong ui,
   values[0] = static_cast<jlong>(frame.changed_sections);
   values[1] = static_cast<jlong>(frame.now_us);
   const std::span versions(frame.section_versions);
-  for (std::size_t index = 0; index < kViewSectionCount; ++index) {
+  for (std::size_t index = 0; index < kFrameSectionCount; ++index) {
     values.at(2 + index) = static_cast<jlong>(versions[index]);
   }
   env->SetLongArrayRegion(output, 0, kFrameLongCount, values.data());

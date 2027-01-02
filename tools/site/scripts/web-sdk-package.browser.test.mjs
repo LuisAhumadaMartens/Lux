@@ -77,7 +77,7 @@ function checkTypes(directory) {
   ], { cwd: directory, stdio: "pipe" });
 }
 
-test("an installed SDK tarball plays conformance media from both Wasm variants", {
+test("an installed SDK tarball exposes its modules and plays conformance media", {
   skip: !archive && "set LUX_WEB_SDK_TARBALL to the packed SDK",
   timeout: 90000,
 }, async (t) => {
@@ -174,6 +174,28 @@ export { cmcdEnabled, defineLuxPlayer, SettingsModel };
   const browser = await playwright.chromium.launch();
   t.after(() => browser.close());
 
+  await t.test("every installed JavaScript export imports in the browser", async () => {
+    const page = await browser.newPage();
+    try {
+      await page.goto(`http://127.0.0.1:${server.address().port}/`);
+      for (const [specifier, path] of Object.entries(imports)) {
+        if (extname(path) !== ".mjs") continue;
+        await assert.doesNotReject(
+          page.evaluate(async (name) => { await import(name); }, specifier),
+          specifier,
+        );
+      }
+      const optional = await page.evaluate(async () => {
+        const { iconUrl } = await import("@lux.cat/player/ui");
+        const { SettingsModel } = await import("@lux.cat/player/settings-panel");
+        return { icon: (await fetch(iconUrl("play"))).ok, settings: typeof SettingsModel };
+      });
+      assert.deepEqual(optional, { icon: true, settings: "function" });
+    } finally {
+      await page.close();
+    }
+  });
+
   for (const variant of variants) {
     await t.test(variant, async () => {
       const page = await browser.newPage();
@@ -214,13 +236,6 @@ export { cmcdEnabled, defineLuxPlayer, SettingsModel };
         assert.ok(requests.every((path) => !path.endsWith(".wasm.map")));
         assert.ok(!requests.includes(imports["@lux.cat/player/ui"]));
         assert.ok(!requests.includes(imports["@lux.cat/player/settings-panel"]));
-
-        const optional = await page.evaluate(async () => {
-          const { iconUrl } = await import("@lux.cat/player/ui");
-          const { SettingsModel } = await import("@lux.cat/player/settings-panel");
-          return { icon: (await fetch(iconUrl("play"))).ok, settings: typeof SettingsModel };
-        });
-        assert.deepEqual(optional, { icon: true, settings: "function" });
       } finally {
         await page.close();
       }

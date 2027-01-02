@@ -131,4 +131,4 @@ private fun MenuRow(
 }
 
 private const val MENU_MINIMUM_TARGETS = 4
-private const val MENU_MAXIMUM_TARGETS = 7
+internal const val MENU_MAXIMUM_TARGETS = 7

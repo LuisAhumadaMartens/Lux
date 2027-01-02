@@ -105,8 +105,9 @@ can use `/design-tokens.css` with the player element.
 
 The `/engine/single` and `/engine/threaded` subpaths provide the Emscripten module factories. Serve
 each factory with its neighbouring `.wasm` file. The threaded build requires cross-origin isolation.
-CI installs the tarball in an empty npm project, compiles a strict TypeScript consumer, and plays the
-progressive MP4 conformance fixture in Chromium with each engine.
+CI installs the tarball in an empty npm project and compiles a strict TypeScript consumer. In Chromium it
+imports every JavaScript entry point from the installed package and plays the progressive MP4 conformance
+fixture with each engine in separate checks.
 
 Each packaged engine has a neighbouring `lux_web_bindings.wasm.map`. The Wasm module stores the
 relative URL so developer tools can fetch the map on demand. The map retains `sources`, `names` and

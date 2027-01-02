@@ -258,6 +258,26 @@ class KeptRunTest(unittest.TestCase):
             self.assertEqual((recorded["path"], recorded["status"]), ("/Manifest.mpd", 200))
 
 
+class PlaybackTimeoutTest(unittest.TestCase):
+    def test_local_playback_timeout_covers_the_presentation_duration(self):
+        timeouts = []
+        options = argparse.Namespace(
+            output=None, live_periods=False, live_refresh=False, remote=False,
+            duration=600.0, audio_only=True, boundary_us=None, player="lux-cli",
+            clock_offset_ms=None)
+
+        with mock.patch.object(
+                dash_playback, "run_player",
+                side_effect=lambda command, console, timeout: (
+                    timeouts.append(timeout) or "stop after recording timeout")):
+            with contextlib.redirect_stderr(io.StringIO()):
+                with self.assertRaisesRegex(
+                        evidence_playback.HarnessError, "stop after recording timeout"):
+                    dash_playback.play(options, "http://127.0.0.1/stream.mpd")
+
+        self.assertEqual(timeouts, [dash_playback.PLAYER_TIMEOUT_SECONDS + 600])
+
+
 def steady_records(seconds):
     records = [{"t": 0, "kind": "media_event", "event": "playing"}]
     for kind in ("audio_rendered", "video_presented"):

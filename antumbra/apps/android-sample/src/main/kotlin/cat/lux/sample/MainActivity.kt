@@ -120,8 +120,8 @@ class MainActivity : ComponentActivity() {
             addView(presetsButton)
             addView(button(R.string.open_file, ::pickMedia).apply { id = R.id.open_file_button })
             addView(button(R.string.add_subtitles, ::pickSubtitles).apply { id = R.id.add_subtitles_button })
-            addView(button(R.string.settings, ::chooseSetting))
-            addView(button(R.string.statistics, ::showStatistics))
+            addView(button(R.string.settings, ::chooseSetting).apply { id = R.id.settings_button })
+            addView(button(R.string.statistics, ::showStatistics).apply { id = R.id.statistics_button })
         }
         val buttonScroll = HorizontalScrollView(this).apply { addView(buttons) }
         toolbar = LinearLayout(this).apply {
