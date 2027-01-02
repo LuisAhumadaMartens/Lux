@@ -65,6 +65,7 @@ inline constexpr float kReconnectInset = 16;
 inline constexpr float kReconnectOffset = 38;
 inline constexpr float kReconnectFontSize = 14;
 inline constexpr float kReconnectDetailFontSize = 12;
+inline constexpr float kReconnectInlineGap = 7;
 inline constexpr float kReconnectCompactOffset = 14;
 inline constexpr float kReconnectCompactFontSize = 12.5F;
 inline constexpr float kReconnectShortOffset = 24;

@@ -23,7 +23,6 @@ const TIERS = Object.freeze([
   { below: Number.POSITIVE_INFINITY, bare: 72, edge: 60, disc: 36, box: 72, top: 50 },
 ]);
 const SHADOW = Object.freeze({ offset: 3, blur: 5, colour: "rgb(0 0 0 / 35%)" });
-const NOTE_GAP_EM = 0.4;
 
 export function ringPath() {
   const end = (RING.arc * Math.PI) / 180;
@@ -113,10 +112,6 @@ export const LOADING_RING_STYLE = `.root[data-loading-ring] .spinner {
 .root[data-loading-ring] .reconnecting.reconnecting {
   top: calc(var(--ring-top) * 100% + var(--ring-reach) / 2 + var(--ring-gap));
 }
-.root[data-loading-ring][data-ring-glass][data-width-small] .reconnecting small:not([hidden]) {
-  display: inline;
-  margin-inline-start: var(--ring-note-gap);
-}
 .root[data-loading-ring][data-reconnecting][data-width-minimal] [data-control="live"] {
   visibility: hidden;
 }
@@ -190,7 +185,7 @@ export class LoadingRing {
   place(root, placement) {
     root.toggleAttribute("data-loading-ring", placement !== null);
     if (placement === null) {
-      for (const name of ["top", "area", "height", "reach", "gap", "shadow-offset", "shadow-blur", "note-gap"]) root.style.removeProperty(`--ring-${name}`);
+      for (const name of ["top", "area", "height", "reach", "gap", "shadow-offset", "shadow-blur"]) root.style.removeProperty(`--ring-${name}`);
       root.removeAttribute("data-ring-disc");
       return;
     }
@@ -201,7 +196,6 @@ export class LoadingRing {
     root.style.setProperty("--ring-gap", `${placement.gap}px`);
     root.style.setProperty("--ring-shadow-offset", `${SHADOW.offset}px`);
     root.style.setProperty("--ring-shadow-blur", `${SHADOW.blur}px`);
-    root.style.setProperty("--ring-note-gap", `${NOTE_GAP_EM}em`);
     root.toggleAttribute("data-ring-disc", placement.disc > 0);
   }
 

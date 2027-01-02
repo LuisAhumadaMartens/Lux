@@ -169,7 +169,6 @@ test("placing the ring sets where and how large it is, keeps reconnecting text b
   assert.equal(root.style.values.get("--ring-reach"), "56px");
   assert.equal(root.style.values.get("--ring-shadow-offset"), "3px");
   assert.equal(root.style.values.get("--ring-shadow-blur"), "5px");
-  assert.equal(root.style.values.get("--ring-note-gap"), "0.4em");
   ring.place(root, loadingRingPlacement("bare", { width: 960 }));
   assert.equal(root.style.values.get("--ring-reach"), root.style.values.get("--ring-height"));
   ring.place(root, null);
