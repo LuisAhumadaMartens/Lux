@@ -43,6 +43,32 @@ export function guardFocus(element, allowed = () => false) {
   };
 }
 
+const menuLagMs = 120;
+
+export function createMenu(ui) {
+  let wanted = false;
+  let askedAt = -Infinity;
+  let asked = null;
+  const isOpen = () => {
+    const now = ui();
+    if (now && asked === now && performance.now() - askedAt < menuLagMs) return wanted;
+    return now?.section("menu").open ?? false;
+  };
+  return {
+    get open() {
+      return isOpen();
+    },
+    set(open) {
+      if (!ui() || isOpen() === open) return false;
+      wanted = open;
+      asked = ui();
+      askedAt = performance.now();
+      asked.dispatch("OPEN_MENU");
+      return true;
+    },
+  };
+}
+
 export function televisionUi(made) {
   const report = made.reportPresentationAvailable.bind(made);
   made.reportPresentationAvailable = mode => report(mode, false);

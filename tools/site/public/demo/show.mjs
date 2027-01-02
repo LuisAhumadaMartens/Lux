@@ -1,6 +1,7 @@
 import { engineReady } from "./home.mjs";
 import { captionMode, followLanguage, homeFilm, homeSubtitles, matchScreen } from "./home-source.mjs";
-import { createPlaces, guardFocus } from "./places.mjs";
+import { createMenu, createPlaces, guardFocus } from "./places.mjs";
+import { takeTurns } from "./turns.mjs";
 
 const show = document.getElementById("show");
 const stage = show.querySelector(".stage");
@@ -29,7 +30,8 @@ let visible = false;
 let stopped = calm.matches;
 let current = 0;
 let turn = 0;
-let back = 0;
+let counting = 0;
+let watching = 0;
 let until = 0;
 let reveal = false;
 let giveBack;
@@ -48,12 +50,16 @@ const places = createPlaces({
   rebuild: () => element.uiFactory = createUi,
 });
 
+const menu = createMenu(() => ui);
+
 class Interrupted extends Error {}
 
 const chosen = name => show.querySelector(`input[name="show-${name}"]:checked`)?.value;
 
 function mark(name, value) {
-  show.querySelector(`input[name="show-${name}"][value="${value}"]`).checked = true;
+  const input = show.querySelector(`input[name="show-${name}"][value="${value}"]`);
+  if (!input) return;
+  input.checked = true;
   window.dispatchEvent(new Event("luxchoices"));
 }
 
@@ -95,11 +101,11 @@ function press(name, act) {
 }
 
 function openMenu() {
-  if (!ui.section("menu").open) ui.dispatch("OPEN_MENU");
+  menu.set(true);
 }
 
 function closeMenu() {
-  if (ui.section("menu").open) ui.dispatch("OPEN_MENU");
+  menu.set(false);
 }
 
 const steps = {
@@ -161,7 +167,7 @@ const steps = {
       await wait(700);
       const keys = [
         ...Array.from({ length: toSettings }, () => ["right", () => ui.dispatch("NAVIGATE", { argument: right })]),
-        ["ok", () => ui.dispatch("OPEN_MENU")],
+        ["ok", openMenu],
         ["down", () => ui.dispatch("MENU_NAVIGATE", { argument: down })],
         ["down", () => ui.dispatch("MENU_NAVIGATE", { argument: down })],
         ["down", () => ui.dispatch("MENU_NAVIGATE", { argument: down })],
@@ -190,7 +196,9 @@ const steps = {
   ads: {
     time: 8000,
     async play(wait) {
-      await startAd();
+      await loadAd();
+      await wait(0);
+      ad.start(player, { muted: true, count: 1, skip: true, link: false });
       await wait(6600);
       endAd();
       await wait(1400);
@@ -205,24 +213,25 @@ function endAd() {
   player.play().catch(() => {});
 }
 
-async function startAd() {
-  if (!ad) {
-    const { createSampleAd } = await import("./sample-ad.mjs");
-    ad = createSampleAd({ element, createPlayer: engine.createPlayer, openLink: () => {}, onEnd: () => {} });
-  }
-  ad.start(player, { muted: true, count: 1, skip: true, link: false });
+async function loadAd() {
+  if (ad) return;
+  const { createSampleAd } = await import("./sample-ad.mjs");
+  ad ??= createSampleAd({ element, createPlayer: engine.createPlayer, openLink: () => {}, onEnd: () => {} });
 }
 
 function open(index) {
   const step = steps[items[index].dataset.step];
-  if (index !== current) steps[items[current].dataset.step].leave?.();
+  if (player) {
+    steps[items[current].dataset.step].leave?.();
+    closeMenu();
+  }
   current = index;
-  closeMenu();
   items.forEach((item, i) => {
     item.classList.toggle("active", i === index);
     item.querySelector("button").setAttribute("aria-expanded", String(i === index));
   });
   show.style.setProperty("--time", step.time + "ms");
+  if (!player) return;
   if (step.place) mark("place", step.place);
   const place = step.place ?? "large";
   player.setSetting("ui.theme.options", items[index].dataset.step === "subtitles" ? [] : ["controls=always"]);
@@ -238,13 +247,14 @@ function state(name) {
 
 async function run(from) {
   const mine = ++turn;
-  clearTimeout(back);
+  clearInterval(counting);
   const wait = ms => new Promise((resolve, reject) => setTimeout(() => mine === turn ? resolve() : reject(new Interrupted()), ms));
   let index = from;
   try {
     await ready();
     if (mine !== turn) return;
-    player.play().catch(() => {});
+    take();
+    film();
     for (;;) {
       open(index);
       state("idle");
@@ -260,25 +270,45 @@ async function run(from) {
 
 function halt(name) {
   turn += 1;
-  clearTimeout(back);
+  clearInterval(counting);
+  if (name !== "yours" && ad?.active) ad.cancel();
   state(name);
 }
 
 function resume() {
-  if (visible && !stopped) run(current);
+  if (visible && !stopped) run(current).catch(() => {});
   else halt("idle");
+}
+
+function covered(on) {
+  cover.classList.toggle("gone", !on);
+  cover.inert = !on;
+}
+
+function film() {
+  player.play().then(() => covered(false), error => {
+    if (error?.name !== "NotAllowedError") return;
+    halt("idle");
+    covered(true);
+  });
+}
+
+function held() {
+  return ad?.active || menu.open && stage.matches(":hover") || document.fullscreenElement === element ||
+    show.querySelector(".panel :focus-visible") !== null;
 }
 
 function yours() {
   if (!player || stopped) return;
   if (show.dataset.state !== "yours") halt("yours");
-  clearTimeout(back);
+  clearInterval(counting);
   until = performance.now() + yoursMs;
   label();
-  back = setTimeout(() => {
-    if (ad?.active || ui.section("menu").open && stage.matches(":hover")) yours();
-    else resume();
-  }, yoursMs);
+  counting = setInterval(() => {
+    if (held()) until = performance.now() + yoursMs;
+    if (performance.now() >= until) resume();
+    else label();
+  }, 250);
 }
 
 function label() {
@@ -305,7 +335,7 @@ async function load() {
   player.preload = 1;
   player.muted = true;
   player.loop = true;
-  giveBack = guardFocus(element, () => places.onTv() || ui?.section("menu").open);
+  giveBack = guardFocus(element, () => places.onTv() || menu.open);
   element.uiFactory = createUi;
   element.attachPlayer(player);
   element.src = homeFilm;
@@ -316,8 +346,8 @@ async function load() {
   }
   change.track(document.documentElement.lang.split("-")[0]);
   places.show("large");
-  cover.classList.add("gone");
-  cover.inert = true;
+  problem.hidden = true;
+  covered(false);
 }
 
 function ready() {
@@ -330,10 +360,9 @@ function ready() {
   return opening;
 }
 
-items.forEach((item, index) => item.querySelector("button").addEventListener("click", async () => {
-  if (!stopped) return run(index).catch(() => {});
-  await ready();
-  open(index);
+items.forEach((item, index) => item.querySelector("button").addEventListener("click", () => {
+  const begun = stopped ? ready().then(() => open(index)) : run(index);
+  begun.catch(() => open(index));
 }));
 
 show.addEventListener("change", event => {
@@ -361,7 +390,16 @@ stage.addEventListener("pointermove", () => {
   if (show.dataset.state === "yours") yours();
 });
 
-cover.querySelector("button").addEventListener("click", () => run(0).catch(() => {}));
+for (const panel of show.querySelectorAll(".panel")) {
+  panel.addEventListener("focusin", event => {
+    if (event.target.matches(":focus-visible")) yours();
+  });
+}
+
+cover.querySelector("button").addEventListener("click", () => {
+  const begun = stopped ? ready().then(film) : run(current);
+  begun.catch(() => {});
+});
 
 pause.addEventListener("click", () => {
   if (show.dataset.state === "yours") {
@@ -375,36 +413,56 @@ pause.addEventListener("click", () => {
   } else run(current).catch(() => {});
 });
 label();
-setInterval(() => {
-  if (show.dataset.state === "yours") label();
-}, 250);
 
-new IntersectionObserver(([entry]) => {
-  visible = entry.isIntersecting;
-  if (navigator.connection?.saveData && !player) return;
-  if (visible) {
-    if (stopped) ready().catch(() => {});
-    else run(current).catch(() => {});
-  } else {
+function look() {
+  if (show.dataset.state === "showing") {
+    giveBack?.();
+    if (reveal) element.showControls();
+  }
+  const { videoWidth, videoHeight } = element.videoElement ?? {};
+  reading.textContent = videoWidth > 0 ? `${videoWidth} × ${videoHeight}` : "–";
+}
+
+function enter() {
+  visible = true;
+  watching = setInterval(look, 800);
+}
+
+function start() {
+  if (navigator.connection?.saveData && !player || !problem.hidden) return;
+  if (stopped) ready().catch(() => {});
+  else run(current).catch(() => {});
+}
+
+function stop() {
+  visible = false;
+  clearInterval(watching);
+  halt("idle");
+  player?.pause();
+}
+
+const take = takeTurns({ target: stage, share: 0.45, element, enter, start, stop });
+
+calm.addEventListener("change", () => {
+  stopped = calm.matches;
+  if (stopped) {
     halt("idle");
     player?.pause();
-  }
-}, { threshold: 0.45 }).observe(stage);
-
-setInterval(() => {
-  if (!visible || !player) return;
-  if (show.dataset.state === "showing") giveBack();
-  if (reveal && show.dataset.state === "showing") element.showControls();
-  const { videoWidth, videoHeight } = element.videoElement;
-  reading.textContent = videoWidth > 0 ? `${videoWidth} × ${videoHeight}` : "–";
-}, 800);
+  } else if (visible && player) run(current).catch(() => {});
+  label();
+});
 
 places.watch();
 
 window.addEventListener("luxlanguage", () => {
+  const language = document.documentElement.lang.split("-")[0];
   label();
-  if (!player) return;
-  element.labels = {};
-  withTracks(tracks => followLanguage(tracks, document.documentElement.lang));
-  places.show(stage.dataset.size);
+  if (player) {
+    element.labels = {};
+    withTracks(tracks => {
+      followLanguage(tracks, document.documentElement.lang);
+      if (tracks.some(track => track.language === language && track.mode === captionMode.showing)) mark("track", language);
+    });
+    places.show(stage.dataset.size);
+  } else mark("track", language);
 });

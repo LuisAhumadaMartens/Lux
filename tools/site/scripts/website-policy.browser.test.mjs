@@ -1129,6 +1129,296 @@ test("the screen changes its shape without a jump between two devices", { skip, 
   }
 });
 
+const inView = (page, selector) => page.locator(selector).evaluate((part) => part.scrollIntoView({ block: "start", behavior: "instant" }));
+const running = (page) => page.evaluate(() => ["player", "show-player", "journey-player"].filter((id) => document.getElementById(id).player?.paused === false));
+
+async function untilRunning(page, wanted) {
+  const end = Date.now() + 15_000;
+  for (let now = await running(page); now.join() !== wanted.join(); now = await running(page)) {
+    assert.ok(Date.now() < end, `wanted ${wanted.join()} to play, found ${now.join()}`);
+    await page.waitForTimeout(100);
+  }
+}
+
+test("only the homepage player in view plays and all of them rest in a hidden tab", { skip: skip || !withDemoEngine, timeout: 120_000 }, async () => {
+  const { context, page, violations, errors } = await watched();
+  const hide = (hidden) => page.evaluate((value) => {
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => value });
+    document.dispatchEvent(new Event("visibilitychange"));
+  }, hidden);
+  try {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await serveHomeFilm(page);
+    await page.goto(`${origin}/`);
+    await page.locator("#screen.started").waitFor();
+    await page.locator("#player").evaluate((element) => {
+      element.player.muted = true;
+      return element.player.play();
+    });
+    await untilRunning(page, ["player"]);
+    await inView(page, "#show");
+    await untilRunning(page, ["show-player"]);
+    await hide(true);
+    await untilRunning(page, []);
+    assert.equal(await showIs(page, { state: "idle" }), true);
+    await hide(false);
+    await untilRunning(page, ["show-player"]);
+    await inView(page, "#themes > .track");
+    await untilRunning(page, ["journey-player"]);
+    await hide(true);
+    await untilRunning(page, []);
+    await hide(false);
+    await untilRunning(page, ["journey-player"]);
+    await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
+    await untilRunning(page, ["player"]);
+    await page.locator("#player").evaluate((element) => element.player.pause());
+    await inView(page, "#show");
+    await untilRunning(page, ["show-player"]);
+    await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
+    await untilRunning(page, []);
+    assertPreviewPolicy(violations, errors);
+  } finally {
+    await context.close();
+  }
+});
+
+test("the homepage show ends its ad when the visitor leaves and plays it again on return", { skip: skip || !withDemoEngine, timeout: 90_000 }, async () => {
+  const { context, page, violations, errors } = await watched();
+  const ads = () => page.locator("#show-player").evaluate((element) => element.adContainer.querySelectorAll("video").length);
+  const untilAds = async (wanted) => {
+    const end = Date.now() + 10_000;
+    while (await ads() !== wanted) {
+      assert.ok(Date.now() < end, `wanted ${wanted} ads`);
+      await page.waitForTimeout(100);
+    }
+  };
+  try {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await serveHomeFilm(page);
+    await page.goto(`${origin}/`);
+    await inView(page, "#show");
+    await untilShow(page, { state: "showing", step: "look" });
+    await page.locator('#show [data-step="ads"] > button').click();
+    await untilAds(1);
+    await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
+    await untilAds(0);
+    await inView(page, "#show");
+    await untilShow(page, { state: "showing", step: "ads" });
+    await untilAds(1);
+    await page.locator("#show-pause").click();
+    await untilAds(0);
+    await untilRunning(page, []);
+    assertPreviewPolicy(violations, errors);
+  } finally {
+    await context.close();
+  }
+});
+
+test("the homepage show closes its menu when another step is chosen", { skip: skip || !withDemoEngine, timeout: 60_000 }, async () => {
+  const { context, page, violations, errors } = await watched();
+  const menu = () => page.locator("#show-player").evaluate((element) => element.shadowRoot.querySelector(".menu")?.checkVisibility() ?? false);
+  try {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await serveHomeFilm(page);
+    await page.goto(`${origin}/`);
+    await inView(page, "#show");
+    await untilShow(page, { state: "showing", step: "look" });
+    await page.locator('#show [data-step="subtitles"] > button').click();
+    for (const end = Date.now() + 15_000; !await menu();) {
+      assert.ok(Date.now() < end, "the menu never opened");
+      await page.waitForTimeout(100);
+    }
+    await page.waitForTimeout(500);
+    await page.locator('#show [data-step="quality"] > button').click();
+    await page.waitForTimeout(1000);
+    assert.equal(await menu(), false);
+    assertPreviewPolicy(violations, errors);
+  } finally {
+    await context.close();
+  }
+});
+
+test("the homepage show keeps its screen and follows the subtitles when the language changes", { skip: skip || !withDemoEngine, timeout: 90_000 }, async () => {
+  const { context, page, violations, errors } = await watched();
+  try {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await serveHomeFilm(page);
+    await page.goto(`${origin}/`);
+    await inView(page, "#show");
+    await untilShow(page, { state: "showing", step: "look" });
+    await page.locator('#show [data-step="screens"] > button').click();
+    await page.locator('#show input[value="phone"]').check();
+    await untilShow(page, { state: "yours", size: "phone" });
+    await page.locator("#show-pause").click();
+    await page.locator("#show-pause").click();
+    await untilShow(page, { state: "idle" });
+    const before = await page.locator("#show .stage").getAttribute("data-size");
+    const place = await page.locator('#show input[name="show-place"]:checked').inputValue();
+    assert.equal(place, before);
+    for (const [tag, language] of [["es-CL", "es"], ["ca", "ca"]]) {
+      await page.evaluate((wanted) => document.querySelector(`#languages a[lang="${wanted}"]`).click(), tag);
+      const end = Date.now() + 10_000;
+      while (await page.evaluate(() => document.documentElement.lang) !== tag) {
+        assert.ok(Date.now() < end, `the page never changed to ${tag}`);
+        await page.waitForTimeout(50);
+      }
+      assert.equal(await page.locator("#show .stage").getAttribute("data-size"), before);
+      assert.equal(await page.locator('#show input[name="show-place"]:checked').inputValue(), before);
+      assert.equal(await page.locator('#show input[name="show-track"]:checked').inputValue(), language);
+    }
+    assertPreviewPolicy(violations, errors);
+  } finally {
+    await context.close();
+  }
+});
+
+test("the homepage show waits while the keyboard is inside a step", { skip: skip || !withDemoEngine, timeout: 90_000 }, async () => {
+  const { context, page, violations, errors } = await watched();
+  try {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await serveHomeFilm(page);
+    await page.goto(`${origin}/`);
+    await inView(page, "#show");
+    await untilShow(page, { state: "showing", step: "look" });
+    await page.locator('#show [data-step="look"] > button').press("Enter");
+    await page.keyboard.press(browserName === "webkit" ? "Alt+Tab" : "Tab");
+    const focused = () => page.evaluate(() => document.activeElement.name);
+    assert.equal(await focused(), "show-theme");
+    await untilShow(page, { state: "yours" }, 2000);
+    await page.waitForTimeout(9000);
+    assert.equal(await focused(), "show-theme");
+    assert.equal(await showIs(page, { state: "yours", step: "look" }), true);
+    await page.locator("#show-pause").focus();
+    await untilShow(page, { state: "showing" }, 8000);
+    assertPreviewPolicy(violations, errors);
+  } finally {
+    await context.close();
+  }
+});
+
+test("the homepage steps still open and say so when the engine cannot load", { skip, timeout: 60_000 }, async () => {
+  for (const reducedMotion of ["reduce", "no-preference"]) {
+    const { context, page, errors } = await watched({ reducedMotion });
+    try {
+      await page.route("**/demo/engine/**", (route) => route.abort());
+      await page.goto(`${origin}/`);
+      await inView(page, "#show");
+      await page.locator("#show .problem", { hasText: "The Lux engine could not load in this browser." }).waitFor();
+      await page.locator('#show [data-step="quality"] > button').click();
+      await page.locator('#show [data-step="quality"].active').waitFor();
+      await page.waitForTimeout(300);
+      assert.deepEqual(errors.filter((error) => !/Failed to load resource|ERR_FAILED|ResizeObserver/.test(error)), []);
+    } finally {
+      await context.close();
+    }
+  }
+});
+
+test("the theme scene draws nothing while nobody scrolls and leaves no open menu behind", { skip: skip || !withDemoEngine, timeout: 90_000 }, async () => {
+  const { context, page, violations, errors } = await watched();
+  const menu = () => page.evaluate(() => document.getElementById("journey-player").shadowRoot?.querySelector(".menu")?.checkVisibility() ?? false);
+  const untilMenu = async (wanted) => {
+    const end = Date.now() + 15_000;
+    while (await menu() !== wanted) {
+      assert.ok(Date.now() < end, `the menu never became ${wanted ? "open" : "closed"}`);
+      await page.waitForTimeout(100);
+    }
+  };
+  try {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await serveHomeFilm(page);
+    await page.goto(`${origin}/`);
+    const inside = await page.evaluate(() => {
+      const top = document.querySelector(".track").getBoundingClientRect().top + scrollY;
+      const stop = document.querySelector('.road [data-act="settings"]');
+      return top + stop.offsetTop - document.querySelector(".road i").offsetTop + stop.offsetHeight * 0.6;
+    });
+    await page.evaluate((top) => scrollTo({ top, behavior: "instant" }), inside);
+    await untilMenu(true);
+    await page.waitForTimeout(2500);
+    const drawn = await page.evaluate(() => new Promise((resolve) => {
+      const space = document.querySelector("#themes .space");
+      const measure = space.getBoundingClientRect.bind(space);
+      let times = 0;
+      space.getBoundingClientRect = () => {
+        times += 1;
+        return measure();
+      };
+      setTimeout(() => {
+        delete space.getBoundingClientRect;
+        resolve(times);
+      }, 1000);
+    }));
+    assert.equal(drawn, 0);
+    await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
+    await untilMenu(false);
+    await page.evaluate((top) => scrollTo({ top, behavior: "instant" }), inside);
+    await untilMenu(true);
+    assertPreviewPolicy(violations, errors);
+  } finally {
+    await context.close();
+  }
+});
+
+test("the theme scene still changes themes after reduced motion is turned off", { skip: skip || !withDemoEngine, timeout: 90_000 }, async () => {
+  const { context, page, violations, errors } = await watched({ reducedMotion: "reduce" });
+  const theme = () => page.locator("#journey-player").evaluate((element) => element.player?.getSetting("ui.theme.id"));
+  const untilTheme = async (wanted) => {
+    const end = Date.now() + 15_000;
+    while (await theme() !== wanted) {
+      assert.ok(Date.now() < end, `the theme never became ${wanted}`);
+      await page.waitForTimeout(100);
+    }
+  };
+  try {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await serveHomeFilm(page);
+    await page.goto(`${origin}/`);
+    await inView(page, "#themes > .track");
+    const ids = await page.locator(".road i").evaluateAll((stops) => stops.map((stop) => stop.dataset.theme));
+    await page.locator(".rail button").nth(3).click();
+    await untilTheme(ids[3]);
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.waitForTimeout(300);
+    await page.evaluate(() => {
+      const top = document.querySelector(".track").getBoundingClientRect().top + scrollY;
+      const stops = document.querySelectorAll(".road i");
+      scrollTo({ top: top + stops[6].offsetTop - stops[0].offsetTop + 20, behavior: "instant" });
+    });
+    await untilTheme(ids[6]);
+    assertPreviewPolicy(violations, errors);
+  } finally {
+    await context.close();
+  }
+});
+
+test("the homepage scenes offer Play again when the browser refuses to start the film", { skip: skip || !withDemoEngine, timeout: 60_000 }, async () => {
+  const { context, page, violations, errors } = await watched();
+  try {
+    await page.addInitScript(() => {
+      const play = HTMLMediaElement.prototype.play;
+      HTMLMediaElement.prototype.play = function () {
+        return window.allowPlay ? play.call(this) : Promise.reject(new DOMException("Playback needs a gesture", "NotAllowedError"));
+      };
+    });
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await serveHomeFilm(page);
+    await page.goto(`${origin}/`);
+    await inView(page, "#show");
+    const button = page.locator("#show .cover:not(.gone) button");
+    await page.waitForTimeout(2500);
+    await button.waitFor();
+    assert.equal(await showIs(page, { state: "idle" }), true);
+    await page.evaluate(() => window.allowPlay = true);
+    await button.click();
+    await untilShow(page, { state: "showing", step: "look" });
+    await untilRunning(page, ["show-player"]);
+    assertPreviewPolicy(violations, errors);
+  } finally {
+    await context.close();
+  }
+});
+
 test("the code box changes its height to fit each example", { skip }, async () => {
   const { context, page, violations, errors } = await watched({ reducedMotion: "reduce" });
   try {

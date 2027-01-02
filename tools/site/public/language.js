@@ -1,7 +1,7 @@
 "use strict";
 
 (() => {
-  const kept = new Set(["class","hidden","style","disabled","checked","value","selected","inert","aria-pressed","aria-disabled","aria-expanded","aria-invalid","data-state"]);
+  const kept = new Set(["class","hidden","style","disabled","checked","value","selected","inert","aria-pressed","aria-disabled","aria-expanded","aria-invalid","data-state","data-size"]);
   const pages = new Map();
   let latest = 0;
 

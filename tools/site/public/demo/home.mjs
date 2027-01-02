@@ -1,4 +1,5 @@
 import { captionMode, followLanguage, homeFilm, homeSubtitles, matchScreen } from "./home-source.mjs";
+import { takeTurns } from "./turns.mjs";
 
 const get = id => document.getElementById(id);
 const player = get("player");
@@ -97,6 +98,31 @@ async function start() {
   }
 }
 
+let held = false;
+
+function outside() {
+  return document.pictureInPictureElement === player || document.fullscreenElement === player ||
+    player.videoElement?.webkitPresentationMode === "picture-in-picture";
+}
+
+takeTurns({
+  target: screen,
+  share: 0.25,
+  element: player,
+  wants: () => held || player.player?.paused === false,
+  start() {
+    if (!held) return;
+    held = false;
+    player.play().catch(() => {});
+  },
+  stop() {
+    if (player.player?.paused !== false || outside() || document.hidden && !player.player.muted) return;
+    held = true;
+    player.player.pause();
+  },
+});
+
+player.addEventListener("play", () => held = false);
 centre.addEventListener("click", start);
 player.addEventListener("playing", () => message.hidden = true);
 centre.disabled = false;

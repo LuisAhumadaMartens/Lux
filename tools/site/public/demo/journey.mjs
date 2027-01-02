@@ -1,6 +1,7 @@
 import { engineReady } from "./home.mjs";
 import { captionMode, followLanguage, homeFilm, homeSubtitles, matchScreen } from "./home-source.mjs";
-import { guardFocus, televisionUi, unitOf } from "./places.mjs";
+import { createMenu, guardFocus, televisionUi, unitOf } from "./places.mjs";
+import { takeTurns } from "./turns.mjs";
 
 const journey = document.getElementById("themes");
 const pin = journey.querySelector(".pin");
@@ -25,6 +26,7 @@ const startAt = 14;
 const scrubFrom = 30;
 const scrubSeconds = 9;
 const themeEveryMs = 110;
+const settleMs = 600;
 const up = 0;
 const down = 1;
 const densities = { laptop: "desktop", tv: "tv", tablet: "tablet", phone: "phone", wide: "desktop" };
@@ -38,7 +40,8 @@ let visible = false;
 let frame = 0;
 let seen = null;
 let road = [];
-let room = { width: 0, height: 0 };
+let room = { width: 0, height: 0, pin: 0 };
+let parts = [];
 let centres = [];
 let index = 0;
 let shownDevice = "laptop";
@@ -47,7 +50,12 @@ let changedAt = 0;
 let row = 0;
 let scrubbing = false;
 let taken = false;
+let asked = -1;
+let settled = 0;
+let looked = -1;
 let giveBack;
+
+const menu = createMenu(() => ui);
 
 const mix = (from, to, part) => from + (to - from) * part;
 const within = (value, low, high) => Math.min(Math.max(value, low), high);
@@ -116,10 +124,11 @@ function draw(now, unit) {
 }
 
 function measure() {
-  room = { width: space.clientWidth, height: space.clientHeight };
+  room = { width: space.clientWidth, height: space.clientHeight, pin: pin.clientWidth };
   const first = stops[0].offsetTop;
   road = stops.map(stop => ({ top: stop.offsetTop - first, height: stop.offsetHeight }));
   centres = names.map(name => name.offsetLeft + name.offsetWidth / 2);
+  parts = spans();
 }
 
 function spans() {
@@ -142,6 +151,7 @@ function setDevice(name) {
   if (name === shownDevice) return;
   shownDevice = name;
   row = 0;
+  settled = performance.now() + settleMs;
   element.setAttribute("data-lux-density", densities[name]);
   if (!player) return;
   const navigation = name === "tv" ? "on" : "auto";
@@ -154,35 +164,53 @@ function setTheme(now) {
   const wanted = stops[index].dataset.theme;
   if (!player || wanted === shownTheme || now - changedAt < themeEveryMs) return;
   changedAt = now;
+  settled = now + settleMs;
   shownTheme = wanted;
   player.setSetting("ui.theme.id", wanted);
 }
 
 function act(part) {
-  if (!player || taken || shownTheme !== stops[index].dataset.theme) return;
+  if (!player || taken || shownTheme !== stops[index].dataset.theme) return false;
   const name = stops[index].dataset.act;
   const inside = part > 0.24 && part < 0.84;
-  const menu = name === "settings" && inside;
-  if (ui.section("menu").open !== menu) {
-    ui.dispatch("OPEN_MENU");
+  const settings = name === "settings" && inside;
+  let more = false;
+  if (menu.set(settings)) {
     row = 0;
-  } else if (menu) {
+    more = true;
+  } else if (settings) {
     const wanted = Math.round(within((part - 0.38) / 0.1, 0, 4));
     if (row !== wanted) {
       ui.dispatch("MENU_NAVIGATE", { argument: wanted > row ? down : up });
       row += Math.sign(wanted - row);
+      more = true;
     }
   }
-  if (!menu) giveBack();
+  if (!settings) giveBack();
   const statistics = name === "statistics" && inside;
   if (element.statsVisible !== statistics) element.statsVisible = statistics;
   const scrub = name === "scrub" && part > 0.16 && part < 0.9;
   if (scrub) {
-    if (!scrubbing) player.pause();
+    if (!scrubbing) {
+      player.pause();
+      asked = -1;
+    }
     const time = scrubFrom + (part - 0.16) / 0.74 * scrubSeconds;
-    if (!player.seeking && Math.abs(player.currentTime - time) > 1 / 60) player.currentTime = time;
-  } else if (scrubbing) player.play().catch(() => {});
+    if (!player.seeking && Math.abs(asked - time) > 1 / 60) {
+      asked = time;
+      player.currentTime = time;
+    }
+  } else if (scrubbing) play();
   scrubbing = scrub;
+  return more;
+}
+
+function tidy() {
+  if (!player) return;
+  menu.set(false);
+  element.statsVisible = false;
+  scrubbing = false;
+  row = 0;
 }
 
 function arrive(next) {
@@ -197,16 +225,17 @@ function arrive(next) {
 }
 
 function place(at, now) {
+  if (!(room.width > 0 && room.height > 0)) return false;
   if (calm.matches) {
     draw(shape("laptop", 1), unitOf("laptop"));
-    return;
+    return false;
   }
   const end = road.at(-1).top + road.at(-1).height;
   const y = within(at, 0, end - 1);
   const next = road.findLastIndex(({ top }) => top <= y);
   const part = (y - road[next].top) / road[next].height;
   arrive(next);
-  const all = spans();
+  const all = parts;
   const here = all.findIndex(span => y < span.end);
   const reach = innerHeight * 0.28;
   const grown = (span, where) => ease(within((where - span.start) / (span.end - span.start), 0, 1));
@@ -225,10 +254,12 @@ function place(at, now) {
   draw(other ? blend(mine, shape(other.name, forward ? 0 : 1), blended) : mine, unitOf(span.name));
   setDevice(span.name);
   setTheme(now);
-  act(part);
+  const more = act(part);
   const last = Math.min(next + 1, centres.length - 1);
-  rail.style.transform = `translateX(${pin.clientWidth / 2 - mix(centres[next], centres[last], ease(within((part - 0.6) / 0.8, 0, 0.5)))}px)`;
+  const centre = centres[looked] ?? mix(centres[next], centres[last], ease(within((part - 0.6) / 0.8, 0, 0.5)));
+  rail.style.transform = `translateX(${room.pin / 2 - centre}px)`;
   pin.style.setProperty("--drift", -y / end * 90 + "px");
+  return more;
 }
 
 function target() {
@@ -241,13 +272,8 @@ function step(now) {
   const at = target();
   seen = seen === null ? at : mix(seen, at, 0.16);
   if (Math.abs(at - seen) < 0.4) seen = at;
-  place(seen, now);
-  if (seen !== at || player && shownTheme !== stops[index].dataset.theme || pending()) follow();
-}
-
-function pending() {
-  const part = (seen - road[index].top) / road[index].height;
-  return !taken && player && stops[index].dataset.act && part > 0 && part < 1;
+  const more = place(seen, now);
+  if (more || seen !== at || player && (shownTheme !== stops[index].dataset.theme || now < settled)) follow();
 }
 
 function follow() {
@@ -268,7 +294,7 @@ async function load() {
   made.loop = true;
   shownTheme = stops[index].dataset.theme;
   player = made;
-  giveBack = guardFocus(element, () => ui?.section("menu").open);
+  giveBack = guardFocus(element, () => menu.open);
   element.uiFactory = createUi;
   element.attachPlayer(made);
   element.src = homeFilm;
@@ -280,8 +306,14 @@ async function load() {
     track.mode = subtitle.language === language ? captionMode.showing : captionMode.disabled;
     track.dispose();
   }
-  cover.classList.add("gone");
-  cover.inert = true;
+  settled = performance.now() + settleMs;
+  problem.hidden = true;
+  covered(false);
+}
+
+function covered(on) {
+  cover.classList.toggle("gone", !on);
+  cover.inert = !on;
 }
 
 function ready() {
@@ -295,8 +327,14 @@ function ready() {
 }
 
 function play() {
-  return ready().then(() => {
-    if (visible && !calm.matches && !scrubbing && !taken) player.play().catch(() => {});
+  player.play().then(() => covered(false), error => {
+    if (error?.name === "NotAllowedError") covered(true);
+  });
+}
+
+function begin() {
+  ready().then(() => {
+    if (visible && !calm.matches && !scrubbing && !taken) play();
     follow();
   }, () => {});
 }
@@ -304,41 +342,79 @@ function play() {
 names.forEach((name, i) => name.addEventListener("click", () => {
   if (calm.matches) {
     arrive(i);
-    ready().then(() => setTheme(Infinity), () => {});
+    ready().then(() => {
+      changedAt = -Infinity;
+      setTheme(performance.now());
+    }, () => {});
     return;
   }
+  if (!road[i]) return;
   const { top, height } = road[i];
   scrollTo({ top: scrollY - target() + top + Math.min(height * 0.5, innerHeight * 0.16), behavior: "smooth" });
 }));
-cover.querySelector("button").addEventListener("click", () => ready().then(() => player.play().catch(() => {}), () => {}));
+cover.querySelector("button").addEventListener("click", () => ready().then(play, () => {}));
 for (const type of ["pointerdown", "keydown"]) {
   element.addEventListener(type, event => {
     if (event.isTrusted) taken = true;
   }, { capture: true, passive: true });
 }
 
+element.addEventListener("seeked", () => {
+  if (scrubbing) follow();
+});
 
-new ResizeObserver(() => requestAnimationFrame(now => {
+rail.addEventListener("focusin", event => {
+  if (calm.matches || !event.target.matches(":focus-visible")) return;
+  looked = names.indexOf(event.target);
+  rail.parentElement.scrollLeft = 0;
+  rail.style.transform = `translateX(${room.pin / 2 - centres[looked]}px)`;
+});
+rail.addEventListener("focusout", () => {
+  looked = -1;
+  follow();
+});
+rail.parentElement.addEventListener("scroll", () => rail.parentElement.scrollLeft = 0);
+
+function renew(now) {
   measure();
   seen = null;
   place(calm.matches ? 0 : target(), now);
-})).observe(space);
+  follow();
+}
+
+new ResizeObserver(() => requestAnimationFrame(renew)).observe(space);
 window.addEventListener("scroll", () => {
   if (visible && !calm.matches) follow();
 }, { passive: true });
-new IntersectionObserver(([entry]) => {
-  visible = entry.isIntersecting;
-  if (!visible) {
+takeTurns({
+  target: pin,
+  share: 0.35,
+  element,
+  enter() {
+    visible = true;
+    seen = null;
+    follow();
+  },
+  start() {
+    if (navigator.connection?.saveData && !player || !problem.hidden) return;
+    begin();
+  },
+  stop() {
+    visible = false;
+    tidy();
     player?.pause();
-    return;
-  }
-  seen = null;
-  if (!calm.matches) follow();
-  if (navigator.connection?.saveData && !player) return;
-  play();
-}, { threshold: 0.35 }).observe(pin);
+  },
+});
+calm.addEventListener("change", () => requestAnimationFrame(now => {
+  if (calm.matches) {
+    tidy();
+    player?.pause();
+  } else rail.style.transform = "";
+  renew(now);
+  if (visible && player) begin();
+}));
 window.addEventListener("luxlanguage", () => {
-  measure();
+  renew(performance.now());
   if (!player) return;
   element.labels = {};
   const tracks = [...player.getTextTracks()];

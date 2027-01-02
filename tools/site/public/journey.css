@@ -37,13 +37,13 @@
 .titles span{display:block;min-height:2lh;margin-top:8px;color:var(--muted);font-size:15px;line-height:1.55;text-wrap:balance}
 .rail{margin-top:14px;overflow:hidden;mask-image:linear-gradient(90deg,transparent,#000 22%,#000 78%,transparent)}
 .rail>div{display:flex;width:max-content;will-change:transform}
-.rail button{padding:10px 13px;color:var(--muted);font-size:14px;transition:color .25s}
+.rail button{min-height:44px;padding:10px 13px;color:var(--muted);font-size:14px;transition:color .25s}
 .rail button:hover,.rail [aria-pressed=true]{color:var(--fg)}
 .rail [aria-pressed=true]{font-weight:600}
 .rail:before{content:"";position:absolute;left:50%;bottom:24px;width:22px;height:2px;margin-left:-11px;border-radius:2px;background:var(--accent)}
 @media(max-width:850px){.journey{padding-top:52px}.pin{padding:14px 0 22px}.titles{margin-top:28px}.rail{mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent)}.rail:before{bottom:16px}}
 @media(prefers-reduced-motion:reduce){
   .road{display:none}.pin{position:relative;height:auto;grid-template-rows:min(62vh,62vw) auto auto auto}
-  .rail{overflow:visible;mask-image:none}.rail>div{flex-wrap:wrap;justify-content:center;width:auto}.rail:before{display:none}
+  .rail{overflow:visible;mask-image:none}.rail>div{flex-wrap:wrap;justify-content:center;width:auto;transform:none!important}.rail:before{display:none}
   .titles p{transition:none}
 }
