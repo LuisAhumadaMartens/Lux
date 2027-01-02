@@ -25,6 +25,15 @@ namespace lux::desktop_ui {
 
 inline constexpr std::int64_t kScrollIdleMicros = 420'000;
 
+struct TouchWheel {
+  Point position;
+  Point motion;
+  Uint64 time_ns;
+  bool finger;
+  bool lift;
+  bool momentum;
+};
+
 class InputTranslator {
  public:
   [[nodiscard]] std::vector<umbra::ui::Input> Translate(
@@ -34,6 +43,13 @@ class InputTranslator {
       std::int64_t now_us = 0, bool settings_focused = false,
       bool volume_scroll_allowed = true, double current_volume = 1,
       double current_seek_fraction = 0);
+  [[nodiscard]] std::optional<umbra::ui::ControlId> TouchWheelTarget(
+      const TouchWheel& wheel, const Layout& layout, bool chrome_visible) const;
+  bool TranslateTouchWheel(const TouchWheel& wheel, const Layout& layout,
+                           std::optional<umbra::ui::ControlId> target,
+                           std::int64_t now_us, double volume,
+                           std::vector<umbra::ui::Input>& out);
+  void SelectTouch() { using_touch_ = true; }
   bool SelectMouseForMotion(const SDL_Event& event);
   void SelectKeyboard() { interaction_.keyboard = true; }
   void EndScroll(std::vector<umbra::ui::Input>& out);
@@ -69,7 +85,12 @@ class InputTranslator {
     volume_tapped_ = false;
   }
   [[nodiscard]] bool Scrolling() const {
-    return scroll_.has_value() && scroll_->scrubbing;
+    return (scroll_.has_value() && scroll_->scrubbing) ||
+           (touch_wheel_.has_value() &&
+            touch_wheel_->control == umbra::ui::ControlId::kSeekBar);
+  }
+  [[nodiscard]] bool TouchWheelActive() const {
+    return touch_wheel_.has_value();
   }
 
  private:
@@ -120,6 +141,13 @@ class InputTranslator {
     float last_delta;
     bool gliding;
     std::vector<std::pair<float, float>> decay;
+  };
+
+  struct WheelContact {
+    umbra::ui::ControlId control;
+    Point contact;
+    double position;
+    Uint64 time_ns;
   };
 
   struct VolumeScroll {
@@ -244,6 +272,8 @@ class InputTranslator {
   std::optional<SDL_MouseButtonEvent> held_touch_release_;
   std::optional<SDL_MouseID> press_device_;
   std::optional<Scroll> scroll_;
+  std::optional<WheelContact> touch_wheel_;
+  std::optional<Uint64> touch_wheel_time_ns_;
   std::optional<VolumeScroll> volume_scroll_;
   std::optional<Swipe> swipe_;
   std::optional<Hold> hold_;

@@ -653,11 +653,13 @@ this setting.
 An explicit legacy `ui.seek_on_horizontal_scroll` value maps `true` to `both` and `false` to `volume`, unless
 `ui.scroll_on_line` is explicitly overridden.
 
-On a touchscreen Mac, AppKit can deliver a finger drag as a scroll. SDL skips direct touches in its Cocoa
-backend and forwards finger and trackpad scrolls with the same mouse ID and the last pointer position. The wheel event
-carries neither a fresh contact position nor an end phase. Finger drags that arrive through this path therefore use the
-same setting, hit target and 420 ms idle period as a trackpad. SDL leaves momentum off by default through
-`SDL_MAC_SCROLL_MOMENTUM`. Native finger events on platforms that provide them drag the bar with either setting.
+On a touchscreen Mac, AppKit can deliver a tap as a mouse press and a finger drag as precise scrolling.
+SDL's Cocoa backend omits direct touches and places the last mouse position on its wheel events. It also omits the
+native phase and momentum. Lux reads the contact and phases from AppKit before SDL translates the event.
+When the contact lands away from the settled pointer, the seek head starts at the contact and follows it.
+The seek grab area extends 30 points above and 18 points below the line, with 12 points at each end.
+The volume slider also accepts finger scrolling. These gestures work with every value of `ui.scroll_on_line`.
+Release or momentum ends the drag. A 420 ms pause ends a sequence with no release phase.
 
 With [`ui.fullscreen.swipe_gesture`](../reference/settings/ui.md#ui.fullscreen.swipe_gesture) enabled, slide up on
 the picture to enter real fullscreen on macOS or down to leave it. The picture follows the slide after 14 points

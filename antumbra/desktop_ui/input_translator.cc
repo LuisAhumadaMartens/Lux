@@ -495,15 +495,6 @@ void InputTranslator::OnMouseButton(const SDL_MouseButtonEvent& button,
                                     std::vector<Input>& out) {
   if (button.button == SDL_BUTTON_RIGHT &&
       button.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
-      button.which != SDL_TOUCH_MOUSEID && chrome_visible &&
-      !layout.statistics_code.has_value() &&
-      layout.HitTest({button.x, button.y}) == ControlId::kSettings) {
-    out.emplace_back(
-        umbra::ui::Intent{umbra::ui::ShowStatisticsCode{.touch = true}});
-    return;
-  }
-  if (button.button == SDL_BUTTON_RIGHT &&
-      button.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
       button.which != SDL_TOUCH_MOUSEID && press_device_ == button.which &&
       drag_ != Drag::kNone) {
     ReleaseDrag(out);
@@ -847,6 +838,8 @@ void InputTranslator::CancelPress(std::vector<Input>& out) {
     out.emplace_back(umbra::ui::Intent{umbra::ui::ScrubCancel{}});
   }
   scroll_.reset();
+  touch_wheel_.reset();
+  touch_wheel_time_ns_.reset();
   drag_ = Drag::kNone;
   interaction_.pressed = std::nullopt;
   press_started_on_video_ = false;
@@ -866,10 +859,131 @@ void InputTranslator::CancelPress(std::vector<Input>& out) {
   }
 }
 
+std::optional<ControlId> InputTranslator::TouchWheelTarget(
+    const TouchWheel& wheel, const Layout& layout, bool chrome_visible) const {
+  if (!wheel.finger || wheel.lift || wheel.momentum ||
+      press_device_.has_value() || layout.menu || layout.error ||
+      layout.statistics_code || layout.statistics_panel ||
+      layout.provider_reserved.Contains(wheel.position)) {
+    return std::nullopt;
+  }
+  if (OverVolume(wheel.position, layout)) {
+    if (chrome_visible && WheelVolume(layout) != nullptr &&
+        (layout.viewport.width >= kSmallPlayerWidth || VolumeOpen())) {
+      return ControlId::kVolume;
+    }
+    return std::nullopt;
+  }
+  const ControlLayout* seek = layout.Find(ControlId::kSeekBar);
+  if (seek == nullptr || seek->track.Empty() || layout.seek_hidden ||
+      layout.ad_track || layout.ad_bar) {
+    return std::nullopt;
+  }
+  const Rect& track = seek->track;
+  const Point point = wheel.position;
+  if (point.x > track.x - kTouchSeekSide &&
+      point.x < track.Right() + kTouchSeekSide &&
+      point.y > track.y - kTouchSeekAbove &&
+      point.y < track.Bottom() + kTouchSeekBelow) {
+    return ControlId::kSeekBar;
+  }
+  return std::nullopt;
+}
+
+bool InputTranslator::TranslateTouchWheel(const TouchWheel& wheel,
+                                          const Layout& layout,
+                                          std::optional<ControlId> target,
+                                          std::int64_t now_us, double volume,
+                                          std::vector<Input>& out) {
+  now_us_ = now_us;
+  if (touch_wheel_ &&
+      !WithinScrollGesture(wheel.time_ns, touch_wheel_->time_ns)) {
+    EndScroll(out);
+  }
+  if (wheel.lift || wheel.momentum) {
+    const bool recent = touch_wheel_time_ns_ &&
+                        wheel.time_ns - *touch_wheel_time_ns_ < 400'000'000;
+    if (!touch_wheel_ && !recent) return false;
+    touch_wheel_time_ns_ = wheel.time_ns;
+    EndScroll(out);
+    return true;
+  }
+  const bool starting = !touch_wheel_.has_value();
+  if (starting && !target) return false;
+  const ControlId id = starting ? *target : touch_wheel_->control;
+  const ControlLayout* line =
+      id == ControlId::kSeekBar ? layout.Find(id) : WheelVolume(layout);
+  if (line == nullptr || line->track.Empty()) {
+    EndScroll(out);
+    return false;
+  }
+  if (starting) {
+    EndScroll(out);
+    using_touch_ = true;
+    touch_seek_ended_ = false;
+    interaction_.hover.reset();
+    interaction_.keyboard = false;
+    const bool seek = id == ControlId::kSeekBar;
+    const bool on_slider =
+        !seek && VolumeOpen() && line->hit.Contains(wheel.position);
+    touch_wheel_ = WheelContact{
+        .control = id,
+        .contact = wheel.position,
+        .position = seek        ? wheel.position.x
+                    : on_slider ? SliderFraction(*line, wheel.position)
+                                : volume,
+        .time_ns = wheel.time_ns};
+    if (seek) {
+      out.emplace_back(umbra::ui::Intent{umbra::ui::ScrubBegin{
+          .fraction = SliderFraction(*line, wheel.position)}});
+    } else {
+      volume_hovered_ = true;
+    }
+  }
+  WheelContact& contact = *touch_wheel_;
+  contact.time_ns = wheel.time_ns;
+  touch_wheel_time_ns_ = wheel.time_ns;
+  if (id == ControlId::kSeekBar) {
+    if (std::abs(wheel.position.x - contact.contact.x) > 1) {
+      contact.contact = wheel.position;
+      contact.position = wheel.position.x;
+    } else {
+      contact.position += wheel.motion.x;
+    }
+    contact.position =
+        std::clamp(contact.position, static_cast<double>(line->track.x),
+                   static_cast<double>(line->track.Right()));
+    if (!starting || contact.position != wheel.position.x) {
+      out.emplace_back(umbra::ui::Intent{umbra::ui::ScrubMove{
+          .fraction =
+              SliderFraction(*line, static_cast<float>(contact.position))}});
+    }
+  } else {
+    const double movement =
+        line->vertical ? -wheel.motion.y
+                       : (line->rtl ? -wheel.motion.x : wheel.motion.x);
+    const double length = line->vertical ? kVolumeRangePx : line->track.width;
+    contact.position =
+        std::clamp(contact.position + movement / length, 0.0, 1.0);
+    out.emplace_back(
+        umbra::ui::Intent{umbra::ui::SetVolume{.volume = contact.position}});
+    out.emplace_back(umbra::ui::Intent{umbra::ui::PointerActivity{}});
+  }
+  return true;
+}
+
 void InputTranslator::EndScroll(std::vector<Input>& out) {
   if (Scrolling()) {
     out.emplace_back(umbra::ui::Intent{umbra::ui::ScrubEnd{}});
   }
+  if (touch_wheel_) {
+    if (touch_wheel_->control == ControlId::kSeekBar) {
+      touch_seek_ended_ = true;
+    } else {
+      CloseVolumeAfter(kVolumeTouchDragLeaveUs);
+    }
+  }
+  touch_wheel_.reset();
   scroll_.reset();
 }
 
@@ -1393,6 +1507,7 @@ void InputTranslator::ScrollMenuByTouch(Point point, float anchor_y,
 
 bool InputTranslator::SelectMouseForMotion(const SDL_Event& event) {
   if (event.type != SDL_EVENT_MOUSE_MOTION || press_device_.has_value() ||
+      TouchWheelActive() ||
       EventAs<SDL_MouseMotionEvent>(event).which == SDL_TOUCH_MOUSEID) {
     return false;
   }
@@ -1468,6 +1583,7 @@ std::vector<Input> InputTranslator::Translate(
   }
   switch (event.type) {
     case SDL_EVENT_MOUSE_MOTION:
+      if (TouchWheelActive()) break;
       MoveStatisticsPress(EventAs<SDL_MouseMotionEvent>(event), out);
       SelectMouseForMotion(event);
       if (layout.statistics_code.has_value()) {

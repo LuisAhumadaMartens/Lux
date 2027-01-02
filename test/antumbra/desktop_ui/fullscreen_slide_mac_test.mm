@@ -1,4 +1,5 @@
 #include "lux/desktop_ui/fullscreen_slide_mac.h"
+#include "lux/desktop_ui/input_translator.h"
 
 #import <AppKit/AppKit.h>
 #include <gtest/gtest.h>
@@ -6,6 +7,8 @@
 #include <array>
 #include <cmath>
 #include <memory>
+#include <utility>
+#include <vector>
 
 @interface LuxSlideEvent : NSEvent
 @property(nonatomic, weak) NSWindow* targetWindow;
@@ -66,9 +69,16 @@ class FullscreenSlideMacTest : public testing::Test {
                                           styleMask:NSWindowStyleMaskBorderless
                                             backing:NSBackingStoreBuffered
                                               defer:NO];
-    slide_ = CreateFullscreenSlideMacForTesting(window_, [this](Point point, bool fullscreen) {
-      return allowed_ && fullscreen == fullscreen_ && point.y >= 24 && point.y <= 456;
-    });
+    slide_ = CreateFullscreenSlideMacForTesting(
+        window_,
+        [this](Point point, bool fullscreen) {
+          return allowed_ && fullscreen == fullscreen_ && point.y >= 24 && point.y <= 456;
+        },
+        [this](const TouchWheel& wheel) {
+          wheels_.push_back(wheel);
+          return take_wheel_ && (wheel.finger || wheel.momentum || wheel.lift);
+        },
+        [this](Point point, Uint64, TouchButton button) { buttons_.emplace_back(point, button); });
   }
 
   bool Send(NSEventType type, double time, NSPoint point, double dy = 0, double dx = 0,
@@ -98,7 +108,43 @@ class FullscreenSlideMacTest : public testing::Test {
   bool allowed_ = true;
   bool fullscreen_ = false;
   bool inverted_ = false;
+  bool take_wheel_ = false;
+  std::vector<TouchWheel> wheels_;
+  std::vector<std::pair<Point, TouchButton>> buttons_;
 };
+
+TEST_F(FullscreenSlideMacTest, NativeWheelPreservesContactMotionAndLiftBeforeSdl) {
+  take_wheel_ = true;
+  inverted_ = true;
+  MoveCursor(1, NSMakePoint(10, 10));
+  EXPECT_TRUE(Scroll(1.02, -18, 9, NSEventPhaseNone, NSEventPhaseBegan));
+  EXPECT_TRUE(Scroll(1.03, 0, 0, NSEventPhaseNone, NSEventPhaseEnded));
+  EXPECT_TRUE(Scroll(1.04, -80, 24, NSEventPhaseBegan));
+  ASSERT_EQ(wheels_.size(), 3U);
+  EXPECT_EQ(wheels_[0].position.x, 300);
+  EXPECT_EQ(wheels_[0].position.y, 240);
+  EXPECT_EQ(wheels_[0].motion.x, 9);
+  EXPECT_EQ(wheels_[0].motion.y, -18);
+  EXPECT_TRUE(wheels_[0].finger);
+  EXPECT_TRUE(wheels_[1].lift);
+  EXPECT_TRUE(wheels_[2].momentum);
+  EXPECT_FALSE(slide_->TakeCompletion());
+}
+
+TEST_F(FullscreenSlideMacTest, ADetachedMouseTapUsesTheNativeContact) {
+  const NSPoint contact = NSMakePoint(310, 190);
+  MoveCursor(1, NSMakePoint(10, 10));
+  EXPECT_TRUE(Send(NSEventTypeLeftMouseDown, 1.02, contact));
+  EXPECT_TRUE(Send(NSEventTypeLeftMouseUp, 1.04, contact));
+  EXPECT_TRUE(Send(NSEventTypeRightMouseDown, 1.06, contact));
+  ASSERT_EQ(buttons_.size(), 3U);
+  EXPECT_EQ(buttons_[0].first.x, 310);
+  EXPECT_EQ(buttons_[0].second, TouchButton::kDown);
+  EXPECT_EQ(buttons_[1].second, TouchButton::kUp);
+  EXPECT_EQ(buttons_[2].second, TouchButton::kContextMenu);
+  MoveCursor(1.08, contact);
+  EXPECT_FALSE(Send(NSEventTypeLeftMouseDown, 1.10, contact));
+}
 
 TEST_F(FullscreenSlideMacTest, PhysicalSlideDirectionDoesNotDependOnScrollPreference) {
   for (const bool inverted : {false, true}) {

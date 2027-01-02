@@ -546,6 +546,7 @@ void DesktopUi::ReportInputKind(const SDL_Event& event) {
   std::optional<InputKind> kind;
   switch (event.type) {
     case SDL_EVENT_MOUSE_MOTION:
+      if (translator_.TouchWheelActive()) break;
       kind = pointer(event.motion.which);
       break;
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
@@ -667,6 +668,38 @@ bool DesktopUi::HandleEvent(const SDL_Event& event,
     DispatchPastHiddenVolume(std::move(input));
   }
   RevealVolume(volume_key, now_us);
+  return handled;
+}
+
+bool DesktopUi::HandleTouchWheel(const TouchWheel& wheel) {
+  const auto now_us = driver_.NowMicros();
+  ExpireScroll();
+  const bool chrome_visible =
+      snapshot_ != nullptr && snapshot_->modes.chrome_visible;
+  const auto target =
+      translator_.TouchWheelTarget(wheel, layout_, chrome_visible);
+  if (target && !translator_.TouchWheelActive()) {
+    translator_.SelectTouch();
+    driver_.Dispatch(umbra::ui::Intent{
+        umbra::ui::UseInput{.kind = umbra::ui::InputKind::kTouch}});
+    if (ApplyInputDensity() && snapshot_ != nullptr) {
+      UpdateLayout(layout_.viewport);
+    }
+  }
+  std::vector<umbra::ui::Input> inputs;
+  const bool volume_was_open = translator_.VolumeOpen();
+  const auto& media = driver_.State().media;
+  const bool handled = translator_.TranslateTouchWheel(
+      wheel, layout_, target, now_us, media.muted ? 0 : media.volume, inputs);
+  if (handled) {
+    scroll_time_us_ = now_us;
+  }
+  if (snapshot_ != nullptr && translator_.VolumeOpen() != volume_was_open) {
+    UpdateLayout(layout_.viewport);
+  }
+  for (umbra::ui::Input& input : inputs) {
+    DispatchPastHiddenVolume(std::move(input));
+  }
   return handled;
 }
 
@@ -1037,7 +1070,7 @@ bool DesktopUi::ApplyInputDensity() {
 }
 
 void DesktopUi::ExpireScroll() {
-  if (!translator_.Scrolling() ||
+  if ((!translator_.Scrolling() && !translator_.TouchWheelActive()) ||
       driver_.NowMicros() - scroll_time_us_ < kScrollIdleMicros) {
     return;
   }

@@ -365,8 +365,24 @@ class DesktopWindow::Impl final
                                                     std::move(options));
 #ifdef __APPLE__
     fullscreen_slide_ = CreateFullscreenSlideMac(
-        window_->window->get(), [this](Point point, bool fullscreen) {
+        window_->window->get(),
+        [this](Point point, bool fullscreen) {
           return CanSlideFullscreen(point, fullscreen);
+        },
+        [this](const TouchWheel& wheel) {
+          if (ui_ == nullptr) return false;
+          const HostLifetime alive = lifetime_;
+          const std::string density = ui_->Contexts().density;
+          const bool consumed = ui_->HandleTouchWheel(wheel);
+          if (!alive.Expired() && consumed) {
+            ++event_count_;
+            if (ui_->Contexts().density != density) ShareTheme();
+            DrainHostEffects();
+          }
+          return consumed;
+        },
+        [this](Point point, Uint64 time_ns, TouchButton button) {
+          HandleMacTouchButton(point, time_ns, button);
         });
 #endif
     config_watch_ = umbra::player_ui::WatchUiConfig(
@@ -1301,6 +1317,45 @@ class DesktopWindow::Impl final
   }
 
 #ifdef __APPLE__
+  void HandleMacTouchButton(Point point, Uint64 time_ns, TouchButton button) {
+    if (ui_ == nullptr) return;
+    const HostLifetime alive = lifetime_;
+    const Uint32 window_id = SDL_GetWindowID(window_->window->get());
+    const Layout& layout = ui_->GetLayout();
+    if (button == TouchButton::kContextMenu) {
+      if (layout.HitTest(point) == umbra::ui::ControlId::kSettings) {
+        driver_->Dispatch(umbra::ui::Intent{umbra::ui::ShowStatisticsCode {
+          .touch = true
+        }});
+        if (!alive.Expired()) DrainHostEffects();
+      }
+      return;
+    }
+    const bool down = button == TouchButton::kDown;
+    const Size viewport = layout.viewport;
+    SDL_Event event{};
+    event.button.type =
+        down ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP;
+    event.button.timestamp = time_ns;
+    event.button.windowID = window_id;
+    event.button.which = SDL_TOUCH_MOUSEID;
+    event.button.button = SDL_BUTTON_LEFT;
+    event.button.down = down;
+    event.button.clicks = 1;
+    event.button.x = point.x;
+    event.button.y = point.y;
+    if (!HandleWindowEvent(event) || alive.Expired() || down ||
+        viewport.width <= 0 || viewport.height <= 0)
+      return;
+    SDL_Event release{};
+    release.tfinger.type = SDL_EVENT_FINGER_UP;
+    release.tfinger.timestamp = time_ns;
+    release.tfinger.windowID = window_id;
+    release.tfinger.x = point.x / viewport.width;
+    release.tfinger.y = point.y / viewport.height;
+    static_cast<void>(HandleWindowEvent(release));
+  }
+
   bool CanSlideFullscreen(Point point, bool fullscreen) const {
     if (ui_ == nullptr || presenter_ == nullptr || fullscreen_ != fullscreen ||
         !umbra::player::internal::SettingsAccess::Snapshot(player_.settings())
@@ -1329,8 +1384,6 @@ class DesktopWindow::Impl final
         layout.statistics_panel || layout.up_next || layout.spinner ||
         layout.provider_reserved.Contains(point) ||
         layout.HitTest(point).has_value() ||
-        (layout.centre_play && layout.centre_play->shown &&
-         layout.centre_play->box.Contains(point)) ||
         (layout.volume_body && layout.volume_body->Contains(point))) {
       return false;
     }
