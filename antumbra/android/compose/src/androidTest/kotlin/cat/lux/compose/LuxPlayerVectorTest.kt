@@ -87,6 +87,7 @@ class LuxPlayerVectorTest {
 
     private fun forEachVector(layout: LuxUiLayout?, check: (LuxUiVector) -> Unit) {
         val vectors = LuxUiVectors.load().map { if (layout == null) it else it.inLayout(layout) }
+        val failures = mutableListOf<AssertionError>()
         compose.setContent { Player() }
         for (vector in vectors) {
             shown = vector
@@ -94,7 +95,12 @@ class LuxPlayerVectorTest {
             try {
                 check(vector)
             } catch (failure: AssertionError) {
-                throw AssertionError("${vector.name} (${vector.modes.layout}): ${failure.message}", failure)
+                failures += AssertionError("${vector.name} (${vector.modes.layout}): ${failure.message}", failure)
+            }
+        }
+        if (failures.isNotEmpty()) {
+            throw AssertionError(failures.joinToString("\n") { it.message.orEmpty() }).apply {
+                failures.forEach(::addSuppressed)
             }
         }
     }
@@ -163,6 +169,7 @@ class LuxPlayerVectorTest {
         val label = if (strings.has(control.labelKey)) strings.text(control.labelKey) else control.name
         if (control.kind == LuxUiControlKind.Slider) {
             node.assertContentDescriptionEquals(label)
+            node.assert(defines(SemanticsActions.SetProgress.name, control.enabled))
             control.valueText?.let {
                 node.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, strings.text(it)))
             }
@@ -254,7 +261,7 @@ class LuxPlayerVectorTest {
     private fun scan(vector: LuxUiVector) {
         val actionable =
             SemanticsMatcher("can be acted on") {
-                SemanticsActions.OnClick in it.config || SemanticsProperties.ProgressBarRangeInfo in it.config
+                SemanticsActions.OnClick in it.config || SemanticsActions.SetProgress in it.config
             }
         for (node in compose.onAllNodes(actionable).fetchSemanticsNodes()) {
             val name = node.config.getOrNull(SemanticsProperties.TestTag) ?: label(node)
