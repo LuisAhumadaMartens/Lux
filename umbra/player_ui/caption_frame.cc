@@ -315,18 +315,33 @@ void WriteStyle(ui::JsonWriter& out, const text::CaptionAppearance& style) {
     out.Null();
   }
   out.Key("shadow");
-  if (style.shadow.has_value()) {
+  if (!style.shadows.empty()) {
     out.Begin('{');
     out.Key("colour");
-    out.String(RgbaText(style.shadow->colour));
+    out.String(RgbaText(style.shadows.front().colour));
     out.Key("x");
-    out.Double(style.shadow->x);
+    out.Double(style.shadows.front().x);
     out.Key("y");
-    out.Double(style.shadow->y);
+    out.Double(style.shadows.front().y);
     out.End('}');
   } else {
     out.Null();
   }
+  out.Key("shadows");
+  out.Begin('[');
+  for (const text::CaptionShadow& shadow : style.shadows) {
+    out.Begin('{');
+    out.Key("colour");
+    out.String(RgbaText(shadow.colour));
+    out.Key("x");
+    out.Double(shadow.x);
+    out.Key("y");
+    out.Double(shadow.y);
+    out.Key("blur");
+    out.Double(shadow.blur);
+    out.End('}');
+  }
+  out.End(']');
   out.Key("background");
   out.Begin('{');
   out.Key("colour");
