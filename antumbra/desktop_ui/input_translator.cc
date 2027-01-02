@@ -498,9 +498,15 @@ void InputTranslator::OnMouseButton(const SDL_MouseButtonEvent& button,
                                     std::vector<Input>& out) {
   if (button.button == SDL_BUTTON_RIGHT &&
       button.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
-      button.which != SDL_TOUCH_MOUSEID && press_device_ == button.which &&
-      drag_ != Drag::kNone) {
-    ReleaseDrag(out);
+      button.which != SDL_TOUCH_MOUSEID) {
+    if (press_device_ == button.which && drag_ != Drag::kNone) {
+      ReleaseDrag(out);
+    } else if (!press_device_.has_value() && !TouchWheelActive() &&
+               chrome_visible && !layout.statistics_code.has_value() &&
+               layout.HitTest({button.x, button.y}) == ControlId::kSettings) {
+      out.emplace_back(
+          umbra::ui::Intent{umbra::ui::ShowStatisticsCode{.touch = true}});
+    }
     return;
   }
   if (button.button != SDL_BUTTON_LEFT) {
