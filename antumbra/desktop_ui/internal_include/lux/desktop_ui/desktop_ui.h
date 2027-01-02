@@ -139,6 +139,8 @@ class DesktopUi {
   void CopyStatistics();
   bool TakenByStatistics(const SDL_Event& event);
   bool TrackWindowFocus(const SDL_Event& event);
+  void PreparePointerEvent(const SDL_Event& event, std::int64_t now_us,
+                           bool volume_was_open);
   [[nodiscard]] bool SettingsFocused() const;
   [[nodiscard]] bool CopyText(const std::string& text) const;
   void ForgetClosedStatistics();

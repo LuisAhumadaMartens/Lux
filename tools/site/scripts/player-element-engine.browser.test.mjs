@@ -2886,6 +2886,7 @@ test(`${browserName} keeps compact inline phone controls reachable by touch`, {
       const { element, player } = globalThis.fixture;
       return Math.abs(element.videoElement.currentTime / player.duration - 0.5) < 0.04;
     });
+    assert.notEqual(await root.getAttribute("data-controls"), "hidden");
 
     const mute = page.getByRole("button", { name: "Mute" });
     await mute.tap();
