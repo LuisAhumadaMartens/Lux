@@ -6738,7 +6738,8 @@ async function slideOnPicture(page, {
       fire("pointerdown", 0, 0, 8);
     }
     fire(options.cancel ? "pointercancel" : "pointerup", ...options.moves.at(-1));
-    return { baseline, frames };
+    const released = options.sampleFrames ? sample() : null;
+    return { baseline, frames, released };
   }, { start, moves, selector, cancel, secondFinger, sampleFrames });
 }
 
@@ -6827,13 +6828,17 @@ test("fullscreen slide animates the pseudo-fullscreen transition in both directi
       const final = root.getBoundingClientRect().toJSON();
       return { duration, easing, initial, final };
     });
-    await slideOnPicture(page);
+    const raised = await slideOnPicture(page, { sampleFrames: true });
+    assert.ok(raised.frames.at(-1).y < 0);
+    assert.equal(raised.released.y, raised.frames.at(-1).y);
     const enter = await transition(page);
     assert.equal(enter?.duration, 280);
     assert.equal(enter.easing, "cubic-bezier(0.25, 0.9, 0.3, 1)");
     assert.ok(enter.initial.height < enter.final.height);
     assert.equal(await fullscreenDialog(page).evaluate((dialog) => dialog.open), true);
-    await slideOnPicture(page, { start: [140, 300], moves: [[0, 20], [0, 100]] });
+    const lowered = await slideOnPicture(page, { start: [140, 300], moves: [[0, 20], [0, 100]], sampleFrames: true });
+    assert.ok(lowered.frames.at(-1).y > 0);
+    assert.equal(lowered.released.y, lowered.frames.at(-1).y);
     const leave = await transition(page);
     assert.equal(leave?.duration, 280);
     assert.equal(leave.easing, enter.easing);

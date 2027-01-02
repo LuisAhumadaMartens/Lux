@@ -8069,7 +8069,6 @@ export class LuxPlayerElement extends HTMLElement {
       this.#send("SHOW_CONTROLS");
       return;
     }
-    this.#resetSlide();
     this.#fullscreenFromSlide = true;
     try {
       this.#send("TOGGLE_FULLSCREEN");
@@ -8207,7 +8206,9 @@ export class LuxPlayerElement extends HTMLElement {
     if (this.#volumeDrag !== null || this.#volumePress !== null) this.#endVolumeDrag();
     this.#volumeWheel = null;
     this.#volumeOpenedAt = null;
-    this.#resetSlide();
+    if (this.#slide !== null || this.#slideContact !== null) {
+      this.#resetSlide();
+    }
     if (!this.#changingFullscreenLayout) this.#turnTransition?.cancel();
     this.#scheduleFit();
   }
