@@ -330,7 +330,6 @@ TEST_F(LoadingRingTest, TheRingTakesTheCentreAndHeightOfTheTriangle) {
     Open(id);
     std::vector<Size> windows;
     windows.reserve(kLandscapeWidths.size() + kUprightWindows.size());
-    windows.reserve(kLandscapeWidths.size() + kUprightWindows.size());
     for (const float width : kLandscapeWidths) {
       windows.emplace_back(width, std::round(width * 9 / 16));
     }
