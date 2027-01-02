@@ -580,17 +580,16 @@ TEST_P(ThemeMatrixTest, TheSettingsSheetAndDrawerShowEverySection) {
     ASSERT_TRUE(opened.ok()) << opened.status();
     const auto expect =
         [&](const std::string& name, std::int32_t width, std::int32_t height,
-            umbra::ui::Layout layout,
+            FrameClass frame,
             const std::function<void(testing::DriverHarness&)>& prepare) {
           std::vector<umbra::theme::Diagnostic> diagnostics;
           RigOptions options;
           options.width = width;
           options.height = height;
-          options.config =
-              ThemeSettingsPlayer().Config(opened->feed->Settings(), layout);
-          options.config.theme_layout = opened->feed->SelectLayout(
-              layout == umbra::ui::Layout::kTv ? "tv" : "desktop", {},
-              diagnostics);
+          options.config = ThemeSettingsPlayer().Config(
+              opened->feed->Settings(), frame.layout);
+          options.config.theme_layout =
+              opened->feed->SelectLayout(frame.name, {}, diagnostics);
           options.ui.theme = opened->feed;
           const std::unique_ptr<Rig> rig = MakeRig(options);
           if (rig == nullptr) {
@@ -618,28 +617,28 @@ TEST_P(ThemeMatrixTest, TheSettingsSheetAndDrawerShowEverySection) {
           testing::ExpectGolden(golden, image, suffix, ToleranceFor(image));
         };
     const auto opened_menu = [](testing::DriverHarness&) {};
-    expect("960x540", 960, 540, umbra::ui::Layout::kDesktop, opened_menu);
-    expect("600x338", 600, 338, umbra::ui::Layout::kDesktop, opened_menu);
-    expect("400x225", 400, 225, umbra::ui::Layout::kDesktop, opened_menu);
-    expect("390x693", 390, 693, umbra::ui::Layout::kDesktop, opened_menu);
-    expect("tv", 1920, 1080, umbra::ui::Layout::kTv,
-           [](testing::DriverHarness& harness) {
-             harness.Send(umbra::ui::MenuNavigate{
-                 .direction = umbra::ui::Direction::kRight});
-           });
-    expect(
-        "page", 960, 540, umbra::ui::Layout::kDesktop,
-        [](testing::DriverHarness& harness) {
-          umbra::ui::TrackCatalogue tracks = PanelTracks();
-          tracks.text.push_back({.id = "t-es",
-                                 .label = "Español",
-                                 .language = "es",
-                                 .showing = false});
-          harness.Send(umbra::ui::SetMenu{
-              .root = umbra::ui::BuildPlayerMenu(tracks, "", {}, false, true)});
-          harness.Send(umbra::ui::MenuPick{
-              .index = 3, .presented_item = nullptr, .section = std::nullopt});
-        });
+    expect("960x540", 960, 540, kDesktop, opened_menu);
+    expect("600x338", 600, 338, kDesktop, opened_menu);
+    expect("400x225", 400, 225, kDesktop, opened_menu);
+    expect("390x693", 390, 693, kDesktop, opened_menu);
+    if (kind == "sheet") {
+      expect("700x394_touch", 700, 394, kMobile, opened_menu);
+    }
+    expect("tv", 1920, 1080, kTv, [](testing::DriverHarness& harness) {
+      harness.Send(
+          umbra::ui::MenuNavigate{.direction = umbra::ui::Direction::kRight});
+    });
+    expect("page", 960, 540, kDesktop, [](testing::DriverHarness& harness) {
+      umbra::ui::TrackCatalogue tracks = PanelTracks();
+      tracks.text.push_back({.id = "t-es",
+                             .label = "Español",
+                             .language = "es",
+                             .showing = false});
+      harness.Send(umbra::ui::SetMenu{
+          .root = umbra::ui::BuildPlayerMenu(tracks, "", {}, false, true)});
+      harness.Send(umbra::ui::MenuPick{
+          .index = 3, .presented_item = nullptr, .section = std::nullopt});
+    });
   }
 }
 

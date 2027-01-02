@@ -202,7 +202,7 @@ class ThemeAuditTest : public ::testing::Test {
     snapshot_ = harness_->Snapshot();
   }
 
-  Layout Place(Size window, bool follow_focus = true) {
+  Layout Place(Size window, bool follow_focus = true, bool touch = false) {
     snapshot_ = harness_->Snapshot();
     const bool reveal_volume = follow_focus &&
                                snapshot_->modes.chrome_visible &&
@@ -214,7 +214,7 @@ class ThemeAuditTest : public ::testing::Test {
                                      .shaper = shaper_.get(),
                                      .catalogue = &catalogue_,
                                      .volume_open = reveal_volume,
-                                     .volume_touch = false});
+                                     .volume_touch = touch});
   }
 
   std::vector<ControlId> Focusable() {
@@ -726,6 +726,44 @@ TEST_F(ThemeAuditTest, ASheetNamesEveryChoiceByItsSectionAndTakesAPressThere) {
   ASSERT_EQ(chosen->menu.path.size(), 1U);
   EXPECT_EQ(chosen->menu.root->children[chosen->menu.path.front()].id, "audio");
   EXPECT_EQ(chosen->menu.highlighted, 1U);
+}
+
+TEST_F(ThemeAuditTest, SheetsAndDrawersMatchCompactSettingsGeometry) {
+  for (const Audited& audited :
+       {Audited{.theme = "cat.lux.theme.lantern", .layout = "inline"},
+        Audited{.theme = "cat.lux.theme.beam", .layout = "edge"}}) {
+    SCOPED_TRACE(audited.theme);
+    Open(audited);
+    Enter(kStates.front(), Locale::kEnglish);
+    harness_->Send(umbra::ui::Activate{.id = ControlId::kSettings});
+    const Layout small = Place({400, 225});
+    ASSERT_TRUE(small.menu && small.menu->close && small.menu->close->icon);
+    const Rect icon = *small.menu->close->icon;
+    EXPECT_EQ(icon.x, 366);
+    EXPECT_EQ(icon.y, 10);
+    EXPECT_EQ(icon.width, 22);
+    EXPECT_EQ(icon.height, 22);
+    const Layout compact = Place({600, 338});
+    ASSERT_TRUE(compact.menu && compact.menu->close &&
+                compact.menu->close->icon);
+    const bool drawer = audited.layout == "edge";
+    const float icon_inset = drawer ? 16 : 17;
+    EXPECT_EQ(compact.menu->panel.Right() - compact.menu->close->icon->Right(),
+              icon_inset);
+    EXPECT_EQ(compact.menu->close->icon->y - compact.menu->panel.y, icon_inset);
+    for (const float width : {620.0F, 799.0F, 800.0F}) {
+      const Layout touch = Place({width, 394}, true, true);
+      ASSERT_TRUE(touch.menu);
+      const bool lowered = !drawer && width < 800;
+      EXPECT_EQ(touch.menu->panel.width, drawer ? 304 : 470);
+      const float sheet_bottom = lowered ? 384 : 310;
+      EXPECT_EQ(touch.menu->panel.Bottom(), drawer ? 394 : sheet_bottom);
+      EXPECT_EQ(touch.MenuCoversChrome(), lowered);
+      if (lowered) {
+        EXPECT_GE(touch.menu->panel.y, 10);
+      }
+    }
+  }
 }
 
 TEST_F(ThemeAuditTest, ASheetRisesAndADrawerComesFromTheEdge) {

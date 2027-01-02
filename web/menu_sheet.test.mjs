@@ -138,7 +138,7 @@ test("the sheet takes its size from the player and rests above the controls", ()
     toggleAttribute: (name, on) => { if (on) attributes.add(name); else attributes.delete(name); },
     style: { setProperty: (name, value) => styles.set(name, value) },
   };
-  const wide = { tv: false, touch: false, portrait: false, small: false, compact: false, narrow: false, mirrored: false, rows: 1, fixedLive: false };
+  const wide = { tv: false, touch: false, width: 960, portrait: false, small: false, compact: false, narrow: false, mirrored: false, rows: 1, fixedLive: false };
   applySheetMenu(menu, "sheet", wide);
   assert.deepEqual([styles.get("--menu-rest"), styles.get("--menu-end")], ["84px", "20px"]);
   applySheetMenu(menu, "sheet", { ...wide, tv: true, rows: 2 });

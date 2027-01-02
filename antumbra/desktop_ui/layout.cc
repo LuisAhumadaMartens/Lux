@@ -3003,7 +3003,7 @@ std::optional<ControlId> Layout::HitUpNext(Point point) const {
 
 bool Layout::MenuCoversChrome() const {
   return menu.has_value() &&
-         (viewport_controls != ViewportControls::kWide ||
+         (viewport_controls != ViewportControls::kWide || menu->covers_chrome ||
           (menu->look.has_value() && menu->look->kind == MenuLookKind::kList));
 }
 
