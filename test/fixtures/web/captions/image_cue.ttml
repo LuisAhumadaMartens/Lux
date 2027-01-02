@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <tt xmlns="http://www.w3.org/ns/ttml" xmlns:tts="http://www.w3.org/ns/ttml#styling"
-    xmlns:smpte="http://www.smpte-ra.org/schemas/2052-1/2010/smpte-tt">
+    xmlns:smpte="http://www.smpte-ra.org/schemas/2052-1/2010/smpte-tt"
+    xmlns:ttp="http://www.w3.org/ns/ttml#parameter" ttp:displayAspectRatio="4 3">
   <head>
     <metadata>
       <smpte:image xml:id="bar" imageType="PNG" encoding="Base64">iVBORw0KGgoAAAANSUhEUgAAAAgAAAACCAYAAABllJ3tAAAAFUlEQVR42mP4z8DwHxmjcf8zEFIAAAxuH+Ft1qdyAAAAAElFTkSuQmCC</smpte:image>

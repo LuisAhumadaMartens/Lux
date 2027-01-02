@@ -323,24 +323,29 @@ function defaultPaintPixels(canvas, pixels, width, height) {
   return true;
 }
 
+function bitmapRoot(picture, aspect) {
+  if (!Number.isFinite(aspect) || aspect <= 0) return picture;
+  const width = Math.min(picture.width, picture.height * aspect);
+  const height = Math.min(picture.height, picture.width / aspect);
+  return {
+    x: picture.x + (picture.width - width) / 2,
+    y: picture.y + (picture.height - height) / 2,
+    width,
+    height,
+  };
+}
+
 export function placeBitmap(bitmap, picture, safe, density) {
-  const aspect = bitmap.width / bitmap.height;
   let rect;
   if (bitmap.region !== null && bitmap.region !== undefined) {
-    const region = {
-      x: picture.x + picture.width * bitmap.region.x / fullPercent,
-      y: picture.y + picture.height * bitmap.region.y / fullPercent,
-      width: picture.width * bitmap.region.width / fullPercent,
-      height: picture.height * bitmap.region.height / fullPercent,
+    const root = bitmapRoot(picture, bitmap.root_aspect_ratio);
+    rect = {
+      x: root.x + root.width * bitmap.region.x / fullPercent,
+      y: root.y + root.height * bitmap.region.y / fullPercent,
+      width: root.width * bitmap.region.width / fullPercent,
+      height: root.height * bitmap.region.height / fullPercent,
     };
-    if (!(region.width > 0 && region.height > 0)) return null;
-    let width = region.width;
-    let height = width / aspect;
-    if (height > region.height) {
-      height = region.height;
-      width = height * aspect;
-    }
-    rect = { x: region.x + (region.width - width) / 2, y: region.y + (region.height - height) / 2, width, height };
+    if (!(rect.width > 0 && rect.height > 0)) return null;
   } else {
     const naturalWidth = bitmap.width / density;
     const naturalHeight = bitmap.height / density;

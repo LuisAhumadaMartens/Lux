@@ -98,6 +98,7 @@ export interface LuxCaptionRegionFlow {
 export interface LuxCaptionBitmapCue {
   readonly id: string;
   readonly track: number;
+  readonly root_aspect_ratio?: number;
   readonly region: { readonly x: number; readonly y: number; readonly width: number; readonly height: number } | null;
   readonly start_us: number;
   readonly end_us: number;
