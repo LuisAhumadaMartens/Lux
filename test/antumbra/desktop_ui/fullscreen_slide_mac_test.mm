@@ -304,9 +304,65 @@ TEST_F(FullscreenSlideMacTest, ReducedMotionKeepsPictureStillButCompletes) {
   MoveCursor(1, NSMakePoint(10, 10));
   EXPECT_TRUE(Scroll(1.02, 80));
   EXPECT_FLOAT_EQ(slide_->PictureOffset(), 0.0F);
+  EXPECT_FLOAT_EQ(slide_->ChromeOpacity(), 1.0F);
   EXPECT_TRUE(Scroll(1.03, 0, 0, NSEventPhaseBegan));
   EXPECT_TRUE(slide_->TakeCompletion());
   EXPECT_FLOAT_EQ(slide_->PictureOffset(), 0.0F);
+  EXPECT_FLOAT_EQ(slide_->ChromeOpacity(), 1.0F);
+}
+
+TEST_F(FullscreenSlideMacTest, ChromeFadesWhileSlidingAndReturnsWithThePicture) {
+  slide_->SetMotionEnabled(true);
+  for (const bool fullscreen : {false, true}) {
+    fullscreen_ = fullscreen;
+    slide_->Cancel();
+    const double start = fullscreen ? 3.0 : 1.0;
+    const double direction = fullscreen ? -1 : 1;
+    MoveCursor(start, NSMakePoint(10, 10));
+    ASSERT_TRUE(Scroll(start + 0.020, direction * 10));
+    EXPECT_FLOAT_EQ(slide_->ChromeOpacity(), 1.0F);
+    ASSERT_TRUE(Scroll(start + 0.030, direction * 40));
+    EXPECT_FLOAT_EQ(slide_->ChromeOpacity(), 1.0F);
+    TickFullscreenSlideMacForTesting(*slide_, start + 0.090);
+    EXPECT_GT(slide_->ChromeOpacity(), 0.0F);
+    EXPECT_LT(slide_->ChromeOpacity(), 1.0F);
+    TickFullscreenSlideMacForTesting(*slide_, start + 0.150);
+    EXPECT_FLOAT_EQ(slide_->ChromeOpacity(), 0.0F);
+
+    ASSERT_TRUE(Scroll(start + 0.160, 0, 0, NSEventPhaseBegan));
+    EXPECT_FALSE(slide_->TakeCompletion());
+    double now = start + 0.160;
+    for (int frame = 0; frame < 60 && slide_->PictureOffset() != 0; ++frame) {
+      EXPECT_FLOAT_EQ(slide_->ChromeOpacity(), 0.0F);
+      now += 1.0 / 60;
+      TickFullscreenSlideMacForTesting(*slide_, now);
+    }
+    ASSERT_FLOAT_EQ(slide_->PictureOffset(), 0.0F);
+    EXPECT_TRUE(slide_->IsAnimating());
+    TickFullscreenSlideMacForTesting(*slide_, now + 0.060);
+    EXPECT_GT(slide_->ChromeOpacity(), 0.0F);
+    EXPECT_LT(slide_->ChromeOpacity(), 1.0F);
+    TickFullscreenSlideMacForTesting(*slide_, now + 0.120);
+    EXPECT_FLOAT_EQ(slide_->ChromeOpacity(), 1.0F);
+    EXPECT_FALSE(slide_->IsAnimating());
+  }
+}
+
+TEST_F(FullscreenSlideMacTest, CompletingTheSlideRestoresChromeAfterTheOffsetResets) {
+  slide_->SetMotionEnabled(true);
+  MoveCursor(1, NSMakePoint(10, 10));
+  ASSERT_TRUE(Scroll(1.020, 80));
+  TickFullscreenSlideMacForTesting(*slide_, 1.140);
+  ASSERT_TRUE(Scroll(1.150, 0, 0, NSEventPhaseBegan));
+  ASSERT_TRUE(slide_->TakeCompletion());
+  slide_->Cancel();
+  EXPECT_FLOAT_EQ(slide_->PictureOffset(), 0.0F);
+  EXPECT_FLOAT_EQ(slide_->ChromeOpacity(), 0.0F);
+  EXPECT_TRUE(slide_->IsAnimating());
+  TickFullscreenSlideMacForTesting(*slide_, 1.160);
+  TickFullscreenSlideMacForTesting(*slide_, 1.280);
+  EXPECT_FLOAT_EQ(slide_->ChromeOpacity(), 1.0F);
+  EXPECT_FALSE(slide_->IsAnimating());
 }
 
 TEST_F(FullscreenSlideMacTest, HorizontalMotionRejectsTheSlide) {

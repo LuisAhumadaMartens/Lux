@@ -21,6 +21,7 @@
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/layout.h"
 #include "lux/desktop_ui/player_widths.h"
+#include "lux/desktop_ui/structure.h"
 #include "lux/desktop_ui/volume_slider.h"
 #include "umbra/ui/input.h"
 #include "umbra/ui/keyboard_map.h"
@@ -205,6 +206,12 @@ bool WithinTouchSeekArea(Point point, const Layout& layout) {
     return false;
   }
   const Rect& track = seek->track;
+  if (seek->growth == TrackGrowth::kFromEdge) {
+    const Rect area{track.x - kTouchSeekSide, track.y - kEdgeSeekReach,
+                    track.width + (2 * kTouchSeekSide),
+                    track.height + kEdgeSeekReach};
+    return area.Contains(point) && !layout.TouchClockAt(point).has_value();
+  }
   return point.x > track.x - kTouchSeekSide &&
          point.x < track.Right() + kTouchSeekSide &&
          point.y > track.y - kTouchSeekAbove &&
@@ -423,6 +430,9 @@ void InputTranslator::UpdatePointerBand(bool in_band, std::vector<Input>& out) {
 
 void InputTranslator::OnTouchMotion(Point point, const Layout& layout,
                                     std::vector<Input>& out) {
+  if (dismissing_volume_) {
+    return;
+  }
   if (menu_touch_y_ && layout.menu) {
     ScrollMenuByTouch(point, *menu_touch_y_, *layout.menu, out);
     return;
@@ -533,18 +543,39 @@ void InputTranslator::OnMouseButton(const SDL_MouseButtonEvent& button,
   }
 }
 
+bool InputTranslator::PrepareTouchPress(Point point, const Layout& layout,
+                                        bool chrome_visible,
+                                        std::vector<Input>& out) {
+  touch_seek_ended_ = false;
+  interaction_.hover.reset();
+  interaction_.menu_row.reset();
+  const auto on = [&layout, point](ControlId id) {
+    const ControlLayout* control = layout.Find(id);
+    return control != nullptr && control->hit.Contains(point);
+  };
+  dismissing_volume_ = chrome_visible && layout.volume_hover.has_value() &&
+                       !on(ControlId::kMute) && !on(ControlId::kVolume);
+  volume_hovered_ = false;
+  if (dismissing_volume_ || !OverVolume(point, layout)) {
+    CloseVolume();
+  }
+  Leave(out);
+  if (dismissing_volume_) {
+    surface_click_.reset();
+  }
+  return dismissing_volume_;
+}
+
 void InputTranslator::OnButtonDown(Point point, bool touch,
                                    const Layout& layout, bool chrome_visible,
                                    std::vector<Input>& out) {
-  if (touch) {
-    touch_seek_ended_ = false;
-    interaction_.hover.reset();
-    interaction_.menu_row.reset();
-    volume_hovered_ = false;
-    if (!OverVolume(point, layout)) {
-      CloseVolume();
-    }
-    Leave(out);
+  dismissing_volume_ = false;
+  interaction_.pressed = std::nullopt;
+  press_started_on_video_ = false;
+  pressed_clock_.reset();
+  chrome_visible_at_press_ = chrome_visible;
+  if (touch && PrepareTouchPress(point, layout, chrome_visible, out)) {
+    return;
   }
   if (!layout.provider_reserved.Empty() &&
       layout.provider_reserved.Contains(point)) {
@@ -557,10 +588,6 @@ void InputTranslator::OnButtonDown(Point point, bool touch,
     interaction_.pointer = point;
     out.emplace_back(umbra::ui::Intent{umbra::ui::PointerActivity{}});
   }
-  interaction_.pressed = std::nullopt;
-  press_started_on_video_ = false;
-  pressed_clock_.reset();
-  chrome_visible_at_press_ = chrome_visible;
   if (OnNoticeButton(point, layout, true, out)) {
     return;
   }
@@ -608,6 +635,9 @@ void InputTranslator::PressControl(const ControlLayout& control, Point point,
   volume_held_.reset();
   volume_waits_ = false;
   if (control.id == ControlId::kSeekBar) {
+    if (touch && control.growth == TrackGrowth::kFromEdge) {
+      using_touch_ = true;
+    }
     drag_ = Drag::kSeek;
     out.emplace_back(umbra::ui::Intent{
         umbra::ui::ScrubBegin{.fraction = SliderFraction(control, point.x)}});
@@ -653,15 +683,22 @@ void InputTranslator::OnSurfaceRelease(
     out.emplace_back(umbra::ui::Intent{umbra::ui::TogglePlay{}});
     return;
   }
-  const SurfaceClick click{
-      .device = button.which,
-      .step = point.x < layout.viewport.width / 2.0F ? -1 : 1};
-  if (enabled && button.clicks >= 2 && previous == click) {
-    out.emplace_back(
-        umbra::ui::Intent{umbra::ui::SeekSteps{.steps = click.step}});
+  const float width = layout.viewport.width;
+  int step = point.x < width / 2.0F ? -1 : 1;
+  if (touch) {
+    step = point.x < width * 0.35F ? -1 : point.x > width * 0.65F ? 1 : 0;
+  }
+  if (enabled && step != 0 && button.clicks >= 2 && previous &&
+      previous->step == step && previous->device == button.which) {
+    out.emplace_back(umbra::ui::Intent{umbra::ui::SeekSteps{
+        .steps = step,
+        .chrome_visible =
+            touch ? std::optional{previous->chrome_visible} : std::nullopt}});
   } else if (touch || enabled) {
-    if (enabled) {
-      surface_click_ = click;
+    if (enabled && step != 0) {
+      surface_click_ = SurfaceClick{.device = button.which,
+                                    .step = step,
+                                    .chrome_visible = chrome_visible_at_press_};
     }
     if (touch || chrome_visible_at_press_) {
       out.emplace_back(umbra::ui::Intent{umbra::ui::ToggleControls{}});
@@ -689,11 +726,32 @@ void InputTranslator::ReleaseControl(const SDL_MouseButtonEvent& button,
   out.emplace_back(umbra::ui::Intent{umbra::ui::Activate{.id = control}});
 }
 
+void InputTranslator::FinishVolumeDrag(bool touch, Point point,
+                                       const Layout& layout,
+                                       std::vector<Input>& out) {
+  if (touch) {
+    volume_tapped_ = true;
+    CloseVolumeAfter(kVolumeTouchDragLeaveUs);
+    out.emplace_back(umbra::ui::Intent{umbra::ui::PointerActivity{}});
+    return;
+  }
+  volume_hovered_ = true;
+  UpdateVolumeHover(OverVolume(point, layout), kVolumeMouseLeaveUs);
+  if (LeavesVolumeBand(volume_leave_pending_, pointer_in_band_, point,
+                       layout)) {
+    pointer_in_band_ = false;
+    out.emplace_back(umbra::ui::Intent{umbra::ui::PointerLeft{}});
+  }
+}
+
 void InputTranslator::OnButtonUp(const SDL_MouseButtonEvent& button,
                                  Point point, const Layout& layout,
                                  bool chrome_visible,
                                  std::span<const std::string> seek_devices,
                                  std::vector<Input>& out) {
+  if (std::exchange(dismissing_volume_, false)) {
+    return;
+  }
   const auto previous = std::exchange(surface_click_, std::nullopt);
   menu_touch_y_.reset();
   const auto pressed_clock = std::exchange(pressed_clock_, std::nullopt);
@@ -722,19 +780,7 @@ void InputTranslator::OnButtonUp(const SDL_MouseButtonEvent& button,
     out.emplace_back(
         umbra::ui::Intent{umbra::ui::Activate{.id = ControlId::kMute}});
   } else if (drag_ == Drag::kVolume && layout.volume_available) {
-    if (button.which == SDL_TOUCH_MOUSEID) {
-      volume_tapped_ = true;
-      CloseVolumeAfter(kVolumeTouchDragLeaveUs);
-      out.emplace_back(umbra::ui::Intent{umbra::ui::PointerActivity{}});
-    } else {
-      volume_hovered_ = true;
-      UpdateVolumeHover(OverVolume(point, layout), kVolumeMouseLeaveUs);
-      if (LeavesVolumeBand(volume_leave_pending_, pointer_in_band_, point,
-                           layout)) {
-        pointer_in_band_ = false;
-        out.emplace_back(umbra::ui::Intent{umbra::ui::PointerLeft{}});
-      }
-    }
+    FinishVolumeDrag(button.which == SDL_TOUCH_MOUSEID, point, layout, out);
   } else if (hit.has_value() && hit == interaction_.pressed) {
     ReleaseControl(button, *hit, layout, out);
   } else if (pressed_clock && chrome_visible && !hit.has_value() &&
@@ -768,6 +814,7 @@ void InputTranslator::ReleaseDrag(std::vector<Input>& out) {
 }
 
 void InputTranslator::CancelPress(std::vector<Input>& out) {
+  dismissing_volume_ = false;
   volume_pull_.reset();
   volume_held_.reset();
   volume_waits_ = false;

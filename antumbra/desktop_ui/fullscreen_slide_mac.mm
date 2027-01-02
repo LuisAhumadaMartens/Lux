@@ -7,12 +7,18 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <iterator>
 #include <span>
 #include <utility>
 
+#include "lux/desktop_ui/animation.h"
+
 namespace lux::desktop_ui {
 namespace {
+
+constexpr std::int64_t kChromeFadeUs = 120'000;
+constexpr CubicBezier kChromeFadeEase{.x1 = 0.25, .y1 = 0.1, .x2 = 0.25, .y2 = 1};
 
 class Slide final : public FullscreenSlideMac {
  public:
@@ -62,6 +68,8 @@ class Slide final : public FullscreenSlideMac {
       offset_ = 0;
       velocity_ = 0;
       magnet_ = 0;
+      chrome_fade_.Snap(true);
+      chrome_opacity_ = 1;
     }
   }
 
@@ -69,8 +77,10 @@ class Slide final : public FullscreenSlideMac {
     return static_cast<float>(fullscreen_ ? offset_ : -offset_);
   }
 
+  [[nodiscard]] float ChromeOpacity() const override { return chrome_opacity_; }
+
   [[nodiscard]] bool IsAnimating() const override {
-    return motion_enabled_ && (sliding_ || offset_ >= 0.3);
+    return motion_enabled_ && (PictureMoving() || chrome_opacity_ < 1);
   }
 
   std::optional<FullscreenSlideCompletion> TakeCompletion() override {
@@ -84,6 +94,7 @@ class Slide final : public FullscreenSlideMac {
       Finish();
     }
     UpdateMotion(time);
+    UpdateChrome(time);
   }
 
   bool Handle(NSEvent* event) {
@@ -114,6 +125,7 @@ class Slide final : public FullscreenSlideMac {
     TickAt(event.timestamp);
     const bool consumed = HandleScroll(event, point);
     UpdateMotion(event.timestamp);
+    UpdateChrome(event.timestamp);
     return consumed;
   }
 
@@ -334,6 +346,15 @@ class Slide final : public FullscreenSlideMac {
     }
   }
 
+  [[nodiscard]] bool PictureMoving() const { return sliding_ || offset_ > 0; }
+
+  void UpdateChrome(double time) {
+    if (motion_enabled_) {
+      chrome_opacity_ = chrome_fade_.Advance(!PictureMoving(), std::llround(time * 1'000'000),
+                                             kChromeFadeUs, kChromeFadeEase);
+    }
+  }
+
   __weak NSWindow* window_ = nil;
   id __strong monitor_ = nil;
   Eligible eligible_;
@@ -351,6 +372,8 @@ class Slide final : public FullscreenSlideMac {
   double offset_ = 0;
   double velocity_ = 0;
   double magnet_ = 0;
+  ChromeFade chrome_fade_;
+  float chrome_opacity_ = 1;
   bool fullscreen_ = false;
   bool tracking_ = false;
   bool rejected_ = false;

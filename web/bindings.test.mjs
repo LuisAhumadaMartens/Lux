@@ -2556,6 +2556,26 @@ test("app values sit below user values until the user preference is reset", () =
   player.dispose();
 });
 
+test("fullscreen setting writes notify the attached UI of the effective swipe setting immediately", () => {
+  const module = createSettingsModule();
+  layerSettings(module);
+  const player = LuxPlayer.create(module);
+  const swipe = "ui.fullscreen.swipe_gesture";
+  const changes = [];
+  const ui = new EventTarget();
+  ui.addEventListener("fullscreensettingchange", (event) => {
+    changes.push([event.detail, player.getSetting(event.detail)]);
+  });
+  player.ui = ui;
+  player.setAppSetting(swipe, true);
+  player.setSetting(swipe, false);
+  player.setSetting("abr.max_height", 720);
+  player.resetUserSetting(swipe);
+  assert.deepEqual(changes, [[swipe, true], [swipe, false], [swipe, true]]);
+  player.ui = null;
+  player.dispose();
+});
+
 test("app settings and resets are typed and report module failures", () => {
   const module = createSettingsModule();
   const layers = layerSettings(module);

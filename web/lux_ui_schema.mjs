@@ -123,6 +123,7 @@ export const sectionSchemas = Object.freeze({
     }, ["kind"])),
     reconnecting: object({ attempt: number, attempts: number }),
     chrome_visible: boolean,
+    chrome_waiting_for_tv_input: boolean,
     ad: object({
       active: boolean,
       owner: choice("ui", "provider"),
@@ -149,7 +150,7 @@ export const sectionSchemas = Object.freeze({
     video_fill_mode: choice("solid", "ambient"),
     video_fill_color: text,
     picture_aspect_ratio: nullable(object({ width: number, height: number }))
-  }, ["warning", "notice", "reconnecting", "control_bar_rtl", "video_fit", "video_fill_mode", "video_fill_color", "picture_aspect_ratio"])
+  }, ["warning", "notice", "reconnecting", "chrome_waiting_for_tv_input", "control_bar_rtl", "video_fit", "video_fill_mode", "video_fill_color", "picture_aspect_ratio"])
 });
 
 function describe(value) {

@@ -55,6 +55,11 @@ class AnimationReader {
             "animations must be an object");
       return set;
     }
+    if (const auto* requires_contract =
+            AsObject(Member(manifest, "requires"))) {
+      required_contract_ =
+          AsInteger(Member(*requires_contract, "contract")).value_or(1);
+    }
     for (const base::JsonMember& slot : *slots) {
       const std::string pointer = Child("/animations", slot.key);
       const auto known = contract_->animation_slots.find(slot.key);
@@ -118,7 +123,7 @@ class AnimationReader {
     }
     SlotAnimation result;
     const std::optional<AnimationSpec> main =
-        ReadAnimation(pointer, *object, slot.is_loop, false);
+        ReadAnimation(pointer, *object, slot.is_loop, false, true);
     if (!main.has_value()) {
       return std::nullopt;
     }
@@ -142,16 +147,36 @@ class AnimationReader {
         return std::nullopt;
       }
     }
+    if (const base::JsonValue* tv = Member(*object, "tv")) {
+      const std::string tv_pointer = Child(pointer, "tv");
+      if (!slot.allows_tv ||
+          required_contract_ < contract_->tv_animation_contract) {
+        Error("theme.animation.tv", tv_pointer,
+              "this slot needs television variants enabled by the declared "
+              "contract");
+        return std::nullopt;
+      }
+      const base::JsonValue::Object* body = AsObject(tv);
+      if (body == nullptr) {
+        Error("theme.animation.type", tv_pointer,
+              "a television variant is an object with tracks");
+        return std::nullopt;
+      }
+      result.tv = ReadAnimation(tv_pointer, *body, slot.is_loop, false);
+      if (!result.tv.has_value()) {
+        return std::nullopt;
+      }
+    }
     return result;
   }
 
   std::optional<AnimationSpec> ReadAnimation(
       const std::string& pointer, const base::JsonValue::Object& object,
-      bool is_loop, bool reduced) {
+      bool is_loop, bool reduced, bool base = false) {
     AnimationSpec spec;
     spec.pointer = pointer;
     spec.is_loop = is_loop;
-    bool valid = CheckMembers(pointer, object, is_loop, reduced);
+    bool valid = CheckMembers(pointer, object, is_loop, reduced, base);
     valid = ReadTiming(pointer, object, reduced, spec) && valid;
     valid = ReadTracks(pointer, object, reduced, spec) && valid;
     if (!valid) {
@@ -162,18 +187,23 @@ class AnimationReader {
 
   bool CheckMembers(const std::string& pointer,
                     const base::JsonValue::Object& object, bool is_loop,
-                    bool reduced) {
-    if (is_loop) {
-      return reduced ? OnlyMembers(pointer, object,
-                                   {"duration_ms", "direction", "tracks"})
-                     : OnlyMembers(
-                           pointer, object,
-                           {"duration_ms", "direction", "tracks", "reduced"});
+                    bool reduced, bool base) {
+    if (base) {
+      return is_loop
+                 ? OnlyMembers(
+                       pointer, object,
+                       {"duration_ms", "direction", "tracks", "reduced", "tv"})
+                 : OnlyMembers(
+                       pointer, object,
+                       {"duration_ms", "delay_ms", "tracks", "reduced", "tv"});
     }
-    return reduced
-               ? OnlyMembers(pointer, object, {"duration_ms", "tracks"})
-               : OnlyMembers(pointer, object,
-                             {"duration_ms", "delay_ms", "tracks", "reduced"});
+    if (is_loop) {
+      return OnlyMembers(pointer, object,
+                         {"duration_ms", "direction", "tracks"});
+    }
+    return reduced ? OnlyMembers(pointer, object, {"duration_ms", "tracks"})
+                   : OnlyMembers(pointer, object,
+                                 {"duration_ms", "delay_ms", "tracks"});
   }
 
   bool ReadTiming(const std::string& pointer,
@@ -264,13 +294,18 @@ class AnimationReader {
     }
     TrackSpec track;
     track.pointer = pointer;
-    bool valid = OnlyMembers(
-        pointer, *object,
-        {"target", "property", "keyframes", "origin", "stop", "stagger_ms"});
+    bool valid = OnlyMembers(pointer, *object,
+                             {"target", "property", "keyframes", "origin",
+                              "stop", "stagger_ms", "bottom_height"});
     valid = ReadTarget(pointer, *object, track) && valid;
     const bool has_property = ReadProperty(pointer, *object, reduced, track);
     valid = has_property && valid;
     valid = ReadTrackOptions(pointer, *object, track, has_property) && valid;
+    if (const auto* height = Member(*object, "bottom_height")) {
+      valid =
+          ReadBottomHeight(Child(pointer, "bottom_height"), *height, track) &&
+          valid;
+    }
     if (has_property) {
       valid = ReadKeyframes(pointer, *object, track) && valid;
     }
@@ -382,6 +417,34 @@ class AnimationReader {
       }
     }
     return valid;
+  }
+
+  bool ReadBottomHeight(const std::string& pointer,
+                        const base::JsonValue& value, TrackSpec& track) {
+    const auto* object = AsObject(&value);
+    if (required_contract_ < contract_->tv_animation_contract ||
+        object == nullptr || track.property != AnimationProperty::kTranslate ||
+        (track.target != "region.bottom" && track.target != "region.edge")) {
+      Error("theme.animation.bottom_height", pointer,
+            "a bottom height needs contract 3 and a bottom or edge translate "
+            "track");
+      return false;
+    }
+    const auto scale = AsNumber(Member(*object, "desktop_scale"));
+    const auto extra = AsNumber(Member(*object, "extra_px"));
+    if (!OnlyMembers(pointer, *object, {"desktop_scale", "extra_px"}) ||
+        (Member(*object, "desktop_scale") != nullptr &&
+         (!scale || *scale < 0.01 || *scale > 4)) ||
+        (Member(*object, "extra_px") != nullptr &&
+         (!extra || *extra < 0 || *extra > 1000))) {
+      Error("theme.animation.bottom_height", pointer,
+            "the desktop scale is from 0.01 to 4, and the extra height is from "
+            "0 to 1000 pixels");
+      return false;
+    }
+    track.bottom_height = BottomTranslationHeight{
+        .desktop_scale = scale.value_or(1), .extra_px = extra.value_or(0)};
+    return true;
   }
 
   static bool ReadPair(const base::JsonValue& value, Range range,
@@ -629,6 +692,7 @@ class AnimationReader {
 
   ManifestContext* context_;
   const Contract* contract_;
+  int64_t required_contract_ = 1;
 };
 
 }

@@ -1,6 +1,8 @@
 #include "lux/desktop_ui/error_details_layout.h"
 
 #include <algorithm>
+#include <cmath>
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <utility>
@@ -8,6 +10,7 @@
 
 #include "absl/strings/str_cat.h"
 #include "absl/strings/str_join.h"
+#include "lux/desktop_ui/animation.h"
 #include "lux/desktop_ui/error_style.h"
 #include "lux/desktop_ui/layout.h"
 #include "lux/desktop_ui/notice_style.h"
@@ -19,6 +22,13 @@
 
 namespace lux::desktop_ui {
 namespace {
+
+constexpr CubicBezier kDetailsEase{.x1 = 0.2, .y1 = 0.9, .x2 = 0.25, .y2 = 1};
+constexpr std::int64_t kDetailsMovementUs = 200'000;
+constexpr std::int64_t kDetailsPageUs = 190'000;
+constexpr float kDetailsPageSlide = 28;
+constexpr float kDetailsListSlide = 24;
+constexpr float kDetailsRise = 8;
 
 enum class Align { kStart, kCentre, kEnd };
 
@@ -665,6 +675,68 @@ void ArrangeColumn(ErrorLayout& error, const ErrorDetailsInput& input,
   PlaceCode(error, input, std::move(copy), column, top + code_gap, code_gap);
 }
 
+std::optional<Point> TopLeft(Rect rect) {
+  if (rect.Empty()) {
+    return std::nullopt;
+  }
+  return Point{rect.x, rect.y};
+}
+
+std::optional<Point> FirstLine(const std::vector<TextBlock>& lines) {
+  return lines.empty() ? std::nullopt
+                       : std::optional<Point>{lines.front().origin};
+}
+
+std::optional<Point> CodeOrigin(const ErrorLayout& error) {
+  for (const ErrorButton& button : error.buttons) {
+    if (button.action == ErrorAction::kCopy && button.text) {
+      return button.text->origin;
+    }
+  }
+  return std::nullopt;
+}
+
+std::optional<Point> ActionsOrigin(const ErrorLayout& error) {
+  Rect actions;
+  for (const ErrorButton& button : error.buttons) {
+    if (button.action == ErrorAction::kRetry ||
+        button.action == ErrorAction::kDetails) {
+      actions = actions.United(button.hit);
+    }
+  }
+  return TopLeft(actions);
+}
+
+Point FromOffset(std::optional<Point> before, std::optional<Point> after,
+                 Point offset, Point body) {
+  if (!before || !after) {
+    return {};
+  }
+  const Point shift{before->x + offset.x + body.x - after->x,
+                    before->y + offset.y + body.y - after->y};
+  return std::abs(shift.x) + std::abs(shift.y) > 1 ? shift : Point{};
+}
+
+ErrorSummaryOffsets SummaryOffsets(const ErrorLayout& before,
+                                   const ErrorLayout& after,
+                                   const ErrorDetailsPose& current) {
+  const auto shift = [&](std::optional<Point> first, std::optional<Point> last,
+                         Point offset) {
+    return FromOffset(first, last, offset, current.body);
+  };
+  return {
+      .icon = shift(TopLeft(before.icon), TopLeft(after.icon),
+                    current.summary.icon),
+      .title = shift(FirstLine(before.title), FirstLine(after.title),
+                     current.summary.title),
+      .advice = shift(FirstLine(before.message), FirstLine(after.message),
+                      current.summary.advice),
+      .actions = shift(ActionsOrigin(before), ActionsOrigin(after),
+                       current.summary.actions),
+      .code =
+          shift(CodeOrigin(before), CodeOrigin(after), current.summary.code),
+  };
+}
 }
 
 void ArrangeErrorDetails(ErrorLayout& error, const ErrorDetailsInput& input) {
@@ -676,6 +748,8 @@ void ArrangeErrorDetails(ErrorLayout& error, const ErrorDetailsInput& input) {
   const Metrics metrics = MetricsOf(input);
   ErrorDetailsLayout& details = error.details.emplace();
   details.open = metrics.open;
+  details.rows_enter_from_right =
+      input.layout->style->settings_menu == "list" && !input.portrait;
   RowsBox box;
   if (metrics.open) {
     for (const auto& [label, value] : RowTexts(input)) {
@@ -699,4 +773,80 @@ void ArrangeErrorDetails(ErrorLayout& error, const ErrorDetailsInput& input) {
                 std::move(*copy));
 }
 
+void ErrorDetailsMotion::Follow(const std::optional<ErrorLayout>& previous,
+                                const std::optional<ErrorLayout>& next,
+                                Size viewport, std::int64_t now_us,
+                                bool reduced_motion) {
+  if (reduced_motion || viewport != viewport_ || !previous || !next ||
+      !previous->details || !next->details || previous->code != next->code ||
+      (previous->style != next->style && !previous->details->heading &&
+       !next->details->heading)) {
+    start_us_.reset();
+    viewport_ = viewport;
+    return;
+  }
+  if (previous->details->open == next->details->open) {
+    return;
+  }
+  const ErrorDetailsPose current = At(*previous, now_us);
+  from_ = {};
+  start_us_ = now_us;
+  if (next->details->heading) {
+    from_.body = {kDetailsPageSlide, 0};
+    from_.body_alpha = 0;
+  } else if (next->style == CardStyle::kSheet &&
+             previous->style == CardStyle::kSheet &&
+             std::abs(current.sheet.value_or(previous->surface).height -
+                      next->surface.height) > 1) {
+    from_.sheet = current.sheet.value_or(previous->surface);
+  } else {
+    from_.summary = SummaryOffsets(*previous, *next, current);
+  }
+  if (next->details->open) {
+    from_.rows = next->details->rows_enter_from_right
+                     ? Point{kDetailsListSlide, 0}
+                     : Point{0, -kDetailsRise};
+    from_.rows_alpha = 0;
+  }
+}
+
+ErrorDetailsPose ErrorDetailsMotion::At(const ErrorLayout& error,
+                                        std::int64_t now_us) const {
+  if (!Active(now_us)) {
+    return {};
+  }
+  const auto progress = [&](std::int64_t duration) {
+    return EvaluateEasing(
+        kDetailsEase,
+        static_cast<float>(now_us - *start_us_) / static_cast<float>(duration));
+  };
+  const float part = progress(kDetailsMovementUs);
+  const float page = progress(kDetailsPageUs);
+  const auto to_rest = [](Point offset, float amount) -> Point {
+    return {offset.x * (1 - amount), offset.y * (1 - amount)};
+  };
+  ErrorDetailsPose pose{
+      .sheet = std::nullopt,
+      .body = to_rest(from_.body, page),
+      .body_alpha = std::lerp(from_.body_alpha, 1.0F, page),
+      .rows = to_rest(from_.rows, part),
+      .rows_alpha = std::lerp(from_.rows_alpha, 1.0F, part),
+      .summary = {.icon = to_rest(from_.summary.icon, part),
+                  .title = to_rest(from_.summary.title, part),
+                  .advice = to_rest(from_.summary.advice, part),
+                  .actions = to_rest(from_.summary.actions, part),
+                  .code = to_rest(from_.summary.code, part)}};
+  if (from_.sheet) {
+    Rect surface = error.surface;
+    surface.height = std::lerp(from_.sheet->height, surface.height, part);
+    surface.y = std::max(0.0F, (viewport_.height - surface.height) / 2);
+    pose.sheet = surface;
+    pose.body.y = surface.y - error.surface.y;
+  }
+  return pose;
+}
+
+bool ErrorDetailsMotion::Active(std::int64_t now_us) const {
+  return start_us_ && now_us - *start_us_ < kDetailsMovementUs;
+}
 }
