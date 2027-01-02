@@ -2730,12 +2730,13 @@ function insideCompactPlayer(box, context) {
   }
 }
 
+const pauseWidths = [...compactWindows.slice(0, 4), [400, 225], [560, 315], [960, 540]];
 const COMPACT_SEEK = ".seekbar";
 const COMPACT_CENTRE = '[data-control="replay_centre"]';
 const COMPACT_PLAY = '.controls [data-control="play_pause"]';
 
 for (const theme of OFFICIAL) {
-  test(`pause and focus at the narrow boundary in ${theme.split(".").at(-1)}`, { skip }, async () => {
+  test(`pause and focus across player widths in ${theme.split(".").at(-1)}`, { skip }, async () => {
     for (const television of [false, true]) {
       await withPlayer({
         context: { hasTouch: !television, reducedMotion: "reduce" },
@@ -2755,12 +2756,13 @@ for (const theme of OFFICIAL) {
               (name === "TOGGLE_PLAY" || (name === "ACTIVATE" && options.argument === 1))));
           assert.ok(activated, where);
         };
-        for (const [width, height] of compactWindows.slice(0, 4)) {
+        for (const [width, height] of pauseWidths) {
           await tab.locator("lux-player").evaluate((node, [width, height]) => {
             node.style.width = `${width}px`;
             node.style.height = `${height}px`;
           }, [width, height]);
           await compactMoment(tab, "playing", false);
+          await root.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
           assert.equal(await root.evaluate((node) => node.clientWidth), width);
           assert.equal(await root.getAttribute("data-compact-player") !== null, width < 340);
           const frame = await root.boundingBox();
@@ -2800,13 +2802,13 @@ for (const theme of OFFICIAL) {
           };
           if (!television) {
             await tab.touchscreen.tap(frame.x + 24, frame.y + 24);
-            await checkPause("touch", width === 340);
+            await checkPause("touch", width >= 340);
             await activatePause(() => pause.tap(), `touch Pause at ${width} px`);
             await compactMoment(tab, "paused", false);
             const play = tab.getByRole("button", { name: "Play", exact: true });
             assert.equal(await play.count(), 1, `touch Play at ${width} px`);
-            assert.equal(await bar.isVisible(), width !== 340);
-            assert.equal(await centre.isVisible(), width === 340);
+            assert.equal(await bar.isVisible(), width < 340);
+            assert.equal(await centre.isVisible(), width >= 340);
             await activatePause(() => play.tap(), `touch Play at ${width} px`);
             await compactMoment(tab, "playing", false);
             await tab.mouse.click(frame.x + 20, frame.y + 24);

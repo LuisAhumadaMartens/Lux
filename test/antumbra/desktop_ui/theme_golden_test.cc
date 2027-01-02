@@ -552,7 +552,7 @@ TEST(CompactPlayerLayoutTest, PlaybackMomentsInEveryOfficialTheme) {
   }
 }
 
-TEST(CompactPlayerLayoutTest, PauseAndFocusAtTheNarrowBoundary) {
+TEST(CompactPlayerLayoutTest, PauseAndFocusAcrossPlayerWidths) {
   using umbra::ui::ControlId;
   using umbra::ui::InputKind;
   auto text = TextShaper::Create(EmbeddedFontData());
@@ -568,7 +568,8 @@ TEST(CompactPlayerLayoutTest, PauseAndFocusAtTheNarrowBoundary) {
     const auto desktop = ThemeSettingsPlayer().Config(
         opened->feed->Settings(), umbra::ui::Layout::kDesktop);
     for (const Size viewport :
-         {Size{240, 135}, Size{300, 169}, Size{339, 191}, Size{340, 192}}) {
+         {Size{240, 135}, Size{300, 169}, Size{339, 191}, Size{340, 192},
+          Size{400, 225}, Size{560, 315}, Size{960, 540}}) {
       SCOPED_TRACE(viewport.width);
       for (const std::string_view mode : {"mouse", "touch", "keyboard", "TV"}) {
         SCOPED_TRACE(mode);
@@ -610,7 +611,7 @@ TEST(CompactPlayerLayoutTest, PauseAndFocusAtTheNarrowBoundary) {
         const bool centre =
             playing.centre_play && playing.centre_play->pressable;
         const bool centre_expected =
-            touch && viewport.width == 340 &&
+            touch && viewport.width >= 340 &&
             model.layout.centre_play != umbra::ui::CentrePlay::kNone;
         ASSERT_EQ(centre, centre_expected);
         ASSERT_EQ(bar == nullptr, centre);
