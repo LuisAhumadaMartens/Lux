@@ -39,13 +39,13 @@ export const PLUGIN_PANEL_STYLE = `
 }
 `;
 
-export function pluginPanelSummary(node, element) {
+export function pluginPanelSummary(node, element, text) {
   const content = [];
   if (typeof node.body === "string" && node.body.length > 0) {
     content.push(element("p", { class: "menu-panel-body", text: node.body }));
   }
   if (Number.isInteger(node.percentage) && node.percentage >= 0 && node.percentage <= 100) {
-    content.push(element("p", { class: "menu-panel-result", text: `${node.percentage}%` }));
+    content.push(element("p", { class: "menu-panel-result", text: text("value.percent", { percent: node.percentage }) }));
   }
-  return content.length === 0 ? null : element("div", { class: "menu-panel-summary" }, content);
+  return content.length === 0 ? null : element("div", { class: "menu-panel-summary", id: "plugin-panel-summary" }, content);
 }

@@ -1491,6 +1491,80 @@ TEST_P(ThemeMatrixTest, TheSkipFeedbackFollowsTheTheme) {
   }
 }
 
+TEST_P(ThemeMatrixTest, PluginPanelSummaryAndActionsFitThePlayer) {
+  const std::string suffix =
+      GetParam() == penumbra::desktop::testing::PresenterBackend::kSdlGpu
+          ? ""
+          : "_" + penumbra::desktop::testing::BackendName(GetParam());
+  const auto opened = OpenDesktopTheme(
+      ThemeRequest{.id = "cat.lux.theme.dawn", .options = {}, .layout = {}});
+  ASSERT_TRUE(opened.ok()) << opened.status();
+  const auto node = [](std::string label, umbra::ui::MenuItemKind kind) {
+    umbra::ui::MenuNode item;
+    item.id = label;
+    item.label_key = "menu.literal";
+    item.label_args = {{.name = "text", .value = std::move(label)}};
+    item.kind = kind;
+    return item;
+  };
+  auto page = node("Chapters", umbra::ui::MenuItemKind::kSubmenu);
+  page.body = "Pick a chapter to continue watching.";
+  page.percentage = 87;
+  auto previous = node("Previous chapter", umbra::ui::MenuItemKind::kChoice);
+  previous.answer = umbra::ui::MenuAnswerState::kWrong;
+  previous.disabled = true;
+  auto next = node("Continue", umbra::ui::MenuItemKind::kChoice);
+  next.action = true;
+  page.children = {std::move(previous), std::move(next)};
+  const auto root =
+      std::make_shared<const umbra::ui::MenuNode>(std::move(page));
+  constexpr std::array<std::pair<int, int>, 4> sizes{
+      {{960, 540}, {600, 338}, {400, 225}, {390, 693}}};
+  for (const auto& [width, height] : sizes) {
+    const FrameClass& frame = width < height ? kMobile : kDesktop;
+    const std::string name = "plugin_panel_dawn_" + std::to_string(width) +
+                             "x" + std::to_string(height);
+    SCOPED_TRACE(name);
+    std::vector<umbra::theme::Diagnostic> diagnostics;
+    RigOptions options;
+    options.width = width;
+    options.height = height;
+    options.config =
+        ThemeSettingsPlayer().Config(opened->feed->Settings(), frame.layout);
+    options.config.theme_layout =
+        opened->feed->SelectLayout(std::string(frame.name), {}, diagnostics);
+    options.ui.theme = opened->feed;
+    const std::unique_ptr<Rig> rig = MakeRig(options);
+    if (rig == nullptr) {
+      return;
+    }
+    testing::Paused(rig->harness);
+    static_cast<void>(rig->Render());
+    rig->harness.Send(umbra::ui::OpenPluginPanel{.root = root});
+    static_cast<void>(rig->Render());
+    rig->harness.AdvanceMillis(400);
+    const RgbaImage image = rig->Render();
+    ASSERT_TRUE(rig->ui->GetLayout().menu.has_value());
+    testing::ExpectGolden(name, image, suffix, ToleranceFor(image));
+
+    auto long_page = std::make_shared<umbra::ui::MenuNode>(*root);
+    for (int line = 0; line < 64; ++line) {
+      long_page->body += " More information about the available chapters.";
+    }
+    rig->harness.Send(umbra::ui::OpenPluginPanel{.root = long_page});
+    rig->harness.Send(
+        umbra::ui::MenuNavigate{.direction = umbra::ui::Direction::kDown});
+    static_cast<void>(rig->Render());
+    const auto& menu = rig->ui->GetLayout().menu;
+    ASSERT_TRUE(menu.has_value());
+    const auto action = std::ranges::find_if(menu->rows, [](const auto& row) {
+      return row.action && !row.hit.Empty();
+    });
+    ASSERT_NE(action, menu->rows.end());
+    EXPECT_LE(action->hit.Bottom(), static_cast<float>(height));
+  }
+}
+
 TEST_P(ThemeMatrixTest, TheUpNextCardFollowsTheMenuStyle) {
   const std::string suffix =
       GetParam() == penumbra::desktop::testing::PresenterBackend::kSdlGpu

@@ -19,6 +19,7 @@
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/layout.h"
 #include "lux/desktop_ui/menu_motion.h"
+#include "lux/desktop_ui/menu_values.h"
 #include "lux/desktop_ui/player_widths.h"
 #include "lux/desktop_ui/strings.h"
 #include "lux/desktop_ui/structure.h"
@@ -343,40 +344,14 @@ class SheetMenu {
 
   void Paragraph(std::string_view text, float x, float width) {
     const float height = kLabelFont * kLineHeight;
-    std::string line;
-    const auto place = [&] {
-      if (line.empty()) {
-        return;
-      }
-      TextBlock block = Text(line, kLabelFont);
+    for (auto& line : WrapText(*input_->shaper, input_->catalogue->Direction(),
+                               text, kLabelFont, width)) {
+      TextBlock block = Text(std::move(line), kLabelFont);
       Fit(block, width);
       Set(block, x, y_, height);
       menu_.texts.push_back({.text = std::move(block), .alpha = kLabelOpacity});
       y_ += height;
-      line.clear();
-    };
-    std::size_t offset = 0;
-    while (offset < text.size()) {
-      const std::size_t start = text.find_first_not_of(" \t\r\n", offset);
-      if (start == std::string_view::npos) {
-        break;
-      }
-      const std::size_t end = text.find_first_of(" \t\r\n", start);
-      const std::string_view word =
-          text.substr(start, end == std::string_view::npos ? text.size() - start
-                                                           : end - start);
-      std::string candidate =
-          line.empty() ? std::string(word) : line + " " + std::string(word);
-      TextBlock shaped = Text(candidate, kLabelFont);
-      if (!line.empty() && WidthOf(shaped) > width) {
-        place();
-        line = word;
-      } else {
-        line = std::move(candidate);
-      }
-      offset = end == std::string_view::npos ? text.size() : end + 1;
     }
-    place();
     y_ += kLabelGap;
   }
 
@@ -944,7 +919,8 @@ class SheetMenu {
       Paragraph(page.body, pad_x_, Content());
     }
     if (page.percentage.has_value()) {
-      Label(std::to_string(*page.percentage) + "%", pad_x_, Content(), true);
+      Label(MenuPercent(*input_->catalogue, *page.percentage), pad_x_,
+            Content(), true);
     }
     const bool stacked = drawer_ || portrait_;
     const std::size_t columns = stacked ? 1 : 2;

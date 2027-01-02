@@ -82,10 +82,10 @@ Answer feedback displayed for a choice.
 No answer feedback.
 
 \var lux::desktop_ui::PanelAnswerState::kCorrect
-The choice is marked correct.
+Shows that the choice is correct.
 
 \var lux::desktop_ui::PanelAnswerState::kWrong
-The choice is marked incorrect.
+Shows that the choice is incorrect.
 
 \struct lux::desktop_ui::PanelItem
 A localised page, choice, toggle or action in a plug-in panel.
@@ -100,7 +100,7 @@ Non-empty plain UTF-8 text in the viewer's language.
 Role of the item. Defaults to a choice.
 
 \var lux::desktop_ui::PanelItem::selected
-Whether a choice or toggle is marked.
+Whether a choice or toggle shows its selected state.
 
 \var lux::desktop_ui::PanelItem::children
 Ordered items in a page. A page requires at least one child. Choices, toggles and actions have none.
@@ -112,10 +112,10 @@ Optional plain text shown below a page title. It must be valid UTF-8.
 Optional result percentage from zero to one hundred, shown on a page.
 
 \var lux::desktop_ui::PanelItem::answer
-Whether a choice is marked correct or incorrect.
+Whether the choice shows correct or incorrect feedback.
 
 \var lux::desktop_ui::PanelItem::disabled
-Whether the item is visible but cannot be activated.
+Whether a child item displays without accepting input.
 
 \fn bool lux::desktop_ui::DesktopWindow::ShowPanel(const PanelItem& page)
 Copies the page and opens it in the active theme. An update with the same panel ID keeps the current page and

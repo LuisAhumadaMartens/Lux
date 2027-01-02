@@ -331,8 +331,6 @@ class ListMenu {
       row.selected = node.selected;
       row.action = node.action;
       row.disabled = node.disabled;
-      row.action = node.action;
-      row.disabled = node.disabled;
       row.highlighted = focused && index == view_model_->menu.highlighted;
       row.hit = Placed(x, top, sizes_.width, RowHeight(sizes_));
       const float label = sizes_.row_x + kDot + kDotGap;
@@ -349,8 +347,10 @@ class ListMenu {
         Fit(*row.value, sizes_.width / 2);
       }
       const float value_width = row.value.has_value() ? WidthOf(*row.value) : 0;
-      Fit(row.label, std::max(0.0F, sizes_.width - label - sizes_.row_x -
-                                        value_width - sizes_.row_gap));
+      const float suffix =
+          row.value.has_value() ? value_width + sizes_.row_gap : 0;
+      Fit(row.label,
+          std::max(0.0F, sizes_.width - label - sizes_.row_x - suffix));
       SetText(row, label);
       if (row.value.has_value()) {
         const FontMetrics font = input_->shaper->Metrics();
@@ -405,42 +405,26 @@ class ListMenu {
       menu_.texts.push_back(
           {.text = std::move(block), .alpha = 1, .emphasis = emphasis});
     };
-    if (!node.body.empty()) {
-      std::string line;
-      const auto place = [&] {
-        if (line.empty()) {
-          return;
-        }
-        add(std::move(line), top, false);
-        line.clear();
-        top += line_height;
-      };
-      std::size_t offset = 0;
-      while (offset < node.body.size()) {
-        const std::size_t start =
-            node.body.find_first_not_of(" \t\r\n", offset);
-        if (start == std::string::npos) {
-          break;
-        }
-        const std::size_t end = node.body.find_first_of(" \t\r\n", start);
-        const std::string_view word = std::string_view(node.body).substr(
-            start,
-            end == std::string::npos ? node.body.size() - start : end - start);
-        std::string candidate =
-            line.empty() ? std::string(word) : line + " " + std::string(word);
-        if (!line.empty() && WidthOf(Text(candidate)) > width) {
-          place();
-          line = word;
-        } else {
-          line = std::move(candidate);
-        }
-        offset = end == std::string::npos ? node.body.size() : end + 1;
+    const float result_height =
+        node.percentage.has_value() ? line_height + sizes_.row_gap : 0;
+    const auto capacity = static_cast<std::size_t>(std::max(
+        0.0F, std::floor((input_->viewport.height - top - result_height) /
+                         line_height)));
+    if (capacity > 0 && !node.body.empty()) {
+      auto lines = WrapText(*input_->shaper, input_->catalogue->Direction(),
+                            node.body, sizes_.font, width);
+      if (lines.size() > capacity) {
+        lines.resize(capacity);
+        lines.back() += "…";
       }
-      place();
+      for (auto& line : lines) {
+        add(std::move(line), top, false);
+        top += line_height;
+      }
       top += sizes_.row_gap;
     }
     if (node.percentage.has_value()) {
-      add(std::to_string(*node.percentage) + "%", top, true);
+      add(MenuPercent(*input_->catalogue, *node.percentage), top, true);
     }
   }
 

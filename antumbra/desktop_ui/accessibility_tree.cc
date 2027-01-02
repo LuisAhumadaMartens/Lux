@@ -14,6 +14,7 @@
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/layout.h"
 #include "lux/desktop_ui/menu_list.h"
+#include "lux/desktop_ui/menu_values.h"
 #include "lux/desktop_ui/strings.h"
 #include "umbra/ui/input.h"
 #include "umbra/ui/state.h"
@@ -235,8 +236,7 @@ void AddMenu(const umbra::ui::MenuSection& menu, const Layout& layout,
     if (!container.description.empty()) {
       container.description += " ";
     }
-    container.description += std::to_string(*level->percentage);
-    container.description += "%";
+    container.description += MenuPercent(catalogue, *level->percentage);
   }
   const MenuNode* choices = ChoiceLevel(menu, *layout.menu, level);
   std::vector<AccessibleNode> rows;
@@ -245,7 +245,7 @@ void AddMenu(const umbra::ui::MenuSection& menu, const Layout& layout,
     node.bounds = row.hit;
     node.menu_target = row.target;
     node.name = row.name.empty() ? row.label.text : row.name;
-    node.focusable = !row.disabled;
+    node.focusable = true;
     node.focused = row.highlighted;
     if (!row.disabled) {
       node.actions = ActionBits(AccessibleAction::kPress);

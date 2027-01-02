@@ -1391,6 +1391,8 @@ TEST_F(CApiUiTest, PluginPanelShowsResultStateAndBlocksDisabledItems) {
   constexpr std::string_view kPanel = R"({
     "id":"quiz","label":"Quiz","kind":"page","body":"Try again",
     "percentage":87,"children":[
+      {"id":"locked","label":"Locked page","kind":"page","disabled":true,
+       "children":[{"id":"child","label":"Child","kind":"choice"}]},
       {"id":"disabled","label":"Previous answer","kind":"choice",
        "disabled":true,"answer":"wrong"},
       {"id":"submit","label":"Submit","kind":"action"},
@@ -1411,13 +1413,18 @@ TEST_F(CApiUiTest, PluginPanelShowsResultStateAndBlocksDisabledItems) {
   EXPECT_TRUE(Has(menu, R"("action":true)"));
   EXPECT_TRUE(Has(menu, R"("disabled":true)"));
 
-  const auto disabled = Intent(LUX_UI_INTENT_MENU_PICK, 0);
+  const auto right = Intent(LUX_UI_INTENT_NAVIGATE, LUX_UI_DIRECTION_RIGHT);
+  ASSERT_EQ(lux_ui_dispatch(ui, &right), LUX_STATUS_OK);
+  Take(ui);
+  EXPECT_TRUE(Has(Read(ui, LUX_UI_SECTION_MENU), R"("path":[])"));
+
+  const auto disabled = Intent(LUX_UI_INTENT_MENU_PICK, 1);
   ASSERT_EQ(lux_ui_dispatch(ui, &disabled), LUX_STATUS_OK);
   EXPECT_FALSE(Poll(ui).available);
   Take(ui);
   EXPECT_TRUE(Has(Read(ui, LUX_UI_SECTION_MENU), R"("open":true)"));
 
-  const auto action = Intent(LUX_UI_INTENT_MENU_PICK, 1);
+  const auto action = Intent(LUX_UI_INTENT_MENU_PICK, 2);
   ASSERT_EQ(lux_ui_dispatch(ui, &action), LUX_STATUS_OK);
   const Polled picked = Poll(ui);
   ASSERT_TRUE(picked.available);

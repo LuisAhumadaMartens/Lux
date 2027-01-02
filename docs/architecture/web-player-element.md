@@ -1033,10 +1033,10 @@ draws the same four looks. The native and television renderers do not have the p
 
 Call `element.showPanel(page)` after the UI is available. The root has kind `page`, with an `id`, a localised
 `label` and a non-empty `children` array. A page may also have plain-text `body`, a `percentage` from zero to one
-hundred and a `disabled` state. Each child is another page, a `choice`, a `toggle` or an `action`. Choices may
-show `answer: "correct"` or `answer: "wrong"` feedback; actions perform a one-shot operation and close the panel.
-Disabled items remain visible but cannot be activated. For example, an app can display the available chapters in the
-same menu style as settings.
+hundred. Each child is another page, a `choice`, a `toggle`, or an `action`. Set `disabled: true` on a child
+to display it without accepting input. Choices can show `answer: "correct"` or `answer: "wrong"` feedback.
+Actions perform a one-shot operation and close the panel. An app can display the available chapters in the same
+menu style as settings.
 
 ```js
 element.showPanel({

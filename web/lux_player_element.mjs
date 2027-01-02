@@ -6901,8 +6901,7 @@ export class LuxPlayerElement extends HTMLElement {
         menuScroll.insertBefore(element("div", { class: "menu-title", "aria-hidden": "true", text: title }), list);
       }
       if (plugin && columns === null) {
-        const summary = pluginPanelSummary(level.node, element);
-        if (summary !== null) menuScroll.insertBefore(summary, list);
+        this.#placePluginSummary(level.node);
       }
       this.#renderMenuClose(style);
       const made = entries.map((entry, index) => {
@@ -7066,8 +7065,7 @@ export class LuxPlayerElement extends HTMLElement {
         back.firstChild.classList.add("icon-mirrors");
         menuScroll.insertBefore(back, list);
         if (menu.plugin) {
-          const summary = pluginPanelSummary(view.node, element);
-          if (summary !== null) menuScroll.insertBefore(summary, list);
+          this.#placePluginSummary(view.node);
         }
       } else {
         menuScroll.insertBefore(element("div", { class: "menu-title", "aria-hidden": "true", text: title }), list);
@@ -7134,7 +7132,7 @@ export class LuxPlayerElement extends HTMLElement {
       return;
     }
     item.replaceChildren(element("span", { class: "menu-dot", "aria-hidden": "true" }),
-      element("span", { class: "menu-label", text: entry.label }));
+      element("span", { class: "menu-label", text: entry.label }), ...this.#menuAnswer(entry));
   }
 
   #moveColumns(opening, turn, shown, categories, options) {
@@ -7220,7 +7218,17 @@ export class LuxPlayerElement extends HTMLElement {
     )];
   }
 
+  #placePluginSummary(node) {
+    const { menuList, menuScroll } = this.#parts;
+    const summary = pluginPanelSummary(node, element, (name, args) => this.#text(name, args));
+    if (summary !== null) {
+      menuList.setAttribute("aria-describedby", summary.id);
+      menuScroll.insertBefore(summary, menuList);
+    }
+  }
+
   #removeMenuHeader() {
+    this.#parts.menuList.removeAttribute("aria-describedby");
     for (const node of this.#menuHeader()) {
       node.remove();
     }
@@ -7235,9 +7243,11 @@ export class LuxPlayerElement extends HTMLElement {
     const height = this.#menuMotion.height(menu);
     const top = `${-menuScroll.scrollTop}px`;
     const rows = menuList.cloneNode(false);
+    rows.removeAttribute("aria-describedby");
     rows.append(...menuList.children);
-    const past = element("div", { class: "menu-past", "aria-hidden": "true", inert: "" },
-      [...this.#menuHeader(), rows]);
+    const header = this.#menuHeader();
+    header.find((node) => node.classList.contains("menu-panel-summary"))?.removeAttribute("id");
+    const past = element("div", { class: "menu-past", "aria-hidden": "true", inert: "" }, [...header, rows]);
     past.style.top = top;
     return { past, height, forwards: path.length > this.#menuShown.path.length };
   }
@@ -7321,16 +7331,18 @@ export class LuxPlayerElement extends HTMLElement {
     }
   }
 
+  #menuAnswer(entry) {
+    return entry.answer === undefined ? [] : [element("span", {
+      class: "menu-answer", "data-answer": entry.answer,
+      text: this.#text(`menu.plugin.${entry.answer}`),
+    })];
+  }
+
   #fillMenuRow(item, entry, divided) {
     const label = element("span", { class: "menu-label", text: entry.label });
     const text = entry.value === undefined ? [] : [element("span", { class: "menu-label", text: entry.value })];
     const tag = entry.tag === undefined ? [] : [element("span", { class: "menu-tag", text: entry.tag })];
-    const answer = entry.answer === undefined ? [] : [
-      element("span", {
-        class: "menu-answer", "data-answer": entry.answer,
-        text: this.#text(`menu.plugin.${entry.answer}`),
-      }),
-    ];
+    const answer = this.#menuAnswer(entry);
     item.toggleAttribute("data-action", entry.action === true);
     if (entry.action) {
       item.replaceChildren(label, ...answer);
