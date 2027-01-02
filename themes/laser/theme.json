@@ -613,6 +613,10 @@
     }
   },
   "settingsMenu": "list",
+  "cardStyles": {
+    "error": "list",
+    "notice": "list"
+  },
   "statistics": {
     "surface": "corner",
     "inSettings": false

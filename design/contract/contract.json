@@ -664,6 +664,7 @@
     "styles": ["plain", "settingsMenu"],
     "default": "plain"
   },
+  "cardStyles": ["error", "notice"],
   "statistics": {
     "surfaces": ["bare", "box", "glass", "corner"],
     "default": "box"

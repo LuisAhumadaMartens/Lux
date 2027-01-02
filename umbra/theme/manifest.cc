@@ -26,7 +26,7 @@
 namespace umbra::theme {
 namespace {
 
-constexpr std::array<std::string_view, 32> kKnownMembers = {
+constexpr std::array<std::string_view, 33> kKnownMembers = {
     "$schema",        "format",        "id",          "name",
     "version",        "description",   "authors",     "licence",
     "requires",       "schemes",       "fit",         "sizing",
@@ -34,7 +34,8 @@ constexpr std::array<std::string_view, 32> kKnownMembers = {
     "icons",          "routeControls", "decorations", "fonts",
     "settingsMenu",   "animations",    "filters",     "surfaces",
     "layoutDefaults", "layouts",       "settings",    "clock",
-    "preview",        "statistics",    "detailed",    "reconnecting"};
+    "preview",        "statistics",    "detailed",    "reconnecting",
+    "cardStyles"};
 
 constexpr std::array<std::string_view, 10> kRequiredMembers = {
     "format",  "id",     "name",    "version",        "requires",
@@ -707,6 +708,34 @@ void CheckReconnect(ManifestContext& context,
   }
 }
 
+void CheckCardStyles(ManifestContext& context,
+                     const base::JsonValue::Object& manifest) {
+  const base::JsonValue* cards = Member(manifest, "cardStyles");
+  if (cards == nullptr) {
+    return;
+  }
+  if (RequiredContract(manifest).value_or(1) < 3) {
+    context.Error("theme.contract.requires", "/cardStyles",
+                  "card styles need contract 3");
+  }
+  const auto* members = AsObject(cards);
+  if (members == nullptr) {
+    context.Error("theme.card.style", "/cardStyles", "cardStyles is an object");
+    return;
+  }
+  for (const auto& [name, value] : *members) {
+    const std::string* style = AsString(&value);
+    if (!context.contract->card_styles.contains(name)) {
+      context.Error("theme.card.style", Child("/cardStyles", name),
+                    "unknown playback card");
+    } else if (style == nullptr ||
+               !context.contract->settings_menu_styles.contains(*style)) {
+      context.Error("theme.card.style", Child("/cardStyles", name),
+                    "a card style is panel, list, sheet or drawer");
+    }
+  }
+}
+
 void CheckDetailed(ManifestContext& context,
                    const base::JsonValue::Object& manifest) {
   const base::JsonValue* detailed = Member(manifest, "detailed");
@@ -1146,6 +1175,7 @@ bool ValidateTheme(const ThemeFiles& files, const Contract& contract,
   CheckLayouts(context, *manifest);
   CheckMenu(context, *manifest);
   CheckStatistics(context, *manifest);
+  CheckCardStyles(context, *manifest);
   CheckDetailed(context, *manifest);
   CheckReconnect(context, *manifest);
   CheckClockContract(context, *manifest);

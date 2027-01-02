@@ -264,14 +264,15 @@ float PlainRetrySize(float width) {
 
 ErrorFrame ErrorFrameFor(const LayoutInput& input) {
   const auto [width, height] = input.viewport;
-  const bool themed = !input.style->settings_menu.empty();
+  const std::string_view style = input.style->ErrorCardStyle();
+  const bool themed = !style.empty();
   ErrorFrame frame;
   frame.portrait = themed && height > width;
   const float fit = frame.portrait ? std::max(width, kErrorCompactWidth)
                                    : std::min(width, 2 * height);
   frame.size = DefaultErrorMetrics(fit);
   frame.compact = fit < kErrorCompactWidth;
-  const CardStyle themed_style = CardStyleOf(*input.style);
+  const CardStyle themed_style = CardStyleOf(style);
   if (themed && !frame.compact) {
     frame.style = themed_style;
   }
@@ -775,10 +776,11 @@ std::optional<NoticeLayout> PlaceNotice(const LayoutInput& input) {
   }
   const float width = input.viewport.width;
   const bool compact = width < kNoticeCompactWidth;
-  const bool themed = !input.style->settings_menu.empty();
+  const std::string_view style = input.style->NoticeCardStyle();
+  const bool themed = !style.empty();
   const bool portrait = input.viewport.height > width &&
                         (themed || modes.layout == umbra::ui::Layout::kMobile);
-  notice.style = CardStyleOf(*input.style);
+  notice.style = CardStyleOf(style);
   notice.full = themed && (portrait || !compact);
   const bool wide = notice.full && !portrait;
   const NoticeBox box =
@@ -3031,15 +3033,14 @@ std::optional<ControlId> Layout::HitTest(Point point) const {
   return TouchClockAt(point).has_value() ? std::nullopt : behind;
 }
 
-CardStyle CardStyleOf(const Style& style) {
-  if (style.settings_menu == kSheetStyle) {
+CardStyle CardStyleOf(std::string_view style) {
+  if (style == kSheetStyle) {
     return CardStyle::kSheet;
   }
-  if (style.settings_menu == kDrawerStyle) {
+  if (style == kDrawerStyle) {
     return CardStyle::kDrawer;
   }
-  return style.settings_menu == kListStyle ? CardStyle::kList
-                                           : CardStyle::kPanel;
+  return style == kListStyle ? CardStyle::kList : CardStyle::kPanel;
 }
 
 bool ThemedUpright(const LayoutInput& input) {

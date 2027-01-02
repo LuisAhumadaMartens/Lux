@@ -60,7 +60,7 @@ struct CardMetrics {
 CardMetrics MetricsFor(const LayoutInput& input) {
   const float width = input.viewport.width;
   const bool upright = ThemedUpright(input);
-  CardMetrics metrics{.style = CardStyleOf(*input.style),
+  CardMetrics metrics{.style = CardStyleOf(input.style->settings_menu),
                       .small = !upright && width < kSmallPlayerWidth,
                       .narrow = !upright && width < kNarrowPlayerWidth,
                       .minimal = width < kMinimalPlayerWidth,

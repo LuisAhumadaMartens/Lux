@@ -461,6 +461,10 @@
     }
   },
   "settingsMenu": "sheet",
+  "cardStyles": {
+    "error": "sheet",
+    "notice": "sheet"
+  },
   "detailed": true,
   "statistics": {
     "surface": "glass",

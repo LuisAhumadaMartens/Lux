@@ -141,6 +141,15 @@
       "enum": ["plain", "settingsMenu"],
       "default": "plain"
     },
+    "cardStyles": {
+      "description": "Overrides for playback card styles. An omitted card follows the settings menu style or the built-in panel.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "error": { "type": "string", "enum": ["panel", "list", "sheet", "drawer"] },
+        "notice": { "type": "string", "enum": ["panel", "list", "sheet", "drawer"] }
+      }
+    },
     "detailed": {
       "description": "Whether the theme shows technical details: the code of a notice and the number of the attempt to reconnect.",
       "type": "boolean",
@@ -238,10 +247,17 @@
     "preview": { "$ref": "#/$defs/svgPath" }
   },
   "anyOf": [
-    { "properties": { "requires": { "properties": { "contract": { "minimum": 2 } } } } },
+    { "properties": { "requires": { "properties": { "contract": { "minimum": 3 } } } } },
+    {
+      "properties": {
+        "requires": { "properties": { "contract": { "minimum": 2 } } },
+        "cardStyles": false
+      }
+    },
     {
       "properties": {
         "settingsMenu": false,
+        "cardStyles": false,
         "statistics": false,
         "detailed": false,
         "reconnecting": false,

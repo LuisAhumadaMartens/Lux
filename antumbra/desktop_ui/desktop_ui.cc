@@ -1223,7 +1223,7 @@ void DesktopUi::FrameError(FrameInput& input) {
   }
   input.error_details_pose =
       error_details_motion_.At(*layout_.error, frame_time_us_);
-  if (input.reduced_motion || style_.settings_menu.empty()) {
+  if (input.reduced_motion || style_.ErrorCardStyle().empty()) {
     return;
   }
   const auto elapsed_ms =

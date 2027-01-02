@@ -2,13 +2,13 @@ import { elementRect } from "./fullscreen_geometry.mjs";
 
 const OPEN = `.error[data-details="open"]`;
 const PAGE = `.root .error.error[data-details="open"]`;
-const FULL_SHEET = `.root[data-theme-full][data-theme-style="sheet"]`;
-const FULL_DRAWER = `.root[data-theme-full][data-theme-style="drawer"]`;
-const FULL_LIST = `.root[data-theme-full][data-theme-style="list"]`;
+const FULL_SHEET = `.root[data-theme-full][data-error-style="sheet"]`;
+const FULL_DRAWER = `.root[data-theme-full][data-error-style="drawer"]`;
+const FULL_LIST = `.root[data-theme-full][data-error-style="list"]`;
 const WIDE_LIST = `${FULL_LIST}:not([data-theme-portrait])`;
-const UPRIGHT_LIST = `.root[data-theme-portrait][data-theme-style="list"]`;
-const UPRIGHT_SHEET = `.root[data-theme-portrait][data-theme-style="sheet"]`;
-const LIST_ACTION = `.root[data-theme-style="list"]:not([data-layout="tv"]) .error[data-details] .error-actions button`;
+const UPRIGHT_LIST = `.root[data-theme-portrait][data-error-style="list"]`;
+const UPRIGHT_SHEET = `.root[data-theme-portrait][data-error-style="sheet"]`;
+const LIST_ACTION = `.root[data-error-style="list"]:not([data-layout="tv"]) .error[data-details] .error-actions button`;
 const PLACE = "display: grid; grid-template-columns: minmax(0, 1fr); justify-items: inherit;";
 const HIDDEN_FROM_SIGHT = "position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);";
 
@@ -144,7 +144,7 @@ ${OPEN} .error-code {
     padding: var(--lux-error-details-portrait-sheet-padding-block) var(--lux-error-details-portrait-sheet-padding-inline);
   }
   .root[data-theme-portrait] ${OPEN} .error-aside { justify-self: stretch; }
-  .root[data-theme-portrait]:not([data-theme-style="list"]) .error-rows { width: 100%; }
+  .root[data-theme-portrait]:not([data-error-style="list"]) .error-rows { width: 100%; }
 }
 @container (480px <= width < 620px) {
   ${OPEN} .error-summary > :is(.error-icon, .error-symbol) { display: none; }
@@ -290,7 +290,7 @@ export class ErrorDetailsMotion {
     const box = this.#rect(before.body);
     if (open && width >= 240 && width < 480) {
       this.#animate(before.body, [{ opacity: 0, translate: "28px 0" }, {}], 190);
-    } else if (root.hasAttribute("data-theme-full") && root.dataset.themeStyle === "sheet"
+    } else if (root.hasAttribute("data-theme-full") && root.dataset.errorStyle === "sheet"
         && width >= 480 && Math.abs(box.height - before.box.height) > 1) {
       this.#animate(before.body, [
         { height: `${before.box.height}px`, overflow: "hidden", alignContent: "start" },
@@ -309,7 +309,7 @@ export class ErrorDetailsMotion {
     }
     if (open) {
       const rows = error.querySelector(".error-rows");
-      const from = root.dataset.themeStyle === "list" && !root.hasAttribute("data-theme-portrait")
+      const from = root.dataset.errorStyle === "list" && !root.hasAttribute("data-theme-portrait")
         ? "24px 0" : "0 -8px";
       this.#animate(rows, [{ opacity: 0, translate: from }, {}], 200);
     }

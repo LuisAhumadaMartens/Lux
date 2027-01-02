@@ -299,6 +299,7 @@ def manifest_of(template, recipe, layout):
         document["filters"] = surface["filters"]
     document["surfaces"] = surface["surfaces"]
     document["settingsMenu"] = recipe["settings"]
+    document["cardStyles"] = {"error": recipe["settings"], "notice": recipe["settings"]}
     document["animations"] = {
         **controls_animations(recipe, layout),
         **document["animations"],

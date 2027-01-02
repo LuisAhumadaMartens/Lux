@@ -447,6 +447,10 @@
     }
   },
   "settingsMenu": "panel",
+  "cardStyles": {
+    "error": "panel",
+    "notice": "panel"
+  },
   "statistics": {
     "surface": "bare",
     "inSettings": false

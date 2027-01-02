@@ -2389,7 +2389,7 @@ ${AD_BAR_STYLE}
 .root[data-focus-style="fill"][data-keyboard-focus]:not([data-layout="tv"]) button[data-control="live"]:focus > .label::before {
   background: currentColor;
 }
-.root[data-focus-style="fill"][data-keyboard-focus]:not([data-layout="tv"]) :is(.menu[data-menu-style="list"] [role^="menuitem"], [data-theme-style="list"] .up-next-actions button, [data-theme-style="list"] .error-actions button):focus {
+.root[data-focus-style="fill"][data-keyboard-focus]:not([data-layout="tv"]) :is(.menu[data-menu-style="list"] [role^="menuitem"], [data-theme-style="list"] .up-next-actions button, [data-error-style="list"] .error-actions button):focus {
   border-radius: var(--control-focus-row-room);
   box-shadow: 0 0 0 var(--control-focus-row-room) var(--control-focus-fill);
 }
@@ -4670,6 +4670,8 @@ export class LuxPlayerElement extends HTMLElement {
     if (dirty.has("modes")) {
       this.#applyMotion();
       this.#renderModes();
+    } else if (dirty.has("theme_animations")) {
+      this.#syncThemeStyle();
     }
     if (dirty.has("progress")) {
       this.#controlNodes.get("volume")?.node.setAttribute("data-volume-knob", this.#sections.progress?.knob ?? "awake");
@@ -4760,6 +4762,7 @@ export class LuxPlayerElement extends HTMLElement {
     this.#root.dataset.focusStyle = this.#setting("ui.focus.style");
     this.#root.toggleAttribute("data-tv-waiting", modes?.chrome_waiting_for_tv_input === true);
     if (modes === undefined || this.#fault !== null) {
+      this.#syncThemeStyle();
       parts.spinner.hidden = true;
       parts.adBand.hidden = true;
       this.#renderFailure(this.#fault === null ? null : { code: this.#fault.luxCode });
@@ -5300,9 +5303,8 @@ export class LuxPlayerElement extends HTMLElement {
 
   #syncThemeStyle() {
     const theme = this.#sections.theme_animations;
-    const settingsMenu = theme?.settings_menu;
     this.#root.toggleAttribute("data-themed-reconnect", theme?.themed_reconnecting === true);
-    applyThemeStyle(this.#root, settingsMenu, {
+    applyThemeStyle(this.#root, theme, {
       width: this.#root.clientWidth, height: this.#visibleHeight(), fullWidth: playerWidthThresholds.small,
     });
   }
@@ -5320,7 +5322,7 @@ export class LuxPlayerElement extends HTMLElement {
       card.show(this.#text(key, key === "notice.incomplete" ? { time: formatClock(duration) } : {}), {
         code: this.#showsDetail() && notice.code !== 0 ? luxCode(notice.code) : undefined,
         dismissLabel: this.#text("notice.dismiss"), dismissible: this.#root.dataset.layout !== "tv", animate,
-        fromSide: this.#root.dataset.themeStyle === "drawer",
+        fromSide: this.#root.dataset.noticeStyle === "drawer",
       });
     }
     if (focused && (key === undefined || card.closeButton.hidden)) this.#root.focus({ preventScroll: true });

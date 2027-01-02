@@ -517,6 +517,36 @@ TEST(ManifestTest, NewIconOverridesNeedContractTwo) {
                 {"set", "/icons/check", R"("icons/play.svg")"}})));
 }
 
+TEST(ManifestTest, CardStylesRequireContractThree) {
+  const EditStep cards{.operation = "set",
+                       .pointer = "/cardStyles",
+                       .value = R"({"error":"sheet","notice":"drawer"})"};
+  ExpectRule(
+      ValidateEdited("slate", {{"set", "/requires/contract", "2"}, cards}),
+      "theme.contract.requires", "/cardStyles");
+  EXPECT_FALSE(HasErrors(
+      ValidateEdited("slate", {{"set", "/requires/contract", "3"}, cards})));
+}
+
+TEST(ManifestTest, CardStylesCheckEveryRoleAndValue) {
+  const EditStep version{
+      .operation = "set", .pointer = "/requires/contract", .value = "3"};
+  ExpectRule(ValidateEdited("slate", {version, {"set", "/cardStyles", "[]"}}),
+             "theme.card.style", "/cardStyles");
+  ExpectRule(
+      ValidateEdited("slate",
+                     {version, {"set", "/cardStyles", R"({"other":"panel"})"}}),
+      "theme.card.style", "/cardStyles/other");
+  for (const std::string_view card : {"error", "notice"}) {
+    for (const std::string_view invalid : {R"("glass")", "2"}) {
+      const std::string json = absl::StrCat("{\"", card, "\":", invalid, "}");
+      ExpectRule(
+          ValidateEdited("slate", {version, {"set", "/cardStyles", json}}),
+          "theme.card.style", absl::StrCat("/cardStyles/", card));
+    }
+  }
+}
+
 TEST(ManifestTest, ClocksNeedContractTwo) {
   ExpectRule(ValidateEdited(
                  "slate", {{"set", "/clock", R"({"mode": "elapsed_total"})"}}),

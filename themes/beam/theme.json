@@ -613,6 +613,10 @@
     }
   },
   "settingsMenu": "drawer",
+  "cardStyles": {
+    "error": "drawer",
+    "notice": "drawer"
+  },
   "detailed": true,
   "statistics": {
     "surface": "corner",

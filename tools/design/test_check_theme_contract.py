@@ -273,6 +273,19 @@ class AcceptanceTest(unittest.TestCase):
         self.assertTrue(problems("thread", edit, contract,
                                  ("set", "/animations/controls.show/tv/tracks/0/target", "items")))
 
+    def test_card_styles_are_optional_and_require_contract_three(self):
+        version_three = ("set", "/requires/contract", 3)
+        styles = ("set", "/cardStyles", {"error": "sheet", "notice": "list"})
+        self.assertEqual(problems("thread", version_three, styles), [])
+        self.assertTrue(problems("thread", ("set", "/requires/contract", 2), styles))
+        for card in ("error", "notice"):
+            for value in ("glass", 2):
+                with self.subTest(card=card, value=value):
+                    self.assertTrue(problems(
+                        "thread", version_three, ("set", "/cardStyles", {card: value})))
+        self.assertTrue(problems(
+            "thread", version_three, ("set", "/cardStyles", {"unknown": "panel"})))
+
     def test_a_newer_contract_is_refused(self):
         self.assertTrue(problems("thread", ("set", "/requires/contract", 4)))
         self.assertFalse(problems("thread", ("set", "/requires/contract", 3)))
