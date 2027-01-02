@@ -29,8 +29,8 @@ function filmPresets(films) {
 
 function arrangeFilms(films) {
   const list = get("preset-list");
-  let format = "hls";
   for (const film of films) {
+    let format = "hls";
     const card = list.querySelector(`[data-film="${film.id}"]`);
     const buttons = ["hls", "dash"].map(kind => list.querySelector(`button[data-preset="${film.id}-${kind}"]`));
     for (const button of buttons) {

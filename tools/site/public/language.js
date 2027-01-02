@@ -1,7 +1,7 @@
 "use strict";
 
 (() => {
-  const kept = new Set(["class","hidden","style","disabled","checked","value","selected","inert","aria-pressed","aria-disabled","aria-expanded","aria-invalid","data-state"]);
+  const kept = new Set(["class","hidden","style","disabled","checked","value","selected","inert","aria-pressed","aria-disabled","aria-expanded","aria-invalid","data-state","data-size"]);
   const pages = new Map();
   let latest = 0;
 
@@ -118,7 +118,7 @@
     const main = document.getElementById("main");
     main.tabIndex = -1;
     main.focus({ preventScroll:true });
-    const heading = url.hash && document.getElementById(decodeURIComponent(url.hash.slice(1)));
+    const heading = url.hash && document.getElementById(window.luxAnchor(url.hash));
     if (place === undefined && heading) heading.scrollIntoView({ behavior:"instant" });
     else scrollTo({ top:place ?? 0, behavior:"instant" });
   }
