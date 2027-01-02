@@ -396,8 +396,14 @@ The first three are members of the manifest. The rest go in `settings`.
 
 ### A caption style to suggest
 
-Set `"captionStyle": "cat.lux.captions.soft"` in the manifest to suggest the official themes' soft-shadows
-[caption style](../reference/caption-styles.md). A style the app or the viewer selects replaces the suggestion.
+Use the manifest's `captionStyle` member to suggest the official themes' soft-shadow
+[caption style](../reference/caption-styles.md).
+
+```json
+{ "captionStyle": "cat.lux.captions.soft" }
+```
+
+A style the app or the viewer selects replaces the suggestion.
 Required device preferences win one value at a time. The player uses the suggestion when it holds the named style.
 
 A caption style can give each of up to three shadows a `blur`, the blur radius of CSS `text-shadow`, so white text
