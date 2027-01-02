@@ -23,7 +23,7 @@ function storage() {
 
 function filmPresets(films) {
   return films.flatMap(film => ["hls", "dash"].map(kind => ({
-    id: film.id+"-"+kind, title: film.title+", "+kind.toUpperCase(), kind, url: film[kind], source: film.source, terms: film.credit
+    id: film.id+"-"+kind, title: film.title+", "+kind.toUpperCase(), kind, url: film[kind]
   })));
 }
 
@@ -129,7 +129,7 @@ async function boot() {
   const asked = new URLSearchParams(location.search);
   if (asked.has("preset") || asked.has("src")) poster.hidden = true;
   const { engine, model, relabel, updatePermalink } = await startDemo({
-    document, location, history, storage: storage(), presets, themes, translate: text,
+    document, location, history, storage: storage(), presets, themes, translate: text, showPresetCredits: false,
     onSource: (player, preset) => addFilmSubtitles(player, preset?.replace(/-(?:hls|dash)$/, ""), document.documentElement.lang),
     defaultTheme, defaultPreset: films[0].id+"-hls", choices,
     optionText: value => text(optionLabel(value)),

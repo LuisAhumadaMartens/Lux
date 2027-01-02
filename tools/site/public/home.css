@@ -1,14 +1,13 @@
-.actions,.bar,.options{display:flex;align-items:center}
+.actions,.options{display:flex;align-items:center}
 .intro{text-align:center;padding:clamp(40px,4.5vw,74px) 0 0}
 h1{font-size:clamp(52px,6.9vw,96px);font-weight:700}
-h1.long{font-size:clamp(24px,7.8vw,88px)}
 h1 em{display:block;width:fit-content;max-width:100%;margin-inline:auto;padding:.02em .045em .13em;margin-block:-.02em -.13em}
 .actions{margin-top:32px;gap:16px;flex-wrap:wrap;justify-content:center;font-weight:600;font-size:15px}
 .actions a{padding:12px 20px;border-radius:10px;background:var(--panel);border:1px solid var(--edge)}
 .command{display:flex;align-items:center;gap:14px;width:fit-content;max-width:100%;margin:22px auto 0;color:var(--muted);padding:10px 12px 10px 18px;border:1px solid var(--edge);border-radius:10px;background:var(--panel)}
 .command code{color:var(--fg);font:14px/1.5 ui-monospace,monospace;overflow-wrap:anywhere}
 .command span{padding:2px 9px;border-radius:99px;background:var(--tint);font-size:12px}
-.actions .primary{background:var(--primary);border-color:transparent;color:white}.actions .primary:hover{filter:brightness(.94)}.primary span{margin-left:10px}
+.actions .primary{background:var(--primary);border-color:transparent;color:white}.actions .primary:hover{filter:brightness(.94)}
 .opening{position:relative;max-width:956px;margin-top:clamp(66px,6.4vw,100px)}
 #poster img{display:block;width:100%;height:100%;object-fit:cover}
 #centre{z-index:1}
@@ -18,7 +17,6 @@ h1 em{display:block;width:fit-content;max-width:100%;margin-inline:auto;padding:
 .started #poster{opacity:0;pointer-events:none}
 #centre:disabled,#centre[aria-disabled=true]{cursor:wait;opacity:.65}
 #message{margin:12px 6px 0;font-size:14px}
-.bar{gap:10px;font-variant-numeric:tabular-nums}.bar button{padding:10px;border-radius:8px}#speed{margin-left:auto}
 #start{display:grid;grid-template-columns:2fr 3fr;gap:6%;align-items:center;padding:90px 0 135px;border-top:1px solid var(--edge);margin-top:0}
 .copy img{margin:0 0 16px}h2{font-size:clamp(40px,4vw,60px)}
 .copy p,.example p{color:var(--muted);max-width:41ch}
@@ -35,7 +33,6 @@ h1 em{display:block;width:fit-content;max-width:100%;margin-inline:auto;padding:
  .opening{margin-top:99px}
  #start{grid-template-columns:100%;gap:36px;padding:46px 0 115px}
  .actions{font-size:14px;gap:10px}.actions a{padding:12px}
- .controls{font-size:12px;padding-bottom:1%}.bar{gap:2px}.bar button{padding:7px}
  .options{padding:0 14px;font-size:13px}
 }
 #features{margin-top:88px;padding-top:78px;border-top:1px solid var(--edge)}
@@ -48,7 +45,6 @@ h1 em{display:block;width:fit-content;max-width:100%;margin-inline:auto;padding:
 }
 @media(max-width:520px){
   .home .sky{height:calc(340px + 55vw)}
-  .scene-note{font-size:15px}
 }
 .intro h1{display:grid;align-content:center}
 @media(max-width:760px){html:not(:lang(en)) .intro h1{font-size:clamp(25px,8.9vw,72px)}}
@@ -62,8 +58,6 @@ h1 em{display:block;width:fit-content;max-width:100%;margin-inline:auto;padding:
 #start{position:relative}
 #start:before{content:"";position:absolute;pointer-events:none;z-index:-1;inset:0 calc(-1 * var(--page-gutter));background:var(--matrix);mask-image:var(--falloff)}
 #start{--falloff:radial-gradient(ellipse 40% 58% at 20% 24%,#000a,transparent),radial-gradient(ellipse 45% 53% at 83% 80%,#000e,transparent)}
-@media(max-width:850px){
-}
 
 .actions a{min-width:11.9em;text-align:center;white-space:nowrap}
 @media(max-width:760px){.actions{flex-wrap:nowrap}.actions a{min-width:0;flex:0 1 11.9em}}
@@ -76,8 +70,6 @@ h1 em{display:block;width:fit-content;max-width:100%;margin-inline:auto;padding:
 .cover svg{fill:currentColor;stroke-width:1;width:26px;height:26px}
 .problem{margin:12px 6px 0;font-size:14px}
 #start .copy p{min-height:3lh}
-@media(prefers-reduced-motion:reduce){
-}
 .words{margin-top:18px}
 .about{display:flex;align-items:center;justify-content:space-between;padding:16px 22px 0;font-size:14px;color:var(--muted)}
 #start .options{flex-wrap:wrap;gap:0 22px}
