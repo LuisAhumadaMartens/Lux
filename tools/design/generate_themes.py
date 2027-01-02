@@ -331,6 +331,7 @@ def manifest_of(template, recipe, layout):
         "ui.compact.settings_menu": True,
         "ui.compact.messages": True,
         "ui.compact.reconnect_in_bar": name == "two_rows" and recipe["play_button"] in ("disc", "glass"),
+        "ui.compact.reconnect_bar_bottom_px": recipe.get("reconnect_bar_bottom_px", 22),
         "ui.compact.ad_actions": True,
         "ui.compact.touch_seek_captions": name == "edge",
         "ui.controls.centre_play": recipe["play_button"],

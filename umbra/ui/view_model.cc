@@ -231,6 +231,8 @@ ModesSection ModesOf(const UiState& state, const UiConfig& config) {
   section.compact_settings_menu = config.compact_settings_menu;
   section.compact_messages = config.compact_messages;
   section.compact_reconnect_in_bar = config.compact_reconnect_in_bar;
+  section.compact_reconnect_bar_bottom_px =
+      config.compact_reconnect_bar_bottom_px;
   section.compact_ad_actions = config.compact_ad_actions;
   section.compact_touch_seek_captions = config.compact_touch_seek_captions;
   section.video_fit = config.video_fit;

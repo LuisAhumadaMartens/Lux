@@ -523,6 +523,8 @@ ui::UiConfig UiConfigFromSettings(const player::Player& player,
   config.compact_messages = snapshot.Get(settings::kUiCompactMessages);
   config.compact_reconnect_in_bar =
       snapshot.Get(settings::kUiCompactReconnectInBar);
+  config.compact_reconnect_bar_bottom_px =
+      snapshot.Get(settings::kUiCompactReconnectBarBottomPx);
   config.compact_ad_actions = snapshot.Get(settings::kUiCompactAdActions);
   config.compact_touch_seek_captions =
       snapshot.Get(settings::kUiCompactTouchSeekCaptions);

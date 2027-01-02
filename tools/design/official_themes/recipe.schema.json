@@ -71,6 +71,7 @@
         "notice": { "enum": ["panel", "list", "sheet", "drawer"] }
       }
     },
+    "reconnect_bar_bottom_px": { "type": "integer", "minimum": 0, "maximum": 64 },
     "touch_menu": {
       "description": "Landscape touch panel and sheet dimensions in logical pixels.",
       "type": "object",

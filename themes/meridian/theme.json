@@ -552,6 +552,7 @@
     "ui.compact.settings_menu": true,
     "ui.compact.messages": true,
     "ui.compact.reconnect_in_bar": false,
+    "ui.compact.reconnect_bar_bottom_px": 22,
     "ui.compact.ad_actions": true,
     "ui.compact.touch_seek_captions": false,
     "ui.controls.centre_play": "bare",

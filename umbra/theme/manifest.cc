@@ -182,7 +182,7 @@ struct IntegerSetting {
   std::string_view problem;
 };
 
-constexpr std::array<IntegerSetting, 8> kIntegerSettings{{
+constexpr std::array<IntegerSetting, 9> kIntegerSettings{{
     {.key = "ui.progress.rest_height_px",
      .largest = 64,
      .problem = "a progress height is an integer from 0 to 64"},
@@ -204,6 +204,9 @@ constexpr std::array<IntegerSetting, 8> kIntegerSettings{{
     {.key = "ui.controls.touch_menu_inset_px",
      .largest = 256,
      .problem = "a touch menu dimension is an integer from 0 to 256"},
+    {.key = "ui.compact.reconnect_bar_bottom_px",
+     .largest = 64,
+     .problem = "a compact reconnect inset is an integer from 0 to 64"},
     {.key = "ui.spinner.size_px",
      .largest = 256,
      .problem = "the spinner size is an integer from 0 to 256"},
@@ -292,9 +295,6 @@ std::optional<std::string> NameProblem(const NamedSetting& setting,
 
 std::optional<std::string> ControlAppearanceSettingProblem(
     std::string_view key, const base::JsonValue* value) {
-  if (key.starts_with("ui.compact.") && !AsBool(value).has_value()) {
-    return "a compact player setting is a boolean";
-  }
   if (key.starts_with(kSpacingSetting.key)) {
     return IntegerProblem(kSpacingSetting, value);
   }
@@ -302,6 +302,9 @@ std::optional<std::string> ControlAppearanceSettingProblem(
     if (integer.key == key) {
       return IntegerProblem(integer, value);
     }
+  }
+  if (key.starts_with("ui.compact.") && !AsBool(value).has_value()) {
+    return "a compact player setting is a boolean";
   }
   for (const NamedSetting& named : kNamedSettings) {
     if (named.key == key) {

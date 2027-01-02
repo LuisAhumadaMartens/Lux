@@ -1196,6 +1196,12 @@
       "type": "boolean",
       "url": "reference/settings/ui/#ui.compact.messages"
     },
+    "ui.compact.reconnect_bar_bottom_px": {
+      "default": 22,
+      "themeable": "optional",
+      "type": "integer",
+      "url": "reference/settings/ui/#ui.compact.reconnect_bar_bottom_px"
+    },
     "ui.compact.reconnect_in_bar": {
       "default": false,
       "themeable": "optional",

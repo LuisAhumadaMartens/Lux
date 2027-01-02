@@ -3013,7 +3013,8 @@ for (const theme of OFFICIAL) {
                 }
                 if (moment === "reconnecting") {
                   if (await root.getAttribute("data-compact-reconnect-in-bar") !== null) {
-                    assert.equal(nodes[selector].bottom, 22, at);
+                    const inset = theme === DAYLIGHT ? 14 : 22;
+                    assert.equal(nodes[selector].bottom, inset, at);
                   } else {
                     const disc = await root.getAttribute("data-ring-disc") !== null;
                     const middle = nodes[".spinner"].top + nodes[".spinner"].height / 2;

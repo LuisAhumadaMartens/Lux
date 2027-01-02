@@ -816,6 +816,21 @@ since = "0.1.0"
 description = "Show reconnecting text in the space between the controls."
 
 [[settings]]
+key = "ui.compact.reconnect_bar_bottom_px"
+type = "integer"
+default = 22
+range = { min = 0, max = 64 }
+unit = "px"
+platforms = ["linux", "macos", "windows", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "optional"
+theme_owned = true
+apply = "live"
+since = "0.1.0"
+description = "Bottom inset of the reconnecting label when a compact player places it in the control row."
+
+[[settings]]
 key = "ui.compact.ad_actions"
 type = "boolean"
 default = false

@@ -186,6 +186,7 @@ export interface LuxSettingValues {
   "tracks.audio.preferred_languages": readonly string[];
   "ui.compact.ad_actions": boolean;
   "ui.compact.messages": boolean;
+  "ui.compact.reconnect_bar_bottom_px": number;
   "ui.compact.reconnect_in_bar": boolean;
   "ui.compact.replay": boolean;
   "ui.compact.settings_menu": boolean;

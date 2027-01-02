@@ -186,6 +186,7 @@ export const settingKinds = Object.freeze({
   "tracks.audio.preferred_languages": "string_list",
   "ui.compact.ad_actions": "boolean",
   "ui.compact.messages": "boolean",
+  "ui.compact.reconnect_bar_bottom_px": "integer",
   "ui.compact.reconnect_in_bar": "boolean",
   "ui.compact.replay": "boolean",
   "ui.compact.settings_menu": "boolean",

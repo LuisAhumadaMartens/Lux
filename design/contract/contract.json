@@ -986,6 +986,7 @@
       "ui.compact.settings_menu": "optional",
       "ui.compact.messages": "optional",
       "ui.compact.reconnect_in_bar": "optional",
+      "ui.compact.reconnect_bar_bottom_px": "optional",
       "ui.compact.ad_actions": "optional",
       "ui.compact.touch_seek_captions": "optional",
       "ui.controls.centre_play": "optional",

@@ -2,7 +2,7 @@
 
 > **Generated file. Do not edit.** This page is generated from `settings/schema/*.toml` by `tools/settings/generate.py`. Change the schema and run `python3 tools/settings/generate.py`; hand edits are overwritten and fail the drift check.
 
-93 settings in the `ui` namespace. See the [settings reference index](README.md).
+94 settings in the `ui` namespace. See the [settings reference index](README.md).
 
 <a id="ui.compact.ad_actions"></a>
 
@@ -32,6 +32,26 @@ Use compact notices, reconnecting text and a fixed error details heading.
 |-------|-------|
 | Type | `boolean` |
 | Default | `false` |
+| Platforms | Linux, macOS, Windows, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `optional` |
+| Owned by the theme | yes |
+
+<a id="ui.compact.reconnect_bar_bottom_px"></a>
+
+## `ui.compact.reconnect_bar_bottom_px`
+
+Bottom inset of the reconnecting label when a compact player places it in the control row.
+
+| Field | Value |
+|-------|-------|
+| Type | `integer` |
+| Default | `22` |
+| Range | `0` to `64` |
+| Unit | `px` |
 | Platforms | Linux, macOS, Windows, Web |
 | Mutability | Live |
 | Audience | Integrator |

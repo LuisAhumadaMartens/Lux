@@ -284,6 +284,7 @@ struct ModesSection {
   bool compact_settings_menu = false;
   bool compact_messages = false;
   bool compact_reconnect_in_bar = false;
+  std::int64_t compact_reconnect_bar_bottom_px = 22;
   bool compact_ad_actions = false;
   bool compact_touch_seek_captions = false;
   VideoFit video_fit = VideoFit::kContain;

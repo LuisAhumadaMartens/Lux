@@ -4813,6 +4813,8 @@ export class LuxPlayerElement extends ElementBase {
     for (const key of COMPACT_SETTINGS) {
       this.#root.toggleAttribute(`data-compact-${key.replaceAll("_", "-")}`, this.#setting(`ui.compact.${key}`) === true);
     }
+    this.#root.style.setProperty("--compact-reconnect-row-bottom",
+      `${this.#setting("ui.compact.reconnect_bar_bottom_px")}px`);
     this.#root.dataset.focusStyle = this.#setting("ui.focus.style");
     this.#root.toggleAttribute("data-tv-waiting", modes?.chrome_waiting_for_tv_input === true);
     if (modes === undefined || this.#fault !== null) {

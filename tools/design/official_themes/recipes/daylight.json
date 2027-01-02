@@ -1,4 +1,5 @@
 {
+  "reconnect_bar_bottom_px": 14,
   "name": "Daylight",
   "version": "0.1.0",
   "description": "Two rows with a bar that is always in view, a blue accent and a big play button on a disc.",

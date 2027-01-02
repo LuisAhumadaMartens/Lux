@@ -426,6 +426,12 @@ TEST(CompactPlayerLayoutTest, PlaybackMomentsInEveryOfficialTheme) {
           ASSERT_TRUE(reconnect.spinner);
           ASSERT_TRUE(reconnect.reconnecting);
           within(reconnect.reconnecting->bounds);
+          if (compact && config.compact_reconnect_in_bar) {
+            const float inset = theme.id == "cat.lux.theme.daylight" ? 14 : 22;
+            EXPECT_FLOAT_EQ(
+                viewport.height - reconnect.reconnecting->bounds.Bottom(),
+                inset);
+          }
           if (compact && !config.compact_reconnect_in_bar) {
             EXPECT_FLOAT_EQ(
                 reconnect.reconnecting->bounds.y - reconnect.spinner->centre.y,

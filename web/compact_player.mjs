@@ -15,7 +15,6 @@ const DIMENSIONS = Object.freeze({
   "quality-font": 11,
   "reconnect-gap": 20,
   "reconnect-disc": 4,
-  "reconnect-row-bottom": 22,
   "reconnect-row-start": 56,
   "reconnect-row-end": 78,
   "reconnect-row-font": 12,

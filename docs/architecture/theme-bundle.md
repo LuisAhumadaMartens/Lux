@@ -538,7 +538,8 @@ also selects 12-pixel text for the landscape statistics panel below
 - `messages` uses text-only notices, holds back subtitles during
   playback messages and keeps Back visible when error details scroll.
 - `reconnect_in_bar` places reconnecting text between the bar buttons
-  when `messages` is enabled. Daylight and Opal select this placement.
+  when `messages` is enabled. `reconnect_bar_bottom_px` sets the bottom inset
+  of that row. Daylight uses 14 pixels and Opal uses the 22-pixel default.
 - `ad_actions` keeps the player-owned ad controls in one row and uses
   text for Skip.
 - `touch_seek_captions` hides subtitles while a finger is on the seek

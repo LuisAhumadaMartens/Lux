@@ -72,6 +72,8 @@
   {"name": "missing required fill setting", "fixture": "slate", "edits": [["remove", "/settings/ui.video.fill.color"]], "expect": "invalid"},
   {"name": "missing optional setting", "fixture": "thread", "edits": [["remove", "/settings/ui.controls.auto_hide_ms"], ["remove", "/settings/ui.time.toggle"]], "expect": "valid"},
   {"name": "compact replay can be enabled", "fixture": "thread", "edits": [["set", "/requires/contract", 3], ["set", "/settings/ui.compact.replay", true]], "expect": "valid"},
+  {"name": "compact reconnect accepts a row inset", "fixture": "thread", "edits": [["set", "/requires/contract", 3], ["set", "/settings/ui.compact.reconnect_bar_bottom_px", 14]], "expect": "valid"},
+  {"name": "compact reconnect rejects an excessive row inset", "fixture": "thread", "edits": [["set", "/requires/contract", 3], ["set", "/settings/ui.compact.reconnect_bar_bottom_px", 65]], "expect": "invalid"},
   {"name": "compact messages rejects string flags", "fixture": "thread", "edits": [["set", "/settings/ui.compact.messages", "true"]], "expect": "invalid"},
   {"name": "setting outside the ui namespace in an option overlay", "fixture": "harbour", "edits": [["set", "/options/dock/settings/bare/playback.autoplay", true]], "expect": "invalid"},
   {"name": "setting value as an object", "fixture": "thread", "edits": [["set", "/settings/ui.time.mode", {"a": 1}]], "expect": "invalid"},

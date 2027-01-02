@@ -181,7 +181,9 @@ void PlaceReconnect(Layout& layout, const LayoutInput& input) {
     box.left = modes.rtl ? 78.0F : 56.0F;
     box.right = width - (modes.rtl ? 56.0F : 78.0F);
     box.font = 12;
-    box.top = height - 22 - (box.font * 1.25F);
+    box.top = height -
+              static_cast<float>(modes.compact_reconnect_bar_bottom_px) -
+              (box.font * 1.25F);
   }
 
   ReconnectLayout status;

@@ -191,7 +191,7 @@ at the location where they appear.
 
 | Location | Description | Constraints |
 | --- | --- | --- |
-| `#` |  | `enum` `["ui.controls.auto_hide_ms", "ui.controls.auto_hide_touch_ms", "ui.controls.auto_hide_tv_ms", "ui.controls.captions_button", "ui.touch.picture_tap", "ui.touch.play_button", "ui.controls.touch_menu_cover_below_px", "ui.controls.touch_menu_inset_px", "ui.controls.main_action", "ui.focus.style", "ui.compact.replay", "ui.compact.statistics", "ui.compact.settings_menu", "ui.compact.messages", "ui.compact.reconnect_in_bar", "ui.compact.ad_actions", "ui.compact.touch_seek_captions", "ui.controls.centre_play", "ui.controls.glass", "ui.controls.idle", "ui.controls.shadows", "ui.controls.spacing.bottom_px", "ui.controls.spacing.captions_px", "ui.controls.spacing.button_gap_px", "ui.controls.spacing.gap_px", "ui.controls.spacing.row_gap_px", "ui.controls.spacing.side_px", "ui.controls.quality_menu", "ui.controls.skip_feedback", "ui.controls.volume_direction", "ui.scroll_on_line", "ui.controls.volume_side", "ui.layout.desktop", "ui.layout.mobile", "ui.layout.tv", "ui.progress.ad_marks", "ui.progress.awake_height_px", "ui.progress.knob", "ui.progress.near_opacity", "ui.progress.preview", "ui.progress.proximity_px", "ui.progress.rest", "ui.progress.rest_height_px", "ui.progress.rest_opacity", "ui.progress.segments", "ui.progress.show_buffered", "ui.progress.wake", "ui.size.dynamic.follow_ads", "ui.size.dynamic.max_aspect_ratio", "ui.size.dynamic.min_aspect_ratio", "ui.spinner.delay_ms", "ui.spinner.size_px", "ui.surface.bottom_shade.height", "ui.surface.bottom_shade.near_strength", "ui.surface.bottom_shade.rest_strength", "ui.surface.bottom_shade.smallest_height", "ui.surface.glass.enabled", "ui.time.mode", "ui.time.separator", "ui.time.toggle", "ui.video.fill.color", "ui.video.fill.filter", "ui.video.fill.mode"]` |
+| `#` |  | `enum` `["ui.controls.auto_hide_ms", "ui.controls.auto_hide_touch_ms", "ui.controls.auto_hide_tv_ms", "ui.controls.captions_button", "ui.touch.picture_tap", "ui.touch.play_button", "ui.controls.touch_menu_cover_below_px", "ui.controls.touch_menu_inset_px", "ui.controls.main_action", "ui.focus.style", "ui.compact.replay", "ui.compact.statistics", "ui.compact.settings_menu", "ui.compact.messages", "ui.compact.reconnect_in_bar", "ui.compact.reconnect_bar_bottom_px", "ui.compact.ad_actions", "ui.compact.touch_seek_captions", "ui.controls.centre_play", "ui.controls.glass", "ui.controls.idle", "ui.controls.shadows", "ui.controls.spacing.bottom_px", "ui.controls.spacing.captions_px", "ui.controls.spacing.button_gap_px", "ui.controls.spacing.gap_px", "ui.controls.spacing.row_gap_px", "ui.controls.spacing.side_px", "ui.controls.quality_menu", "ui.controls.skip_feedback", "ui.controls.volume_direction", "ui.scroll_on_line", "ui.controls.volume_side", "ui.layout.desktop", "ui.layout.mobile", "ui.layout.tv", "ui.progress.ad_marks", "ui.progress.awake_height_px", "ui.progress.knob", "ui.progress.near_opacity", "ui.progress.preview", "ui.progress.proximity_px", "ui.progress.rest", "ui.progress.rest_height_px", "ui.progress.rest_opacity", "ui.progress.segments", "ui.progress.show_buffered", "ui.progress.wake", "ui.size.dynamic.follow_ads", "ui.size.dynamic.max_aspect_ratio", "ui.size.dynamic.min_aspect_ratio", "ui.spinner.delay_ms", "ui.spinner.size_px", "ui.surface.bottom_shade.height", "ui.surface.bottom_shade.near_strength", "ui.surface.bottom_shade.rest_strength", "ui.surface.bottom_shade.smallest_height", "ui.surface.glass.enabled", "ui.time.mode", "ui.time.separator", "ui.time.toggle", "ui.video.fill.color", "ui.video.fill.filter", "ui.video.fill.mode"]` |
 
 ### Definition `themeAssetName`
 
@@ -526,6 +526,7 @@ at the location where they appear.
 | `#/properties/ui.compact.settings_menu` |  | `type` `"boolean"` |
 | `#/properties/ui.compact.messages` |  | `type` `"boolean"` |
 | `#/properties/ui.compact.reconnect_in_bar` |  | `type` `"boolean"` |
+| `#/properties/ui.compact.reconnect_bar_bottom_px` |  | `type` `"integer"`<br>`minimum` `0`<br>`maximum` `64` |
 | `#/properties/ui.compact.ad_actions` |  | `type` `"boolean"` |
 | `#/properties/ui.compact.touch_seek_captions` |  | `type` `"boolean"` |
 | `#/properties/ui.controls.centre_play` |  | `enum` `["none", "bare", "disc", "glass"]` |
@@ -1276,6 +1277,7 @@ Each group lists the identifiers, values and limits declared in `contract.json`.
 | `/settings/themeable/ui.compact.settings_menu` | `"optional"` |
 | `/settings/themeable/ui.compact.messages` | `"optional"` |
 | `/settings/themeable/ui.compact.reconnect_in_bar` | `"optional"` |
+| `/settings/themeable/ui.compact.reconnect_bar_bottom_px` | `"optional"` |
 | `/settings/themeable/ui.compact.ad_actions` | `"optional"` |
 | `/settings/themeable/ui.compact.touch_seek_captions` | `"optional"` |
 | `/settings/themeable/ui.controls.centre_play` | `"optional"` |

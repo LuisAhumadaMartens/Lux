@@ -6,6 +6,7 @@ enum SettingThemeability {
         case "text.caption_style.id": .optional
         case "ui.compact.ad_actions": .optional
         case "ui.compact.messages": .optional
+        case "ui.compact.reconnect_bar_bottom_px": .optional
         case "ui.compact.reconnect_in_bar": .optional
         case "ui.compact.replay": .optional
         case "ui.compact.settings_menu": .optional

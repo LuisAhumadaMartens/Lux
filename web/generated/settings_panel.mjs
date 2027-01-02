@@ -4306,6 +4306,28 @@ export const settingsPanelDescriptors = [
     "themeOwned": true
   },
   {
+    "key": "ui.compact.reconnect_bar_bottom_px",
+    "group": "ui",
+    "kind": "integer",
+    "control": "slider",
+    "default": 22,
+    "minimum": 0,
+    "maximum": 64,
+    "rangeMessage": "ui.compact.reconnect_bar_bottom_px must be between 0 and 64 px.",
+    "unit": "px",
+    "format": "",
+    "values": [],
+    "description": "Bottom inset of the reconnecting label when a compact player places it in the control row.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": "",
+    "themeable": "optional",
+    "themeOwned": true
+  },
+  {
     "key": "ui.compact.reconnect_in_bar",
     "group": "ui",
     "kind": "boolean",
