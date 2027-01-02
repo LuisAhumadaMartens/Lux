@@ -1766,7 +1766,7 @@ input.volume {
   margin-inline: 0;
   gap: var(--lux-spacing-tight);
 }
-.root[data-control-spacing]:not([data-ad]) .controls .row .time {
+.root[data-control-spacing]:not([data-ad]) .controls .row :is(.time, .live-clock-separator) {
   flex: none;
   min-width: 0;
   min-height: 0;
@@ -1774,6 +1774,15 @@ input.volume {
   font-size: var(--control-text, inherit);
   line-height: 1.35;
   white-space: nowrap;
+}
+.live-clock-separator {
+  margin-inline: calc(-1 * var(--control-gap));
+  pointer-events: none;
+}
+.live-clock-separator::before {
+  content: attr(data-mark) / "";
+  color: var(--lux-player-live-clock-separator);
+  margin: 0 var(--lux-player-live-clock-separator_margin, var(--control-time-across));
 }
 .root[data-live-time][data-control-spacing] .controls .row:has(> [data-slot="live_clock"]) > .time:not([part~="time-secondary"]) {
   min-width: var(--split-live-clock-width);
@@ -6308,6 +6317,23 @@ export class LuxPlayerElement extends HTMLElement {
     if (secondary !== this.#secondaryTimeText) {
       this.#secondaryTimeText = secondary;
       this.#writeTimecode(secondaryNode, secondary);
+    }
+    for (const clock of [time, timeSecondary]) {
+      let separator = clock.previousElementSibling;
+      if (!separator?.classList.contains("live-clock-separator")) separator = null;
+      const preceding = separator?.previousElementSibling ?? clock.previousElementSibling;
+      const mark = clock.getAttribute("data-live-time-separator");
+      const separate = this.#root.hasAttribute("data-touch-edge") && mark !== null && clock.textContent
+        && Boolean(preceding?.querySelector('button[data-control="live"]:not([hidden])'));
+      if (separate) {
+        if (separator === null) {
+          separator = element("span", { class: "live-clock-separator", "aria-hidden": "true" });
+          clock.before(separator);
+        }
+        separator.dataset.mark = mark;
+      } else {
+        separator?.remove();
+      }
     }
   }
 
