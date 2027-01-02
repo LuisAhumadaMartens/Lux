@@ -983,9 +983,11 @@ bool InputTranslator::TranslateTouchWheel(const TouchWheel& wheel,
     } else {
       contact.position += wheel.motion.x;
     }
-    contact.position =
-        std::clamp(contact.position, static_cast<double>(line->track.x),
-                   static_cast<double>(line->track.Right()));
+    if (!starting) {
+      contact.position =
+          std::clamp(contact.position, static_cast<double>(line->track.x),
+                     static_cast<double>(line->track.Right()));
+    }
     if (!starting || contact.position != wheel.position.x) {
       out.emplace_back(umbra::ui::Intent{umbra::ui::ScrubMove{
           .fraction =

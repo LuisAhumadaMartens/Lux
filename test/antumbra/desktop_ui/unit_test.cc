@@ -3205,6 +3205,31 @@ TEST_F(ScrollScrubTest, WheelSeekingIsOffByDefault) {
   EXPECT_FALSE(translator_.Scrolling());
 }
 
+TEST_F(ScrollScrubTest, MacTouchWheelKeepsItsFirstContactWhenTheTrackGrows) {
+  const Rect track = seek_.track;
+  TouchWheel wheel{
+      .position = {track.x + track.width * 0.35F, track.Centre().y},
+      .motion = {-track.width * 0.5F, 0},
+      .time_ns = 200'000'000,
+      .finger = true,
+      .lift = false,
+      .momentum = false};
+  std::vector<umbra::ui::Input> inputs;
+  ASSERT_TRUE(translator_.TranslateTouchWheel(
+      wheel, layout_, translator_.TouchWheelTarget(wheel, layout_, true),
+      200'000, 0.5, inputs));
+  EXPECT_EQ(Fraction<umbra::ui::ScrubMove>(Intents(inputs), 1), 0.0);
+
+  auto line = std::ranges::find(
+      layout_.controls, umbra::ui::ControlId::kSeekBar, &ControlLayout::id);
+  ASSERT_NE(line, layout_.controls.end());
+  line->track.x -= track.width * 0.25F;
+  line->track.width += track.width * 0.25F;
+  const auto fitted = translator_.TouchSeekFraction(layout_);
+  ASSERT_TRUE(fitted.has_value());
+  EXPECT_NEAR(*fitted, 0.08, 1e-4);
+}
+
 TEST_F(ScrollScrubTest, DisablingWheelSeekingCommitsTheCurrentScrub) {
   const auto across = static_cast<float>(-Units(0.1));
   ASSERT_EQ(Send(Wheel(across, 0, 0.25, 100)).size(), 2U);
