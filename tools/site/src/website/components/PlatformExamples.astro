@@ -1,0 +1,31 @@
+---
+import { repository, sitePath as assets } from "../../site.mjs";
+import { examples } from "../examples.mjs";
+import { guidePath } from "../guides.mjs";
+import { highlight } from "../highlight.mjs";
+import { localeRoot, translator } from "../languages.mjs";
+const { lang } = Astro.props;
+const root = localeRoot(lang);
+const t = translator(lang);
+const samples = examples();
+---
+<section id="start" class="wrap">
+  <div class="copy">
+    <img src={assets+"walk.svg"} alt="" width="95"/>
+    <h2>{t("anExampleForEveryApp")}</h2>
+    <p>{t("examplesIntroduction")}</p>
+    <a href={repository+"/blob/main/CONTRIBUTING.md"}>{t("buildLux")} ↗</a>
+    <p class="platforms">{t("platformAvailability")} <a href={assets+"compatibility/"}>{t("platformSupport")} ↗</a></p>
+  </div>
+  <div class="guide">
+    <div class="options" role="group" aria-label={t("chooseAPlatform")}>
+      {samples.map(({label},i) => <button aria-pressed={i===0 ? "true" : "false"}>{t(label)}</button>)}
+    </div>
+    {samples.map(({id,code,description,status,guide,href},i) => <div class="example" hidden={i!==0}>
+      <div class="about"><span>{t(status)}</span><button class="copy-code">{t("Copy")}</button></div>
+      <pre tabindex="0"><code>{code.split("\n").map(line => <span>{highlight(line, id === "cli" ? "CLI" : id).map(({ text, kind }) => kind ? <b class={"ink-"+kind}>{text}</b> : text)}{"\n"}</span>)}</code></pre>
+      <p>{t(description)}</p>
+      <p class="links"><a href={href}>{t("openTheFullExample")} ↗</a>{guide && <a href={root+guidePath(guide)}>{t("readTheGuide")} ↗</a>}</p>
+    </div>)}
+  </div>
+</section>

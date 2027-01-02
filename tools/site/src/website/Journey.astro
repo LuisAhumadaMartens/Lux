@@ -1,5 +1,6 @@
 ---
 import { showcase } from "./content.mjs";
+import Icon from "./components/Icon.astro";
 import { sitePath } from "../site.mjs";
 import { guidePath } from "./guides.mjs";
 import { languages, localeContent, localeRoot, translator } from "./languages.mjs";
@@ -35,7 +36,7 @@ const stops = themes.map((theme, i) => {
                 <lux-player id="journey-player" controls lang={tag}></lux-player>
                 <div class="cover">
                   <img src={still} width="1280" height="720" alt="" loading="lazy"/>
-                  <button aria-label={t("playTheFilm")}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3 21 12 6 21Z"/></svg></button>
+                  <button aria-label={t("playTheFilm")}><Icon name="play"/></button>
                 </div>
               </div>
               <i class="island"></i>

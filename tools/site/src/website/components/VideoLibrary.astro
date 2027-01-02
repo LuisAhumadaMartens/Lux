@@ -1,0 +1,34 @@
+---
+import { sitePath } from "../../site.mjs";
+import { filmPicture, websiteFilms } from "../films.mjs";
+import Icon from "./Icon.astro";
+import VideoAddress from "./VideoAddress.astro";
+const { t } = Astro.props;
+const films = websiteFilms();
+const still = film => sitePath+filmPicture(film.id);
+---
+<section class="videos" aria-labelledby="videos-title">
+  <h2 id="videos-title">{t("videos")}</h2>
+  <ul id="preset-list">
+    {films.map(film => <li class="film" data-film={film.id}>
+      <button type="button" class="film-play" aria-label={t("Play")+" "+film.title}>
+        <img src={still(film)} width="640" height="360" alt=""/>
+        <Icon name="film"/>
+      </button>
+      <div class="film-line">
+        <div class="film-name"><strong title={film.title}>{film.title}</strong>{film.quality.split(" ").map(word => <span class="badge">{word}</span>)}</div>
+        <div class="formats words" data-live role="group" aria-label={film.title}></div>
+      </div>
+    </li>)}
+    <li class="film own">
+      <button type="button" id="own-open" aria-labelledby="own-title" aria-expanded="false" aria-controls="source-form"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+      <div class="film-line"><div class="film-name"><strong id="own-title">{t("useYourOwn")}</strong></div></div>
+      <p>{t("ownVideoIntroduction")}</p>
+    </li>
+  </ul>
+  <VideoAddress t={t}/>
+  <div id="own-videos" hidden>
+    <h3>{t("yourVideos")}</h3>
+    <ul id="own-list" data-live></ul>
+  </div>
+</section>

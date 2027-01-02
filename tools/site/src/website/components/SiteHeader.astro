@@ -1,0 +1,38 @@
+---
+import { sitePath as assets } from "../../site.mjs";
+import GitHub from "../GitHub.astro";
+import { navigation } from "../content.mjs";
+import { languages } from "../languages.mjs";
+import { markSvg } from "../marks.mjs";
+const { t, lang, root, page, path, missing } = Astro.props;
+const section = ["inspect", "marketplace"].includes(page) ? "demo" : page;
+const mark = markSvg("white").replace(/<metadata>.*?<\/metadata>/s, "").replace(/<svg [^>]*>/, '<svg viewBox="211 225 546 546" width="36" height="36" aria-hidden="true">').replace('fill="#FFFFFF"', 'class="play"');
+const links = navigation.header;
+---
+<header class="wrap">
+  <a class="brand" href={root}>
+    <Fragment set:html={mark}/>
+    <span class="wordmark">L<span>u</span>x</span>
+  </a>
+  <nav aria-label={t("main")}>
+    {links.map(link => <a href={root+link.path} aria-current={link.page === section ? "page" : undefined}>
+      {t(link.text)}
+    </a>)}
+    <GitHub/>
+    <button id="language" aria-label={t("language")} title={t("language")} popovertarget="languages">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg>
+    </button>
+    <div id="languages" popover="auto">
+      {languages.map(item => <a href={assets+item.dir+(missing ? "" : path)} lang={item.tag} hreflang={item.tag} aria-current={item.id===lang && !missing ? "true" : undefined}>{item.label}</a>)}
+    </div>
+    <button id="scheme" aria-label={t("Switch to light mode")} title={t("Switch to light mode")}>
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <g class="sun">
+          <circle cx="12" cy="12" r="4"/>
+          <path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>
+        </g>
+        <path class="moon" d="M21 13A9.05 9.05 0 1 1 11 3a7.5 7.5 0 0 0 10 10Z"/>
+      </svg>
+    </button>
+  </nav>
+</header>

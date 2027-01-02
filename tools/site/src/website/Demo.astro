@@ -1,127 +1,34 @@
 ---
+import { sitePath } from "../site.mjs";
 import Shell from "./Shell.astro";
-import ThemeList from "./ThemeList.astro";
+import DemoStage from "./components/DemoStage.astro";
+import ThemeShelf from "./components/ThemeShelf.astro";
+import VideoLibrary from "./components/VideoLibrary.astro";
+import DemoSettings from "./components/DemoSettings.astro";
+import EngineSettings from "./components/EngineSettings.astro";
 import { languages, localeRoot, translator } from "./languages.mjs";
-import { marketplaceOpen, repository, repositoryBranch, sitePath } from "../site.mjs";
-import { settingGroups } from "./setting-groups.mjs";
-import { themeFacts } from "./theme-facts.mjs";
-import { filmPicture, websiteFilms } from "./films.mjs";
 import { defaultTheme, websiteThemes } from "./themes.mjs";
 const { lang } = Astro.props;
 const t = translator(lang);
-const assets = sitePath;
 const root = localeRoot(lang);
-const tag = languages.find(item => item.id === lang).tag;
+const { tag } = languages.find(item => item.id === lang);
 const themes = websiteThemes();
-const films = websiteFilms();
-const still = film => assets+filmPicture(film.id);
-const design = root+"guides/designing-a-theme/";
 ---
 <Shell title={t("hlsAndDashPlayerDemo")} description={t("demoDescription")} page="demo" lang={lang} path="demo/">
   <main id="main" class="wrap bench" data-default-theme={defaultTheme}>
     <h1 class="unseen">{t("demo")}</h1>
-    <section class="view" aria-label={t("demo")}>
-      <img class="perch" src={assets+"perch.svg"} alt=""/>
-      <div class="frame">
-        <div class="screen">
-          <lux-player id="player" controls lang={tag}></lux-player>
-          <div id="poster"><img src={assets+"films/golden-gate.webp"} width="1280" height="720" alt=""/><canvas hidden></canvas></div>
-        </div>
-      </div>
-      <div class="readout">
-        <span id="engine-status" data-live role="status" data-state="loading">{t("loadingThePlaybackEngine")}</span>
-      </div>
-      <p id="message" role="alert" hidden></p>
-    </section>
+    <DemoStage t={t} tag={tag}/>
 
-    <aside class="shelf" aria-labelledby="shelf-title">
-      <ThemeList themes={themes} title={t("themes")}/>
-      <div class="shelf-actions">
-        <a id="inspect-open" href={root+"inspect/"}>{t("inspectThemes")}</a>
-        {marketplaceOpen && <a href={root+"marketplace/"}>{t("marketplace")}</a>}
-        <a href={design}>{t("designYourOwn")}</a>
-      </div>
-    </aside>
+    <ThemeShelf themes={themes} t={t} root={root}>
+      <a id="inspect-open" href={root+"inspect/"}>{t("inspectThemes")}</a>
+    </ThemeShelf>
 
-    <section class="videos" aria-labelledby="videos-title">
-      <h2 id="videos-title">{t("videos")}</h2>
-      <ul id="preset-list">
-        {films.map(film => <li class="film" data-film={film.id}>
-          <button type="button" class="film-play" aria-label={t("Play")+" "+film.title}>
-            <img src={still(film)} width="640" height="360" alt=""/>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.6-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5Z"/></svg>
-          </button>
-          <div class="film-line">
-            <div class="film-name"><strong title={film.title}>{film.title}</strong>{film.quality.split(" ").map(word => <span class="badge">{word}</span>)}</div>
-            <div class="formats words" data-live role="group" aria-label={film.title}></div>
-          </div>
-        </li>)}
-        <li class="film own">
-          <button type="button" id="own-open" aria-labelledby="own-title" aria-expanded="false" aria-controls="source-form"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
-          <div class="film-line"><div class="film-name"><strong id="own-title">{t("useYourOwn")}</strong></div></div>
-          <p>{t("ownVideoIntroduction")}</p>
-        </li>
-      </ul>
-      <form id="source-form" novalidate hidden>
-        <div class="form-title"><label for="source-input">{t("yourOwnVideo")}</label><button type="button" id="own-close" class="bin" aria-label={t("close")} title={t("close")}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
-        <div class="row">
-          <input id="source-input" name="src" type="url" autocomplete="off" spellcheck="false" aria-describedby="source-input-note" placeholder="https://example.com/stream.m3u8"/>
-          <button type="submit" class="strong">{t("Play")}</button>
-        </div>
-        <p id="source-input-note" class="note" role="alert" data-live hidden></p>
-        <button type="button" id="captions" aria-expanded="false" aria-controls="subtitle-row">{t("+ Subtitles")}</button>
-        <div id="subtitle-row" hidden>
-          <label for="subtitle-input">{t("subtitleUrl")}</label>
-          <input id="subtitle-input" name="sub" type="url" autocomplete="off" spellcheck="false" aria-describedby="subtitle-input-note" placeholder="https://example.com/subtitles.vtt"/>
-          <p id="subtitle-input-note" class="note" role="alert" data-live hidden></p>
-        </div>
-        <p class="hint"><span id="source-kind" data-live hidden></span>{t("sourceAddressHelp")}</p>
-      </form>
-      <div id="own-videos" hidden>
-        <h3>{t("yourVideos")}</h3>
-        <ul id="own-list" data-live></ul>
-      </div>
-    </section>
+    <VideoLibrary t={t}/>
 
-    <div id="theme-picker" class="desk">
-      <section aria-labelledby="player-title">
-        <h2 id="player-title">{t("player")}</h2>
-        <p>{t("demoPlayerIntroduction")}</p>
-        <div id="theme-settings" class="fields" data-live></div>
-      </section>
-      <section aria-labelledby="theme-title">
-        <h2 id="theme-title">{t("theme")}<span id="theme-name" data-live></span></h2>
-        <p>{t("themeIntroduction")}</p>
-        <div id="theme-options" class="fields" data-live hidden></div>
-        {themes.map(theme => <div class="facts" data-theme={theme.id} hidden>
-          <dl class="fields">{themeFacts(theme,t).map(([name,value]) => <div class="theme-field"><dt>{name}</dt><dd>{value}</dd></div>)}</dl>
-          <a href={repository+"/blob/"+repositoryBranch+"/themes/"+theme.path+"/theme.json"}>{t("openTheFileOfThisTheme")} ↗</a>
-        </div>)}
-      </section>
-      <section id="sample-ad" aria-labelledby="ad-title">
-        <h2 id="ad-title">{t("Ad")}</h2>
-        <p>{t("sampleAdIntroduction")}</p>
-        <div class="fields">
-          <div class="theme-field"><label for="ad-muted">{t("startsMuted")}</label><input type="checkbox" id="ad-muted" checked/></div>
-          <div class="theme-field"><label for="ad-count">{t("adsInTheBreak")}</label><span class="select"><select id="ad-count"><option value="1">1</option><option value="2">2</option></select></span></div>
-          <div class="theme-field"><label for="ad-skip">{t("canBeSkippedAfter5Seconds")}</label><input type="checkbox" id="ad-skip"/></div>
-          <div class="theme-field"><label for="ad-link">{t("hasALink")}</label><input type="checkbox" id="ad-link"/></div>
-        </div>
-        <button type="button" id="ad-play" class="strong" disabled>{t("playASampleAd")}</button>
-      </section>
-      <button type="button" id="theme-reset" class="quiet reset"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 9.5A8 8 0 1 1 4 13M4.5 4.5v5h5"/></svg>{t("Reset")}</button>
-    </div>
+    <DemoSettings t={t} themes={themes}/>
 
-    <details class="advanced">
-      <summary><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>{t("allEngineSettings")} <small>{t("forDevelopers")}</small></summary>
-      <label for="filter">{t("findASetting")}</label>
-      <div class="finder">
-        <input type="search" placeholder={t("tryBufferingOrAudio")} id="filter"/>
-        <button type="button" class="clear" aria-label={t("clearSearch")}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 14 14M19 5 5 19"/></svg></button>
-      </div>
-      <div id="settings" data-live data-titles={JSON.stringify(settingGroups(lang))}></div>
-    </details>
+    <EngineSettings t={t} lang={lang}/>
   </main>
 
-  <script type="module" src={assets+"demo/boot.mjs"} is:inline></script>
+  <script type="module" src={sitePath+"demo/boot.mjs"} is:inline></script>
 </Shell>

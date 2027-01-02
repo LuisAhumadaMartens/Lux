@@ -1,0 +1,4 @@
+---
+const { id, name, label, checked } = Astro.props;
+---
+<div class="theme-field"><label for={id}>{label}</label><input type="checkbox" id={id} name={name} checked={checked}/></div>

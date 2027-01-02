@@ -1,0 +1,36 @@
+---
+import { sitePath, siteUrl } from "../../site.mjs";
+import { groups, guidePath } from "../guides.mjs";
+import Icon from "./Icon.astro";
+const { t, slug, root, directory } = Astro.props;
+---
+<aside class="directory" aria-label={t("browseGuides")}>
+  <button id="menu" aria-expanded="false" aria-controls="chapters">{t("browseGuides")} <span>⌄</span></button>
+  <div id="chapters">
+    <div class="search">
+      <label for="query"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/></svg></label>
+      <input type="search" id="query" aria-label={t("searchGuideTitlesAndSections")} placeholder={t("searchGuides")} autocomplete="off"/>
+      <kbd>/</kbd>
+      <button type="button" class="clear" aria-label={t("clearSearch")}><Icon name="clear"/></button>
+    </div>
+    <div id="results" data-live aria-live="polite" hidden></div>
+    <div id="links">
+      {groups.map(([name,items]) => <section>
+        <h2>{t(name)}</h2>
+        {items.map(([id,text]) => <a href={root+guidePath(id)} aria-current={id === slug ? "page" : undefined}>{t(text)}</a>)}
+      </section>)}
+      <section><h2>{t("reference")}</h2>
+        <a href={sitePath+"api/typescript/"}>TypeScript ↗</a>
+        <a href={new URL("api/cpp/", siteUrl)}>C++ ↗</a>
+        <a href={sitePath+"reference/"}>{t("engineReference")} ↗</a>
+        <a href={sitePath+"overview/"}>{t("allDocumentation")} ↗</a>
+      </section>
+    </div>
+    <template id="entries">
+      {directory.map(item => <div>
+        <a href={root+guidePath(item.slug)}>{item.label}</a>
+        {item.headings.map(h => <a href={root+guidePath(item.slug)+"#"+h.slug}><small>{item.label}</small>{h.text}</a>)}
+      </div>)}
+    </template>
+  </div>
+</aside>
