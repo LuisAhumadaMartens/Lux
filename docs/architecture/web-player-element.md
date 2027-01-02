@@ -113,7 +113,9 @@ track, not in it, and cuts the gaps out of the track with a mask, so that the pi
 
 `settings_menu.mjs` draws the settings menu in the style that `theme_animations` names. It has the `panel` style: a row
 shows its current value and a chevron, a page has a header with a back arrow, and a check marks the choice. The panel
-rests above the controls, fills the player below 480 pixels and spans the width of an upright player. A row is 29
+rests over the picture, fills a landscape player below 480 pixels with mouse input, and spans the width of an upright
+player. In a landscape player below 480 pixels, a tap opens a full-width panel from the top and leaves 20 pixels of
+picture below. The panel has 12-pixel corners, or 10 below 340 pixels. A row is 29
 pixels high and a page header 32, both 42 on `mobile` and 1.5 times as high on `tv`, whatever `target.minimum` says.
 A tap opens the panel over the controls and captions if the landscape player is at least 620 pixels wide and narrower
 than 800 pixels. The panel leaves a 10-pixel bottom gap and a top gap of at least 10 pixels.

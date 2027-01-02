@@ -281,7 +281,7 @@ void PaintPanel(DrawList& list, const MenuLayout& menu,
     panel.y = panel.Bottom() - *motion.height;
     panel.height = *motion.height;
   }
-  if (!menu.full_player) {
+  if (look.corner > 0) {
     list.DrawSoftShadow(
         SoftShadowCommand{.rect = panel,
                           .radius = look.corner,

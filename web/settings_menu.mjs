@@ -179,6 +179,15 @@ export const SETTINGS_MENU_STYLE = `.menu[data-menu-style="panel"] {
 .root[data-width-small] .menu[data-menu-style="panel"]:not([data-portrait]) {
   background-image: linear-gradient(var(--menu-small-fill), var(--menu-small-fill));
 }
+.root[data-width-small][data-touch-input]:not([data-ad]) .menu[data-menu-style="panel"]:not([data-portrait]) {
+  --menu-corner-radius: var(--lux-width-small-touch-panel-corner);
+  bottom: var(--lux-width-compact-menu-inset);
+  max-height: calc(100% - var(--lux-width-compact-menu-inset) * 2);
+  border-radius: var(--menu-corner-radius);
+}
+.root[data-width-narrow][data-touch-input]:not([data-ad]) .menu[data-menu-style="panel"]:not([data-portrait]) {
+  --menu-corner-radius: var(--lux-width-narrow-touch-panel-corner);
+}
 .root[data-width-compact] .menu[data-menu-style="panel"] .menu-close .icon {
   width: var(--lux-width-small-menu-close-icon-size);
   height: var(--lux-width-small-menu-close-icon-size);

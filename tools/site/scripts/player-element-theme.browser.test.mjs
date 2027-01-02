@@ -1953,14 +1953,19 @@ test("keeps the settings menu of a short wide player inside it", { skip }, async
 
 test("a landscape panel covers chrome below 800 px on touch", { skip }, async () => {
   const cases = [
+    { width: 339, themes: [PANEL_THEMES[0]], expected: "hidden", corner: "10px" },
+    { width: 400, themes: PANEL_THEMES, expected: "hidden", corner: "12px" },
+    { width: 479, themes: [PANEL_THEMES[0]], expected: "hidden", corner: "12px" },
+    { width: 480, themes: [PANEL_THEMES[0]], expected: "hidden" },
+    { width: 400, themes: [PANEL_THEMES[0]], expected: "hidden", touch: false },
     { width: 620, themes: [PANEL_THEMES[0]], expected: "hidden" },
     { width: 700, themes: PANEL_THEMES, expected: "hidden" },
     { width: 799, themes: [PANEL_THEMES[0]], expected: "hidden" },
     { width: 800, themes: [PANEL_THEMES[0]], expected: "visible" },
     { width: 700, themes: [PANEL_THEMES[0]], expected: "visible", touch: false },
   ];
-  for (const { width, themes, expected, touch = true } of cases) {
-    const size = { width, height: Math.round(width * 9 / 16) };
+  for (const { width, themes, expected, touch = true, corner } of cases) {
+    const size = { width, height: Math.max(200, Math.round(width * 9 / 16)) };
     for (const theme of themes) {
       await withPlayer({
         settings: { "ui.theme.id": theme },
@@ -1986,14 +1991,22 @@ test("a landscape panel covers chrome below 800 px on touch", { skip }, async ()
         const player = await tab.locator("lux-player .root").boundingBox();
         assert.ok(frame && player, `${theme} at ${width}px`);
         const bottom = player.y + player.height - frame.y - frame.height;
-        if (expected === "hidden") {
+        if (width < 480) {
+          assert.equal(frame.x, player.x);
+          assert.equal(frame.y, player.y);
+          assert.equal(frame.width, player.width);
+          assert.equal(bottom, touch ? 20 : 0, `${theme} at ${width}px: ${JSON.stringify({ frame, player })}`);
+          if (corner) assert.equal(await menu.evaluate((node) => getComputedStyle(node).borderRadius), corner);
+        } else if (expected === "hidden") {
           assert.equal(bottom, 10);
           assert.ok(frame.y >= player.y + 10);
           assert.equal(await menu.evaluate((node) => getComputedStyle(node).maxHeight), "calc(100% - 20px)");
         } else {
           assert.equal(bottom, 72);
         }
-        if (touch) {
+        if (touch && width < 480) {
+          await tab.locator("lux-player .menu-close").tap();
+        } else if (touch) {
           await tab.touchscreen.tap(20, 20);
         } else {
           await tab.keyboard.press("Escape");
