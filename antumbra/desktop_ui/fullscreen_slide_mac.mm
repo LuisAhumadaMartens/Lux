@@ -120,7 +120,7 @@ class Slide final : public FullscreenSlideMac {
     }
     const Point point{static_cast<float>(location.x), static_cast<float>(location.y)};
     if (event.type == NSEventTypeMouseMoved) {
-      if (monitor_cursor_ && count_ > 0 && event.deltaX == 0 && event.deltaY == 0) return false;
+      if (monitor_cursor_ && event.deltaX == 0 && event.deltaY == 0) return false;
       history_.at(next_) = {.point = point, .time = event.timestamp};
       next_ = (next_ + 1) % history_.size();
       count_ = std::min(count_ + 1, history_.size());
@@ -347,17 +347,23 @@ class Slide final : public FullscreenSlideMac {
   }
 
   [[nodiscard]] bool Elsewhere(Point point, double time) const {
+    const auto detached = [point](Point cursor) {
+      return std::hypot(point.x - cursor.x, point.y - cursor.y) > 4;
+    };
+    if (count_ > 0 && !detached(history_[(next_ + history_.size() - 1) % history_.size()].point)) {
+      return false;
+    }
     for (std::size_t i = 0; i < count_; ++i) {
       const Cursor& cursor = history_.at((next_ + history_.size() - 1 - i) % history_.size());
       if (time - cursor.time > 0.008) {
-        return std::hypot(point.x - cursor.point.x, point.y - cursor.point.y) > 4;
+        return detached(cursor.point);
       }
     }
     if (count_ == 0 && monitor_cursor_) {
       NSView* const view = window_.contentView;
       NSPoint cursor = [view convertPoint:window_.mouseLocationOutsideOfEventStream fromView:nil];
       if (!view.isFlipped) cursor.y = NSHeight(view.bounds) - cursor.y;
-      return std::hypot(point.x - cursor.x, point.y - cursor.y) > 4;
+      return detached({static_cast<float>(cursor.x), static_cast<float>(cursor.y)});
     }
     return false;
   }

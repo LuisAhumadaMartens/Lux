@@ -588,10 +588,10 @@ needs no conversion.
 | Left button on the seek bar | `ScrubBegin`, then `ScrubMove` on motion and `ScrubEnd` on release |
 | Left button on the volume slider | `SetVolume` on press and on motion |
 | Left click on the video | `TogglePlay` by default |
-| Finger on or near the seek bar | `ScrubBegin` at contact, then `ScrubMove` and a final position before `ScrubEnd` |
+| Finger on or near the seek bar | `ScrubBegin` at contact, `ScrubMove` on motion and `ScrubEnd` at the last held position |
 | Tap on the video | `ToggleControls` on release, or `SeekSteps` for an enabled double tap |
-| Mouse wheel | `VolumeSteps`, or a menu move while the pointer is over the settings panel |
-| Sideways scroll that starts on the seek bar | `ScrubBegin`, `ScrubMove` and `ScrubEnd`, from the pointer |
+| Mouse wheel | `VolumeSteps` or `SeekSteps` on an enabled line, or a menu move over settings |
+| Trackpad scroll that starts on the seek bar | `ScrubBegin`, `ScrubMove` and `ScrubEnd`, from the playhead |
 | Left button on a settings row, released over the same row | `MenuPick`, or `MenuBack` for the back row |
 | Left button on the video or the scrim outside an open settings panel | `OpenMenu`, which closes it, and no `TogglePlay` |
 | Key down | The shared keyboard map (`KeyToIntent`) from the SDL keycode; keys with Ctrl, Alt or Cmd are left to the app |
@@ -619,6 +619,12 @@ cancels the scrub. The bar and its time otherwise follow the finger's horizontal
 throughout the drag, including when the finger leaves the bar. The bar stays awake during the drag and returns
 to the theme's resting behaviour on release. The track height follows the theme throughout.
 The grab area also applies to a visible resting bar when the rest of the chrome is hidden.
+
+On macOS the AppKit bridge reads contact coordinates and lift and momentum phases before SDL translates the wheel
+event. A detached finger contact starts from its place on the seek line, and a trackpad scroll starts from the
+playhead. Lift commits the seek and the ensuing momentum leaves the line in place. A detached right click on
+Settings opens the statistics code. When fullscreen slides are enabled, a vertical finger slide on the picture can
+enter or leave the window's fullscreen presentation.
 Finger contact clears mouse hover. When content is playing, release starts the controls'
 normal auto-hide delay, which defaults to three seconds. The
 renderer selects `tablet` density when the finger lifts. Mouse activity restores desktop density.

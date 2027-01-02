@@ -1183,14 +1183,10 @@ TEST(InputTranslatorTest, TouchScrubTracksTheFingerThroughRelease) {
   EXPECT_TRUE(translator.Translate(button, layout, true).empty());
   SDL_Event finger{};
   finger.type = SDL_EVENT_FINGER_UP;
-  finger.tfinger.x = 250.0F / layout.viewport.width;
+  finger.tfinger.x = 290.0F / layout.viewport.width;
   finger.tfinger.y = 280.0F / layout.viewport.height;
   const auto released = translator.Translate(finger, layout, true);
-  ASSERT_EQ(released.size(), 2U);
-  EXPECT_EQ(std::get<umbra::ui::ScrubMove>(
-                std::get<umbra::ui::Intent>(released.front()))
-                .fraction,
-            0.75);
+  ASSERT_EQ(released.size(), 1U);
   EXPECT_TRUE(Contains<umbra::ui::ScrubEnd>(released));
   EXPECT_FALSE(translator.Dragging());
   EXPECT_TRUE(translator.UsingTouch());
@@ -2966,6 +2962,32 @@ TEST_F(ScrollScrubTest, MacTouchWheelTakesTheLineFromATrackpadAndEndsAtLift) {
   EXPECT_TRUE(inputs.empty());
 }
 
+TEST_F(ScrollScrubTest, NativeTrackpadLiftCommitsAndDrainsItsMomentum) {
+  ASSERT_FALSE(translator_.Scrolling());
+  const auto preview = Send(Wheel(-12, 0, 0.7, 100));
+  ASSERT_EQ(preview.size(), 2U);
+  EXPECT_NEAR(Fraction<umbra::ui::ScrubBegin>(preview, 0), 0.25, 1e-4);
+  TouchWheel wheel{.position = seek_.track.Centre(),
+                   .motion = {},
+                   .time_ns = 116'000'000,
+                   .finger = false,
+                   .lift = true,
+                   .momentum = false};
+  std::vector<umbra::ui::Input> inputs;
+  EXPECT_TRUE(translator_.TranslateTouchWheel(wheel, layout_, std::nullopt,
+                                              116'000, 0.5, inputs));
+  EXPECT_TRUE(Only<umbra::ui::ScrubEnd>(Intents(inputs)));
+  EXPECT_FALSE(translator_.Scrolling());
+  inputs.clear();
+  wheel.lift = false;
+  wheel.momentum = true;
+  wheel.motion = {150, 0};
+  wheel.time_ns += 16'000'000;
+  EXPECT_TRUE(translator_.TranslateTouchWheel(wheel, layout_, std::nullopt,
+                                              132'000, 0.5, inputs));
+  EXPECT_TRUE(inputs.empty());
+}
+
 TEST_F(ScrollScrubTest,
        MacTouchWheelReanchorsOnTheContactAndMirrorsRightToLeft) {
   for (auto& control : layout_.controls) {
@@ -3026,18 +3048,17 @@ TEST_F(ScrollScrubTest, TheSettingDoesNotAffectAnSdlTouchDrag) {
     motion.motion.which = SDL_TOUCH_MOUSEID;
     motion.motion.x = end;
     motion.motion.y = start.y;
-    EXPECT_TRUE(Only<umbra::ui::ScrubMove>(Send(motion, true, enabled)));
+    const auto moved = Send(motion, true, enabled);
+    ASSERT_TRUE(Only<umbra::ui::ScrubMove>(moved));
+    EXPECT_NEAR(Fraction<umbra::ui::ScrubMove>(moved, 0), 0.75, 1e-4);
 
     press.button.type = SDL_EVENT_MOUSE_BUTTON_UP;
     EXPECT_TRUE(Send(press, true, enabled).empty());
     SDL_Event release{};
     release.tfinger.type = SDL_EVENT_FINGER_UP;
-    release.tfinger.x = end / layout_.viewport.width;
+    release.tfinger.x = 1;
     release.tfinger.y = start.y / layout_.viewport.height;
-    const auto released = Send(release, true, enabled);
-    ASSERT_EQ(released.size(), 2U);
-    EXPECT_NEAR(Fraction<umbra::ui::ScrubMove>(released, 0), 0.75, 1e-4);
-    EXPECT_TRUE(std::holds_alternative<umbra::ui::ScrubEnd>(released.back()));
+    EXPECT_TRUE(Only<umbra::ui::ScrubEnd>(Send(release, true, enabled)));
   }
 }
 

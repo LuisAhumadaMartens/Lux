@@ -274,7 +274,7 @@ class InputTranslator {
   std::optional<SDL_MouseID> press_device_;
   std::optional<Scroll> scroll_;
   std::optional<WheelContact> touch_wheel_;
-  std::optional<Uint64> touch_wheel_time_ns_;
+  std::optional<Uint64> wheel_lift_ns_;
   std::optional<VolumeScroll> volume_scroll_;
   std::optional<Swipe> swipe_;
   std::optional<Hold> hold_;

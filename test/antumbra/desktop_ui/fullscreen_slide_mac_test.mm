@@ -156,7 +156,7 @@ TEST_F(FullscreenSlideMacTest, ADetachedMouseTapUsesTheNativeContact) {
   EXPECT_EQ(buttons_[1].second, TouchButton::kUp);
   EXPECT_EQ(buttons_[2].second, TouchButton::kContextMenu);
   MoveCursor(1.08, contact);
-  EXPECT_FALSE(Send(NSEventTypeLeftMouseDown, 1.10, contact));
+  EXPECT_FALSE(Send(NSEventTypeLeftMouseDown, 1.082, contact));
 }
 
 TEST_F(FullscreenSlideMacTest, PhysicalSlideDirectionDoesNotDependOnScrollPreference) {

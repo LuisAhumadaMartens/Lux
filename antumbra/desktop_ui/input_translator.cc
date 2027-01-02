@@ -782,9 +782,6 @@ void InputTranslator::OnButtonUp(const SDL_MouseButtonEvent& button,
   if (layout.OnUpNext(point)) {
     hit = layout.HitUpNext(point);
   }
-  if (drag_ != Drag::kNone && button.which == SDL_TOUCH_MOUSEID) {
-    MoveDrag(point, layout, out);
-  }
   volume_pull_.reset();
   if (drag_ == Drag::kSeek) {
     out.emplace_back(umbra::ui::Intent{umbra::ui::ScrubEnd{}});
@@ -841,7 +838,7 @@ void InputTranslator::CancelPress(std::vector<Input>& out) {
   }
   scroll_.reset();
   touch_wheel_.reset();
-  touch_wheel_time_ns_.reset();
+  wheel_lift_ns_.reset();
   drag_ = Drag::kNone;
   interaction_.pressed = std::nullopt;
   press_started_on_video_ = false;
@@ -903,10 +900,20 @@ bool InputTranslator::TranslateTouchWheel(const TouchWheel& wheel,
     EndScroll(out);
   }
   if (wheel.lift || wheel.momentum) {
-    const bool recent = touch_wheel_time_ns_ &&
-                        wheel.time_ns - *touch_wheel_time_ns_ < 400'000'000;
-    if (!touch_wheel_ && !recent) return false;
-    touch_wheel_time_ns_ = wheel.time_ns;
+    const auto recent = [&wheel](Uint64 time_ns) {
+      return wheel.time_ns >= time_ns && wheel.time_ns - time_ns < 400'000'000;
+    };
+    const bool seek_scroll = scroll_ && recent(scroll_->time_ns);
+    const bool volume_scroll =
+        volume_scroll_ && recent(volume_scroll_->time_ns);
+    const bool draining = wheel_lift_ns_ && recent(*wheel_lift_ns_);
+    if (!touch_wheel_ && !seek_scroll && !volume_scroll && !draining)
+      return false;
+    wheel_lift_ns_ = wheel.time_ns;
+    if (volume_scroll) {
+      volume_scroll_.reset();
+      CloseVolumeAfter(900'000);
+    }
     EndScroll(out);
     return true;
   }
@@ -946,7 +953,6 @@ bool InputTranslator::TranslateTouchWheel(const TouchWheel& wheel,
   }
   WheelContact& contact = *touch_wheel_;
   contact.time_ns = wheel.time_ns;
-  touch_wheel_time_ns_ = wheel.time_ns;
   if (id == ControlId::kSeekBar) {
     if (std::abs(wheel.position.x - contact.contact.x) > 1) {
       contact.contact = wheel.position;
@@ -982,7 +988,13 @@ void InputTranslator::EndScroll(std::vector<Input>& out,
   if (Scrolling()) {
     out.emplace_back(umbra::ui::Intent{umbra::ui::ScrubEnd{}});
   }
+  if (scroll_ && (!wheel_lift_ns_ || scroll_->time_ns > *wheel_lift_ns_)) {
+    wheel_lift_ns_ = scroll_->time_ns;
+  }
   if (touch_wheel_) {
+    if (!wheel_lift_ns_ || touch_wheel_->time_ns > *wheel_lift_ns_) {
+      wheel_lift_ns_ = touch_wheel_->time_ns;
+    }
     if (touch_wheel_->control == ControlId::kSeekBar) {
       touch_seek_ended_ = true;
     } else {
