@@ -27,6 +27,15 @@ The desktop end-to-end playback test for the DASH-IF AAC-LC stereo SegmentBase v
 comparable duration (656 seconds) and SegmentBase/SIDX addressing. The Apple sample still uses the published vector until
 generated media can be bundled for simulator playback.
 
+| Published stream | Coverage | Offline test |
+| --- | --- | --- |
+| `dashif-testvector-multi-period` | 594 seconds of H.264 and AAC in numbered fragmented MP4 segments, with continuous audio and video across the period boundary at 250 seconds | `conformance.dash_playback.lux-dash-multi-period` |
+
+The generated multi-period stream uses AAC-LC. The published stream declares HE-AAC v2 and remains in
+the scheduled desktop suite and the Apple sample. To regenerate the offline fixture, run
+`python3 tools/conformance/assets.py --offline fetch --ids lux-dash-multi-period` from the repository root
+with FFmpeg and an FFprobe build that supports DASH.
+
 ## Entry kinds
 
 | Kind | Source | Integrity | Where it runs |
@@ -207,6 +216,7 @@ committed. CI installs the Ubuntu `ffmpeg` package for this.
 | Script | Entry | Content |
 |--------|-------|---------|
 | [`dash_audio_segment_base.sh`](generators/dash_audio_segment_base.sh) | `lux-dash-audio-segment-base` | 656 seconds of 48 kHz stereo AAC in a single fragmented MP4 file with a global SIDX and SegmentBase index. |
+| [`dash_multi_period.sh`](generators/dash_multi_period.sh) | `lux-dash-multi-period` | Two independently encoded H.264 Main and stereo AAC-LC periods with numbered two-second segments. At 64 kHz, the segments and both periods contain whole AAC frames. |
 | [`frame_numbered.sh`](generators/frame_numbered.sh) | `frame-numbered-h264-mp4` | 300 frames of 640x360 at 30 fps; FFmpeg's `testsrc` counter shows each frame's index. H.264 High 3.0 with a key frame every second and no B-frames. |
 | [`tone.sh`](generators/tone.sh) | `tone-1khz-2khz-aac-m4a` | 10 s of 48 kHz stereo at -20 dBFS, 1 kHz on the left and 2 kHz on the right, in AAC-LC. |
 | [`av_sync.sh`](generators/av_sync.sh) | `av-sync-flash-beep-h264-aac-mp4` | The frame counter with a full white frame on every 30th frame, and a one-frame (1600-sample) 1 kHz beep that starts at the same instant, for 10 s. |
@@ -296,7 +306,7 @@ verified, the existing ones included, and the read-back of the DASH ladder skips
 [`dash_playback.py`](dash_playback.py) plays a DASH presentation with `lux-cli --headless --evidence` and checks the
 evidence log: the player reports `ended` at the end of the presentation, and audio and, unless `--audio-only` is
 given, video reach their sinks from the start to the end of the presentation, within 500 ms, with no lost records.
-One test per addressing scheme runs offline:
+The offline suite covers each addressing scheme and the two-period transition.
 
 | Test | Presentation | Scheme |
 | --- | --- | --- |
@@ -305,6 +315,7 @@ One test per addressing scheme runs offline:
 | `conformance.dash_playback.dash-generated-segment-list` | The muxer output rewritten to the full profile | `SegmentList` |
 | `conformance.dash_playback.dash-generated-segment-base` | One fragmented MP4 file per track with a global `sidx` | `SegmentBase` with `indexRange` and `indexRangeExact` |
 | `conformance.dash_playback.lux-dash-audio-segment-base` | Lux-generated 656-second stereo AAC-only presentation | Audio-only `SegmentBase` with `indexRange` and `indexRangeExact` |
+| `conformance.dash_playback.lux-dash-multi-period` | Lux-generated 594-second H.264 and AAC presentation | Two periods with independent numbered `SegmentTemplate` URLs |
 
 The generated presentations are served from a loopback server that answers range requests. The remaining published DASH-IF playback vectors `dashif-testvector-segmenttemplate-number`,
 `dashif-testvector-segmenttimeline` and `dashif-testvector-multi-period` play from the start to the natural end
