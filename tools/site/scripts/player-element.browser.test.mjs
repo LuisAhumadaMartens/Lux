@@ -3632,12 +3632,14 @@ test("line drags stay inside a player in a scrolling carousel", {
         assert.deepEqual(await page.evaluate(() => globalThis.pageMoves), [], selector);
         assert.deepEqual(await scroll(), [0, 0], selector);
       }
+      await page.evaluate(() => { globalThis.pageMoves = []; });
       await touch("touchStart", { x: 340, y: 240 });
       for (const y of [215, 180, 145, 110]) {
         await touch("touchMove", { x: 340, y });
       }
       await touch("touchEnd");
       await page.waitForFunction(() => window.scrollY > 0);
+      assert.ok((await page.evaluate(() => globalThis.pageMoves)).includes("touchmove"));
     } finally {
       await session.detach();
     }

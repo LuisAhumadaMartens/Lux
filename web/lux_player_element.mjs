@@ -1501,7 +1501,7 @@ button[data-control="live"][data-live-edge="true"] .label::before {
   background: var(--lux-player-seekbar-played);
   box-shadow: var(--seek-knob-shadow);
   --seek-knob-offset: -50%;
-  translate: var(--seek-knob-offset) var(--seek-knob-vertical-offset, -50%);
+  translate: var(--seek-knob-offset) calc(var(--seek-knob-vertical-offset, -50%) + var(--seek-visual-shift, 0%));
   transform: scale(0);
   transition: transform 150ms;
   pointer-events: none;
@@ -1820,7 +1820,10 @@ input.volume {
   --seek-shift: calc(var(--seek-spare) - var(--control-seek-reach));
 }
 .root[data-control-spacing][data-progress-states]:not([data-ad]) .controls :is(.ad-dots, .seek-knob) {
-  translate: 0 var(--seek-shift);
+  --seek-visual-shift: var(--seek-shift);
+}
+.root[data-control-spacing][data-progress-states]:not([data-ad]) .controls .ad-dots {
+  translate: 0 var(--seek-visual-shift, 0%);
 }
 .root[data-control-spacing][data-progress-states]:not([data-ad]) .controls .track {
   margin-top: calc(var(--seek-shift) * 2);
@@ -1838,7 +1841,7 @@ input.volume {
   bottom: 0;
 }
 .root[data-control-spacing][data-progress-states]:not([data-ad]) .region[data-region="bottom"] .row:not([data-wrapped]) > .progress:only-child :is(.ad-dots, .seek-knob) {
-  translate: 0 calc((var(--seek-rest-height) - var(--seek-height)) * var(--seek-tv-scale, 1) / 2 + var(--seek-shift));
+  --seek-visual-shift: calc((var(--seek-rest-height) - var(--seek-height)) * var(--seek-tv-scale, 1) / 2 + var(--seek-shift));
 }
 .root[data-control-spacing][data-progress-states]:not([data-ad]) .region[data-region="bottom"] .row:not([data-wrapped]) > .progress:only-child .track {
   margin-top: calc((var(--seek-rest-height) - var(--seek-height)) * var(--seek-tv-scale, 1) + var(--seek-shift) * 2);
@@ -2504,6 +2507,7 @@ export class LuxPlayerElement extends HTMLElement {
   #pointer = null;
   #wheel = null;
   #volumeWheel = null;
+  #volumeWheelLiftAt = Number.NEGATIVE_INFINITY;
   #volumeWheelFrame = null;
   #wheelOrigin = new WheelOrigin();
   #hiddenSeekInsets = null;
@@ -4372,12 +4376,27 @@ export class LuxPlayerElement extends HTMLElement {
         event.stopPropagation();
         return;
       }
-      this.#onSlideWheel(event);
+      if (this.#slideWheel !== null) {
+        this.#onSlideWheel(event);
+        if (event.defaultPrevented) {
+          this.#wheelOrigin.use("slide");
+          return;
+        }
+        if (this.#slideWheel?.rejected) return;
+      }
+      this.#onVolumeWheel(event);
       if (event.defaultPrevented) {
-        this.#wheelOrigin.use("slide");
+        event.stopPropagation();
         return;
       }
-      if (this.#slideWheel?.rejected) return;
+      if (this.#slideWheel === null) {
+        this.#onSlideWheel(event);
+        if (event.defaultPrevented) {
+          this.#wheelOrigin.use("slide");
+          return;
+        }
+        if (this.#slideWheel?.rejected) return;
+      }
       this.#onSeekWheel(event);
       if (event.defaultPrevented) {
         event.stopPropagation();
@@ -4386,13 +4405,28 @@ export class LuxPlayerElement extends HTMLElement {
         }
       }
     }, { passive: false });
-    const stopTouchEvents = (event) => {
-      const touch = event.type.startsWith("touch") || event.pointerType === "touch";
-      if (!touch && !(event.type === "pointermove" && this.#hasTouchDrag())) return;
-      if (event.type === "touchmove" && this.#hasTouchDrag() && event.cancelable) {
+    root.addEventListener("contextmenu", (event) => {
+      if (root.hasAttribute("data-touch-input") || this.#cursorIsElsewhere(event)) {
         event.preventDefault();
       }
-      event.stopPropagation();
+    });
+    let ownsTouchSequence = false;
+    const stopTouchEvents = (event) => {
+      const touch = event.type.startsWith("touch") || event.pointerType === "touch";
+      const held = this.#hasTouchDrag() || this.#slide !== null;
+      if (!touch) {
+        if (held && event.type === "pointermove") event.stopPropagation();
+        return;
+      }
+      if (event.type === "pointerdown" && event.isPrimary) ownsTouchSequence = held;
+      else ownsTouchSequence ||= held;
+      if (ownsTouchSequence || (event.type === "touchmove" && event.defaultPrevented)) {
+        if (event.type === "touchmove" && held && event.cancelable) event.preventDefault();
+        event.stopPropagation();
+      }
+      if ((event.type === "touchend" || event.type === "touchcancel") && (event.touches?.length ?? 0) === 0) {
+        ownsTouchSequence = false;
+      }
     };
     for (const type of ["pointerdown", "pointermove", "pointerup", "pointercancel",
       "touchstart", "touchmove", "touchend", "touchcancel"]) {
@@ -5525,7 +5559,6 @@ export class LuxPlayerElement extends HTMLElement {
         }
       }
     });
-    node.addEventListener("wheel", (event) => this.#onVolumeWheel(event), { passive: false });
   }
 
   #pointAtVolume(event) {
@@ -5552,8 +5585,9 @@ export class LuxPlayerElement extends HTMLElement {
     const line = this.#volumeLineMotion.update({
       target: value, value, tolerance: 0.001,
       pointer: pointing ? (drag !== null ? (drag.type === "touch" ? null : value) : this.#volumePoint) : null,
-      held: drag?.moved === true,
-      still: this.#reducesMotion() || this.#root.hasAttribute("data-ad") || drag?.moved === true,
+      held: drag?.moved === true || this.#volumeWheel !== null,
+      still: this.#reducesMotion() || this.#root.hasAttribute("data-ad")
+        || drag?.moved === true || this.#volumeWheel !== null,
     }, globalThis.performance.now() * 1000);
     frame.style.setProperty("--volume-fraction", String(line.dot));
     frame.style.setProperty("--volume-solid", String(line.solid));
@@ -5627,89 +5661,96 @@ export class LuxPlayerElement extends HTMLElement {
   }
 
   #onVolumeWheel(event) {
-    const input = this.#controlNodes.get("volume")?.input;
-    if (event.ctrlKey || !event.cancelable || this.#wheel?.state === "drag"
-      || (this.#slideWheel !== null && !this.#slideWheel.rejected
-        && event.timeStamp - this.#slideWheel.time <= (this.#slideWheel.done ? 180 : 460))
-      || input === undefined || input.disabled) {
-      return;
-    }
-    const finger = this.#cursorIsElsewhere(event);
-    const scrollMode = this.#setting("ui.scroll_on_line");
-    if (!finger && scrollMode !== "both" && scrollMode !== "volume") {
-      this.#volumeWheel = null;
-      return;
-    }
-    if (!finger && !this.#wheelOrigin.allows("volume")) {
-      return;
-    }
-    if (!input.hasAttribute("data-volume-popup")
-      && input.parentElement.getAttribute("data-volume-mode") === "off") {
-      return;
-    }
-    if (finger) {
-      this.#usePointer("touch");
-      if (this.#volumeWheel?.finger === false) {
-        this.#volumeWheel = null;
+    const { node: frame, input } = this.#controlNodes.get("volume") ?? {};
+    if (event.ctrlKey || !event.cancelable || this.#wheel?.state === "drag" || input === undefined || input.disabled
+      || this.#layout === "tv" || this.#sections.menu?.open) return;
+
+    let wheel = this.#volumeWheel;
+    if (event.momentum === true) {
+      if (wheel !== null || event.timeStamp - this.#volumeWheelLiftAt < WHEEL_MOMENTUM_MS) {
+        event.preventDefault();
+        this.#wheelOrigin.use("volume");
+        this.#volumeWheelLiftAt = event.timeStamp;
+        if (wheel !== null) this.#finishVolumeWheel(wheel, input);
       }
+      return;
     }
+
+    if (wheel !== null && event.timeStamp - wheel.time >= (wheel.finger ? FINGER_WHEEL_IDLE_MS : TRACKPAD_WHEEL_IDLE_MS)) {
+      this.#finishVolumeWheel(wheel, input);
+      wheel = null;
+    }
+    const target = event.composedPath()[0];
+    const onVolume = this.#isVolumeControl(target);
+    const landed = this.#wheelIsFinger(event);
+    if (wheel?.finger === false && ((!landed && !this.#wheelOrigin.allows("volume")) || (landed && onVolume))) {
+      this.#finishVolumeWheel(wheel, input);
+      wheel = null;
+    }
+    const finger = wheel?.finger ?? landed;
+    const scrollMode = this.#setting("ui.scroll_on_line");
+    if (!finger && ((scrollMode !== "both" && scrollMode !== "volume") || !this.#wheelOrigin.allows("volume"))) return;
+    if (wheel === null && !onVolume) return;
+    const popup = input.hasAttribute("data-volume-popup");
+    const open = input.hasAttribute("data-volume-open");
+    if ((!popup && frame.getAttribute("data-volume-mode") === "off")
+      || (finger && popup && !open && this.#root.clientWidth < SMALL_PLAYER_PX)) return;
+
+    if (finger) this.#usePointer("touch");
     event.preventDefault();
     this.#wheelOrigin.use("volume");
-    if (event.momentum === true) {
-      this.#volumeWheel = null;
-      return;
-    }
-    const deltas = this.#playerWheel(event);
-    if (!finger && isWheelNotch(event)) {
-      this.#volumeWheel = null;
-      this.#volumeHovered = true;
-      this.#syncVolumePopup();
-      const natural = event.webkitDirectionInvertedFromDevice ?? /^Mac/.test(navigator.platform);
-      const delta = Math.abs(deltas.deltaX) > Math.abs(deltas.deltaY) ? -deltas.deltaX : deltas.deltaY;
-      this.#send("VOLUME_STEPS", { argument: Math.sign(delta) * (natural ? 1 : -1) });
-      return;
-    }
+    this.#cancelVolumeClose();
     this.#volumeHovered = true;
     this.#syncVolumePopup();
+    if (finger) this.#send("POINTER_ACTIVITY");
     const natural = finger || (event.webkitDirectionInvertedFromDevice ?? /^Mac/.test(navigator.platform));
-    const unit = event.deltaMode === 1 ? WHEEL_LINE_PX : event.deltaMode === 2 ? 96 : 1;
+    if (!finger && isWheelNotch(event)) {
+      if (wheel !== null) this.#finishVolumeWheel(wheel, input);
+      this.#send("VOLUME_STEPS", { argument: Math.sign(event.deltaY) * (natural ? 1 : -1) });
+      this.#closeVolumeAfter(900);
+      return;
+    }
+
+    const deltas = this.#playerWheel(event);
+    const unit = event.deltaMode === 1 ? WHEEL_LINE_PX : 1;
     const deltaX = deltas.deltaX * unit;
     const deltaY = deltas.deltaY * unit;
     const vertical = input.getAttribute("aria-orientation") === "vertical";
-    const side = Math.abs(deltaX) > Math.abs(deltaY);
+    const sideways = Math.abs(deltaX) > Math.abs(deltaY);
+    const rtl = this.#parts.controls.dir === "rtl";
+    const mute = this.#controlNodes.get("mute")?.node;
+    const line = this.#themeLayout.active && popup && mute !== undefined ? this.#volumeLine(mute, frame) : null;
     const style = getComputedStyle(input);
-    const range = vertical ? 96 : (input.clientWidth
-      - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight));
-    const sliderRange = Math.max(1, range);
-    const wheelDelta = finger ? (vertical ? -deltaY : deltaX) : side ? deltaX : deltaY;
-    const axis = finger ? vertical : !side;
-    const motion = (finger
-      ? -(vertical ? -deltaY : deltaX) / sliderRange
-      : side ? -deltaX / sliderRange : deltaY / 96) * (natural ? 1 : -1);
-    if (this.#volumeWheel === null || this.#volumeWheel.finger !== finger
-      || event.timeStamp - this.#volumeWheel.time >= FINGER_WHEEL_IDLE_MS) {
-      this.#volumeWheel = {
-        time: event.timeStamp, x: Number(input.value), decay: [], lastDelta: 0, gliding: false, history: [], finger, axis,
+    const renderedRange = input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    const range = vertical ? 96 : Math.max(1, line ? Math.abs(line.end - line.start) : renderedRange);
+    const axis = finger ? vertical : !sideways;
+    const delta = axis ? deltaY : deltaX;
+    const motion = (finger ? (vertical ? deltaY : -deltaX * (rtl ? -1 : 1)) / range
+      : sideways ? -deltaX / range : deltaY / 96) * (natural ? 1 : -1);
+    if (wheel === null) {
+      let value = Number(input.value);
+      if (finger && open && line !== null && frame.contains(target)) {
+        const { clientX, clientY } = this.#playerPoint(event);
+        value = clamp(levelOn(line, vertical ? clientY : clientX), 0, 1);
+      }
+      wheel = this.#volumeWheel = {
+        time: event.timeStamp, x: value, decay: [], lastDelta: 0, gliding: false, history: [], finger, axis,
       };
+      frame.setAttribute("data-volume-drag", "");
     }
-    const wheel = this.#volumeWheel;
-    if (wheel.axis !== axis && wheelDelta !== 0) {
+    if (wheel.axis !== axis && delta !== 0) {
       wheel.axis = axis;
       resetWheelGlide(wheel);
     }
     if (typeof event.momentum === "boolean") {
       wheel.time = event.timeStamp;
       wheel.x = clamp(wheel.x + motion, 0, 1);
-    } else if (!trackWheelGlide(wheel, wheelDelta, event.timeStamp)) {
+    } else if (!trackWheelGlide(wheel, delta, event.timeStamp)) {
       wheel.x = clamp(wheel.x + motion, 0, 1);
     }
     this.#setWheelVolume(input, wheel.x);
     wheel.deadline = globalThis.performance.now() + (finger ? FINGER_WHEEL_IDLE_MS : TRACKPAD_WHEEL_IDLE_MS);
     this.#watchVolumeWheel(wheel, input);
-    if (finger) {
-      this.#send("POINTER_ACTIVITY");
-      this.#closeVolumeAfter(VOLUME_TOUCH_DRAG_LEAVE_MS);
-    }
   }
 
   #setWheelVolume(input, value) {
@@ -5738,10 +5779,13 @@ export class LuxPlayerElement extends HTMLElement {
 
   #finishVolumeWheel(wheel, input) {
     this.#volumeWheel = null;
-    const lift = wheelLift(wheel);
+    this.#volumeWheelLiftAt = wheel.time;
+    const lift = wheel.finger ? wheelLift(wheel) : null;
     if (lift !== null && Math.abs(Number(input.value) - wheel.x) < VOLUME_SAME) {
       this.#setWheelVolume(input, lift);
     }
+    input.parentElement.removeAttribute("data-volume-drag");
+    this.#closeVolumeAfter(wheel.finger ? VOLUME_TOUCH_DRAG_LEAVE_MS : 900);
   }
 
   #resetVolumePopup() {
@@ -5752,6 +5796,8 @@ export class LuxPlayerElement extends HTMLElement {
     this.#volumeHovered = false;
     this.#volumeDragPointer = null;
     this.#volumeWheel = null;
+    this.#volumeWheelLiftAt = Number.NEGATIVE_INFINITY;
+    this.#controlNodes.get("volume")?.node.removeAttribute("data-volume-drag");
     this.#volumeDrag = null;
     this.#volumePress = null;
     this.#syncVolumePopup(null);
@@ -6841,7 +6887,7 @@ export class LuxPlayerElement extends HTMLElement {
       }, { ...capture, passive: false });
     }
     view?.addEventListener("wheel", (event) => {
-      if (this.#hasTouchDrag()) consume(event);
+      if (!event.ctrlKey && this.#hasTouchDrag()) consume(event);
     }, { ...capture, passive: false });
     view?.addEventListener("keydown", () => {
       this.#volumeDropped = null;
