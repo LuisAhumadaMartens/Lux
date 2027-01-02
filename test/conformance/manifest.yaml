@@ -301,6 +301,34 @@ entries:
           codec: mp4a.40.2
           sample_rate: 48000
           channels: 1
+  - id: lux-dash-multi-period
+    title: Lux-generated two-period H.264 and AAC DASH
+    kind: generated
+    generator: test/conformance/generators/dash_multi_period.sh
+    file: multi-period.mpd
+    provenance: Lux-authored test patterns and sine tones, encoded independently in two periods with numbered fragmented MP4 segments.
+    licence:
+      spdx: Apache-2.0
+      url: https://www.apache.org/licenses/LICENSE-2.0
+      evidence: https://github.com/LuisAhumadaMartens/Lux/blob/main/LICENSE
+    redistributable: true
+    protocol: dash
+    container: dash
+    codecs: [avc1.4d401f, mp4a.40.2]
+    tags: [dash, fmp4, h264, aac, multi-period, segment-template, generated]
+    platforms: [linux, macos]
+    expected:
+      outcome: plays
+      tracks:
+        - type: video
+          codec: avc1.4d401f
+          width: 160
+          height: 90
+          frame_rate: 10
+        - type: audio
+          codec: mp4a.40.2
+          sample_rate: 64000
+          channels: 2
   - id: lux-dash-audio-segment-base
     title: Lux-generated AAC stereo DASH SegmentBase
     kind: generated
