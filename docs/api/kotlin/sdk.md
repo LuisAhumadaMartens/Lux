@@ -2058,7 +2058,7 @@ A resolved theme colour with its colour space and opacity.
 
 ## `core.LuxUiThemeColor.space`
 
-The colour space of the red, green and blue components.
+The colour space of the red, green, and blue components.
 
 ## `core.LuxUiThemeColor.red`
 

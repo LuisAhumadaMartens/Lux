@@ -102,7 +102,7 @@ exceed Compose's packed layout constraints at the current density use the corres
 includes the widest menu width derived from the control target and both sides of padding. Font sizes account for the
 system font scale.
 
-The scheme, contrast and dynamic range follow the application's `LuxUi.reportContexts`, and the palette follows
+The scheme, contrast, and dynamic range follow the app's `LuxUi.reportContexts`, and the palette follows
 `LuxUi.reportGamut`. Compose reports the system's motion preference.
 
 Passing `tokens` replaces the theme: the renderer then draws exactly those tokens and ignores the ones of the theme.
@@ -172,4 +172,4 @@ changes once a second. `compose/compose-stability.conf` tells the Compose compil
 ## Not covered yet
 
 The statistics overlay, cue markers and the obstruction registry for ad providers. The chrome still needs to draw the
-theme's icons, decorations, layouts, font families, surfaces and animations.
+theme's icons, decorations, layouts, font families, surfaces, and animations.

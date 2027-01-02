@@ -173,8 +173,9 @@ A `SharedFlow` does not replay, so set `listener` or collect `effects` before th
 [ADR-0077](../adr/0077-report-provider-ad-events-to-the-ui-over-the-c-abi.md). `podPosition` starts at zero, and a
 time that is negative or `NaN` is unknown. The skip, pause and resume requests come back as effects.
 
-Of the theme sections, only the tokens are decoded. Token types other than colours, dimensions, durations, numbers and
-font weights are left out, and so are the palette, icon, animation, surface and font sections.
+The SDK decodes colours, dimensions, durations, numbers, and font weights from the theme tokens section. Other theme
+sections and token types stay in the native layer. The native projection omits dimensions whose unit conversion
+overflows.
 
 [`LuxUiGoldenTest`](../../antumbra/android/core/src/test/kotlin/cat/lux/core/LuxUiGoldenTest.kt) decodes every
 [shared state-machine vector](../../test/umbra/ui/golden) and writes it back, so a member that the decoder drops or
