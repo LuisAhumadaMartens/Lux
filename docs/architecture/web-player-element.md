@@ -805,9 +805,14 @@ A slide that opens or closes pseudo-fullscreen animates the player between its i
 over 280 milliseconds. With reduced motion the picture stays still during the drag and presentation changes
 immediately. System-owned native video fullscreen uses the platform's own gestures.
 
-Some browsers refuse fullscreen after a slide because it does not count as a tap. iPad Safari is one of them.
-The player then fills the page and reports no error; the browser's own bars stay. The fullscreen button still opens
-real fullscreen. If the browser closes that fullscreen before the finger lifts, the slide ends without another request.
+On a Mac touch display, the same slide can arrive as a wheel sequence. With the slide option enabled, these
+sequences release on the first momentum event or after 420 milliseconds without events. Momentum does not
+increase the slide distance.
+
+Without transient user activation, the tested Chromium and WebKit browsers both refuse element fullscreen
+after a wheel-only slide. Lux then fills the page with the same slide transition. Slide down or press Escape
+to return. The fullscreen button can use native fullscreen when the browser grants activation. If the browser
+closes native fullscreen before the finger lifts, the slide ends without another request.
 See [ADR-0107](../adr/0107-slide-the-picture-to-change-fullscreen.md).
 
 On a touch-screen Mac, a finger slide can arrive as scroll events. It uses the same thresholds and ends at the

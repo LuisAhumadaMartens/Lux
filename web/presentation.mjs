@@ -351,10 +351,11 @@ export class PresentationController {
     const { width, height } = this.#pictureGeometry();
     const preferPage = phone && width > height && height > 0
       && orientationLockFor(this.#setting("ui.fullscreen.lock_orientation"), width, height) === "landscape";
-    return resolveFullscreenMode({
+    const pseudo = typeof this.#dialog.showModal === "function";
+    const resolved = resolveFullscreenMode({
       preference: this.#setting("ui.fullscreen.mode"),
       element: allowElement && element,
-      pseudo: typeof this.#dialog.showModal === "function",
+      pseudo,
       phone,
       preferPage,
       nativeVideo: typeof video.webkitEnterFullscreen === "function",
@@ -362,6 +363,7 @@ export class PresentationController {
         && inlineVideoGeometry(video).rotation === 0,
       adActive: this.#adActive(),
     });
+    return resolved ?? (pseudo && this.#setting("ui.fullscreen.swipe_gesture") === true ? FullscreenMode.PSEUDO : null);
   }
 
   #elementFullscreen() {

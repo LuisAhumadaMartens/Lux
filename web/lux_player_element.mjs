@@ -4353,7 +4353,6 @@ export class LuxPlayerElement extends HTMLElement {
     surface.addEventListener("pointerdown", (event) => this.#onSurfacePointerDown(event));
     surface.addEventListener("pointermove", (event) => this.#onSlideMove(event));
     surface.addEventListener("pointerup", (event) => this.#onSurfacePointerUp(event));
-    surface.addEventListener("wheel", (event) => this.#onSlideWheel(event), { passive: false });
     for (const type of ["pointercancel", "lostpointercapture"]) {
       surface.addEventListener(type, (event) => {
         if (this.#slideContact?.id === event.pointerId && (type === "pointercancel" || event.target === surface)) {
@@ -4373,6 +4372,12 @@ export class LuxPlayerElement extends HTMLElement {
         event.stopPropagation();
         return;
       }
+      this.#onSlideWheel(event);
+      if (event.defaultPrevented) {
+        this.#wheelOrigin.use("slide");
+        return;
+      }
+      if (this.#slideWheel?.rejected) return;
       this.#onSeekWheel(event);
       if (event.defaultPrevented) {
         event.stopPropagation();
@@ -5623,7 +5628,10 @@ export class LuxPlayerElement extends HTMLElement {
 
   #onVolumeWheel(event) {
     const input = this.#controlNodes.get("volume")?.input;
-    if (event.ctrlKey || !event.cancelable || this.#wheel?.state === "drag" || input === undefined || input.disabled) {
+    if (event.ctrlKey || !event.cancelable || this.#wheel?.state === "drag"
+      || (this.#slideWheel !== null && !this.#slideWheel.rejected
+        && event.timeStamp - this.#slideWheel.time <= (this.#slideWheel.done ? 180 : 460))
+      || input === undefined || input.disabled) {
       return;
     }
     const finger = this.#cursorIsElsewhere(event);
@@ -7864,6 +7872,7 @@ export class LuxPlayerElement extends HTMLElement {
     return this.#slideScrollEnabled && this.#pointer === null && this.#adBreak === null
       && playbackVisible && !modes.ad.active && this.#parts.error.hidden
       && !this.#sections.menu?.open && this.#menuGone()
+      && this.#parts.stats.hidden && !this.#statisticsEntry.open
       && this.#presentationController.presentation !== "picture_in_picture";
   }
 
@@ -8038,12 +8047,15 @@ export class LuxPlayerElement extends HTMLElement {
       const bounds = this.#playerRect(this.#root);
       const fullscreen = this.#presentationController.presentation === "fullscreen";
       const point = this.#playerPoint(event);
-      const onSeek = this.#inWheelGrabArea(event.composedPath()[0], point, this.#fingerSeekRect());
-      if (!this.#canSlide() || this.#slideContact !== null || this.#wheel?.state === "drag" || onSeek
-        || !(this.#root.hasAttribute("data-touch-input") || this.#cursorIsElsewhere(event))
+      const target = event.composedPath()[0];
+      const onSeek = this.#inWheelGrabArea(target, point, this.#fingerSeekRect());
+      if (!this.#canSlide() || this.#slideContact !== null || this.#wheel?.state === "drag"
+        || this.#volumeWheel !== null || !this.#parts.surface.contains(target) || onSeek
+        || !this.#wheelIsFinger(event)
         || (fullscreen && (point.clientY < bounds.top + 24 || point.clientY > bounds.bottom - 24))) return;
       const start = { pointerType: "touch", pointerId: -1, clientX: 0, clientY: 0 };
       if (!this.#swipe.begin(start, fullscreen, { top: -Infinity, bottom: Infinity })) return;
+      this.#usePointer("touch");
       wheel = this.#slideWheel = {
         time: event.timeStamp, fullscreen, x: 0, horizontal: 0, lastDelta: 0, decay: [], gliding: false,
         rejected: false, done: false,
@@ -8889,7 +8901,7 @@ export class LuxPlayerElement extends HTMLElement {
     }
     if (this.#hiddenFocus !== null && !this.#sections.modes?.pip.suspended
       && this.#root.getRootNode().activeElement === this.#root
-      && event.key !== "Tab" && event.key !== "Shift") {
+      && event.key !== "Tab" && event.key !== "Shift" && event.key !== "Escape") {
       this.#restoreHiddenFocus = true;
       this.#swallowSpaceKeyUp = event.key === " ";
       if (this.#layout === "tv" || event.key === "Enter" || !this.#shortcutsEnabled()) {
@@ -8979,6 +8991,12 @@ export class LuxPlayerElement extends HTMLElement {
         event.preventDefault();
         return;
       }
+    }
+    if (key === "Escape" && this.#presentationController.fullscreen
+      && this.#presentationController.fullscreenMode === "pseudo") {
+      event.preventDefault();
+      this.#requestPresentation(0);
+      return;
     }
     if (key === "Tab" && this.#chromeVisible()) {
       return;

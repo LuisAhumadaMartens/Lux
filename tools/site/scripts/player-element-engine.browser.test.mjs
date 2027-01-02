@@ -668,6 +668,79 @@ test(`${browserName} paints the controls and captions in element fullscreen`, { 
   }
 });
 
+test(`${browserName} completes a Mac picture slide without fullscreen activation`, { skip: skipDesktop }, async (test) => {
+  const { page, failures, close } = await openEngine({
+    "ui.fullscreen.swipe_gesture": true,
+    "ui.fullscreen.mode": "auto",
+  }, "/mse/hls-fmp4.m3u8");
+  try {
+    await ready(page);
+    await fixture(page, ({ element }) => {
+      const shadow = element.shadowRoot;
+      const root = shadow.querySelector(".root");
+      const surface = shadow.querySelector(".surface");
+      const picture = shadow.querySelector(".picture");
+      const frame = () => new Promise((done) => requestAnimationFrame(done));
+      let denied = 0;
+      document.addEventListener("fullscreenerror", () => { denied += 1; }, true);
+      document.addEventListener("webkitfullscreenerror", () => { denied += 1; }, true);
+      globalThis.pictureSlide = async (sign) => {
+        await new Promise((done) => setTimeout(done, 5500));
+        const activation = navigator.userActivation?.isActive ?? null;
+        const wheel = (deltaY, momentum) => {
+          const bounds = surface.getBoundingClientRect();
+          const event = new WheelEvent("wheel", { bubbles: true, composed: true, cancelable: true,
+            deltaY, clientX: bounds.left + bounds.width / 2, clientY: bounds.top + bounds.height / 3 });
+          if (globalThis.pictureSlideMomentum) Object.defineProperty(event, "momentum", { value: momentum });
+          surface.dispatchEvent(event);
+          return event.defaultPrevented;
+        };
+        const consumed = [];
+        const offsets = [];
+        for (const dy of [9, 9, 18, 24, 20]) {
+          consumed.push(wheel(sign * dy, false));
+          await frame();
+          offsets.push(picture.getBoundingClientRect().top - surface.getBoundingClientRect().top);
+        }
+        if (globalThis.pictureSlideMomentum) consumed.push(wheel(sign * 42, true));
+        const expect = sign > 0 ? "fullscreen" : "inline";
+        const end = performance.now() + 2500;
+        while (root.dataset.presentation !== expect && performance.now() < end) await frame();
+        return { activation, consumed, offsets, denied, presentation: root.dataset.presentation,
+          mode: root.dataset.presentation === "fullscreen" ? element.fullscreenMode : null,
+          native: document.fullscreenElement === element || document.webkitFullscreenElement === element,
+          pseudo: shadow.querySelector(".frame").shadowRoot.querySelector("dialog").open };
+      };
+    });
+    await page.evaluate((known) => { globalThis.pictureSlideMomentum = known; }, browserName === "chromium");
+    await page.mouse.move(2, 2);
+    const entered = await page.evaluate(() => globalThis.pictureSlide(1));
+    assert.equal(entered.activation, false);
+    assert.equal(entered.presentation, "fullscreen");
+    assert.equal(entered.mode, entered.native ? "element" : "pseudo");
+    assert.notEqual(entered.native, entered.pseudo);
+    assert.ok(entered.consumed.every(Boolean));
+    assert.ok(entered.offsets[0] > -1);
+    assert.ok(entered.offsets[2] < -6);
+    assert.ok(entered.offsets[4] < entered.offsets[2]);
+    test.diagnostic(`Fullscreen from wheel only: ${entered.mode}, native rejections: ${entered.denied}`);
+    const left = await page.evaluate(() => globalThis.pictureSlide(-1));
+    assert.equal(left.activation, false);
+    assert.equal(left.presentation, "inline");
+    assert.ok(left.consumed.every(Boolean));
+    assert.ok(left.offsets[2] > 6);
+    assert.equal(left.native, false);
+    assert.equal(left.pseudo, false);
+    const enteredAgain = await page.evaluate(() => globalThis.pictureSlide(1));
+    assert.equal(enteredAgain.presentation, "fullscreen");
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector(".root").dataset.presentation === "inline");
+    assert.deepEqual(failures, []);
+  } finally {
+    await close();
+  }
+});
+
 test(`${browserName} keeps playback and the host overlay active through pseudo-fullscreen`, { skip: skipDesktop }, async () => {
   const { page, failures, close } = await openEngine({ "ui.fullscreen.mode": "pseudo" }, "/switch/master.m3u8");
   try {
