@@ -56,16 +56,19 @@ export const SKIP_FEEDBACK_STYLE = `.skip-feedback {
 }
 .skip-feedback[data-look="arrow"] b { position: relative; }
 .skip-feedback[data-look="arrow"] b[data-long] { font-size: var(--lux-skip-long-number-size); }
-.skip-face > svg {
+.skip-ring {
+  position: absolute;
+  inset: 0;
+}
+.skip-ring > svg {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   overflow: visible;
   translate: 0 -${(SKIP.ringLift * 100).toFixed(4)}%;
-  transform-origin: 50% ${(50 + SKIP.ringLift * 100).toFixed(4)}%;
 }
-.skip-feedback[data-side="back"] .skip-face > svg { transform: scaleX(-1); }
+.skip-feedback[data-side="back"] .skip-ring { transform: scaleX(-1); }
 .skip-halo {
   fill: none;
   stroke: var(--lux-skip-halo-color);
@@ -83,7 +86,7 @@ export const SKIP_FEEDBACK_STYLE = `.skip-feedback {
 .skip-feedback:is([data-material="disc"], [data-material="glass"])[data-look="arrow"] .skip-face {
   font-size: calc(var(--skip-size) * ${SKIP.discInner});
 }
-.skip-feedback:is([data-material="disc"], [data-material="glass"])[data-look="arrow"] .skip-face > svg {
+.skip-feedback:is([data-material="disc"], [data-material="glass"])[data-look="arrow"] .skip-ring > svg {
   inset: ${(1 - SKIP.discRing) * 50}%;
   width: ${SKIP.discRing * 100}%;
   height: ${SKIP.discRing * 100}%;
@@ -250,7 +253,11 @@ export class SkipFeedback {
       class: "skip-feedback", part: "skip-feedback", "aria-hidden": "true", "data-side": side, "data-look": look,
     });
     this.#face = this.#element("div", { class: "skip-face" });
-    if (look === "arrow") this.#face.append(this.#ring(ring));
+    if (look === "arrow") {
+      const wrapper = this.#element("div", { class: "skip-ring" });
+      wrapper.append(this.#ring(ring));
+      this.#face.append(wrapper);
+    }
     this.#text = this.#element("b", {});
     this.#face.append(this.#text);
     this.#node.append(this.#face);
@@ -267,7 +274,7 @@ export class SkipFeedback {
     if (this.#reduced()) return;
     const easing = curve("beat");
     if (look === "arrow") {
-      this.#face.querySelector("svg").animate?.(
+      this.#face.querySelector(".skip-ring").animate?.(
         [{ rotate: "0deg" }, { rotate: `${SKIP.turnDegrees}deg`, offset: SKIP.beatPeak }, { rotate: "0deg" }],
         { duration: SKIP.times.turn, easing });
       return;
