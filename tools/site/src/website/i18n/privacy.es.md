@@ -8,7 +8,7 @@ El sitio guarda algunas preferencias en tu navegador para que sigan ahí cuando 
 
 - si elegiste el aspecto claro u oscuro
 - los ajustes del reproductor que cambias en la demo
-- las direcciones de tus propios videos que reproduces en la demo, cada una con una imagen pequeña, hasta que las quites ahí
+- las direcciones de tus propios videos y sus subtítulos, con una miniatura si está disponible, hasta que elimines el video de la demo
 - preferencias de visualización de la documentación y las referencias de la API, como el modo claro u oscuro y la barra lateral
 
 Nada usa estos datos para seguirte, y se borran al eliminar los datos del sitio. En algunos navegadores, la referencia de la API de C++ guarda sus preferencias en cookies, que el navegador envía de vuelta a lux.cat en las visitas siguientes.

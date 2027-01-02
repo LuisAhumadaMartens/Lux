@@ -40,6 +40,14 @@ export function ownVideos({ list, section, player, storage, text, open }) {
     for (const button of list.querySelectorAll(".film-play")) button.setAttribute("aria-pressed", String(button.dataset.url === player.getAttribute("src")));
   }
 
+  function showPicture(button, source) {
+    if (typeof source !== "string" || !source.startsWith("data:image/")) return;
+    const picture = new Image();
+    picture.src = source;
+    picture.alt = "";
+    button.prepend(picture);
+  }
+
   function tile(video) {
     const item = document.createElement("li");
     const button = document.createElement("button");
@@ -54,12 +62,7 @@ export function ownVideos({ list, section, player, storage, text, open }) {
     button.dataset.url = video.url;
     button.setAttribute("aria-label", text("Play")+" "+titleOf(video.url));
     button.innerHTML = play;
-    if (video.picture?.startsWith("data:image/")) {
-      const picture = new Image();
-      picture.src = video.picture;
-      picture.alt = "";
-      button.prepend(picture);
-    }
+    showPicture(button, video.picture);
     line.className = "film-line";
     name.className = "film-name";
     title.textContent = titleOf(video.url);
@@ -98,6 +101,8 @@ export function ownVideos({ list, section, player, storage, text, open }) {
   function keepPicture(url) {
     const video = player.videoElement;
     if (player.getAttribute("src") !== url || video.readyState < 2 || video.videoWidth === 0) return;
+    const button = [...list.querySelectorAll(".film-play")].find(item => item.dataset.url === url);
+    if (!button || button.querySelector("img")) return;
     const frame = document.createElement("canvas");
     frame.width = 480;
     frame.height = 270;
@@ -107,11 +112,11 @@ export function ownVideos({ list, section, player, storage, text, open }) {
       frame.getContext("2d").drawImage(video, (480 - width) / 2, (270 - height) / 2, width, height);
       const picture = frame.toDataURL("image/jpeg", 0.72);
       videos = videos.map(item => item.url === url ? { ...item, picture } : item);
+      showPicture(button, picture);
     } catch {
       return;
     }
     save();
-    show();
   }
 
   new MutationObserver(mark).observe(player, { attributeFilter: ["src"] });
@@ -127,6 +132,7 @@ export function ownVideos({ list, section, player, storage, text, open }) {
       videos = addVideo(videos, video);
       save();
       show();
+      return list.querySelector(".film-play");
     }
   };
 }

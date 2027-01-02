@@ -457,6 +457,7 @@ test("the demo keeps a visitor's own videos until they are removed", { skip: ski
     await mine.waitFor();
     assert.equal(await mine.getAttribute("aria-pressed"), "true");
     assert.equal(await form.isVisible(), false);
+    assert.equal(await mine.evaluate(button => button === document.activeElement), true);
     await page.goto(`${origin}/es/demo/?preset=av-markers-ts`);
     await page.locator("html[data-demo=ready]").waitFor({ timeout: 15_000 });
     await page.getByRole("button", { name: "Reproducir mine", exact: true }).waitFor();

@@ -8,7 +8,7 @@ El lloc desa algunes preferències al teu navegador perquè hi continuïn quan t
 
 - si has triat l’aspecte clar o el fosc
 - els paràmetres del reproductor que canvies a la demo
-- les adreces dels teus propis vídeos que reprodueixes a la demo, cadascuna amb una imatge petita, fins que les treguis allà
+- les adreces dels teus propis vídeos i dels seus subtítols, amb una miniatura si n’hi ha, fins que treguis el vídeo de la demo
 - preferències de visualització de la documentació i les referències de l’API, com el mode clar o fosc i la barra lateral
 
 Res no fa servir aquestes dades per seguir-te, i s’esborren en eliminar les dades del lloc. En alguns navegadors, la referència de l’API de C++ desa les preferències en galetes, que el navegador torna a enviar a lux.cat en les visites següents.
