@@ -1051,7 +1051,7 @@ TEST_P(ThemeMatrixTest, ErrorsAndNoticesFollowTheMenuStyle) {
     int height = 0;
     bool notice_only = false;
   };
-  const std::array<Picture, 10> pictures = {
+  const std::array<Picture, 12> pictures = {
       {{.theme = "lumen", .width = 960, .height = 540, .notice_only = false},
        {.theme = "lantern", .width = 960, .height = 540, .notice_only = false},
        {.theme = "beam", .width = 960, .height = 540, .notice_only = false},
@@ -1061,7 +1061,9 @@ TEST_P(ThemeMatrixTest, ErrorsAndNoticesFollowTheMenuStyle) {
        {.theme = "lantern", .width = 400, .height = 225, .notice_only = false},
        {.theme = "comet", .width = 400, .height = 225, .notice_only = true},
        {.theme = "comet", .width = 390, .height = 693, .notice_only = true},
-       {.theme = "comet", .width = 330, .height = 587, .notice_only = true}}};
+       {.theme = "comet", .width = 330, .height = 587, .notice_only = true},
+       {.theme = "lantern", .width = 330, .height = 587, .notice_only = true},
+       {.theme = "beam", .width = 330, .height = 587, .notice_only = true}}};
   for (const Picture& picture : pictures) {
     for (const bool failed : {true, false}) {
       if (failed && picture.notice_only) {

@@ -736,6 +736,28 @@ void PlaceNoticeContent(NoticeLayout& notice, const FontMetrics& metrics,
   }
 }
 
+Size MeasureNotice(NoticeLayout& notice, const LayoutInput& input,
+                   const NoticeBox& box, float limit, float icon, float close) {
+  const float code_space =
+      notice.code
+          ? notice.code->shaped.advance * notice.code->font_size + kNoticeGap
+          : 0.0F;
+  const float around = (2 * box.padding_x) +
+                       (icon > 0 ? icon + kNoticeGap : 0.0F) + code_space +
+                       (close > 0 ? close + kNoticeGap : 0.0F);
+  notice.lines =
+      MakeWrappedBlocks(*input.shaper, *input.catalogue, notice.message,
+                        box.font, std::max(0.0F, limit - around));
+  float advance = 0;
+  for (const TextBlock& line : notice.lines) {
+    advance = std::max(advance, line.shaped.advance * line.font_size);
+  }
+  const float text_height =
+      box.font * kNoticeLeading * static_cast<float>(notice.lines.size());
+  const float inner = std::max({text_height, icon, close});
+  return {std::min(limit, around + advance), inner + (2 * box.padding_y)};
+}
+
 std::optional<NoticeLayout> PlaceNotice(const LayoutInput& input) {
   const umbra::ui::ModesSection& modes = input.view_model->modes;
   if (!modes.notice.has_value()) {
@@ -757,16 +779,15 @@ std::optional<NoticeLayout> PlaceNotice(const LayoutInput& input) {
   const NoticeBox box =
       ThemedNoticeBox(width, portrait, themed, notice.style, notice.full);
   notice.radius = box.radius;
-  const bool iconless =
-      width < kNoticeTinyWidth || notice.style == CardStyle::kList;
+  const bool themed_portrait = themed && portrait;
+  const bool iconless = (!themed_portrait && width < kNoticeTinyWidth) ||
+                        notice.style == CardStyle::kList;
   const float icon = iconless ? 0.0F : kNoticeIconSize;
-  const bool room_for_details = width >= kNoticeShortWidth ||
-                                (portrait && notice.style == CardStyle::kList);
+  const bool room_for_details = themed_portrait || width >= kNoticeShortWidth;
   const bool closable =
       room_for_details && modes.layout != umbra::ui::Layout::kTv;
   const float close = closable ? kNoticeCloseSize : 0.0F;
-  const bool docked = wide && notice.style == CardStyle::kDrawer;
-  const bool stretched = portrait || (compact && !docked);
+  const bool stretched = portrait || compact;
   const float available = std::max(0.0F, width - (2 * box.inset));
   const float limit =
       stretched ? available : std::min(kNoticeMaxWidth, available);
@@ -777,31 +798,15 @@ std::optional<NoticeLayout> PlaceNotice(const LayoutInput& input) {
         absl::StrCat("LUX-", static_cast<std::int64_t>(modes.notice->code)),
         kNoticeCodeFontSize);
   }
-  const float code_width =
-      notice.code ? notice.code->shaped.advance * notice.code->font_size : 0.0F;
-  const float around = (2 * box.padding_x) +
-                       (icon > 0 ? icon + kNoticeGap : 0.0F) +
-                       (notice.code ? code_width + kNoticeGap : 0.0F) +
-                       (closable ? close + kNoticeGap : 0.0F);
-  notice.lines =
-      MakeWrappedBlocks(*input.shaper, *input.catalogue, notice.message,
-                        box.font, std::max(0.0F, limit - around));
-  float advance = 0;
-  for (const TextBlock& line : notice.lines) {
-    advance = std::max(advance, line.shaped.advance * line.font_size);
-  }
-  const float text_height =
-      box.font * kNoticeLeading * static_cast<float>(notice.lines.size());
-  const float inner = std::max({text_height, icon, close});
-  const float content_width = std::min(limit, around + advance);
-  const float card_width = stretched ? limit : content_width;
+  const Size content = MeasureNotice(notice, input, box, limit, icon, close);
+  const float card_width = stretched ? limit : content.width;
   notice.card = Rect{
       NoticeLeft(notice.style, wide, modes.rtl, width, card_width, box.inset),
-      box.inset_y, card_width, inner + (2 * box.padding_y)};
+      box.inset_y, card_width, content.height};
   notice.surface = NoticeSurfaceOf(notice, modes.rtl);
   const float row_width =
       notice.style == CardStyle::kList && notice.lines.size() == 1
-          ? content_width
+          ? content.width
           : card_width;
   PlaceNoticeContent(notice, input.shaper->Metrics(), box, icon, close,
                      modes.rtl, input.volume_touch, row_width);

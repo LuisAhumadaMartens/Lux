@@ -8561,6 +8561,38 @@ test("list notices keep compact landscape insets and preserve portrait actions",
   }
 });
 
+test("narrow themed portrait notices retain their icon, code and Dismiss", async () => {
+  const noticed = { notice: { code: 6001, sequence: 1 } };
+  for (const [style, radius] of [["panel", "12px"], ["sheet", "16px"], ["drawer", "12px 0px 0px 12px"]]) {
+    for (const width of [330, 239]) {
+      await themedPlayer(style, [width, 587], noticed, async (page) => {
+        await update(page, { theme_animations: { ...themeAnimations(style), detailed: true }, modes: noticed });
+        const player = page.locator("lux-player");
+        const notice = player.locator(".notice");
+        const [card, root] = await Promise.all([notice.boundingBox(), player.boundingBox()]);
+        assert.deepEqual([card.x - root.x, card.y - root.y, card.width], [12, 12, width - 24]);
+        assert.deepEqual(await notice.evaluate((node) => {
+          const css = getComputedStyle(node);
+          return [css.fontSize, css.padding, css.borderRadius];
+        }), ["13px", "9px 12px", radius]);
+        const icon = notice.locator(":scope > .icon, :scope > svg").first();
+        assert.equal((await icon.boundingBox()).width, 19);
+        assert.equal(await notice.locator("code:visible").innerText(), "LUX-6001");
+        const dismiss = notice.getByRole("button", { name: "Dismiss" });
+        assert.equal((await dismiss.boundingBox()).width, 18);
+        await clearCalls(page);
+        await dismiss.click();
+        assert.deepEqual(await intents(page), [["DISMISS_NOTICE", {}]]);
+        await player.evaluate((node) => { node.style.height = "135px"; });
+        await page.locator("lux-player .root:not([data-theme-portrait])").waitFor();
+        assert.equal(await notice.locator("code").isVisible(), false);
+        assert.equal(await dismiss.isVisible(), false);
+        assert.equal(await icon.isVisible(), width >= 240);
+      });
+    }
+  }
+});
+
 const counting = { countdown_seconds: 5, label_key: "notice.up_next_in" };
 
 async function themedEnding(style, [width, height], options, body) {

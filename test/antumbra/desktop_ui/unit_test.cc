@@ -2475,6 +2475,37 @@ TEST_F(LayoutTest, ListNoticesKeepTheDesignInsetsAndTypeAtSmallSizes) {
   EXPECT_FLOAT_EQ(rtl.notice->code->origin.x, rtl.notice->close.Right() + 9);
 }
 
+TEST_F(LayoutTest, NarrowPortraitNoticesKeepTheIconAndActions) {
+  restyle_ = [](Style& style, const umbra::theme::Selection&) {
+    style.detailed = true;
+  };
+  for (const std::string_view kind : {"panel", "sheet", "drawer"}) {
+    SCOPED_TRACE(kind);
+    settings_menu_ = kind;
+    for (const float width : {330.0F, 239.0F}) {
+      SCOPED_TRACE(width);
+      const Layout portrait = Compute(testing::Noticed, Size{width, 587});
+      ASSERT_TRUE(portrait.notice.has_value());
+      const NoticeLayout& notice = *portrait.notice;
+      EXPECT_EQ(notice.card.x, 12);
+      EXPECT_EQ(notice.card.y, 12);
+      EXPECT_EQ(notice.card.Right(), width - 12);
+      EXPECT_EQ(notice.icon.width, 19);
+      EXPECT_EQ(notice.close.width, 18);
+      ASSERT_TRUE(notice.code.has_value());
+      EXPECT_EQ(notice.code->font_size, 11.5F);
+      ASSERT_FALSE(notice.lines.empty());
+      EXPECT_EQ(notice.lines.front().font_size, 13);
+
+      const Layout landscape = Relayout(Size{width, 135});
+      ASSERT_TRUE(landscape.notice.has_value());
+      EXPECT_FALSE(landscape.notice->code.has_value());
+      EXPECT_TRUE(landscape.notice->close.Empty());
+      EXPECT_EQ(landscape.notice->icon.Empty(), width == 239);
+    }
+  }
+}
+
 TEST_F(LayoutTest, ANoticeTakesItsOwnPressesAndItsButtonDismissesIt) {
   const Layout layout = Compute(testing::Noticed, Size{960.0F, 540.0F});
   ASSERT_TRUE(layout.notice.has_value());
