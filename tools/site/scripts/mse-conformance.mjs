@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { decodePng } from "./png-pixels.mjs";
 
 export const progressiveSource = "/progressive.mp4";
 export const hlsFmp4Source = "/mse/hls-fmp4.m3u8";
@@ -6,9 +7,10 @@ export const hlsFmp4Source = "/mse/hls-fmp4.m3u8";
 export async function loadFixture(page, settings, source, width, threading, { measurePlayback = false } = {}) {
   return page.evaluate(async ({ values, src, size, threading, measurePlayback }) => {
     const start = performance.now();
-    const { defineLuxPlayer } = await import("/web/lux_player_element.mjs");
-    const { LuxPlayer } = await import("/web/lux.mjs");
-    const { loadWasm } = await import("/web/wasm-loader.mjs");
+    const importModule = globalThis.luxImportFixtureModule ?? ((url) => import(url));
+    const { defineLuxPlayer } = await importModule("/web/lux_player_element.mjs");
+    const { LuxPlayer } = await importModule("/web/lux.mjs");
+    const { loadWasm } = await importModule("/web/wasm-loader.mjs");
     const element = document.querySelector("lux-player");
     element.setAttribute("src", new URL(src, location.href).href);
     element.style.display = "block";
@@ -22,13 +24,13 @@ export async function loadFixture(page, settings, source, width, threading, { me
       },
       settings: { threading },
       instantiate: async (url, variant) => {
-        const { default: create } = await import(url);
+        const { default: create } = await importModule(url);
         return { module: await create(), variant };
       },
     });
     const outputLogs = [];
-    const info = console.info.bind(console);
-    console.info = (...args) => {
+    const info = globalThis.console.info.bind(globalThis.console);
+    globalThis.console.info = (...args) => {
       if (typeof args[0] === "string" && args[0].startsWith("web_output_selected ")) {
         outputLogs.push(args[0]);
       }
@@ -57,6 +59,7 @@ export async function loadFixture(page, settings, source, width, threading, { me
     for (const type of ["playing", "ended"]) {
       element.addEventListener(type, (event) => playbackEvents.push(event.type), { once: true });
     }
+    globalThis.webCodecsStartup?.attach(element, player);
     element.player = player;
     return {
       isolated: crossOriginIsolated,
@@ -136,9 +139,26 @@ export function observeMsePlayback() {
   const { prototype } = globalThis.MediaSource ?? globalThis.ManagedMediaSource;
   const addSourceBuffer = prototype.addSourceBuffer;
   globalThis.sourceBuffers = [];
+  globalThis.mediaSources = [];
   prototype.addSourceBuffer = function (type) {
     const buffer = addSourceBuffer.call(this, type);
-    globalThis.sourceBuffers.push({ type, buffer });
+    if (!globalThis.mediaSources.includes(this)) {
+      globalThis.mediaSources.push(this);
+    }
+    const appends = { count: 0, bytes: 0, recent: [] };
+    const appendBuffer = buffer.appendBuffer;
+    buffer.appendBuffer = function (data) {
+      appendBuffer.call(this, data);
+      const entry = [Math.round(performance.now()), data.byteLength, null];
+      appends.count += 1;
+      appends.bytes += data.byteLength;
+      appends.recent.push(entry);
+      if (appends.recent.length > 64) {
+        appends.recent.shift();
+      }
+      this.addEventListener("updateend", () => { entry[2] = Math.round(performance.now()) - entry[0]; }, { once: true });
+    };
+    globalThis.sourceBuffers.push({ type, buffer, appends });
     return buffer;
   };
 
@@ -156,6 +176,101 @@ export function observeMsePlayback() {
   };
 }
 
+export function traceMsePlayback() {
+  const { element, player } = globalThis.fixture;
+  const video = element.videoElement;
+  const trace = [];
+  globalThis.fixture.mseTrace = trace;
+  const start = performance.now();
+  globalThis.fixture.mseTraceStart = start;
+  let frames = 0;
+  const countFrame = () => {
+    frames += 1;
+    globalThis.requestAnimationFrame?.(countFrame);
+  };
+  countFrame();
+  const read = (inspect) => {
+    try {
+      return inspect();
+    } catch {
+      return "?";
+    }
+  };
+  const record = (origin, type) => {
+    trace.push(`${Math.round(performance.now() - start)} ${origin} ${type} ` +
+      `media=${read(() => video.currentTime.toFixed(3))}/${read(() => video.readyState)} ` +
+      `player=${read(() => player.readyState)}/${read(() => (player.paused ? "paused" : "playing"))}`);
+    if (trace.length > 300) {
+      trace.shift();
+    }
+  };
+  const mediaTypes = [
+    "loadstart", "loadedmetadata", "loadeddata", "canplay", "canplaythrough", "play", "playing", "pause", "waiting",
+    "stalled", "suspend", "seeking", "seeked", "ratechange", "timeupdate", "durationchange", "progress", "ended",
+    "emptied", "error",
+  ];
+  for (const type of mediaTypes) {
+    video.addEventListener(type, () => record("media", type));
+  }
+  for (const type of [
+    "loadedmetadata", "canplay", "play", "playing", "pause", "waiting", "timeupdate", "durationchange", "ended",
+    "error",
+  ]) {
+    player.addEventListener(type, () => record("player", type));
+  }
+  for (const source of globalThis.mediaSources ?? []) {
+    for (const type of ["sourceopen", "sourceended", "sourceclose"]) {
+      source.addEventListener(type, () => record("source", type));
+    }
+  }
+  const heartbeat = setInterval(() => record("heartbeat", `frames=${frames}`), 1000);
+  heartbeat.unref?.();
+  record("trace", "start");
+}
+
+export function describeMsePlayback() {
+  const { element, player, errors, playbackEvents, mseTrace, mseTraceStart } = globalThis.fixture;
+  const video = element.videoElement;
+  const ranges = (value) =>
+    Array.from({ length: value.length }, (_, index) => [value.start(index), value.end(index)]);
+  const read = (inspect) => {
+    try {
+      return inspect();
+    } catch (error) {
+      return `unavailable: ${error.message}`;
+    }
+  };
+  return {
+    media: read(() => ({
+      currentTime: video.currentTime, duration: video.duration, readyState: video.readyState,
+      networkState: video.networkState, paused: video.paused, ended: video.ended, seeking: video.seeking,
+      playbackRate: video.playbackRate, muted: video.muted, error: video.error?.message ?? null,
+      buffered: ranges(video.buffered), played: ranges(video.played),
+    })),
+    player: read(() => ({
+      currentTime: player.currentTime, duration: player.duration, readyState: player.readyState,
+      paused: player.paused, ended: player.ended, seeking: player.seeking, error: player.error?.message ?? null,
+      buffered: Array.from(player.buffered, ({ start, end }) => [start, end]),
+    })),
+    phase: read(() => element.shadowRoot.querySelector("[part=root]")?.dataset.phase ?? null),
+    visibility: read(() => document.visibilityState),
+    sources: (globalThis.mediaSources ?? []).map((source) =>
+      read(() => ({ readyState: source.readyState, duration: source.duration }))),
+    sourceBuffers: (globalThis.sourceBuffers ?? []).map(({ type, buffer, appends }) =>
+      read(() => ({
+        type, updating: buffer.updating, buffered: ranges(buffer.buffered),
+        appends: appends && {
+          ...appends,
+          recent: appends.recent.map(([at, bytes, took]) => [at - Math.round(mseTraceStart), bytes, took]),
+        },
+      }))),
+    playbackEvents,
+    playCalls: globalThis.playCalls,
+    errors,
+    trace: mseTrace,
+  };
+}
+
 export async function assertSourceSync(page, { videoStartsLater, audioEndsLater }) {
   const ranges = await page.evaluate(() => Object.fromEntries(globalThis.sourceBuffers.map(({ type, buffer }) => [
     type.split("/")[0],
@@ -170,7 +285,8 @@ export async function assertSourceSync(page, { videoStartsLater, audioEndsLater 
 
 export async function assertOutputPolicy(page, source, probe, context) {
   const decisions = await page.evaluate(async ({ src, metadata }) => {
-    const { CapabilitySession, SelectOutputPath } = await import("/web/output_selection.mjs");
+    const importModule = globalThis.luxImportFixtureModule ?? ((url) => import(url));
+    const { CapabilitySession, SelectOutputPath } = await importModule("/web/output_selection.mjs");
     const { element } = globalThis.fixture;
     const streams = globalThis.sourceBuffers.map(({ type: outputMimeType }) => {
       const [kind] = outputMimeType.split("/");
@@ -207,14 +323,46 @@ export async function assertOutputLog(page, context, path, reason) {
   context.diagnostic(messages[0]);
 }
 
+export function waitForMseReadiness(timeout) {
+  const { element, player } = globalThis.fixture;
+  const video = element.videoElement;
+  return new Promise((resolve, reject) => {
+    const listeners = new AbortController();
+    const budget = setTimeout(() => {
+      if (!check()) {
+        listeners.abort();
+        reject(new Error(`Timed out after ${timeout} ms waiting for MSE readiness (readyState=${video.readyState})`));
+      }
+    }, timeout);
+    function check() {
+      try {
+        if (video.readyState < HTMLMediaElement.HAVE_FUTURE_DATA && !video.error && !player.error) {
+          return false;
+        }
+      } catch (error) {
+        clearTimeout(budget);
+        listeners.abort();
+        reject(error);
+        return true;
+      }
+      clearTimeout(budget);
+      listeners.abort();
+      resolve();
+      return true;
+    }
+    const options = { signal: listeners.signal };
+    video.addEventListener("canplay", check, options);
+    video.addEventListener("error", check, options);
+    player.addEventListener("error", check, options);
+    check();
+  });
+}
+
 export async function assertMsePlayback(page, { source, height, audio, video = true, sync, probe, outputReason }, context, {
   click, checkPolicy, onBeforeClick,
 }) {
-  await page.waitForFunction(() => {
-    const { element, player } = globalThis.fixture;
-    const video = element.videoElement;
-    return video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA || video.error || player.error;
-  }, undefined, { timeout: 15000 });
+  await page.evaluate(traceMsePlayback);
+  await page.evaluate(waitForMseReadiness, 15000);
   const beforeClick = await page.evaluate(() => {
     const { element, player } = globalThis.fixture;
     const video = element.videoElement;
@@ -223,10 +371,15 @@ export async function assertMsePlayback(page, { source, height, audio, video = t
   onBeforeClick?.(beforeClick);
   assert.deepEqual(beforeClick, { muted: false, paused: true, error: null, playCalls: [] });
   await click();
-  await page.waitForFunction(() => {
-    const { element, player, playbackEvents } = globalThis.fixture;
-    return (element.videoElement.ended && player.ended && playbackEvents.includes("ended")) || element.videoElement.error || player.error;
-  }, undefined, { timeout: 15000 });
+  try {
+    await page.waitForFunction(() => {
+      const { element, player, playbackEvents } = globalThis.fixture;
+      return (element.videoElement.ended && player.ended && playbackEvents.includes("ended")) || element.videoElement.error || player.error;
+    }, undefined, { timeout: 15000 });
+  } catch (error) {
+    const state = await page.evaluate(describeMsePlayback).catch((failure) => ({ unavailable: failure.message }));
+    throw new Error(`${error.message}\nPlayback state at the timeout: ${JSON.stringify(state)}`, { cause: error });
+  }
   const deviceRequiresMse = await page.evaluate(
     () => typeof MediaSource !== "function" && typeof ManagedMediaSource === "function");
   await assertOutputLog(page, context, "mse", outputReason ?? (deviceRequiresMse ? "device_requires_mse" : "preferred"));
@@ -267,5 +420,44 @@ export async function assertMsePlayback(page, { source, height, audio, video = t
   }
   if (probe && checkPolicy) {
     await assertOutputPolicy(page, source, probe, context);
+  }
+}
+
+export const rotationCorners = [
+  [180, ["yellow", "blue", "green", "red"]],
+  [90, ["blue", "red", "yellow", "green"]],
+  [270, ["green", "yellow", "red", "blue"]],
+];
+const rotationColours = { red: [255, 0, 0], green: [0, 255, 0], blue: [0, 0, 255], yellow: [255, 255, 0] };
+
+export async function assertUprightMseFrame(page, angle, expected, screenshot) {
+  const mse = await page.evaluate(() => {
+    const { element, player } = globalThis.fixture;
+    const video = element.videoElement;
+    player.pause();
+    element.controls = false;
+    return video.currentSrc.startsWith("blob:") && video.buffered.length > 0;
+  });
+  assert.ok(mse, "the video element must be playing a MediaSource");
+  const deadline = Date.now() + 10000;
+  for (;;) {
+    const image = decodePng(await screenshot());
+    const quarterTurn = angle !== 180;
+    const pictureWidth = Math.min(image.width, image.height * (quarterTurn ? 9 / 16 : 16 / 9));
+    const edge = (image.width - pictureWidth) / 2;
+    const margin = Math.max(2, Math.round(pictureWidth * 0.05));
+    const left = Math.round(edge) + margin;
+    const right = image.width - left - 1;
+    const top = Math.round(image.height / 4);
+    const bottom = image.height - top - 1;
+    const samples = [[left, top], [right, top], [left, bottom], [right, bottom]]
+      .map(([x, y]) => image.pixel(x, y).slice(0, 3));
+    const upright = expected.every((name, index) =>
+      rotationColours[name].every((channel, i) => Math.abs(samples[index][i] - channel) < 90));
+    const barX = Math.max(0, Math.round(edge) - margin);
+    const bars = [image.pixel(barX, top), image.pixel(image.width - 1 - barX, top)];
+    const pillarboxed = bars.every((pixel) => pixel.slice(0, 3).every((channel) => channel < 50));
+    if (upright && (!quarterTurn || pillarboxed)) break;
+    assert.ok(Date.now() < deadline, JSON.stringify({ angle, expected, samples, bars }));
   }
 }

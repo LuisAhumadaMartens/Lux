@@ -4,7 +4,7 @@ Aquesta guia t’explica com passar d’una còpia local del repositori a una p�
 
 ## Compila el motor i prepara l’SDK
 
-Instal·la els [requisits de compilació](https://github.com/LuisAhumadaMartens/lux/blob/main/CONTRIBUTING.md) i la versió de l’SDK d’Emscripten que indica el repositori. Aquestes ordres compilen el motor d’un sol fil en mode de producció i apleguen els fitxers necessaris en una carpeta.
+Instal·la els [requisits de compilació](https://github.com/LuisAhumadaMartens/Lux/blob/main/CONTRIBUTING.md) i la versió de l’SDK d’Emscripten que indica el repositori. Aquestes ordres compilen el motor d’un sol fil en mode de producció i apleguen els fitxers necessaris en una carpeta.
 
 {{sh}}
 

@@ -9,7 +9,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const playwrightModule = process.env.LUX_PLAYWRIGHT_PATH
   ? await import(pathToFileURL(resolve(process.env.LUX_PLAYWRIGHT_PATH)))
   : await import("playwright");
-export const { chromium, webkit } = playwrightModule;
+export const { chromium, firefox, webkit } = playwrightModule;
 
 export const repositoryRoot = resolve(fileURLToPath(new URL("../../..", import.meta.url)));
 const bindingsDirectory = resolve(
@@ -33,7 +33,11 @@ function quoteReferencedLines(report, lines) {
   return quoted.length === 0 ? "" : `\nlog lines around those cited:\n${quoted.join("\n")}`;
 }
 
-export async function checkDashSeekEvidence(lines) {
+export function isGStreamerWebKit(browserType) {
+  return browserType.name() === "webkit" && process.platform === "linux";
+}
+
+export async function checkDashSeekEvidence(lines, browserType) {
   const directory = await mkdtemp(join(tmpdir(), "lux-seek-evidence-"));
   try {
     const log = join(directory, "seek.jsonl");
@@ -42,6 +46,7 @@ export async function checkDashSeekEvidence(lines) {
     await writeFile(expectation, JSON.stringify({
       schema: 1,
       require: ["C3"],
+      allow: { old_frames_after_seeked: isGStreamerWebKit(browserType) ? 1 : 0 },
       video: {
         frame_rate: [25, 1],
         frames: 300,
@@ -108,6 +113,7 @@ export const fixtures = {
 const sources = [
   "audio_output",
   "canvas_presenter",
+  "capability_probes",
   "evidence",
   "frame_stamp",
   "lux",
@@ -196,7 +202,7 @@ export async function createFixtureServer({ addFiles } = {}) {
   files.set("/", { body: Buffer.from("<!doctype html><title>mse</title>"), type: "text/html" });
   await addFiles?.(files);
   const requests = [];
-  const server = createServer((request, response) => {
+  const server = createServer(async (request, response) => {
     const entry = files.get(request.url?.split("?")[0] ?? "");
     if (!entry) {
       response.writeHead(404).end();
@@ -204,6 +210,21 @@ export async function createFixtureServer({ addFiles } = {}) {
     }
     const range = /^bytes=(\d+)-(\d*)$/.exec(request.headers.range ?? "");
     requests.push({ url: request.url, range: request.headers.range ?? null });
+    if (entry.hangBeforeHeaders) {
+      return;
+    }
+    if (entry.headerDelayMs !== undefined) {
+      await new Promise((resolveDelay) => {
+        const timer = setTimeout(resolveDelay, entry.headerDelayMs);
+        response.once("close", () => {
+          clearTimeout(timer);
+          resolveDelay();
+        });
+      });
+      if (response.destroyed) {
+        return;
+      }
+    }
     const headers = {
       "content-type": entry.type,
       "access-control-allow-origin": "*",
@@ -211,6 +232,7 @@ export async function createFixtureServer({ addFiles } = {}) {
     if (!entry.opaque) {
       headers["access-control-expose-headers"] = "content-range, accept-ranges, content-length";
     }
+    Object.assign(headers, entry.headers);
     if (entry.ranges && range) {
       const first = Number(range[1]);
       const last = Math.min(range[2] === "" ? entry.body.length - 1 : Number(range[2]), entry.body.length - 1);

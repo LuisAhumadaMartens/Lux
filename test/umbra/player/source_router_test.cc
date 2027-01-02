@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <fstream>
+#include <functional>
 #include <ios>
 #include <iterator>
 #include <map>
@@ -38,6 +39,7 @@
 #include "umbra/base/task_runner.h"
 #include "umbra/base/test_support/test_task_environment.h"
 #include "umbra/base/url_redactor.h"
+#include "umbra/manifest/dash_limits.h"
 #include "umbra/manifest/dash_mpd_parser.h"
 #include "umbra/manifest/hls_parser.h"
 #include "umbra/manifest/ids.h"
@@ -186,9 +188,11 @@ class SourceRouterTest : public ::testing::Test {
     std::shared_ptr<RecordingSink> sink;
   };
 
-  ManifestLoad OpenManifest(const std::string& manifest, const std::string& url,
-                            const std::string& scheme,
-                            const pipeline::CmcdOptions& options) {
+  ManifestLoad OpenManifest(
+      const std::string& manifest, const std::string& url,
+      const std::string& scheme, const pipeline::CmcdOptions& options,
+      const std::optional<settings::Snapshot>& snapshot = std::nullopt,
+      std::function<absl::Time()> wall_clock = {}) {
     provider_ = std::make_shared<source::test::FakeStreamProvider>(
         std::vector<uint8_t>(manifest.begin(), manifest.end()), true, true,
         4096);
@@ -199,10 +203,11 @@ class SourceRouterTest : public ::testing::Test {
     auto resolver =
         std::make_shared<source::SourceResolver>(registry, redactor_);
     auto create =
-        CreateSourceResolver(resolver, runner_, transport_, redactor_);
+        CreateSourceResolver(resolver, runner_, transport_, redactor_, {}, {},
+                             {}, {}, {}, std::move(wall_clock));
     ManifestLoad load;
     load.source = create(url, nullptr, DefaultTextOptions(), {}, false, options,
-                         manifest::kDefaultDashMpdMaxBytes, {});
+                         manifest::kDefaultDashMpdMaxBytes, snapshot);
     EXPECT_NE(load.source, nullptr);
     load.sink = std::make_shared<RecordingSink>();
     EXPECT_TRUE(runner_->PostTask([source = load.source.get(),
@@ -1406,6 +1411,148 @@ TEST_F(SourceRouterTest, InitialHlsManifestCarriesCmcdHeaders) {
   CloseManifest(load);
 }
 
+TEST_F(SourceRouterTest, TheDashLiveStartDelaySettingPlacesTheJoin) {
+  for (const auto& [delay_ms, first_segment] :
+       {std::pair<std::int64_t, std::string_view>{-1, "3.m4s"},
+        std::pair<std::int64_t, std::string_view>{10000, "1.m4s"}}) {
+    SCOPED_TRACE(delay_ms);
+    settings::Store store(settings::GetRegistry(), settings::Platform::kLinux);
+    ASSERT_TRUE(store
+                    .Set(settings::Layer::kIntegrator,
+                         settings::kDashLiveStartDelayMs, delay_ms)
+                    .ok());
+    auto load = OpenManifest(LiveMpd(), "https://example.test/live.mpd",
+                             "https", {}, store.TakeSnapshot());
+    std::vector<std::string> media;
+    for (const auto& started : transport_->Requests()) {
+      if (started->request.url.ends_with(".m4s")) {
+        media.push_back(started->request.url);
+      }
+    }
+    ASSERT_FALSE(media.empty());
+    EXPECT_EQ(media.front(),
+              absl::StrCat("https://example.test/", first_segment));
+    CloseManifest(load);
+  }
+}
+
+TEST_F(SourceRouterTest, TheLiveLowLatencySettingGovernsDashPlayback) {
+  std::string mpd = LiveMpd();
+  mpd.insert(mpd.find("<Period"),
+             R"(<ServiceDescription id="0"><Latency target="10000"/>)"
+             R"(</ServiceDescription>)");
+  for (const bool enabled : {true, false}) {
+    SCOPED_TRACE(enabled);
+    settings::Store store(settings::GetRegistry(), settings::Platform::kLinux);
+    ASSERT_TRUE(store
+                    .Set(settings::Layer::kIntegrator,
+                         settings::kLiveLowLatencyEnabled, enabled)
+                    .ok());
+    auto load = OpenManifest(mpd, "https://example.test/live.mpd", "https", {},
+                             store.TakeSnapshot());
+    const auto first_media = std::ranges::find_if(
+        transport_->Requests(),
+        [](const auto& entry) { return entry->request.url.ends_with(".m4s"); });
+    ASSERT_NE(first_media, transport_->Requests().end());
+    EXPECT_EQ((*first_media)->request.url, enabled
+                                               ? "https://example.test/1.m4s"
+                                               : "https://example.test/3.m4s");
+    CloseManifest(load);
+  }
+}
+
+TEST_F(SourceRouterTest, TheWallClockPlacesTheDashLiveJoin) {
+  auto load = OpenManifest(LiveMpd(), "https://example.test/live.mpd", "https",
+                           {}, std::nullopt,
+                           [] { return absl::UnixEpoch() + absl::Seconds(9); });
+  const auto& requests = transport_->Requests();
+  const auto first_media = std::ranges::find_if(
+      requests,
+      [](const auto& entry) { return entry->request.url.ends_with(".m4s"); });
+  ASSERT_NE(first_media, requests.end());
+  EXPECT_EQ((*first_media)->request.url, "https://example.test/2.m4s");
+  CloseManifest(load);
+}
+
+TEST_F(SourceRouterTest, DashUtcTimingCorrectsAWallClockThatIsWrong) {
+  for (const absl::Duration error :
+       {absl::Seconds(-30), absl::ZeroDuration(), absl::Seconds(30)}) {
+    SCOPED_TRACE(absl::FormatDuration(error));
+    settings::Store store(settings::GetRegistry(), settings::Platform::kLinux);
+    ASSERT_TRUE(store
+                    .Set(settings::Layer::kIntegrator,
+                         settings::kDashLiveDefaultUtcTimingUrl,
+                         std::string("https://time.example.test/now"))
+                    .ok());
+    auto load = OpenManifest(
+        LiveMpd(), "https://example.test/live.mpd", "https", {},
+        store.TakeSnapshot(),
+        [error] { return absl::UnixEpoch() + absl::Seconds(9) + error; });
+    ASSERT_FALSE(load.sink->error.has_value());
+    ASSERT_EQ(transport_->Requests().size(), 1U);
+    const std::string time = "1970-01-01T00:00:09Z";
+    transport_->Respond(0, 200, {});
+    transport_->Chunk(0, std::vector<uint8_t>(time.begin(), time.end()));
+    transport_->Complete(0, 200, time.size());
+    environment_.RunUntilIdle();
+
+    const auto& requests = transport_->Requests();
+    const auto first_media = std::ranges::find_if(
+        requests,
+        [](const auto& entry) { return entry->request.url.ends_with(".m4s"); });
+    ASSERT_NE(first_media, requests.end());
+    EXPECT_EQ((*first_media)->request.url, "https://example.test/2.m4s");
+    CloseManifest(load);
+  }
+}
+
+TEST_F(SourceRouterTest, ResolvesLiveResyncThroughTheRoutedSource) {
+  std::string mpd = LiveMpd();
+  mpd.insert(mpd.find("</Representation>"), R"(<Resync type="1" dT="1"/>)");
+  auto load = OpenManifest(mpd, "https://example.test/live.mpd", "https", {});
+  ASSERT_TRUE(runner_->PostTask([source = load.source.get()] {
+    EXPECT_EQ(
+        source->LiveResyncPoint(penumbra::MediaTime::FromMilliseconds(5500),
+                                penumbra::MediaTime::FromMilliseconds(5250)),
+        penumbra::MediaTime::FromSeconds(5));
+    EXPECT_EQ(
+        source->LiveResyncPoint(penumbra::MediaTime::FromMilliseconds(5500),
+                                penumbra::MediaTime::FromMilliseconds(3900)),
+        std::nullopt);
+  }));
+  environment_.RunUntilIdle();
+  CloseManifest(load);
+}
+
+TEST_F(SourceRouterTest, TheDefaultDashUtcTimingUrlSettingSuppliesTheClock) {
+  settings::Store store(settings::GetRegistry(), settings::Platform::kLinux);
+  ASSERT_TRUE(store
+                  .Set(settings::Layer::kIntegrator,
+                       settings::kDashLiveDefaultUtcTimingUrl,
+                       std::string("https://time.example.test/now"))
+                  .ok());
+  auto load = OpenManifest(LiveMpd(), "https://example.test/live.mpd", "https",
+                           {}, store.TakeSnapshot());
+  ASSERT_FALSE(load.sink->error.has_value());
+  ASSERT_EQ(transport_->Requests().size(), 1U);
+  EXPECT_EQ(transport_->Requests().front()->request.url,
+            "https://time.example.test/now");
+  const std::string time = "1970-01-01T00:00:09Z";
+  transport_->Respond(0, 200, {});
+  transport_->Chunk(0, std::vector<uint8_t>(time.begin(), time.end()));
+  transport_->Complete(0, 200, time.size());
+  environment_.RunUntilIdle();
+
+  ASSERT_FALSE(load.sink->error.has_value());
+  const auto& requests = transport_->Requests();
+  const auto first_media = std::ranges::find_if(
+      requests,
+      [](const auto& entry) { return entry->request.url.ends_with(".m4s"); });
+  ASSERT_NE(first_media, requests.end());
+  EXPECT_EQ((*first_media)->request.url, "https://example.test/2.m4s");
+  CloseManifest(load);
+}
+
 TEST_F(SourceRouterTest,
        InitialDashManifestCarriesCmcdQueryAndSharesTheSession) {
   auto load = OpenManifest(
@@ -1575,6 +1722,72 @@ TEST_F(SourceRouterTest, LoadsSubRipTextUrlWithTheSrtExtension) {
   EXPECT_EQ(track->cues().front().runs.front().text, "A subtitle");
 }
 
+TEST_F(SourceRouterTest, ChecksHttpTextLengthOnlyWhenTrustworthy) {
+  const std::string payload =
+      "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nA subtitle\n";
+  struct Response {
+    std::string_view encoding;
+    size_t length;
+    bool body_may_be_decoded;
+    absl::StatusCode expected;
+  };
+  const Response responses[] = {
+      {"gzip", 1024, true, absl::StatusCode::kOk},
+      {"", 1024, true, absl::StatusCode::kOk},
+      {"", payload.size(), false, absl::StatusCode::kOk},
+      {"", payload.size() + 1, false, absl::StatusCode::kDataLoss},
+  };
+  auto transport = std::make_shared<source::test::FakeHttpTransport>();
+  auto provider =
+      source::HttpByteStreamProvider::Create({.transport = transport,
+                                              .runner = runner_,
+                                              .redactor = redactor_,
+                                              .credentials = nullptr,
+                                              .observer = nullptr},
+                                             {});
+  ASSERT_TRUE(provider.ok()) << provider.status();
+  auto registry = std::make_shared<source::SchemeRegistry>();
+  ASSERT_TRUE(registry->RegisterByteStream(*provider).ok());
+  auto resolver = std::make_shared<source::SourceResolver>(registry, redactor_);
+  auto load = CreateTextTrackUrlLoader(resolver, runner_, redactor_);
+  size_t index = 0;
+  for (const Response& response : responses) {
+    SCOPED_TRACE(index);
+    std::optional<absl::StatusOr<std::string>> loaded;
+    ASSERT_TRUE(runner_->PostTask([&] {
+      load("https://example.test/subtitle.vtt", payload.size() + 1,
+           [&](absl::StatusOr<std::string> result) {
+             loaded = std::move(result);
+           });
+    }));
+    environment_.RunUntilIdle();
+    ASSERT_EQ(transport->Requests().size(), index + 1);
+    penumbra::HttpResponseHead head;
+    head.status = 200;
+    head.headers = {
+        {.name = "Content-Type", .value = "text/vtt"},
+        {.name = "Content-Length", .value = std::to_string(response.length)}};
+    head.body_may_be_decoded = response.body_may_be_decoded;
+    if (!response.encoding.empty()) {
+      head.headers.push_back({.name = "Content-Encoding",
+                              .value = std::string(response.encoding)});
+    }
+    ASSERT_TRUE(transport->Requests()[index]
+                    ->callbacks->OnResponse(std::move(head))
+                    .ok());
+    transport->Chunk(index,
+                     std::vector<uint8_t>(payload.begin(), payload.end()));
+    transport->Complete(index, 200, payload.size());
+    environment_.RunUntilIdle();
+    ASSERT_TRUE(loaded.has_value());
+    EXPECT_EQ(loaded->status().code(), response.expected) << loaded->status();
+    if (loaded->ok()) {
+      EXPECT_EQ(**loaded, payload);
+    }
+    ++index;
+  }
+}
+
 TEST_F(SourceRouterTest, DiscoversHlsSubtitleRenditionMetadata) {
   std::ifstream input(std::string(LUX_ROUTER_FIXTURE_DIR) +
                       "/apple_multivariant.m3u8");
@@ -1695,6 +1908,72 @@ TEST_F(SourceRouterTest, DiscoversSiblingSubtitleFilesWhenEnabled) {
   EXPECT_EQ(tracks.item(0)->kind(), TextTrackKind::kSubtitles);
   EXPECT_EQ(tracks.item(1)->kind(), TextTrackKind::kSubtitles);
   EXPECT_EQ(tracks.item(0)->language() + tracks.item(1)->language(), "eng");
+  ASSERT_TRUE(runner_->PostTask([source = routed.get()] { source->Close(); }));
+  environment_.RunUntilIdle();
+}
+
+TEST_F(SourceRouterTest, ShowsTheWebVttTrackOfAWebMFile) {
+  std::ifstream input(
+      std::string(LUX_PROGRESSIVE_FIXTURE_DIR) + "/webm_webvtt.webm",
+      std::ios::binary);
+  std::vector<uint8_t> bytes{std::istreambuf_iterator<char>(input),
+                             std::istreambuf_iterator<char>()};
+  ASSERT_FALSE(bytes.empty());
+  provider_ = std::make_shared<source::test::FakeStreamProvider>(
+      std::move(bytes), true, true, 4096);
+  transport_ = std::make_shared<source::test::FakeHttpTransport>();
+  auto registry = std::make_shared<source::SchemeRegistry>();
+  ASSERT_TRUE(registry->RegisterByteStream(provider_).ok());
+  auto resolver = std::make_shared<source::SourceResolver>(registry, redactor_);
+  auto loader = CreateTextTrackUrlLoader(resolver, runner_, redactor_);
+  auto create = CreateSourceResolver(
+      resolver, runner_,
+      std::static_pointer_cast<penumbra::HttpTransport>(transport_), redactor_,
+      loader);
+  TextTrackList tracks;
+  TextTrackRoutingOptions options;
+  options.cue_memory_budget_bytes = size_t{1024} * 1024;
+  options.max_payload_bytes = 1024;
+  auto routed = create("file:///media/movie.webm", &tracks, options, {}, false,
+                       {}, manifest::kDefaultDashMpdMaxBytes, {});
+  ASSERT_NE(routed, nullptr);
+  auto sink = std::make_shared<RecordingSink>();
+  ASSERT_TRUE(
+      runner_->PostTask([source = routed.get(), sink] { source->Open(sink); }));
+  const auto serve = [this] {
+    for (size_t attempt = 0; attempt < 20; ++attempt) {
+      environment_.RunUntilIdle();
+      provider_->StepAll();
+    }
+  };
+  serve();
+  ASSERT_TRUE(sink->description.has_value());
+  ASSERT_EQ(sink->description->streams.size(), 1U);
+  ASSERT_TRUE(
+      runner_->PostTask([source = routed.get(),
+                         id = sink->description->streams[0].info.track_id] {
+        source->RequestSamples(0, id, 100);
+      }));
+  serve();
+  ASSERT_EQ(tracks.length(), 1U);
+  const auto track = tracks.item(0);
+  EXPECT_EQ(track->kind(), TextTrackKind::kSubtitles);
+  EXPECT_EQ(track->label(), "webvtt");
+  EXPECT_EQ(track->language(), "cat");
+  const auto cues = track->cues();
+  ASSERT_EQ(cues.size(), 2U);
+  EXPECT_DOUBLE_EQ(cues[0].start_time, 0.1);
+  EXPECT_DOUBLE_EQ(cues[0].end_time, 0.6);
+  EXPECT_EQ(cues[0].alignment, "start");
+  EXPECT_DOUBLE_EQ(cues[0].line, 10.0);
+  EXPECT_FALSE(cues[0].line_auto);
+  ASSERT_EQ(cues[0].runs.size(), 3U);
+  EXPECT_EQ(cues[0].runs[0].text, "Italic");
+  EXPECT_TRUE(cues[0].runs[0].italic);
+  EXPECT_EQ(cues[0].runs[1].text, " & ");
+  EXPECT_TRUE(cues[0].runs[2].bold);
+  ASSERT_EQ(cues[1].runs.size(), 1U);
+  EXPECT_EQ(cues[1].runs[0].text, "Plain\nsecond line");
   ASSERT_TRUE(runner_->PostTask([source = routed.get()] { source->Close(); }));
   environment_.RunUntilIdle();
 }
@@ -2246,6 +2525,29 @@ TEST_F(HlsSubtitleClockTest, PlacesMappedCuesOnTheRebasedMediaClock) {
   Advance(absl::Seconds(10));
   EXPECT_EQ(Loads("subs.m3u8"), 1U);
   EXPECT_FALSE(sink_->error.has_value());
+  Close();
+}
+
+TEST_F(HlsSubtitleClockTest, ReportsUndecodableTtmlImagesOncePerTrack) {
+  const std::string document =
+      "<tt xmlns='http://www.w3.org/ns/ttml' "
+      "xmlns:smpte='http://www.smpte-ra.org/schemas/2052-1/2010/smpte-tt'>"
+      "<body><div begin='1s' end='3s' smpte:backgroundImage='missing.png'/>"
+      "</body></tt>";
+  Publish(2, true);
+  texts_["fake://example.test/s0.vtt"] = document;
+  texts_["fake://example.test/s1.vtt"] = document;
+  Open();
+  ASSERT_NO_FATAL_FAILURE(Serve());
+  ASSERT_EQ(tracks_.length(), 1U);
+  tracks_.item(0)->set_mode(TextTrackMode::kShowing);
+  ASSERT_NO_FATAL_FAILURE(PlayFromStart());
+
+  EXPECT_EQ(Loads("s1.vtt"), 1U);
+  ASSERT_TRUE(sink_->error.has_value());
+  EXPECT_EQ(sink_->error->code, base::ErrorCode::kTextInvalid);
+  EXPECT_EQ(sink_->error->context.at("format"), "ttml");
+  EXPECT_EQ(sink_->error_count, 1);
   Close();
 }
 

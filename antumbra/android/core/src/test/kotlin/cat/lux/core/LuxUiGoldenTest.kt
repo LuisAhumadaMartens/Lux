@@ -31,6 +31,48 @@ class LuxUiGoldenTest {
     }
 
     @Test
+    fun theWarningVectorCarriesTheNoticeAndTheOthersCarryNone() {
+        vectors.forEach { vector ->
+            val model = members(members(LuxUiJson.parse(vector.readText()))["view_model"])
+            assertTrue(vector.name, members(model["modes"]).containsKey("warning"))
+            val expected =
+                if (vector.name == "warning.json") {
+                    LuxUiWarning(code = 3001, severity = LuxUiSeverity.Degraded, retryable = false, sequence = 1)
+                } else {
+                    null
+                }
+            assertEquals(vector.name, expected, LuxUiDecoder.modes(model["modes"]).warning)
+        }
+    }
+
+    @Test
+    fun thePortraitVectorCarriesItsRatioAndTheOthersCarryNone() {
+        vectors.forEach { vector ->
+            val model = members(members(LuxUiJson.parse(vector.readText()))["view_model"])
+            assertTrue(vector.name, members(model["modes"]).containsKey("picture_aspect_ratio"))
+            val expected = if (vector.name == "portrait_picture.json") LuxUiAspectRatio(9, 16) else null
+            assertEquals(vector.name, expected, LuxUiDecoder.modes(model["modes"]).pictureAspectRatio)
+        }
+    }
+
+    @Test
+    fun theSeekBarCarriesChaptersAndTheAdClock() {
+        val vector = vectors.single { it.name == "playing.json" }
+        val model = members(members(LuxUiJson.parse(vector.readText()))["view_model"])
+        val chapter = mapOf("start_us" to 0.0, "end_us" to 5.0, "title" to "Opening")
+        val ad = mapOf("position_us" to 1.0, "rate" to 1.0, "anchor_us" to 2.0, "duration_us" to 9.0)
+        val section = members(model["seek_bar"]) + mapOf("chapters" to listOf(chapter), "ad" to ad)
+
+        val decoded = LuxUiDecoder.seekBar(section)
+
+        assertEquals(listOf(LuxUiChapter(0, 5, "Opening")), decoded.chapters)
+        assertEquals(LuxUiAdPlayback(1, 1.0, 2, 9), decoded.ad)
+        assertEquals(section, wire(decoded))
+        assertEquals(decoded.chapters, decoded.copy(version = 2).chapters)
+        assertEquals(decoded.ad, decoded.copy(version = 2).ad)
+    }
+
+    @Test
     fun theParserReadsEscapesAndRejectsDamagedText() {
         assertEquals(
             listOf("a\"b\\c\nd\u0001é", -1.5, 2000.0, true, false, null),
@@ -72,13 +114,16 @@ class LuxUiGoldenTest {
     }
 
     private fun wire(section: LuxUiMenu): Map<String, Any?> =
-        mapOf(
-            "version" to section.version.toDouble(),
-            "open" to section.open,
-            "path" to section.path.map { it.toDouble() },
-            "highlighted" to section.highlighted.toDouble(),
-            "root" to section.root?.let { wire(it) },
-        )
+        buildMap {
+            put("version", section.version.toDouble())
+            put("open", section.open)
+            put("path", section.path.map { it.toDouble() })
+            put("highlighted", section.highlighted.toDouble())
+            put("root", section.root?.let { wire(it) })
+            if (section.plugin) {
+                put("plugin", true)
+            }
+        }
 
     private fun wire(node: LuxUiMenuNode): Map<String, Any?> {
         val wire =
@@ -96,7 +141,7 @@ class LuxUiGoldenTest {
     }
 
     private fun wire(section: LuxUiSeekBar): Map<String, Any?> =
-        mapOf(
+        mutableMapOf(
             "version" to section.version.toDouble(),
             "playhead" to
                 mapOf(
@@ -124,6 +169,27 @@ class LuxUiGoldenTest {
                 section.scrub?.let {
                     mapOf("fraction" to it.fraction, "position_us" to it.positionUs.toDouble())
                 },
+        ).apply {
+            section.liveOffsetUs?.let { put("live_offset_us", it.toDouble()) }
+            if (section.chapters.isNotEmpty()) {
+                put("chapters", section.chapters.map { wire(it) })
+            }
+            section.ad?.let { put("ad", wire(it)) }
+        }
+
+    private fun wire(chapter: LuxUiChapter): Map<String, Any?> =
+        mapOf(
+            "start_us" to chapter.startUs.toDouble(),
+            "end_us" to chapter.endUs.toDouble(),
+            "title" to chapter.title,
+        )
+
+    private fun wire(ad: LuxUiAdPlayback): Map<String, Any?> =
+        mapOf(
+            "position_us" to ad.positionUs.toDouble(),
+            "rate" to ad.rate,
+            "anchor_us" to ad.anchorUs.toDouble(),
+            "duration_us" to ad.durationUs?.toDouble(),
         )
 
     private fun wire(span: LuxUiSpan): List<Double> = listOf(span.startUs.toDouble(), span.endUs.toDouble())
@@ -162,6 +228,19 @@ class LuxUiGoldenTest {
                 section.error?.let {
                     mapOf("code" to it.code.toDouble(), "retryable" to it.retryable)
                 },
+            "warning" to
+                section.warning?.let {
+                    mapOf(
+                        "code" to it.code.toDouble(),
+                        "severity" to it.severity.wireName,
+                        "retryable" to it.retryable,
+                        "sequence" to it.sequence.toDouble(),
+                    )
+                },
+            "notice" to
+                section.notice?.let {
+                    mapOf("code" to it.code.toDouble(), "sequence" to it.sequence.toDouble())
+                },
             "chrome_visible" to section.chromeVisible,
             "ad" to wire(section.ad),
             "presentation" to wireName(section.presentation.name),
@@ -178,6 +257,10 @@ class LuxUiGoldenTest {
             "video_fit" to section.videoFit.wireName,
             "video_fill_mode" to section.videoFillMode.wireName,
             "video_fill_color" to section.videoFillColor,
+            "picture_aspect_ratio" to
+                section.pictureAspectRatio?.let {
+                    mapOf("width" to it.width.toDouble(), "height" to it.height.toDouble())
+                },
         )
 
     private fun wire(ad: LuxUiAd): Map<String, Any?> =

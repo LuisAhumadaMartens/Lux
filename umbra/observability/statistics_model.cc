@@ -57,6 +57,10 @@ class StatisticsModel::Impl {
     dropped_frames_ += event.count;
   }
 
+  void ApplyEvent(const AudioUnderruns& event) {
+    audio_underruns_ = audio_underruns_.value_or(0) + event.count;
+  }
+
   void ApplyEvent(const PlaybackFailed& event) {
     session_failed_ = true;
     if (event.during_startup) {
@@ -122,6 +126,11 @@ class StatisticsModel::Impl {
     }
   }
 
+  StallTotals Stalls() const {
+    const std::scoped_lock lock(mutex_);
+    return {.count = stalls_, .total_ms = stalled_ms_};
+  }
+
   player::StatisticsSnapshot Snapshot(bool include_unstable_debug) const {
     const std::scoped_lock lock(mutex_);
     player::StatisticsSnapshot result{};
@@ -168,6 +177,7 @@ class StatisticsModel::Impl {
       result.unstable_debug->last_event_timestamp_ms.value =
           last_event_timestamp_ms_;
       auto& debug = *result.unstable_debug;
+      debug.audio_underruns.value = audio_underruns_;
       if (display_width_ > 0 && display_height_ > 0) {
         debug.display_width.value = display_width_;
         debug.display_height.value = display_height_;
@@ -223,6 +233,7 @@ class StatisticsModel::Impl {
       segment_bitrate_samples_ = 0;
       rendition_switches_ = 0;
       dropped_frames_ = 0;
+      audio_underruns_.reset();
       live_latency_ms_ = 0;
       has_live_latency_ = false;
       last_event_timestamp_ms_ = 0;
@@ -252,6 +263,7 @@ class StatisticsModel::Impl {
   std::uint64_t sessions_ = 0;
   std::uint64_t rendition_switches_ = 0;
   std::uint64_t dropped_frames_ = 0;
+  std::optional<std::uint64_t> audio_underruns_;
   std::uint64_t segment_bitrate_samples_ = 0;
   std::uint64_t events_received_ = 0;
   std::int64_t startup_ms_ = 0;
@@ -291,5 +303,6 @@ player::StatisticsSnapshot StatisticsModel::GetSnapshot(
 }
 void StatisticsModel::SetEnabled(bool enabled) { impl_->SetEnabled(enabled); }
 bool StatisticsModel::IsEnabled() const { return impl_->IsEnabled(); }
+StallTotals StatisticsModel::Stalls() const { return impl_->Stalls(); }
 
 }

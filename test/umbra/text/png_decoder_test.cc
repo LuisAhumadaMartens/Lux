@@ -140,7 +140,10 @@ INSTANTIATE_TEST_SUITE_P(
         FixtureCase{"palette4_transparent", 15, 9},
         FixtureCase{"palette1", 16, 4},
         FixtureCase{"palette8_interlaced", 20, 20},
-        FixtureCase{"one_pixel", 1, 1}, FixtureCase{"w3c_altText1", 160, 120}),
+        FixtureCase{"one_pixel", 1, 1}, FixtureCase{"w3c_altText1", 160, 120},
+        FixtureCase{"w3c_aspectRatio3", 160, 120},
+        FixtureCase{"w3c_aspectRatio4", 160, 90},
+        FixtureCase{"w3c_aspectRatio6", 160, 120}),
     [](const testing::TestParamInfo<FixtureCase>& info) {
       return info.param.name;
     });

@@ -8,6 +8,7 @@ lux_disable_exceptions(umbra_pipeline_test_support)
 
 add_executable(umbra_pipeline_unittests
   adaptation_limits_test.cc
+  video_variants_test.cc
   buffer_manager_test.cc
   dash_index_resolver_test.cc
   elementary_stream_source_test.cc
@@ -27,20 +28,26 @@ add_executable(umbra_pipeline_unittests
   playback_state_machine_url_test.cc
   playback_state_test.cc
   progressive_source_test.cc
+  sample_ledger_test.cc
   sample_store_splice_test.cc
   sample_store_test.cc
+  stream_output_mode_test.cc
   track_switch_test.cc
   url_player_emulation_test.cc
+  "${PROJECT_SOURCE_DIR}/test/umbra/demux/flv_builder.cc"
   "${PROJECT_SOURCE_DIR}/test/umbra/demux/mkv_builder.cc"
   "${PROJECT_SOURCE_DIR}/test/umbra/demux/mp4_builder.cc"
   "${PROJECT_SOURCE_DIR}/test/umbra/demux/ts_builder.cc"
   "${PROJECT_SOURCE_DIR}/test/umbra/source/fake_data_source.cc")
+if(NOT CMAKE_SYSTEM_NAME MATCHES "^(Emscripten|Android|iOS|tvOS)$")
+  target_sources(umbra_pipeline_unittests PRIVATE fallback_source_test.cc)
+endif()
 target_include_directories(umbra_pipeline_unittests PRIVATE
   "${PROJECT_SOURCE_DIR}/test/umbra/demux"
   "${PROJECT_SOURCE_DIR}/test/umbra/source")
 target_link_libraries(umbra_pipeline_unittests PRIVATE
-  umbra::pipeline lux_test::fake_sample_source lux_test::fake_port
-  GTest::gtest_main)
+  umbra::pipeline umbra::manifest lux_test::fake_sample_source lux_test::fake_port
+  penumbra::reference_player GTest::gtest_main)
 if(TARGET penumbra::apple_capability)
   target_link_libraries(umbra_pipeline_unittests PRIVATE
     penumbra::apple_capability)

@@ -27,7 +27,11 @@ All run through the desktop workflow presets; see
   and uploads that output as evidence; normal builds leave them disabled. The
   `asan.supp` is empty and any future suppression entry must cite an issue. `tsan.supp` suppresses reports inside Mesa's
   lavapipe driver and its LLVM JIT, which are not instrumented and report their internal mutex reuse and lock order,
-  and applies only to the `golden` tests (#68).
+  and applies only to the `golden` tests (#68). Its `called_from_lib` entry for LLVM names no version (#2502). Mesa links
+  whichever LLVM the system packages ship. With that library unmatched, ThreadSanitizer records a mutex that LLVM locks
+  but misses an unlock it attributes to lavapipe, so its deadlock detector fills with mutexes nobody holds, aborts at 128
+  and then stops making progress while printing the failure. Keep the entry matching exactly one loaded library:
+  ThreadSanitizer also aborts when one entry matches two.
 - `build/fake_clock_sleeps/` — fixture proving that `fake_clock_sleep_lint` rejects a real sleep in a fake-clock
   test. `tools/testing/check_fake_clock_sleeps_test.py` covers POSIX and multiline calls, transitive fixture
   headers and include cycles.

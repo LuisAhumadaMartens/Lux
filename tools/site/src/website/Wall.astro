@@ -1,0 +1,9 @@
+---
+const { themes, href } = Astro.props;
+---
+<div class="wall">
+  {themes.map(theme => <div class="look">
+    <div class="preview" data-preview={theme.id} data-live></div>
+    <a href={href+"#theme="+theme.path}><strong>{theme.name}</strong> <span>{theme.about}</span></a>
+  </div>)}
+</div>

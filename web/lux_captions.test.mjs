@@ -115,3 +115,33 @@ test("a player has one caption binding and releasing it frees its memory", () =>
   assert.throws(() => captions.take(), (error) => error instanceof LuxBindingError && error.status === 2);
   captions.release();
 });
+
+test("the pixels of a bitmap cue are copied out of the module", () => {
+  const module = createModule({ documents: [empty] });
+  const calls = [];
+  module._lux_player_read_caption_bitmap = (handle, track, id, pointer, size) => {
+    calls.push({ handle, track, id, capacity: module.HEAPU32[size >>> 2] });
+    module.HEAPU8.set([1, 2, 3, 4, 5, 6, 7, 8], pointer);
+    return 0;
+  };
+  const captions = LuxCaptions.create(createPlayer(module));
+  const allocated = module.allocations.size;
+  const pixels = captions.readBitmap({ track: 1, id: "9", width: 2, height: 1 });
+  assert.ok(pixels instanceof Uint8ClampedArray);
+  assert.deepEqual([...pixels], [1, 2, 3, 4, 5, 6, 7, 8]);
+  assert.notEqual(pixels.buffer, module.HEAPU8.buffer);
+  assert.deepEqual(calls, [{ handle: 7n, track: 1, id: 9n, capacity: 8 }]);
+  assert.equal(module.allocations.size, allocated);
+});
+
+test("a bitmap the module cannot supply reads as nothing", () => {
+  const module = createModule({ documents: [empty] });
+  const captions = LuxCaptions.create(createPlayer(module));
+  const bitmap = { track: 0, id: "1", width: 2, height: 1 };
+  assert.equal(captions.readBitmap(bitmap), null);
+  module._lux_player_read_caption_bitmap = () => 1;
+  const allocated = module.allocations.size;
+  assert.equal(captions.readBitmap(bitmap), null);
+  assert.equal(captions.readBitmap({ ...bitmap, width: 0 }), null);
+  assert.equal(module.allocations.size, allocated);
+});

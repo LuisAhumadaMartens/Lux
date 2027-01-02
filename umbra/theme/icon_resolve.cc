@@ -1,3 +1,4 @@
+#include <cstdint>
 #include <map>
 #include <string>
 #include <utility>
@@ -32,6 +33,11 @@ absl::StatusOr<std::map<std::string, ResolvedIcon>> ResolveIcons(
   }
   const base::JsonValue::Object* declared =
       AsObject(Member(*manifest, "icons"));
+  const auto* requirements = AsObject(Member(*manifest, "requires"));
+  const int64_t required =
+      requirements == nullptr
+          ? 1
+          : AsInteger(Member(*requirements, "contract")).value_or(1);
   std::map<std::string, ResolvedIcon> resolved;
   for (const std::string& name : contract.replaceable_icons) {
     const DefaultIcon* fallback = FindDefaultIcon(name);
@@ -39,8 +45,12 @@ absl::StatusOr<std::map<std::string, ResolvedIcon>> ResolveIcons(
       return absl::FailedPreconditionError(
           absl::StrCat("the embedded icons have no ", name));
     }
+    const auto introduction = contract.icon_introduction.find(name);
+    const bool legacy = !fallback->legacy_svg.empty() &&
+                        introduction != contract.icon_introduction.end() &&
+                        required < introduction->second;
     ResolvedIcon icon{.name = name,
-                      .svg = fallback->svg,
+                      .svg = legacy ? fallback->legacy_svg : fallback->svg,
                       .file = absl::StrCat("icons/", name, ".svg"),
                       .from_theme = false};
     const std::string* path =

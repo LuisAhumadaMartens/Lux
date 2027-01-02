@@ -1,0 +1,559 @@
+{
+  "$schema": "https://www.designtokens.org/schemas/2025.10/format.json",
+  "color": {
+    "$type": "color",
+    "white": {
+      "$value": {
+        "colorSpace": "oklch",
+        "components": [1, 0, 0],
+        "hex": "#ffffff"
+      },
+      "$description": "White for text, icons, the played bar and the knob."
+    },
+    "black": {
+      "$value": {
+        "colorSpace": "oklch",
+        "components": [0, 0, 0],
+        "hex": "#000000"
+      },
+      "$description": "Black for the backdrop behind the picture and for shadows."
+    },
+    "night": {
+      "$value": {
+        "colorSpace": "oklch",
+        "components": [0.130399, 0.019238, 269.801],
+        "hex": "#05070f"
+      },
+      "$description": "The darkest surface, behind everything the player draws."
+    },
+    "panel": {
+      "$value": {
+        "colorSpace": "oklch",
+        "components": [0.181559, 0.027209, 273.474],
+        "hex": "#0e111e"
+      },
+      "$description": "Opaque panel surface."
+    },
+    "panel_clear": {
+      "$value": {
+        "colorSpace": "oklch",
+        "components": [0.181559, 0.027209, 273.474],
+        "hex": "#0e111e",
+        "alpha": 0.95
+      },
+      "$description": "Panel surface that lets a little of the picture through."
+    },
+    "solid": {
+      "$value": {
+        "colorSpace": "oklch",
+        "components": [0.251785, 0.035007, 271.797],
+        "hex": "#1c2133"
+      },
+      "$description": "Opaque control surface for places that cannot be clear."
+    },
+    "ink": {
+      "$value": {
+        "colorSpace": "oklch",
+        "components": [0.186395, 0.024714, 276.45],
+        "hex": "#10121e",
+        "alpha": 0.64
+      },
+      "$description": "Tint of a glass bar."
+    },
+    "shade": {
+      "$value": {
+        "colorSpace": "oklch",
+        "components": [0, 0, 0],
+        "hex": "#000000",
+        "alpha": 0.55
+      },
+      "$description": "Bottom shade behind the controls."
+    },
+    "clear": {
+      "$value": {
+        "colorSpace": "oklch",
+        "components": [1, 0, 0],
+        "hex": "#ffffff",
+        "alpha": 0
+      },
+      "$description": "No surface, for a control that is only its icon."
+    },
+    "highlight": {
+      "$value": {
+        "colorSpace": "oklch",
+        "components": [1, 0, 0],
+        "hex": "#ffffff",
+        "alpha": 0.1
+      },
+      "$description": "A row or a control under the pointer."
+    },
+    "pressed": {
+      "$value": {
+        "colorSpace": "oklch",
+        "components": [1, 0, 0],
+        "hex": "#ffffff",
+        "alpha": 0.16
+      },
+      "$description": "A pressed row or control."
+    },
+    "line": {
+      "$value": {
+        "colorSpace": "oklch",
+        "components": [1, 0, 0],
+        "hex": "#ffffff",
+        "alpha": 0.16
+      },
+      "$description": "Thin outline of a panel."
+    },
+    "muted": {
+      "$value": {
+        "colorSpace": "oklch",
+        "components": [1, 0, 0],
+        "hex": "#ffffff",
+        "alpha": 0.72
+      },
+      "$description": "Second level of text."
+    },
+    "ahead": {
+      "$value": {
+        "colorSpace": "oklch",
+        "components": [1, 0, 0],
+        "hex": "#ffffff",
+        "alpha": 0.26
+      },
+      "$description": "The part of the bar that is already loaded."
+    },
+    "focus": {
+      "$value": {
+        "colorSpace": "oklch",
+        "components": [1, 0, 0],
+        "hex": "#ffffff"
+      },
+      "$description": "Focus ring."
+    },
+    "high": {
+      "surface": {
+        "$value": "{color.black}",
+        "$description": "Every surface when more contrast is requested."
+      },
+      "highlight": {
+        "$value": {
+          "colorSpace": "oklch",
+          "components": [0.251785, 0.035007, 271.797],
+          "hex": "#1c2133"
+        },
+        "$description": "Highlighted control when more contrast is requested."
+      },
+      "pressed": {
+        "$value": {
+          "colorSpace": "oklch",
+          "components": [0.314865, 0.043921, 272.893],
+          "hex": "#2a3048"
+        },
+        "$description": "Pressed control when more contrast is requested."
+      },
+      "shade": {
+        "$value": {
+          "colorSpace": "oklch",
+          "components": [0, 0, 0],
+          "hex": "#000000",
+          "alpha": 0.8
+        },
+        "$description": "Bottom shade when more contrast is requested."
+      },
+      "track": {
+        "$value": {
+          "colorSpace": "oklch",
+          "components": [1, 0, 0],
+          "hex": "#ffffff",
+          "alpha": 0.45
+        },
+        "$description": "Unplayed part of the bar when more contrast is requested."
+      },
+      "focus": {
+        "$value": {
+          "colorSpace": "oklch",
+          "components": [0.967983, 0.211006, 109.769],
+          "hex": "#ffff00"
+        },
+        "$description": "Focus ring when more contrast is requested."
+      }
+    }
+  },
+  "typography": {
+    "font_family": {
+      "system_ui": {
+        "$type": "fontFamily",
+        "$value": ["inherit", "system"],
+        "$description": "The contract default: the inherited font, then the system interface font."
+      },
+      "player": {
+        "$type": "fontFamily",
+        "$value": ["system"],
+        "$description": "The official themes' own order: Inter where installed, then the platform's interface font, without the page's font."
+      },
+      "apple": {
+        "$type": "fontFamily",
+        "$value": ["SF Pro Text", "SF Pro Display"],
+        "$description": "Apple platform system font stack."
+      },
+      "android": {
+        "$type": "fontFamily",
+        "$value": ["Roboto"],
+        "$description": "Android platform system font stack."
+      }
+    },
+    "weight": {
+      "regular": {
+        "$type": "fontWeight",
+        "$value": 400,
+        "$description": "Base regular font weight (400) for the typography scale."
+      },
+      "medium": {
+        "$type": "fontWeight",
+        "$value": 500,
+        "$description": "Base medium font weight (500) for the typography scale."
+      },
+      "semibold": {
+        "$type": "fontWeight",
+        "$value": 600,
+        "$description": "Base semibold font weight (600) for the typography scale."
+      },
+      "bold": {
+        "$type": "fontWeight",
+        "$value": 700,
+        "$description": "Base bold font weight (700) for the typography scale."
+      }
+    },
+    "scale": {
+      "caption": {
+        "$value": {
+          "value": 12,
+          "unit": "px"
+        },
+        "$description": "Small text, such as the preview time and the statistics."
+      },
+      "body": {
+        "$value": "{typography.theme.text}",
+        "$description": "Text of the times and the menus, from the recipe."
+      },
+      "title": {
+        "$value": {
+          "value": 18,
+          "unit": "px"
+        },
+        "$description": "Title of a message."
+      },
+      "display": {
+        "$value": {
+          "value": 24,
+          "unit": "px"
+        },
+        "$description": "Largest text."
+      },
+      "captions": {
+        "$value": {
+          "value": 18,
+          "unit": "px"
+        },
+        "$description": "Size of the subtitles."
+      }
+    },
+    "leading": {
+      "compact": {
+        "$type": "number",
+        "$value": 1.2,
+        "$description": "Base compact line-height multiplier for readable text layout."
+      },
+      "body": {
+        "$type": "number",
+        "$value": 1.5,
+        "$description": "Base body line-height multiplier for readable text layout."
+      }
+    }
+  },
+  "space": {
+    "$type": "dimension",
+    "0": {
+      "$value": {
+        "value": 0,
+        "unit": "px"
+      },
+      "$description": "Base spacing scale step 0 (0 px)."
+    },
+    "1": {
+      "$value": "{space.theme.bar_rest}",
+      "$description": "The bar at rest, from the recipe."
+    },
+    "2": {
+      "$value": "{space.theme.bar_awake}",
+      "$description": "The bar under the pointer, from the recipe."
+    },
+    "3": {
+      "$value": {
+        "value": 12,
+        "unit": "px"
+      },
+      "$description": "Base spacing scale step 3 (12 px)."
+    },
+    "4": {
+      "$value": "{space.theme.side}",
+      "$description": "From a control's target to the edge of the player, from the recipe."
+    },
+    "6": {
+      "$value": {
+        "value": 22,
+        "unit": "px"
+      },
+      "$description": "Side of a control's icon."
+    },
+    "8": {
+      "$value": {
+        "value": 44,
+        "unit": "px"
+      },
+      "$description": "Side of the loading ring."
+    },
+    "12": {
+      "$value": {
+        "value": 48,
+        "unit": "px"
+      },
+      "$description": "Base spacing scale step 12 (48 px)."
+    }
+  },
+  "radius": {
+    "scale": {
+      "$type": "dimension",
+      "none": {
+        "$value": {
+          "value": 0,
+          "unit": "px"
+        },
+        "$description": "Base none corner radius (0 px)."
+      },
+      "small": {
+        "$value": {
+          "value": 9,
+          "unit": "px"
+        },
+        "$description": "Corner of a menu row."
+      },
+      "medium": {
+        "$value": {
+          "value": 16,
+          "unit": "px"
+        },
+        "$description": "Corner of a panel."
+      },
+      "large": {
+        "$value": {
+          "value": 20,
+          "unit": "px"
+        },
+        "$description": "Corner of a sheet."
+      },
+      "pill": {
+        "$value": {
+          "value": 999,
+          "unit": "px"
+        },
+        "$description": "Base pill corner radius (999 px)."
+      },
+      "focus": {
+        "$value": {
+          "value": 8,
+          "unit": "px"
+        },
+        "$description": "Corner of the focus ring around a control."
+      }
+    }
+  },
+  "elevation": {
+    "$type": "shadow",
+    "level_1": {
+      "$value": {
+        "color": {
+          "colorSpace": "oklch",
+          "components": [0, 0, 0],
+          "hex": "#000000",
+          "alpha": 0.5
+        },
+        "offsetX": {
+          "value": 0,
+          "unit": "px"
+        },
+        "offsetY": {
+          "value": 2,
+          "unit": "px"
+        },
+        "blur": {
+          "value": 6,
+          "unit": "px"
+        },
+        "spread": {
+          "value": 0,
+          "unit": "px"
+        }
+      },
+      "$description": "Shadow of the knob."
+    },
+    "level_2": {
+      "$value": {
+        "color": {
+          "colorSpace": "oklch",
+          "components": [0, 0, 0],
+          "hex": "#000000",
+          "alpha": 0.5
+        },
+        "offsetX": {
+          "value": 0,
+          "unit": "px"
+        },
+        "offsetY": {
+          "value": 14,
+          "unit": "px"
+        },
+        "blur": {
+          "value": 40,
+          "unit": "px"
+        },
+        "spread": {
+          "value": 0,
+          "unit": "px"
+        }
+      },
+      "$description": "Shadow of a panel."
+    },
+    "level_3": {
+      "$value": {
+        "color": {
+          "colorSpace": "oklch",
+          "components": [0, 0, 0],
+          "hex": "#000000",
+          "alpha": 0.5
+        },
+        "offsetX": {
+          "value": 0,
+          "unit": "px"
+        },
+        "offsetY": {
+          "value": 14,
+          "unit": "px"
+        },
+        "blur": {
+          "value": 40,
+          "unit": "px"
+        },
+        "spread": {
+          "value": 0,
+          "unit": "px"
+        }
+      },
+      "$description": "Shadow of a message over the picture."
+    }
+  },
+  "motion": {
+    "time": {
+      "instant": {
+        "$type": "duration",
+        "$value": {
+          "value": 0,
+          "unit": "ms"
+        },
+        "$description": "Base instant motion duration (0 ms) before reduced-motion overrides."
+      },
+      "short": {
+        "$value": {
+          "value": 120,
+          "unit": "ms"
+        },
+        "$description": "The preview above the bar."
+      },
+      "medium": {
+        "$value": {
+          "value": 250,
+          "unit": "ms"
+        },
+        "$description": "The controls appearing."
+      },
+      "long": {
+        "$value": {
+          "value": 360,
+          "unit": "ms"
+        },
+        "$description": "The longest movement."
+      }
+    },
+    "curve": {
+      "standard": {
+        "$value": [0.25, 0.1, 0.25, 1],
+        "$description": "Curve of a fade."
+      },
+      "emphasized": {
+        "$value": [0.2, 0.9, 0.25, 1],
+        "$description": "Curve of a panel that opens or changes size."
+      }
+    }
+  },
+  "target": {
+    "size": {
+      "minimum": {
+        "$type": "dimension",
+        "$value": {
+          "value": 44,
+          "unit": "px"
+        },
+        "$description": "Minimum width and height for an interactive target in the desktop density context."
+      }
+    }
+  },
+  "opacity": {
+    "scale": {
+      "$type": "number",
+      "disabled": {
+        "$value": 0.48,
+        "$description": "Base opacity for disabled player controls."
+      }
+    }
+  },
+  "layer": {
+    "stack": {
+      "$type": "number",
+      "video_surface": {
+        "$value": 0,
+        "$description": "Base stacking order for video surface relative to other player layers."
+      },
+      "captions": {
+        "$value": 10,
+        "$description": "Base stacking order for captions relative to other player layers."
+      },
+      "controls": {
+        "$value": 20,
+        "$description": "Base stacking order for controls relative to other player layers."
+      },
+      "ad_chrome": {
+        "$value": 30,
+        "$description": "Base stacking order for ad chrome relative to other player layers."
+      },
+      "ad_sdk_container": {
+        "$value": 40,
+        "$description": "Base stacking order for ad sdk container relative to other player layers."
+      }
+    }
+  },
+  "luminance": {
+    "value": {
+      "reference_white": {
+        "$type": "number",
+        "$value": 203,
+        "$description": "HDR graphics reference-white luminance in cd/m2 per ITU-R BT.2408."
+      },
+      "hdr_highlight_ceiling": {
+        "$type": "number",
+        "$value": 203,
+        "$description": "SDR ceiling at reference white in cd/m2; HDR mode adds highlight headroom."
+      }
+    }
+  }
+}

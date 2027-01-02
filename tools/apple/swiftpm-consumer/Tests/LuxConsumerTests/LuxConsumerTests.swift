@@ -1,13 +1,41 @@
+import Darwin
 import Lux
 import LuxConsumer
 import XCTest
 
 final class LuxConsumerTests: XCTestCase {
     @MainActor
-    func testLifecycleLoop() throws {
-        for _ in 0..<1000 {
-            let player = try LuxPlayer()
-            try player.load()
+    func testLifecycleLoop() async throws {
+        guard ProcessInfo.processInfo.environment["LUX_CHECK_LIFECYCLE_HEAP"] == "1" else {
+            try await runLifecycleIterations(1000)
+            return
+        }
+        let process = try XCTUnwrap(dlopen(nil, RTLD_LAZY))
+        defer { dlclose(process) }
+        let symbol = try XCTUnwrap(dlsym(process, "__sanitizer_get_current_allocated_bytes"))
+        let allocatedBytes = unsafeBitCast(symbol, to: (@convention(c) () -> UInt).self)
+        try await runLifecycleIterations(100)
+        let before = allocatedBytes()
+        try await runLifecycleIterations(1000)
+        let after = allocatedBytes()
+        let allowance: UInt = 64 * 1024
+        let report = "Lux lifecycle heap: \(before) bytes before, \(after) after, \(allowance) allowed growth"
+        print(report)
+        let attachment = XCTAttachment(string: report)
+        attachment.name = "Lifecycle heap"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        XCTAssertLessThanOrEqual(after, before + allowance, report)
+    }
+
+    @MainActor
+    private func runLifecycleIterations(_ count: Int) async throws {
+        for _ in 0..<count {
+            try autoreleasepool {
+                let player = try LuxPlayer()
+                try player.load()
+            }
+            await Task.yield()
         }
     }
 

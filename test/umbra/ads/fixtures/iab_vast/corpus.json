@@ -1,0 +1,5215 @@
+{
+ "commit": "6a60797f3b17f6d371ebe8ee3f511e9944078073",
+ "repository": "InteractiveAdvertisingBureau/VAST_Samples",
+ "samples": {
+  "VAST 4.0 Samples/Ad_Verification-test.xml": {
+   "model": {
+    "ads": [
+     {
+      "adType": "",
+      "allowMultipleAds": false,
+      "creatives": [
+       {
+        "adId": "sha256:80a0770fc48e7189",
+        "clickThroughUrls": [
+         "sha256:25c66efe6d1ebb44"
+        ],
+        "clickTrackingUrls": [],
+        "duration": "00:00:16",
+        "id": "sha256:87269b28eaea324d",
+        "mediaFiles": [
+         {
+          "apiFramework": "",
+          "bitrateBps": 2000000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 720,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:c3b3c39dca39e628",
+          "width": 1280
+         },
+         {
+          "apiFramework": "",
+          "bitrateBps": 1000000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 480,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:25aec18ef74ed129",
+          "width": 854
+         },
+         {
+          "apiFramework": "",
+          "bitrateBps": 600000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 360,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:e525b2772ec4b283",
+          "width": 640
+         }
+        ],
+        "sequence": 1,
+        "skipOffset": "",
+        "trackingEvents": [
+         {
+          "event": "start",
+          "offset": "",
+          "url": "sha256:716d839f8c703e0d"
+         },
+         {
+          "event": "firstQuartile",
+          "offset": "",
+          "url": "sha256:1ae4aa8527b4dce6"
+         },
+         {
+          "event": "midpoint",
+          "offset": "",
+          "url": "sha256:172fb2a3d5524ba3"
+         },
+         {
+          "event": "thirdQuartile",
+          "offset": "",
+          "url": "sha256:6ea0477743e2e028"
+         },
+         {
+          "event": "complete",
+          "offset": "",
+          "url": "sha256:8b821a09f2587d22"
+         },
+         {
+          "event": "progress",
+          "offset": "00:00:10",
+          "url": "sha256:a3975112ec8aadcc"
+         }
+        ]
+       }
+      ],
+      "errorUrls": [
+       "sha256:e91c820fdb349c9e"
+      ],
+      "extensionsXml": [
+       "sha256:8809870f2865efe3"
+      ],
+      "fallbackOnNoAd": false,
+      "followAdditionalWrappers": true,
+      "id": "sha256:fc82267b45dcbf8d",
+      "impressions": [
+       "sha256:b25c165cc95e2b44"
+      ],
+      "sequence": 1,
+      "universalAdIds": [
+       {
+        "id": "sha256:bbdd91b14d4efbd1",
+        "registry": "Ad-ID"
+       }
+      ],
+      "verifications": [
+       {
+        "javaScriptResource": "sha256:94c1a9b24a2872e9",
+        "notExecutedReason": 2,
+        "parameters": [],
+        "resource": "",
+        "trackingEvents": [],
+        "vendor": ""
+       },
+       {
+        "javaScriptResource": "sha256:6576ea3767be77b2",
+        "notExecutedReason": 2,
+        "parameters": [],
+        "resource": "",
+        "trackingEvents": [],
+        "vendor": ""
+       }
+      ],
+      "wrapper": false,
+      "wrapperUri": ""
+     }
+    ],
+    "version": "4.0"
+   },
+   "sha256": "8d46510c46f6f0b8f7d5ae56f551b5be2a8bb335ea363c06b6015ebeda168c38"
+  },
+  "VAST 4.0 Samples/Category-test.xml": {
+   "model": {
+    "ads": [
+     {
+      "adType": "",
+      "allowMultipleAds": false,
+      "creatives": [
+       {
+        "adId": "sha256:80a0770fc48e7189",
+        "clickThroughUrls": [
+         "sha256:25c66efe6d1ebb44"
+        ],
+        "clickTrackingUrls": [],
+        "duration": "00:00:16",
+        "id": "sha256:87269b28eaea324d",
+        "mediaFiles": [
+         {
+          "apiFramework": "",
+          "bitrateBps": 2000000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 720,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:c3b3c39dca39e628",
+          "width": 1280
+         },
+         {
+          "apiFramework": "",
+          "bitrateBps": 1000000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 480,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:25aec18ef74ed129",
+          "width": 854
+         },
+         {
+          "apiFramework": "",
+          "bitrateBps": 600000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 360,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:e525b2772ec4b283",
+          "width": 640
+         }
+        ],
+        "sequence": 1,
+        "skipOffset": "",
+        "trackingEvents": [
+         {
+          "event": "start",
+          "offset": "",
+          "url": "sha256:716d839f8c703e0d"
+         },
+         {
+          "event": "firstQuartile",
+          "offset": "",
+          "url": "sha256:1ae4aa8527b4dce6"
+         },
+         {
+          "event": "midpoint",
+          "offset": "",
+          "url": "sha256:172fb2a3d5524ba3"
+         },
+         {
+          "event": "thirdQuartile",
+          "offset": "",
+          "url": "sha256:6ea0477743e2e028"
+         },
+         {
+          "event": "complete",
+          "offset": "",
+          "url": "sha256:8b821a09f2587d22"
+         },
+         {
+          "event": "progress",
+          "offset": "00:00:10",
+          "url": "sha256:a3975112ec8aadcc"
+         }
+        ]
+       }
+      ],
+      "errorUrls": [
+       "sha256:e91c820fdb349c9e"
+      ],
+      "extensionsXml": [],
+      "fallbackOnNoAd": false,
+      "followAdditionalWrappers": true,
+      "id": "sha256:8ae6698730d03c96",
+      "impressions": [
+       "sha256:b25c165cc95e2b44"
+      ],
+      "sequence": 1,
+      "universalAdIds": [
+       {
+        "id": "sha256:bbdd91b14d4efbd1",
+        "registry": "Ad-ID"
+       }
+      ],
+      "verifications": [],
+      "wrapper": false,
+      "wrapperUri": ""
+     }
+    ],
+    "version": "4.0"
+   },
+   "sha256": "b54233b7dd71566a6b35ec70f3c547fcf1e6f161ee1d28fad1b80003bca1e0d2"
+  },
+  "VAST 4.0 Samples/Conditional_Ad-test.xml": {
+   "model": {
+    "ads": [
+     {
+      "adType": "",
+      "allowMultipleAds": false,
+      "creatives": [
+       {
+        "adId": "sha256:80a0770fc48e7189",
+        "clickThroughUrls": [
+         "sha256:25c66efe6d1ebb44"
+        ],
+        "clickTrackingUrls": [],
+        "duration": "00:00:16",
+        "id": "sha256:87269b28eaea324d",
+        "mediaFiles": [
+         {
+          "apiFramework": "",
+          "bitrateBps": 2000000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 720,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:c3b3c39dca39e628",
+          "width": 1280
+         },
+         {
+          "apiFramework": "",
+          "bitrateBps": 1000000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 480,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:25aec18ef74ed129",
+          "width": 854
+         },
+         {
+          "apiFramework": "",
+          "bitrateBps": 600000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 360,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:e525b2772ec4b283",
+          "width": 640
+         }
+        ],
+        "sequence": 1,
+        "skipOffset": "",
+        "trackingEvents": [
+         {
+          "event": "start",
+          "offset": "",
+          "url": "sha256:716d839f8c703e0d"
+         },
+         {
+          "event": "firstQuartile",
+          "offset": "",
+          "url": "sha256:1ae4aa8527b4dce6"
+         },
+         {
+          "event": "midpoint",
+          "offset": "",
+          "url": "sha256:172fb2a3d5524ba3"
+         },
+         {
+          "event": "thirdQuartile",
+          "offset": "",
+          "url": "sha256:6ea0477743e2e028"
+         },
+         {
+          "event": "complete",
+          "offset": "",
+          "url": "sha256:8b821a09f2587d22"
+         },
+         {
+          "event": "progress",
+          "offset": "00:00:10",
+          "url": "sha256:a3975112ec8aadcc"
+         }
+        ]
+       }
+      ],
+      "errorUrls": [
+       "sha256:e91c820fdb349c9e"
+      ],
+      "extensionsXml": [
+       "sha256:8809870f2865efe3"
+      ],
+      "fallbackOnNoAd": false,
+      "followAdditionalWrappers": true,
+      "id": "sha256:29433eae6f7f1308",
+      "impressions": [
+       "sha256:b25c165cc95e2b44"
+      ],
+      "sequence": 1,
+      "universalAdIds": [
+       {
+        "id": "sha256:bbdd91b14d4efbd1",
+        "registry": "Ad-ID"
+       }
+      ],
+      "verifications": [],
+      "wrapper": false,
+      "wrapperUri": ""
+     }
+    ],
+    "version": "4.0"
+   },
+   "sha256": "b8a386e3ea9d3acca75345fec6bf30886bf45d8f56344916924b9aff213281c0"
+  },
+  "VAST 4.0 Samples/Event_Tracking-test.xml": {
+   "model": {
+    "ads": [
+     {
+      "adType": "",
+      "allowMultipleAds": false,
+      "creatives": [
+       {
+        "adId": "sha256:80a0770fc48e7189",
+        "clickThroughUrls": [
+         "sha256:25c66efe6d1ebb44"
+        ],
+        "clickTrackingUrls": [],
+        "duration": "00:00:16",
+        "id": "sha256:87269b28eaea324d",
+        "mediaFiles": [
+         {
+          "apiFramework": "",
+          "bitrateBps": 2000000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 720,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:c3b3c39dca39e628",
+          "width": 1280
+         },
+         {
+          "apiFramework": "",
+          "bitrateBps": 1000000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 480,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:25aec18ef74ed129",
+          "width": 854
+         },
+         {
+          "apiFramework": "",
+          "bitrateBps": 600000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 360,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:e525b2772ec4b283",
+          "width": 640
+         }
+        ],
+        "sequence": 1,
+        "skipOffset": "",
+        "trackingEvents": [
+         {
+          "event": "start",
+          "offset": "",
+          "url": "sha256:716d839f8c703e0d"
+         },
+         {
+          "event": "firstQuartile",
+          "offset": "",
+          "url": "sha256:1ae4aa8527b4dce6"
+         },
+         {
+          "event": "midpoint",
+          "offset": "",
+          "url": "sha256:172fb2a3d5524ba3"
+         },
+         {
+          "event": "thirdQuartile",
+          "offset": "",
+          "url": "sha256:6ea0477743e2e028"
+         },
+         {
+          "event": "complete",
+          "offset": "",
+          "url": "sha256:8b821a09f2587d22"
+         },
+         {
+          "event": "progress",
+          "offset": "00:00:10",
+          "url": "sha256:a3975112ec8aadcc"
+         }
+        ]
+       }
+      ],
+      "errorUrls": [
+       "sha256:e91c820fdb349c9e"
+      ],
+      "extensionsXml": [
+       "sha256:8809870f2865efe3"
+      ],
+      "fallbackOnNoAd": false,
+      "followAdditionalWrappers": true,
+      "id": "sha256:fc82267b45dcbf8d",
+      "impressions": [
+       "sha256:b25c165cc95e2b44"
+      ],
+      "sequence": 1,
+      "universalAdIds": [
+       {
+        "id": "sha256:bbdd91b14d4efbd1",
+        "registry": "Ad-ID"
+       }
+      ],
+      "verifications": [],
+      "wrapper": false,
+      "wrapperUri": ""
+     }
+    ],
+    "version": "4.0"
+   },
+   "sha256": "8aadefbab3e66afcd3bf28dc455d8631b6320dd438fa6afc5e45b583d1c47231"
+  },
+  "VAST 4.0 Samples/Inline_Companion_Tag-test.xml": {
+   "model": {
+    "ads": [
+     {
+      "adType": "",
+      "allowMultipleAds": false,
+      "creatives": [
+       {
+        "adId": "sha256:80a0770fc48e7189",
+        "clickThroughUrls": [
+         "sha256:25c66efe6d1ebb44"
+        ],
+        "clickTrackingUrls": [],
+        "duration": "00:00:16",
+        "id": "sha256:87269b28eaea324d",
+        "mediaFiles": [
+         {
+          "apiFramework": "",
+          "bitrateBps": 2000000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 720,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:c3b3c39dca39e628",
+          "width": 1280
+         },
+         {
+          "apiFramework": "",
+          "bitrateBps": 1000000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 480,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:25aec18ef74ed129",
+          "width": 854
+         },
+         {
+          "apiFramework": "",
+          "bitrateBps": 600000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 360,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:e525b2772ec4b283",
+          "width": 640
+         }
+        ],
+        "sequence": 1,
+        "skipOffset": "",
+        "trackingEvents": [
+         {
+          "event": "start",
+          "offset": "",
+          "url": "sha256:716d839f8c703e0d"
+         },
+         {
+          "event": "firstQuartile",
+          "offset": "",
+          "url": "sha256:1ae4aa8527b4dce6"
+         },
+         {
+          "event": "midpoint",
+          "offset": "",
+          "url": "sha256:172fb2a3d5524ba3"
+         },
+         {
+          "event": "thirdQuartile",
+          "offset": "",
+          "url": "sha256:6ea0477743e2e028"
+         },
+         {
+          "event": "complete",
+          "offset": "",
+          "url": "sha256:8b821a09f2587d22"
+         },
+         {
+          "event": "progress",
+          "offset": "00:00:10",
+          "url": "sha256:a3975112ec8aadcc"
+         }
+        ]
+       }
+      ],
+      "errorUrls": [
+       "sha256:e91c820fdb349c9e"
+      ],
+      "extensionsXml": [
+       "sha256:8809870f2865efe3"
+      ],
+      "fallbackOnNoAd": false,
+      "followAdditionalWrappers": true,
+      "id": "sha256:41c0d64a0bbd5652",
+      "impressions": [
+       "sha256:b25c165cc95e2b44"
+      ],
+      "sequence": 1,
+      "universalAdIds": [
+       {
+        "id": "sha256:bbdd91b14d4efbd1",
+        "registry": "Ad-ID"
+       },
+       {
+        "id": "sha256:bbdd91b14d4efbd1",
+        "registry": "Ad-ID"
+       }
+      ],
+      "verifications": [],
+      "wrapper": false,
+      "wrapperUri": ""
+     }
+    ],
+    "version": "4.0"
+   },
+   "sha256": "83d398c57aa16163d2849acb9ca6a5e2d6605a897e0492b2171032c395a10088"
+  },
+  "VAST 4.0 Samples/Inline_Linear_Tag-test.xml": {
+   "model": {
+    "ads": [
+     {
+      "adType": "",
+      "allowMultipleAds": false,
+      "creatives": [
+       {
+        "adId": "sha256:80a0770fc48e7189",
+        "clickThroughUrls": [
+         "sha256:25c66efe6d1ebb44"
+        ],
+        "clickTrackingUrls": [],
+        "duration": "00:00:16",
+        "id": "sha256:87269b28eaea324d",
+        "mediaFiles": [
+         {
+          "apiFramework": "",
+          "bitrateBps": 2000000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 720,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:c3b3c39dca39e628",
+          "width": 1280
+         },
+         {
+          "apiFramework": "",
+          "bitrateBps": 1000000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 480,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:25aec18ef74ed129",
+          "width": 854
+         },
+         {
+          "apiFramework": "",
+          "bitrateBps": 600000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 360,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:e525b2772ec4b283",
+          "width": 640
+         }
+        ],
+        "sequence": 1,
+        "skipOffset": "",
+        "trackingEvents": [
+         {
+          "event": "start",
+          "offset": "",
+          "url": "sha256:716d839f8c703e0d"
+         },
+         {
+          "event": "firstQuartile",
+          "offset": "",
+          "url": "sha256:1ae4aa8527b4dce6"
+         },
+         {
+          "event": "midpoint",
+          "offset": "",
+          "url": "sha256:172fb2a3d5524ba3"
+         },
+         {
+          "event": "thirdQuartile",
+          "offset": "",
+          "url": "sha256:6ea0477743e2e028"
+         },
+         {
+          "event": "complete",
+          "offset": "",
+          "url": "sha256:8b821a09f2587d22"
+         },
+         {
+          "event": "progress",
+          "offset": "00:00:10",
+          "url": "sha256:a3975112ec8aadcc"
+         }
+        ]
+       }
+      ],
+      "errorUrls": [
+       "sha256:e91c820fdb349c9e"
+      ],
+      "extensionsXml": [
+       "sha256:8809870f2865efe3"
+      ],
+      "fallbackOnNoAd": false,
+      "followAdditionalWrappers": true,
+      "id": "sha256:fc82267b45dcbf8d",
+      "impressions": [
+       "sha256:b25c165cc95e2b44"
+      ],
+      "sequence": 1,
+      "universalAdIds": [
+       {
+        "id": "sha256:bbdd91b14d4efbd1",
+        "registry": "Ad-ID"
+       }
+      ],
+      "verifications": [],
+      "wrapper": false,
+      "wrapperUri": ""
+     }
+    ],
+    "version": "4.0"
+   },
+   "sha256": "8aadefbab3e66afcd3bf28dc455d8631b6320dd438fa6afc5e45b583d1c47231"
+  },
+  "VAST 4.0 Samples/Inline_Non-Linear_Tag-test.xml": {
+   "model": {
+    "ads": [
+     {
+      "adType": "",
+      "allowMultipleAds": false,
+      "creatives": [],
+      "errorUrls": [
+       "sha256:e91c820fdb349c9e"
+      ],
+      "extensionsXml": [
+       "sha256:8809870f2865efe3"
+      ],
+      "fallbackOnNoAd": false,
+      "followAdditionalWrappers": true,
+      "id": "sha256:3efdc9dc584c5f26",
+      "impressions": [
+       "sha256:b25c165cc95e2b44"
+      ],
+      "sequence": 1,
+      "universalAdIds": [
+       {
+        "id": "sha256:bbdd91b14d4efbd1",
+        "registry": "Ad-ID"
+       }
+      ],
+      "verifications": [],
+      "wrapper": false,
+      "wrapperUri": ""
+     }
+    ],
+    "version": "4.0"
+   },
+   "sha256": "faf1ebcbf5c007748c5d7b6a803a0246a5940d6cf4fd6bf99cde03f8a4194bfe"
+  },
+  "VAST 4.0 Samples/Inline_Simple.xml": {
+   "model": {
+    "ads": [
+     {
+      "adType": "",
+      "allowMultipleAds": false,
+      "creatives": [
+       {
+        "adId": "sha256:80a0770fc48e7189",
+        "clickThroughUrls": [
+         "sha256:25c66efe6d1ebb44"
+        ],
+        "clickTrackingUrls": [],
+        "duration": "00:00:16",
+        "id": "sha256:87269b28eaea324d",
+        "mediaFiles": [
+         {
+          "apiFramework": "",
+          "bitrateBps": 2000000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 720,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:c3b3c39dca39e628",
+          "width": 1280
+         },
+         {
+          "apiFramework": "",
+          "bitrateBps": 1000000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 480,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:25aec18ef74ed129",
+          "width": 854
+         },
+         {
+          "apiFramework": "",
+          "bitrateBps": 600000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 360,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:e525b2772ec4b283",
+          "width": 640
+         }
+        ],
+        "sequence": 1,
+        "skipOffset": "",
+        "trackingEvents": [
+         {
+          "event": "start",
+          "offset": "",
+          "url": "sha256:716d839f8c703e0d"
+         },
+         {
+          "event": "firstQuartile",
+          "offset": "",
+          "url": "sha256:1ae4aa8527b4dce6"
+         },
+         {
+          "event": "midpoint",
+          "offset": "",
+          "url": "sha256:172fb2a3d5524ba3"
+         },
+         {
+          "event": "thirdQuartile",
+          "offset": "",
+          "url": "sha256:6ea0477743e2e028"
+         },
+         {
+          "event": "complete",
+          "offset": "",
+          "url": "sha256:8b821a09f2587d22"
+         },
+         {
+          "event": "progress",
+          "offset": "00:00:10",
+          "url": "sha256:a3975112ec8aadcc"
+         }
+        ]
+       }
+      ],
+      "errorUrls": [
+       "sha256:e91c820fdb349c9e"
+      ],
+      "extensionsXml": [],
+      "fallbackOnNoAd": false,
+      "followAdditionalWrappers": true,
+      "id": "sha256:fc82267b45dcbf8d",
+      "impressions": [
+       "sha256:b25c165cc95e2b44"
+      ],
+      "sequence": 1,
+      "universalAdIds": [
+       {
+        "id": "sha256:bbdd91b14d4efbd1",
+        "registry": "Ad-ID"
+       }
+      ],
+      "verifications": [],
+      "wrapper": false,
+      "wrapperUri": ""
+     }
+    ],
+    "version": "4.0"
+   },
+   "sha256": "27d288fc3fb4109328bcbbda1480d8a810d981357bf60a861e31fa921d9e6b76"
+  },
+  "VAST 4.0 Samples/No_Wrapper_Tag-test.xml": {
+   "model": {
+    "ads": [
+     {
+      "adType": "",
+      "allowMultipleAds": false,
+      "creatives": [
+       {
+        "adId": "sha256:80a0770fc48e7189",
+        "clickThroughUrls": [
+         "sha256:25c66efe6d1ebb44"
+        ],
+        "clickTrackingUrls": [],
+        "duration": "00:00:16",
+        "id": "sha256:87269b28eaea324d",
+        "mediaFiles": [
+         {
+          "apiFramework": "",
+          "bitrateBps": 2000000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 720,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:c3b3c39dca39e628",
+          "width": 1280
+         },
+         {
+          "apiFramework": "",
+          "bitrateBps": 1000000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 480,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:25aec18ef74ed129",
+          "width": 854
+         },
+         {
+          "apiFramework": "",
+          "bitrateBps": 600000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 360,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:e525b2772ec4b283",
+          "width": 640
+         }
+        ],
+        "sequence": 1,
+        "skipOffset": "",
+        "trackingEvents": [
+         {
+          "event": "start",
+          "offset": "",
+          "url": "sha256:716d839f8c703e0d"
+         },
+         {
+          "event": "firstQuartile",
+          "offset": "",
+          "url": "sha256:1ae4aa8527b4dce6"
+         },
+         {
+          "event": "midpoint",
+          "offset": "",
+          "url": "sha256:172fb2a3d5524ba3"
+         },
+         {
+          "event": "thirdQuartile",
+          "offset": "",
+          "url": "sha256:6ea0477743e2e028"
+         },
+         {
+          "event": "complete",
+          "offset": "",
+          "url": "sha256:8b821a09f2587d22"
+         },
+         {
+          "event": "progress",
+          "offset": "00:00:10",
+          "url": "sha256:a3975112ec8aadcc"
+         }
+        ]
+       }
+      ],
+      "errorUrls": [
+       "sha256:e91c820fdb349c9e"
+      ],
+      "extensionsXml": [
+       "sha256:8809870f2865efe3"
+      ],
+      "fallbackOnNoAd": false,
+      "followAdditionalWrappers": true,
+      "id": "sha256:fc82267b45dcbf8d",
+      "impressions": [
+       "sha256:b25c165cc95e2b44"
+      ],
+      "sequence": 1,
+      "universalAdIds": [
+       {
+        "id": "sha256:bbdd91b14d4efbd1",
+        "registry": "Ad-ID"
+       }
+      ],
+      "verifications": [],
+      "wrapper": false,
+      "wrapperUri": ""
+     }
+    ],
+    "version": "4.0"
+   },
+   "sha256": "8aadefbab3e66afcd3bf28dc455d8631b6320dd438fa6afc5e45b583d1c47231"
+  },
+  "VAST 4.0 Samples/Ready_to_serve_Media_Files_check-test.xml": {
+   "model": {
+    "ads": [
+     {
+      "adType": "",
+      "allowMultipleAds": false,
+      "creatives": [
+       {
+        "adId": "sha256:80a0770fc48e7189",
+        "clickThroughUrls": [
+         "sha256:25c66efe6d1ebb44"
+        ],
+        "clickTrackingUrls": [],
+        "duration": "00:00:16",
+        "id": "sha256:87269b28eaea324d",
+        "mediaFiles": [
+         {
+          "apiFramework": "",
+          "bitrateBps": 2000000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 720,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:c3b3c39dca39e628",
+          "width": 1280
+         },
+         {
+          "apiFramework": "",
+          "bitrateBps": 1000000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 480,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:25aec18ef74ed129",
+          "width": 854
+         },
+         {
+          "apiFramework": "",
+          "bitrateBps": 600000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 360,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:e525b2772ec4b283",
+          "width": 640
+         }
+        ],
+        "sequence": 1,
+        "skipOffset": "",
+        "trackingEvents": [
+         {
+          "event": "start",
+          "offset": "",
+          "url": "sha256:716d839f8c703e0d"
+         },
+         {
+          "event": "firstQuartile",
+          "offset": "",
+          "url": "sha256:1ae4aa8527b4dce6"
+         },
+         {
+          "event": "midpoint",
+          "offset": "",
+          "url": "sha256:172fb2a3d5524ba3"
+         },
+         {
+          "event": "thirdQuartile",
+          "offset": "",
+          "url": "sha256:6ea0477743e2e028"
+         },
+         {
+          "event": "complete",
+          "offset": "",
+          "url": "sha256:8b821a09f2587d22"
+         },
+         {
+          "event": "progress",
+          "offset": "00:00:10",
+          "url": "sha256:a3975112ec8aadcc"
+         }
+        ]
+       }
+      ],
+      "errorUrls": [
+       "sha256:e91c820fdb349c9e"
+      ],
+      "extensionsXml": [
+       "sha256:8809870f2865efe3"
+      ],
+      "fallbackOnNoAd": false,
+      "followAdditionalWrappers": true,
+      "id": "sha256:13f82987984a1794",
+      "impressions": [
+       "sha256:b25c165cc95e2b44"
+      ],
+      "sequence": 1,
+      "universalAdIds": [
+       {
+        "id": "sha256:bbdd91b14d4efbd1",
+        "registry": "Ad-ID"
+       }
+      ],
+      "verifications": [],
+      "wrapper": false,
+      "wrapperUri": ""
+     }
+    ],
+    "version": "4.0"
+   },
+   "sha256": "45121a372fbae02ac4b598e71d6c3c1b1325c40febd25fc2d8b81855e9a64cdd"
+  },
+  "VAST 4.0 Samples/SSAI_stitching _VPAID_separation-test.xml": {
+   "model": {
+    "ads": [
+     {
+      "adType": "",
+      "allowMultipleAds": false,
+      "creatives": [
+       {
+        "adId": "sha256:80a0770fc48e7189",
+        "clickThroughUrls": [
+         "sha256:25c66efe6d1ebb44"
+        ],
+        "clickTrackingUrls": [],
+        "duration": "00:00:16",
+        "id": "sha256:87269b28eaea324d",
+        "mediaFiles": [
+         {
+          "apiFramework": "",
+          "bitrateBps": 2500000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 720,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:b35439a7f414e8dd",
+          "width": 1280
+         },
+         {
+          "apiFramework": "",
+          "bitrateBps": null,
+          "codec": "",
+          "delivery": "",
+          "height": null,
+          "maintainAspectRatio": false,
+          "mezzanine": true,
+          "scalable": false,
+          "type": "",
+          "url": "sha256:7ea76014caf8f6ce",
+          "width": null
+         }
+        ],
+        "sequence": 1,
+        "skipOffset": "",
+        "trackingEvents": [
+         {
+          "event": "start",
+          "offset": "",
+          "url": "sha256:716d839f8c703e0d"
+         },
+         {
+          "event": "firstQuartile",
+          "offset": "",
+          "url": "sha256:1ae4aa8527b4dce6"
+         },
+         {
+          "event": "midpoint",
+          "offset": "",
+          "url": "sha256:172fb2a3d5524ba3"
+         },
+         {
+          "event": "thirdQuartile",
+          "offset": "",
+          "url": "sha256:6ea0477743e2e028"
+         },
+         {
+          "event": "complete",
+          "offset": "",
+          "url": "sha256:8b821a09f2587d22"
+         },
+         {
+          "event": "progress",
+          "offset": "00:00:10",
+          "url": "sha256:a3975112ec8aadcc"
+         }
+        ]
+       }
+      ],
+      "errorUrls": [
+       "sha256:e91c820fdb349c9e"
+      ],
+      "extensionsXml": [
+       "sha256:8809870f2865efe3"
+      ],
+      "fallbackOnNoAd": false,
+      "followAdditionalWrappers": true,
+      "id": "sha256:fc82267b45dcbf8d",
+      "impressions": [
+       "sha256:b25c165cc95e2b44"
+      ],
+      "sequence": 1,
+      "universalAdIds": [
+       {
+        "id": "sha256:bbdd91b14d4efbd1",
+        "registry": "Ad-ID"
+       }
+      ],
+      "verifications": [],
+      "wrapper": false,
+      "wrapperUri": ""
+     }
+    ],
+    "version": "4.0"
+   },
+   "sha256": "bef775361c58afcae0ba6d63ba8929aec9e4279f8a1934d65b9c354d043a3239"
+  },
+  "VAST 4.0 Samples/SSAI_stitching_mezzanine_file_support-test.xml": {
+   "model": {
+    "ads": [
+     {
+      "adType": "",
+      "allowMultipleAds": false,
+      "creatives": [
+       {
+        "adId": "sha256:80a0770fc48e7189",
+        "clickThroughUrls": [
+         "sha256:25c66efe6d1ebb44"
+        ],
+        "clickTrackingUrls": [],
+        "duration": "00:00:16",
+        "id": "sha256:87269b28eaea324d",
+        "mediaFiles": [
+         {
+          "apiFramework": "",
+          "bitrateBps": 2000000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 720,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:c3b3c39dca39e628",
+          "width": 1280
+         },
+         {
+          "apiFramework": "",
+          "bitrateBps": 1000000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 480,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:25aec18ef74ed129",
+          "width": 854
+         },
+         {
+          "apiFramework": "",
+          "bitrateBps": 600000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 360,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:e525b2772ec4b283",
+          "width": 640
+         },
+         {
+          "apiFramework": "",
+          "bitrateBps": null,
+          "codec": "",
+          "delivery": "",
+          "height": null,
+          "maintainAspectRatio": false,
+          "mezzanine": true,
+          "scalable": false,
+          "type": "",
+          "url": "sha256:7ea76014caf8f6ce",
+          "width": null
+         }
+        ],
+        "sequence": 1,
+        "skipOffset": "",
+        "trackingEvents": [
+         {
+          "event": "start",
+          "offset": "",
+          "url": "sha256:716d839f8c703e0d"
+         },
+         {
+          "event": "firstQuartile",
+          "offset": "",
+          "url": "sha256:1ae4aa8527b4dce6"
+         },
+         {
+          "event": "midpoint",
+          "offset": "",
+          "url": "sha256:172fb2a3d5524ba3"
+         },
+         {
+          "event": "thirdQuartile",
+          "offset": "",
+          "url": "sha256:6ea0477743e2e028"
+         },
+         {
+          "event": "complete",
+          "offset": "",
+          "url": "sha256:8b821a09f2587d22"
+         },
+         {
+          "event": "progress",
+          "offset": "00:00:10",
+          "url": "sha256:a3975112ec8aadcc"
+         }
+        ]
+       }
+      ],
+      "errorUrls": [
+       "sha256:e91c820fdb349c9e"
+      ],
+      "extensionsXml": [],
+      "fallbackOnNoAd": false,
+      "followAdditionalWrappers": true,
+      "id": "sha256:fc82267b45dcbf8d",
+      "impressions": [
+       "sha256:b25c165cc95e2b44"
+      ],
+      "sequence": 1,
+      "universalAdIds": [
+       {
+        "id": "sha256:03ac674216f3e15c",
+        "registry": "Ad-ID"
+       }
+      ],
+      "verifications": [],
+      "wrapper": false,
+      "wrapperUri": ""
+     }
+    ],
+    "version": "4.0"
+   },
+   "sha256": "ba3e5befe66eca914fd8d56114c3e6f9876d23b43729ffda55cb801eeb751a4b"
+  },
+  "VAST 4.0 Samples/Universal_Ad_ID-test.xml": {
+   "model": {
+    "ads": [
+     {
+      "adType": "",
+      "allowMultipleAds": false,
+      "creatives": [
+       {
+        "adId": "sha256:80a0770fc48e7189",
+        "clickThroughUrls": [
+         "sha256:25c66efe6d1ebb44"
+        ],
+        "clickTrackingUrls": [],
+        "duration": "00:00:16",
+        "id": "sha256:87269b28eaea324d",
+        "mediaFiles": [
+         {
+          "apiFramework": "",
+          "bitrateBps": 2000000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 720,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:c3b3c39dca39e628",
+          "width": 1280
+         },
+         {
+          "apiFramework": "",
+          "bitrateBps": 1000000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 480,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:25aec18ef74ed129",
+          "width": 854
+         },
+         {
+          "apiFramework": "",
+          "bitrateBps": 600000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 360,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:e525b2772ec4b283",
+          "width": 640
+         }
+        ],
+        "sequence": 1,
+        "skipOffset": "",
+        "trackingEvents": [
+         {
+          "event": "start",
+          "offset": "",
+          "url": "sha256:716d839f8c703e0d"
+         },
+         {
+          "event": "firstQuartile",
+          "offset": "",
+          "url": "sha256:1ae4aa8527b4dce6"
+         },
+         {
+          "event": "midpoint",
+          "offset": "",
+          "url": "sha256:172fb2a3d5524ba3"
+         },
+         {
+          "event": "thirdQuartile",
+          "offset": "",
+          "url": "sha256:6ea0477743e2e028"
+         },
+         {
+          "event": "complete",
+          "offset": "",
+          "url": "sha256:8b821a09f2587d22"
+         },
+         {
+          "event": "progress",
+          "offset": "00:00:10",
+          "url": "sha256:a3975112ec8aadcc"
+         }
+        ]
+       }
+      ],
+      "errorUrls": [
+       "sha256:e91c820fdb349c9e"
+      ],
+      "extensionsXml": [
+       "sha256:8809870f2865efe3"
+      ],
+      "fallbackOnNoAd": false,
+      "followAdditionalWrappers": true,
+      "id": "sha256:8ae6698730d03c96",
+      "impressions": [
+       "sha256:b25c165cc95e2b44"
+      ],
+      "sequence": 1,
+      "universalAdIds": [
+       {
+        "id": "sha256:bbdd91b14d4efbd1",
+        "registry": "Ad-ID"
+       }
+      ],
+      "verifications": [],
+      "wrapper": false,
+      "wrapperUri": ""
+     }
+    ],
+    "version": "4.0"
+   },
+   "sha256": "9ae7532075b68f5cafce0b46907ff3016a5fa6d48495f461b0df67f8bb2e1960"
+  },
+  "VAST 4.0 Samples/Video_Clicks_and_click_tracking-Inline-test.xml": {
+   "model": {
+    "ads": [
+     {
+      "adType": "",
+      "allowMultipleAds": false,
+      "creatives": [
+       {
+        "adId": "sha256:80a0770fc48e7189",
+        "clickThroughUrls": [
+         "sha256:25c66efe6d1ebb44"
+        ],
+        "clickTrackingUrls": [
+         "sha256:cc0a5a3e797d513a"
+        ],
+        "duration": "00:00:16",
+        "id": "sha256:87269b28eaea324d",
+        "mediaFiles": [
+         {
+          "apiFramework": "",
+          "bitrateBps": 2000000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 720,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:c3b3c39dca39e628",
+          "width": 1280
+         },
+         {
+          "apiFramework": "",
+          "bitrateBps": 1000000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 480,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:25aec18ef74ed129",
+          "width": 854
+         },
+         {
+          "apiFramework": "",
+          "bitrateBps": 600000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 360,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:e525b2772ec4b283",
+          "width": 640
+         }
+        ],
+        "sequence": 1,
+        "skipOffset": "",
+        "trackingEvents": [
+         {
+          "event": "start",
+          "offset": "",
+          "url": "sha256:716d839f8c703e0d"
+         },
+         {
+          "event": "firstQuartile",
+          "offset": "",
+          "url": "sha256:1ae4aa8527b4dce6"
+         },
+         {
+          "event": "midpoint",
+          "offset": "",
+          "url": "sha256:172fb2a3d5524ba3"
+         },
+         {
+          "event": "thirdQuartile",
+          "offset": "",
+          "url": "sha256:6ea0477743e2e028"
+         },
+         {
+          "event": "complete",
+          "offset": "",
+          "url": "sha256:8b821a09f2587d22"
+         },
+         {
+          "event": "progress",
+          "offset": "00:00:10",
+          "url": "sha256:a3975112ec8aadcc"
+         }
+        ]
+       }
+      ],
+      "errorUrls": [
+       "sha256:e91c820fdb349c9e"
+      ],
+      "extensionsXml": [
+       "sha256:8809870f2865efe3"
+      ],
+      "fallbackOnNoAd": false,
+      "followAdditionalWrappers": true,
+      "id": "sha256:e58800e32814171e",
+      "impressions": [
+       "sha256:b25c165cc95e2b44"
+      ],
+      "sequence": 1,
+      "universalAdIds": [
+       {
+        "id": "sha256:bbdd91b14d4efbd1",
+        "registry": "Ad-ID"
+       }
+      ],
+      "verifications": [],
+      "wrapper": false,
+      "wrapperUri": ""
+     }
+    ],
+    "version": "4.0"
+   },
+   "sha256": "cfcbb85efbe5a6f8473972287ba45144f65a76a16afd242e483986da668c2980"
+  },
+  "VAST 4.0 Samples/Viewable_Impression-test.xml": {
+   "model": {
+    "ads": [
+     {
+      "adType": "",
+      "allowMultipleAds": true,
+      "creatives": [
+       {
+        "adId": "sha256:80a0770fc48e7189",
+        "clickThroughUrls": [],
+        "clickTrackingUrls": [],
+        "duration": null,
+        "id": "sha256:87269b28eaea324d",
+        "mediaFiles": [],
+        "sequence": 1,
+        "skipOffset": "",
+        "trackingEvents": [
+         {
+          "event": "start",
+          "offset": "",
+          "url": "sha256:716d839f8c703e0d"
+         },
+         {
+          "event": "progress",
+          "offset": "00:00:10",
+          "url": "sha256:a3975112ec8aadcc"
+         }
+        ]
+       }
+      ],
+      "errorUrls": [
+       "sha256:e91c820fdb349c9e"
+      ],
+      "extensionsXml": [],
+      "fallbackOnNoAd": false,
+      "followAdditionalWrappers": false,
+      "id": "sha256:971e28bfa6d58f30",
+      "impressions": [
+       "sha256:b25c165cc95e2b44"
+      ],
+      "sequence": 1,
+      "universalAdIds": [],
+      "verifications": [],
+      "wrapper": true,
+      "wrapperUri": "sha256:a46a2f7515bba3d5"
+     }
+    ],
+    "version": "4.0"
+   },
+   "sha256": "b65116ad00222c2ca19b0009f61d7a93582e1827d5f7df60db67bd74f4a1d82b"
+  },
+  "VAST 4.0 Samples/Wrapper_Tag-test.xml": {
+   "model": {
+    "ads": [
+     {
+      "adType": "",
+      "allowMultipleAds": true,
+      "creatives": [],
+      "errorUrls": [
+       "sha256:e91c820fdb349c9e"
+      ],
+      "extensionsXml": [],
+      "fallbackOnNoAd": false,
+      "followAdditionalWrappers": false,
+      "id": "sha256:e4b8f2da99fd9407",
+      "impressions": [
+       "sha256:b25c165cc95e2b44"
+      ],
+      "sequence": 1,
+      "universalAdIds": [],
+      "verifications": [],
+      "wrapper": true,
+      "wrapperUri": "sha256:a46a2f7515bba3d5"
+     }
+    ],
+    "version": "4.0"
+   },
+   "sha256": "f82f7d449367e45d11b9cd9815469cd8982b692eea7b92245fc010678dc98e8e"
+  },
+  "VAST 4.1 Samples/Ad_Verification-test.xml": {
+   "model": {
+    "ads": [
+     {
+      "adType": "",
+      "allowMultipleAds": false,
+      "creatives": [
+       {
+        "adId": "sha256:80a0770fc48e7189",
+        "clickThroughUrls": [
+         "sha256:25c66efe6d1ebb44"
+        ],
+        "clickTrackingUrls": [],
+        "duration": "00:00:16",
+        "id": "sha256:87269b28eaea324d",
+        "mediaFiles": [
+         {
+          "apiFramework": "",
+          "bitrateBps": 2000000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 720,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:c3b3c39dca39e628",
+          "width": 1280
+         },
+         {
+          "apiFramework": "",
+          "bitrateBps": 1000000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 480,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:25aec18ef74ed129",
+          "width": 854
+         },
+         {
+          "apiFramework": "",
+          "bitrateBps": 600000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 360,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:e525b2772ec4b283",
+          "width": 640
+         }
+        ],
+        "sequence": 1,
+        "skipOffset": "",
+        "trackingEvents": [
+         {
+          "event": "start",
+          "offset": "",
+          "url": "sha256:2c1c6ed49d2a5346"
+         },
+         {
+          "event": "progress",
+          "offset": "00:00:10",
+          "url": "sha256:a3975112ec8aadcc"
+         },
+         {
+          "event": "firstQuartile",
+          "offset": "",
+          "url": "sha256:acf1a4fc48ebb19c"
+         },
+         {
+          "event": "midpoint",
+          "offset": "",
+          "url": "sha256:c86aa4bd200a0df6"
+         },
+         {
+          "event": "thirdQuartile",
+          "offset": "",
+          "url": "sha256:41cf0fd4012d3aba"
+         },
+         {
+          "event": "complete",
+          "offset": "",
+          "url": "sha256:72f7d91751f57517"
+         }
+        ]
+       }
+      ],
+      "errorUrls": [
+       "sha256:aa7edd7c8c7e7a9d"
+      ],
+      "extensionsXml": [
+       "sha256:8809870f2865efe3"
+      ],
+      "fallbackOnNoAd": false,
+      "followAdditionalWrappers": true,
+      "id": "sha256:fc82267b45dcbf8d",
+      "impressions": [
+       "sha256:d9bc28b9c1f97059"
+      ],
+      "sequence": 1,
+      "universalAdIds": [
+       {
+        "id": "sha256:bbdd91b14d4efbd1",
+        "registry": "Ad-ID"
+       }
+      ],
+      "verifications": [
+       {
+        "javaScriptResource": "sha256:94c1a9b24a2872e9",
+        "notExecutedReason": 2,
+        "parameters": [],
+        "resource": "",
+        "trackingEvents": [],
+        "vendor": ""
+       },
+       {
+        "javaScriptResource": "sha256:6576ea3767be77b2",
+        "notExecutedReason": 2,
+        "parameters": [],
+        "resource": "",
+        "trackingEvents": [],
+        "vendor": ""
+       }
+      ],
+      "wrapper": false,
+      "wrapperUri": ""
+     }
+    ],
+    "version": "4.1"
+   },
+   "sha256": "6c5ab2709b453145c61d76463b52fee6a3dc50e417cc9392283c57298ba44b20"
+  },
+  "VAST 4.1 Samples/Audio_DAAST_Sample.xml": {
+   "model": {
+    "ads": [
+     {
+      "adType": "audio",
+      "allowMultipleAds": false,
+      "creatives": [
+       {
+        "adId": "sha256:80a0770fc48e7189",
+        "clickThroughUrls": [
+         "sha256:25c66efe6d1ebb44"
+        ],
+        "clickTrackingUrls": [],
+        "duration": "00:00:16",
+        "id": "sha256:87269b28eaea324d",
+        "mediaFiles": [
+         {
+          "apiFramework": "",
+          "bitrateBps": 2000000,
+          "codec": "FLAC",
+          "delivery": "progressive",
+          "height": 720,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:c3b3c39dca39e628",
+          "width": 1280
+         },
+         {
+          "apiFramework": "",
+          "bitrateBps": 1000000,
+          "codec": "FLAC",
+          "delivery": "progressive",
+          "height": 480,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:25aec18ef74ed129",
+          "width": 854
+         },
+         {
+          "apiFramework": "",
+          "bitrateBps": 600000,
+          "codec": "FLAC",
+          "delivery": "progressive",
+          "height": 360,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:e525b2772ec4b283",
+          "width": 640
+         }
+        ],
+        "sequence": 1,
+        "skipOffset": "",
+        "trackingEvents": [
+         {
+          "event": "start",
+          "offset": "",
+          "url": "sha256:2c1c6ed49d2a5346"
+         },
+         {
+          "event": "progress",
+          "offset": "00:00:10",
+          "url": "sha256:a3975112ec8aadcc"
+         },
+         {
+          "event": "firstQuartile",
+          "offset": "",
+          "url": "sha256:acf1a4fc48ebb19c"
+         },
+         {
+          "event": "midpoint",
+          "offset": "",
+          "url": "sha256:c86aa4bd200a0df6"
+         },
+         {
+          "event": "thirdQuartile",
+          "offset": "",
+          "url": "sha256:41cf0fd4012d3aba"
+         },
+         {
+          "event": "complete",
+          "offset": "",
+          "url": "sha256:72f7d91751f57517"
+         }
+        ]
+       }
+      ],
+      "errorUrls": [
+       "sha256:aa7edd7c8c7e7a9d"
+      ],
+      "extensionsXml": [
+       "sha256:8809870f2865efe3"
+      ],
+      "fallbackOnNoAd": false,
+      "followAdditionalWrappers": true,
+      "id": "sha256:13f82987984a1794",
+      "impressions": [
+       "sha256:d9bc28b9c1f97059"
+      ],
+      "sequence": 1,
+      "universalAdIds": [
+       {
+        "id": "sha256:bbdd91b14d4efbd1",
+        "registry": "Ad-ID"
+       }
+      ],
+      "verifications": [],
+      "wrapper": false,
+      "wrapperUri": ""
+     }
+    ],
+    "version": "4.1"
+   },
+   "sha256": "627e49b39cfcd11d1f2d02dfd3d3a3b620ce8a20c548287676a20ecf99047554"
+  },
+  "VAST 4.1 Samples/Category-test.xml": {
+   "model": {
+    "ads": [
+     {
+      "adType": "",
+      "allowMultipleAds": false,
+      "creatives": [
+       {
+        "adId": "sha256:80a0770fc48e7189",
+        "clickThroughUrls": [
+         "sha256:25c66efe6d1ebb44"
+        ],
+        "clickTrackingUrls": [],
+        "duration": "00:00:16",
+        "id": "sha256:87269b28eaea324d",
+        "mediaFiles": [
+         {
+          "apiFramework": "",
+          "bitrateBps": 2000000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 720,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:c3b3c39dca39e628",
+          "width": 1280
+         },
+         {
+          "apiFramework": "",
+          "bitrateBps": 1000000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 480,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:25aec18ef74ed129",
+          "width": 854
+         },
+         {
+          "apiFramework": "",
+          "bitrateBps": 600000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 360,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:e525b2772ec4b283",
+          "width": 640
+         }
+        ],
+        "sequence": 1,
+        "skipOffset": "",
+        "trackingEvents": [
+         {
+          "event": "start",
+          "offset": "",
+          "url": "sha256:2c1c6ed49d2a5346"
+         },
+         {
+          "event": "progress",
+          "offset": "00:00:10",
+          "url": "sha256:a3975112ec8aadcc"
+         },
+         {
+          "event": "firstQuartile",
+          "offset": "",
+          "url": "sha256:acf1a4fc48ebb19c"
+         },
+         {
+          "event": "midpoint",
+          "offset": "",
+          "url": "sha256:c86aa4bd200a0df6"
+         },
+         {
+          "event": "thirdQuartile",
+          "offset": "",
+          "url": "sha256:41cf0fd4012d3aba"
+         },
+         {
+          "event": "complete",
+          "offset": "",
+          "url": "sha256:72f7d91751f57517"
+         }
+        ]
+       }
+      ],
+      "errorUrls": [
+       "sha256:aa7edd7c8c7e7a9d"
+      ],
+      "extensionsXml": [],
+      "fallbackOnNoAd": false,
+      "followAdditionalWrappers": true,
+      "id": "sha256:8ae6698730d03c96",
+      "impressions": [
+       "sha256:d9bc28b9c1f97059"
+      ],
+      "sequence": 1,
+      "universalAdIds": [
+       {
+        "id": "sha256:bbdd91b14d4efbd1",
+        "registry": "Ad-ID"
+       }
+      ],
+      "verifications": [],
+      "wrapper": false,
+      "wrapperUri": ""
+     }
+    ],
+    "version": "4.1"
+   },
+   "sha256": "e20cbd3ed8b687b1c11bdd2bbd57a193960dd491bdf011e4220919563a1496d9"
+  },
+  "VAST 4.1 Samples/Closed_Caption_Test.xml": {
+   "model": {
+    "ads": [
+     {
+      "adType": "",
+      "allowMultipleAds": false,
+      "creatives": [
+       {
+        "adId": "sha256:80a0770fc48e7189",
+        "clickThroughUrls": [
+         "sha256:25c66efe6d1ebb44"
+        ],
+        "clickTrackingUrls": [],
+        "duration": "00:00:16",
+        "id": "sha256:87269b28eaea324d",
+        "mediaFiles": [
+         {
+          "apiFramework": "",
+          "bitrateBps": 2000000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 720,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:c3b3c39dca39e628",
+          "width": 1280
+         },
+         {
+          "apiFramework": "",
+          "bitrateBps": 1000000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 480,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:25aec18ef74ed129",
+          "width": 854
+         },
+         {
+          "apiFramework": "",
+          "bitrateBps": 600000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 360,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:e525b2772ec4b283",
+          "width": 640
+         }
+        ],
+        "sequence": 1,
+        "skipOffset": "",
+        "trackingEvents": [
+         {
+          "event": "start",
+          "offset": "",
+          "url": "sha256:2c1c6ed49d2a5346"
+         },
+         {
+          "event": "progress",
+          "offset": "00:00:10",
+          "url": "sha256:a3975112ec8aadcc"
+         },
+         {
+          "event": "firstQuartile",
+          "offset": "",
+          "url": "sha256:acf1a4fc48ebb19c"
+         },
+         {
+          "event": "midpoint",
+          "offset": "",
+          "url": "sha256:c86aa4bd200a0df6"
+         },
+         {
+          "event": "thirdQuartile",
+          "offset": "",
+          "url": "sha256:41cf0fd4012d3aba"
+         },
+         {
+          "event": "complete",
+          "offset": "",
+          "url": "sha256:72f7d91751f57517"
+         }
+        ]
+       }
+      ],
+      "errorUrls": [
+       "sha256:aa7edd7c8c7e7a9d"
+      ],
+      "extensionsXml": [
+       "sha256:8809870f2865efe3"
+      ],
+      "fallbackOnNoAd": false,
+      "followAdditionalWrappers": true,
+      "id": "sha256:fc82267b45dcbf8d",
+      "impressions": [
+       "sha256:d9bc28b9c1f97059"
+      ],
+      "sequence": 1,
+      "universalAdIds": [
+       {
+        "id": "sha256:bbdd91b14d4efbd1",
+        "registry": "Ad-ID"
+       }
+      ],
+      "verifications": [],
+      "wrapper": false,
+      "wrapperUri": ""
+     }
+    ],
+    "version": "4.1"
+   },
+   "sha256": "e72802acf57dc75f8cbfdc1f22b8ae1602686253a2c1906bda5d757162ebd365"
+  },
+  "VAST 4.1 Samples/Conditional_Ad-test.xml": {
+   "model": {
+    "ads": [
+     {
+      "adType": "",
+      "allowMultipleAds": false,
+      "creatives": [
+       {
+        "adId": "sha256:80a0770fc48e7189",
+        "clickThroughUrls": [
+         "sha256:25c66efe6d1ebb44"
+        ],
+        "clickTrackingUrls": [],
+        "duration": "00:00:16",
+        "id": "sha256:87269b28eaea324d",
+        "mediaFiles": [
+         {
+          "apiFramework": "",
+          "bitrateBps": 2000000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 720,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:c3b3c39dca39e628",
+          "width": 1280
+         },
+         {
+          "apiFramework": "",
+          "bitrateBps": 1000000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 480,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:25aec18ef74ed129",
+          "width": 854
+         },
+         {
+          "apiFramework": "",
+          "bitrateBps": 600000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 360,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:e525b2772ec4b283",
+          "width": 640
+         }
+        ],
+        "sequence": 1,
+        "skipOffset": "",
+        "trackingEvents": [
+         {
+          "event": "start",
+          "offset": "",
+          "url": "sha256:2c1c6ed49d2a5346"
+         },
+         {
+          "event": "progress",
+          "offset": "00:00:10",
+          "url": "sha256:a3975112ec8aadcc"
+         },
+         {
+          "event": "firstQuartile",
+          "offset": "",
+          "url": "sha256:acf1a4fc48ebb19c"
+         },
+         {
+          "event": "midpoint",
+          "offset": "",
+          "url": "sha256:c86aa4bd200a0df6"
+         },
+         {
+          "event": "thirdQuartile",
+          "offset": "",
+          "url": "sha256:41cf0fd4012d3aba"
+         },
+         {
+          "event": "complete",
+          "offset": "",
+          "url": "sha256:72f7d91751f57517"
+         }
+        ]
+       }
+      ],
+      "errorUrls": [
+       "sha256:aa7edd7c8c7e7a9d"
+      ],
+      "extensionsXml": [
+       "sha256:8809870f2865efe3"
+      ],
+      "fallbackOnNoAd": false,
+      "followAdditionalWrappers": true,
+      "id": "sha256:29433eae6f7f1308",
+      "impressions": [
+       "sha256:d9bc28b9c1f97059"
+      ],
+      "sequence": 1,
+      "universalAdIds": [
+       {
+        "id": "sha256:bbdd91b14d4efbd1",
+        "registry": "Ad-ID"
+       }
+      ],
+      "verifications": [],
+      "wrapper": false,
+      "wrapperUri": ""
+     }
+    ],
+    "version": "4.1"
+   },
+   "sha256": "3eef59800beb066a481cdc6abca7cf0968b522b541621c44cf1018b45de2ba6d"
+  },
+  "VAST 4.1 Samples/Event_Tracking-test.xml": {
+   "model": {
+    "ads": [
+     {
+      "adType": "",
+      "allowMultipleAds": false,
+      "creatives": [
+       {
+        "adId": "sha256:80a0770fc48e7189",
+        "clickThroughUrls": [
+         "sha256:25c66efe6d1ebb44"
+        ],
+        "clickTrackingUrls": [],
+        "duration": "00:00:16",
+        "id": "sha256:87269b28eaea324d",
+        "mediaFiles": [
+         {
+          "apiFramework": "",
+          "bitrateBps": 2000000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 720,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:c3b3c39dca39e628",
+          "width": 1280
+         },
+         {
+          "apiFramework": "",
+          "bitrateBps": 1000000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 480,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:25aec18ef74ed129",
+          "width": 854
+         },
+         {
+          "apiFramework": "",
+          "bitrateBps": 600000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 360,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:e525b2772ec4b283",
+          "width": 640
+         }
+        ],
+        "sequence": 1,
+        "skipOffset": "",
+        "trackingEvents": [
+         {
+          "event": "start",
+          "offset": "",
+          "url": "sha256:2c1c6ed49d2a5346"
+         },
+         {
+          "event": "progress",
+          "offset": "00:00:10",
+          "url": "sha256:a3975112ec8aadcc"
+         },
+         {
+          "event": "firstQuartile",
+          "offset": "",
+          "url": "sha256:acf1a4fc48ebb19c"
+         },
+         {
+          "event": "midpoint",
+          "offset": "",
+          "url": "sha256:c86aa4bd200a0df6"
+         },
+         {
+          "event": "thirdQuartile",
+          "offset": "",
+          "url": "sha256:41cf0fd4012d3aba"
+         },
+         {
+          "event": "complete",
+          "offset": "",
+          "url": "sha256:72f7d91751f57517"
+         }
+        ]
+       }
+      ],
+      "errorUrls": [
+       "sha256:aa7edd7c8c7e7a9d"
+      ],
+      "extensionsXml": [
+       "sha256:8809870f2865efe3"
+      ],
+      "fallbackOnNoAd": false,
+      "followAdditionalWrappers": true,
+      "id": "sha256:fc82267b45dcbf8d",
+      "impressions": [
+       "sha256:d9bc28b9c1f97059"
+      ],
+      "sequence": 1,
+      "universalAdIds": [
+       {
+        "id": "sha256:bbdd91b14d4efbd1",
+        "registry": "Ad-ID"
+       }
+      ],
+      "verifications": [],
+      "wrapper": false,
+      "wrapperUri": ""
+     }
+    ],
+    "version": "4.1"
+   },
+   "sha256": "5cc76727c91624b4931b67489fca7280f22d224307715984477884dfe7da657b"
+  },
+  "VAST 4.1 Samples/Inline_Companion_Tag-test.xml": {
+   "model": {
+    "ads": [
+     {
+      "adType": "",
+      "allowMultipleAds": false,
+      "creatives": [
+       {
+        "adId": "sha256:80a0770fc48e7189",
+        "clickThroughUrls": [
+         "sha256:25c66efe6d1ebb44"
+        ],
+        "clickTrackingUrls": [],
+        "duration": "00:00:16",
+        "id": "sha256:03b07ca887edb311",
+        "mediaFiles": [
+         {
+          "apiFramework": "",
+          "bitrateBps": 2000000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 720,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:c3b3c39dca39e628",
+          "width": 1280
+         },
+         {
+          "apiFramework": "",
+          "bitrateBps": 1000000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 480,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:25aec18ef74ed129",
+          "width": 854
+         },
+         {
+          "apiFramework": "",
+          "bitrateBps": 600000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 360,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:e525b2772ec4b283",
+          "width": 640
+         }
+        ],
+        "sequence": 1,
+        "skipOffset": "",
+        "trackingEvents": [
+         {
+          "event": "start",
+          "offset": "",
+          "url": "sha256:2c1c6ed49d2a5346"
+         },
+         {
+          "event": "progress",
+          "offset": "00:00:10",
+          "url": "sha256:a3975112ec8aadcc"
+         },
+         {
+          "event": "firstQuartile",
+          "offset": "",
+          "url": "sha256:acf1a4fc48ebb19c"
+         },
+         {
+          "event": "midpoint",
+          "offset": "",
+          "url": "sha256:c86aa4bd200a0df6"
+         },
+         {
+          "event": "thirdQuartile",
+          "offset": "",
+          "url": "sha256:41cf0fd4012d3aba"
+         },
+         {
+          "event": "complete",
+          "offset": "",
+          "url": "sha256:72f7d91751f57517"
+         }
+        ]
+       }
+      ],
+      "errorUrls": [
+       "sha256:aa7edd7c8c7e7a9d"
+      ],
+      "extensionsXml": [
+       "sha256:8809870f2865efe3"
+      ],
+      "fallbackOnNoAd": false,
+      "followAdditionalWrappers": true,
+      "id": "sha256:41c0d64a0bbd5652",
+      "impressions": [
+       "sha256:d9bc28b9c1f97059"
+      ],
+      "sequence": 1,
+      "universalAdIds": [
+       {
+        "id": "sha256:bbdd91b14d4efbd1",
+        "registry": "Ad-ID"
+       },
+       {
+        "id": "sha256:5e6a68690ab43507",
+        "registry": "Ad-ID"
+       }
+      ],
+      "verifications": [],
+      "wrapper": false,
+      "wrapperUri": ""
+     }
+    ],
+    "version": "4.1"
+   },
+   "sha256": "519db6b714454b27d989709486414c9f9cf55392e951955dbbbfbcbcca2d9639"
+  },
+  "VAST 4.1 Samples/Inline_Linear_Tag-test.xml": {
+   "model": {
+    "ads": [
+     {
+      "adType": "",
+      "allowMultipleAds": false,
+      "creatives": [
+       {
+        "adId": "sha256:80a0770fc48e7189",
+        "clickThroughUrls": [
+         "sha256:25c66efe6d1ebb44"
+        ],
+        "clickTrackingUrls": [],
+        "duration": "00:00:16",
+        "id": "sha256:87269b28eaea324d",
+        "mediaFiles": [
+         {
+          "apiFramework": "",
+          "bitrateBps": 2000000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 720,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:c3b3c39dca39e628",
+          "width": 1280
+         },
+         {
+          "apiFramework": "",
+          "bitrateBps": 1000000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 480,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:25aec18ef74ed129",
+          "width": 854
+         },
+         {
+          "apiFramework": "",
+          "bitrateBps": 600000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 360,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:e525b2772ec4b283",
+          "width": 640
+         }
+        ],
+        "sequence": 1,
+        "skipOffset": "",
+        "trackingEvents": [
+         {
+          "event": "start",
+          "offset": "",
+          "url": "sha256:2c1c6ed49d2a5346"
+         },
+         {
+          "event": "progress",
+          "offset": "00:00:10",
+          "url": "sha256:a3975112ec8aadcc"
+         },
+         {
+          "event": "firstQuartile",
+          "offset": "",
+          "url": "sha256:acf1a4fc48ebb19c"
+         },
+         {
+          "event": "midpoint",
+          "offset": "",
+          "url": "sha256:c86aa4bd200a0df6"
+         },
+         {
+          "event": "thirdQuartile",
+          "offset": "",
+          "url": "sha256:41cf0fd4012d3aba"
+         },
+         {
+          "event": "complete",
+          "offset": "",
+          "url": "sha256:72f7d91751f57517"
+         }
+        ]
+       }
+      ],
+      "errorUrls": [
+       "sha256:aa7edd7c8c7e7a9d"
+      ],
+      "extensionsXml": [
+       "sha256:8809870f2865efe3"
+      ],
+      "fallbackOnNoAd": false,
+      "followAdditionalWrappers": true,
+      "id": "sha256:fc82267b45dcbf8d",
+      "impressions": [
+       "sha256:d9bc28b9c1f97059"
+      ],
+      "sequence": 1,
+      "universalAdIds": [
+       {
+        "id": "sha256:bbdd91b14d4efbd1",
+        "registry": "Ad-ID"
+       }
+      ],
+      "verifications": [],
+      "wrapper": false,
+      "wrapperUri": ""
+     }
+    ],
+    "version": "4.1"
+   },
+   "sha256": "c572809b6327f9b6a78781ee048c01e1c3ba886ab48d662ea76e6182773233b2"
+  },
+  "VAST 4.1 Samples/Inline_Non-Linear_Tag-test.xml": {
+   "model": {
+    "ads": [
+     {
+      "adType": "",
+      "allowMultipleAds": false,
+      "creatives": [],
+      "errorUrls": [
+       "sha256:aa7edd7c8c7e7a9d"
+      ],
+      "extensionsXml": [
+       "sha256:8809870f2865efe3"
+      ],
+      "fallbackOnNoAd": false,
+      "followAdditionalWrappers": true,
+      "id": "sha256:3efdc9dc584c5f26",
+      "impressions": [
+       "sha256:d9bc28b9c1f97059"
+      ],
+      "sequence": 1,
+      "universalAdIds": [
+       {
+        "id": "sha256:bbdd91b14d4efbd1",
+        "registry": "Ad-ID"
+       }
+      ],
+      "verifications": [],
+      "wrapper": false,
+      "wrapperUri": ""
+     }
+    ],
+    "version": "4.1"
+   },
+   "sha256": "42ad2388846e947ea51fba2ec1c1e8d9b78249b40b2d4899a69ca6c08261054c"
+  },
+  "VAST 4.1 Samples/Inline_Simple.xml": {
+   "model": {
+    "ads": [
+     {
+      "adType": "",
+      "allowMultipleAds": false,
+      "creatives": [
+       {
+        "adId": "sha256:80a0770fc48e7189",
+        "clickThroughUrls": [
+         "sha256:25c66efe6d1ebb44"
+        ],
+        "clickTrackingUrls": [],
+        "duration": "00:00:16",
+        "id": "sha256:87269b28eaea324d",
+        "mediaFiles": [
+         {
+          "apiFramework": "",
+          "bitrateBps": 2000000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 720,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:c3b3c39dca39e628",
+          "width": 1280
+         },
+         {
+          "apiFramework": "",
+          "bitrateBps": 1000000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 480,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:25aec18ef74ed129",
+          "width": 854
+         },
+         {
+          "apiFramework": "",
+          "bitrateBps": 600000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 360,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:e525b2772ec4b283",
+          "width": 640
+         }
+        ],
+        "sequence": 1,
+        "skipOffset": "",
+        "trackingEvents": [
+         {
+          "event": "start",
+          "offset": "",
+          "url": "sha256:2c1c6ed49d2a5346"
+         },
+         {
+          "event": "progress",
+          "offset": "00:00:10",
+          "url": "sha256:a3975112ec8aadcc"
+         },
+         {
+          "event": "firstQuartile",
+          "offset": "",
+          "url": "sha256:acf1a4fc48ebb19c"
+         },
+         {
+          "event": "midpoint",
+          "offset": "",
+          "url": "sha256:c86aa4bd200a0df6"
+         },
+         {
+          "event": "thirdQuartile",
+          "offset": "",
+          "url": "sha256:41cf0fd4012d3aba"
+         },
+         {
+          "event": "complete",
+          "offset": "",
+          "url": "sha256:72f7d91751f57517"
+         }
+        ]
+       }
+      ],
+      "errorUrls": [
+       "sha256:aa7edd7c8c7e7a9d"
+      ],
+      "extensionsXml": [],
+      "fallbackOnNoAd": false,
+      "followAdditionalWrappers": true,
+      "id": "sha256:fc82267b45dcbf8d",
+      "impressions": [
+       "sha256:d9bc28b9c1f97059"
+      ],
+      "sequence": 1,
+      "universalAdIds": [
+       {
+        "id": "sha256:bbdd91b14d4efbd1",
+        "registry": "Ad-ID"
+       }
+      ],
+      "verifications": [],
+      "wrapper": false,
+      "wrapperUri": ""
+     }
+    ],
+    "version": "4.1"
+   },
+   "sha256": "4c3ba1c2f13a9c2c31c641ac8105be584ae8bcb42b8eb627f1375b2de3f78726"
+  },
+  "VAST 4.1 Samples/No_Wrapper_Tag-test.xml": {
+   "model": {
+    "ads": [
+     {
+      "adType": "",
+      "allowMultipleAds": false,
+      "creatives": [
+       {
+        "adId": "sha256:80a0770fc48e7189",
+        "clickThroughUrls": [
+         "sha256:25c66efe6d1ebb44"
+        ],
+        "clickTrackingUrls": [],
+        "duration": "00:00:16",
+        "id": "sha256:87269b28eaea324d",
+        "mediaFiles": [
+         {
+          "apiFramework": "",
+          "bitrateBps": 2000000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 720,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:c3b3c39dca39e628",
+          "width": 1280
+         },
+         {
+          "apiFramework": "",
+          "bitrateBps": 1000000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 480,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:25aec18ef74ed129",
+          "width": 854
+         },
+         {
+          "apiFramework": "",
+          "bitrateBps": 600000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 360,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:e525b2772ec4b283",
+          "width": 640
+         }
+        ],
+        "sequence": 1,
+        "skipOffset": "",
+        "trackingEvents": [
+         {
+          "event": "start",
+          "offset": "",
+          "url": "sha256:2c1c6ed49d2a5346"
+         },
+         {
+          "event": "progress",
+          "offset": "00:00:10",
+          "url": "sha256:a3975112ec8aadcc"
+         },
+         {
+          "event": "firstQuartile",
+          "offset": "",
+          "url": "sha256:acf1a4fc48ebb19c"
+         },
+         {
+          "event": "midpoint",
+          "offset": "",
+          "url": "sha256:c86aa4bd200a0df6"
+         },
+         {
+          "event": "thirdQuartile",
+          "offset": "",
+          "url": "sha256:41cf0fd4012d3aba"
+         },
+         {
+          "event": "complete",
+          "offset": "",
+          "url": "sha256:72f7d91751f57517"
+         }
+        ]
+       }
+      ],
+      "errorUrls": [
+       "sha256:aa7edd7c8c7e7a9d"
+      ],
+      "extensionsXml": [
+       "sha256:8809870f2865efe3"
+      ],
+      "fallbackOnNoAd": false,
+      "followAdditionalWrappers": true,
+      "id": "sha256:fc82267b45dcbf8d",
+      "impressions": [
+       "sha256:d9bc28b9c1f97059"
+      ],
+      "sequence": 1,
+      "universalAdIds": [
+       {
+        "id": "sha256:bbdd91b14d4efbd1",
+        "registry": "Ad-ID"
+       }
+      ],
+      "verifications": [],
+      "wrapper": false,
+      "wrapperUri": ""
+     }
+    ],
+    "version": "4.1"
+   },
+   "sha256": "5cc76727c91624b4931b67489fca7280f22d224307715984477884dfe7da657b"
+  },
+  "VAST 4.1 Samples/Ready_to_serve_Media_Files_check-test.xml": {
+   "model": {
+    "ads": [
+     {
+      "adType": "",
+      "allowMultipleAds": false,
+      "creatives": [
+       {
+        "adId": "sha256:80a0770fc48e7189",
+        "clickThroughUrls": [
+         "sha256:25c66efe6d1ebb44"
+        ],
+        "clickTrackingUrls": [],
+        "duration": "00:00:16",
+        "id": "sha256:87269b28eaea324d",
+        "mediaFiles": [
+         {
+          "apiFramework": "",
+          "bitrateBps": 2000000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 720,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:c3b3c39dca39e628",
+          "width": 1280
+         },
+         {
+          "apiFramework": "",
+          "bitrateBps": 1000000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 480,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:25aec18ef74ed129",
+          "width": 854
+         },
+         {
+          "apiFramework": "",
+          "bitrateBps": 600000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 360,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:e525b2772ec4b283",
+          "width": 640
+         }
+        ],
+        "sequence": 1,
+        "skipOffset": "",
+        "trackingEvents": [
+         {
+          "event": "start",
+          "offset": "",
+          "url": "sha256:2c1c6ed49d2a5346"
+         },
+         {
+          "event": "progress",
+          "offset": "00:00:10",
+          "url": "sha256:a3975112ec8aadcc"
+         },
+         {
+          "event": "firstQuartile",
+          "offset": "",
+          "url": "sha256:acf1a4fc48ebb19c"
+         },
+         {
+          "event": "midpoint",
+          "offset": "",
+          "url": "sha256:c86aa4bd200a0df6"
+         },
+         {
+          "event": "thirdQuartile",
+          "offset": "",
+          "url": "sha256:41cf0fd4012d3aba"
+         },
+         {
+          "event": "complete",
+          "offset": "",
+          "url": "sha256:72f7d91751f57517"
+         }
+        ]
+       }
+      ],
+      "errorUrls": [
+       "sha256:aa7edd7c8c7e7a9d"
+      ],
+      "extensionsXml": [
+       "sha256:8809870f2865efe3"
+      ],
+      "fallbackOnNoAd": false,
+      "followAdditionalWrappers": true,
+      "id": "sha256:13f82987984a1794",
+      "impressions": [
+       "sha256:d9bc28b9c1f97059"
+      ],
+      "sequence": 1,
+      "universalAdIds": [
+       {
+        "id": "sha256:bbdd91b14d4efbd1",
+        "registry": "Ad-ID"
+       }
+      ],
+      "verifications": [],
+      "wrapper": false,
+      "wrapperUri": ""
+     }
+    ],
+    "version": "4.1"
+   },
+   "sha256": "2e750af58211e6921f6b63aae1b654bdd6a70b836ac3a4b3268371fd700ed91d"
+  },
+  "VAST 4.1 Samples/SSAI_stitching _VPAID_separation-test.xml": {
+   "model": {
+    "ads": [
+     {
+      "adType": "",
+      "allowMultipleAds": false,
+      "creatives": [
+       {
+        "adId": "sha256:80a0770fc48e7189",
+        "clickThroughUrls": [
+         "sha256:25c66efe6d1ebb44"
+        ],
+        "clickTrackingUrls": [],
+        "duration": "00:00:16",
+        "id": "sha256:87269b28eaea324d",
+        "mediaFiles": [
+         {
+          "apiFramework": "",
+          "bitrateBps": 2500000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 720,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:040aa6fc751200b4",
+          "width": 1280
+         },
+         {
+          "apiFramework": "",
+          "bitrateBps": null,
+          "codec": "",
+          "delivery": "streaming",
+          "height": 120,
+          "maintainAspectRatio": false,
+          "mezzanine": true,
+          "scalable": false,
+          "type": "video/mp4",
+          "url": "sha256:b81095561ecc60f9",
+          "width": 1280
+         }
+        ],
+        "sequence": 1,
+        "skipOffset": "",
+        "trackingEvents": [
+         {
+          "event": "start",
+          "offset": "",
+          "url": "sha256:2c1c6ed49d2a5346"
+         },
+         {
+          "event": "progress",
+          "offset": "00:00:10",
+          "url": "sha256:a3975112ec8aadcc"
+         },
+         {
+          "event": "firstQuartile",
+          "offset": "",
+          "url": "sha256:acf1a4fc48ebb19c"
+         },
+         {
+          "event": "midpoint",
+          "offset": "",
+          "url": "sha256:c86aa4bd200a0df6"
+         },
+         {
+          "event": "thirdQuartile",
+          "offset": "",
+          "url": "sha256:41cf0fd4012d3aba"
+         },
+         {
+          "event": "complete",
+          "offset": "",
+          "url": "sha256:72f7d91751f57517"
+         }
+        ]
+       }
+      ],
+      "errorUrls": [
+       "sha256:aa7edd7c8c7e7a9d"
+      ],
+      "extensionsXml": [
+       "sha256:8809870f2865efe3"
+      ],
+      "fallbackOnNoAd": false,
+      "followAdditionalWrappers": true,
+      "id": "sha256:fc82267b45dcbf8d",
+      "impressions": [
+       "sha256:d9bc28b9c1f97059"
+      ],
+      "sequence": 1,
+      "universalAdIds": [
+       {
+        "id": "sha256:bbdd91b14d4efbd1",
+        "registry": "Ad-ID"
+       }
+      ],
+      "verifications": [],
+      "wrapper": false,
+      "wrapperUri": ""
+     }
+    ],
+    "version": "4.1"
+   },
+   "sha256": "2824820e971e4fe7a9868aad6db7d2204d962233ebb6e5459030ba89691fa23e"
+  },
+  "VAST 4.1 Samples/SSAI_stitching_mezzanine_file_support-test.xml": {
+   "model": {
+    "ads": [
+     {
+      "adType": "",
+      "allowMultipleAds": false,
+      "creatives": [
+       {
+        "adId": "sha256:80a0770fc48e7189",
+        "clickThroughUrls": [
+         "sha256:25c66efe6d1ebb44"
+        ],
+        "clickTrackingUrls": [],
+        "duration": "00:00:16",
+        "id": "sha256:87269b28eaea324d",
+        "mediaFiles": [
+         {
+          "apiFramework": "",
+          "bitrateBps": 2000000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 720,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:c3b3c39dca39e628",
+          "width": 1280
+         },
+         {
+          "apiFramework": "",
+          "bitrateBps": 1000000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 480,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:25aec18ef74ed129",
+          "width": 854
+         },
+         {
+          "apiFramework": "",
+          "bitrateBps": 600000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 360,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:e525b2772ec4b283",
+          "width": 640
+         },
+         {
+          "apiFramework": "",
+          "bitrateBps": null,
+          "codec": "",
+          "delivery": "streaming",
+          "height": 120,
+          "maintainAspectRatio": false,
+          "mezzanine": true,
+          "scalable": false,
+          "type": "video/mp4",
+          "url": "sha256:b81095561ecc60f9",
+          "width": 1280
+         }
+        ],
+        "sequence": 1,
+        "skipOffset": "",
+        "trackingEvents": [
+         {
+          "event": "start",
+          "offset": "",
+          "url": "sha256:2c1c6ed49d2a5346"
+         },
+         {
+          "event": "progress",
+          "offset": "00:00:10",
+          "url": "sha256:a3975112ec8aadcc"
+         },
+         {
+          "event": "firstQuartile",
+          "offset": "",
+          "url": "sha256:acf1a4fc48ebb19c"
+         },
+         {
+          "event": "midpoint",
+          "offset": "",
+          "url": "sha256:c86aa4bd200a0df6"
+         },
+         {
+          "event": "thirdQuartile",
+          "offset": "",
+          "url": "sha256:41cf0fd4012d3aba"
+         },
+         {
+          "event": "complete",
+          "offset": "",
+          "url": "sha256:72f7d91751f57517"
+         }
+        ]
+       }
+      ],
+      "errorUrls": [
+       "sha256:aa7edd7c8c7e7a9d"
+      ],
+      "extensionsXml": [],
+      "fallbackOnNoAd": false,
+      "followAdditionalWrappers": true,
+      "id": "sha256:fc82267b45dcbf8d",
+      "impressions": [
+       "sha256:d9bc28b9c1f97059"
+      ],
+      "sequence": 1,
+      "universalAdIds": [
+       {
+        "id": "sha256:03ac674216f3e15c",
+        "registry": "Ad-ID"
+       }
+      ],
+      "verifications": [],
+      "wrapper": false,
+      "wrapperUri": ""
+     }
+    ],
+    "version": "4.1"
+   },
+   "sha256": "df358e5b424438ad0486cc5aeb0fb869554a83f373d7017bc77cb7b5152527d6"
+  },
+  "VAST 4.1 Samples/Universal_Ad_ID-test.xml": {
+   "model": {
+    "ads": [
+     {
+      "adType": "",
+      "allowMultipleAds": false,
+      "creatives": [
+       {
+        "adId": "sha256:80a0770fc48e7189",
+        "clickThroughUrls": [
+         "sha256:25c66efe6d1ebb44"
+        ],
+        "clickTrackingUrls": [],
+        "duration": "00:00:16",
+        "id": "sha256:87269b28eaea324d",
+        "mediaFiles": [
+         {
+          "apiFramework": "",
+          "bitrateBps": 2000000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 720,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:c3b3c39dca39e628",
+          "width": 1280
+         },
+         {
+          "apiFramework": "",
+          "bitrateBps": 1000000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 480,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:25aec18ef74ed129",
+          "width": 854
+         },
+         {
+          "apiFramework": "",
+          "bitrateBps": 600000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 360,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:e525b2772ec4b283",
+          "width": 640
+         }
+        ],
+        "sequence": 1,
+        "skipOffset": "",
+        "trackingEvents": [
+         {
+          "event": "start",
+          "offset": "",
+          "url": "sha256:2c1c6ed49d2a5346"
+         },
+         {
+          "event": "progress",
+          "offset": "00:00:10",
+          "url": "sha256:a3975112ec8aadcc"
+         },
+         {
+          "event": "firstQuartile",
+          "offset": "",
+          "url": "sha256:acf1a4fc48ebb19c"
+         },
+         {
+          "event": "midpoint",
+          "offset": "",
+          "url": "sha256:c86aa4bd200a0df6"
+         },
+         {
+          "event": "thirdQuartile",
+          "offset": "",
+          "url": "sha256:41cf0fd4012d3aba"
+         },
+         {
+          "event": "complete",
+          "offset": "",
+          "url": "sha256:72f7d91751f57517"
+         }
+        ]
+       }
+      ],
+      "errorUrls": [
+       "sha256:aa7edd7c8c7e7a9d"
+      ],
+      "extensionsXml": [
+       "sha256:8809870f2865efe3"
+      ],
+      "fallbackOnNoAd": false,
+      "followAdditionalWrappers": true,
+      "id": "sha256:8ae6698730d03c96",
+      "impressions": [
+       "sha256:d9bc28b9c1f97059"
+      ],
+      "sequence": 1,
+      "universalAdIds": [
+       {
+        "id": "sha256:bbdd91b14d4efbd1",
+        "registry": "Ad-ID"
+       }
+      ],
+      "verifications": [],
+      "wrapper": false,
+      "wrapperUri": ""
+     }
+    ],
+    "version": "4.1"
+   },
+   "sha256": "3827d337978a4a017266a52318a9caa3d7c9792ce1466c0cf95daed632a854d5"
+  },
+  "VAST 4.1 Samples/Video_Clicks_and_click_tracking-Inline-test.xml": {
+   "model": {
+    "ads": [
+     {
+      "adType": "",
+      "allowMultipleAds": false,
+      "creatives": [
+       {
+        "adId": "sha256:80a0770fc48e7189",
+        "clickThroughUrls": [
+         "sha256:25c66efe6d1ebb44"
+        ],
+        "clickTrackingUrls": [
+         "sha256:cc0a5a3e797d513a"
+        ],
+        "duration": "00:00:16",
+        "id": "sha256:87269b28eaea324d",
+        "mediaFiles": [
+         {
+          "apiFramework": "",
+          "bitrateBps": 2000000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 720,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:c3b3c39dca39e628",
+          "width": 1280
+         },
+         {
+          "apiFramework": "",
+          "bitrateBps": 1000000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 480,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:25aec18ef74ed129",
+          "width": 854
+         },
+         {
+          "apiFramework": "",
+          "bitrateBps": 600000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 360,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:e525b2772ec4b283",
+          "width": 640
+         }
+        ],
+        "sequence": 1,
+        "skipOffset": "",
+        "trackingEvents": [
+         {
+          "event": "start",
+          "offset": "",
+          "url": "sha256:2c1c6ed49d2a5346"
+         },
+         {
+          "event": "progress",
+          "offset": "00:00:10",
+          "url": "sha256:a3975112ec8aadcc"
+         },
+         {
+          "event": "firstQuartile",
+          "offset": "",
+          "url": "sha256:acf1a4fc48ebb19c"
+         },
+         {
+          "event": "midpoint",
+          "offset": "",
+          "url": "sha256:c86aa4bd200a0df6"
+         },
+         {
+          "event": "thirdQuartile",
+          "offset": "",
+          "url": "sha256:41cf0fd4012d3aba"
+         },
+         {
+          "event": "complete",
+          "offset": "",
+          "url": "sha256:72f7d91751f57517"
+         }
+        ]
+       }
+      ],
+      "errorUrls": [
+       "sha256:aa7edd7c8c7e7a9d"
+      ],
+      "extensionsXml": [
+       "sha256:8809870f2865efe3"
+      ],
+      "fallbackOnNoAd": false,
+      "followAdditionalWrappers": true,
+      "id": "sha256:e58800e32814171e",
+      "impressions": [
+       "sha256:d9bc28b9c1f97059"
+      ],
+      "sequence": 1,
+      "universalAdIds": [
+       {
+        "id": "sha256:bbdd91b14d4efbd1",
+        "registry": "Ad-ID"
+       }
+      ],
+      "verifications": [],
+      "wrapper": false,
+      "wrapperUri": ""
+     }
+    ],
+    "version": "4.1"
+   },
+   "sha256": "73fba49ff625b5625f58db70ded7876d3d24f25310321a7b2fb459c8c42307d2"
+  },
+  "VAST 4.1 Samples/Viewable_Impression-test.xml": {
+   "model": {
+    "ads": [
+     {
+      "adType": "",
+      "allowMultipleAds": true,
+      "creatives": [
+       {
+        "adId": "sha256:80a0770fc48e7189",
+        "clickThroughUrls": [],
+        "clickTrackingUrls": [],
+        "duration": null,
+        "id": "sha256:87269b28eaea324d",
+        "mediaFiles": [],
+        "sequence": 1,
+        "skipOffset": "",
+        "trackingEvents": [
+         {
+          "event": "start",
+          "offset": "",
+          "url": "sha256:716d839f8c703e0d"
+         },
+         {
+          "event": "progress",
+          "offset": "00:00:10",
+          "url": "sha256:a3975112ec8aadcc"
+         }
+        ]
+       }
+      ],
+      "errorUrls": [
+       "sha256:aa7edd7c8c7e7a9d"
+      ],
+      "extensionsXml": [],
+      "fallbackOnNoAd": false,
+      "followAdditionalWrappers": false,
+      "id": "sha256:971e28bfa6d58f30",
+      "impressions": [
+       "sha256:d9bc28b9c1f97059"
+      ],
+      "sequence": 1,
+      "universalAdIds": [],
+      "verifications": [],
+      "wrapper": true,
+      "wrapperUri": "sha256:a46a2f7515bba3d5"
+     }
+    ],
+    "version": "4.1"
+   },
+   "sha256": "7cdd2358a3fb684f1c5b6d6bd9ca10f1d778225a023120d7822985ca1511cd76"
+  },
+  "VAST 4.1 Samples/Wrapper_Tag-test.xml": {
+   "model": {
+    "ads": [
+     {
+      "adType": "",
+      "allowMultipleAds": true,
+      "creatives": [],
+      "errorUrls": [
+       "sha256:aa7edd7c8c7e7a9d"
+      ],
+      "extensionsXml": [],
+      "fallbackOnNoAd": false,
+      "followAdditionalWrappers": false,
+      "id": "sha256:e4b8f2da99fd9407",
+      "impressions": [
+       "sha256:d9bc28b9c1f97059"
+      ],
+      "sequence": 1,
+      "universalAdIds": [],
+      "verifications": [],
+      "wrapper": true,
+      "wrapperUri": "sha256:a46a2f7515bba3d5"
+     }
+    ],
+    "version": "4.1"
+   },
+   "sha256": "e7b34b3a6730ec82af20af42e86679402c571334f678a9b7023c037516831520"
+  },
+  "VAST 4.2 Samples/Ad_Verification-test.xml": {
+   "model": {
+    "ads": [
+     {
+      "adType": "",
+      "allowMultipleAds": false,
+      "creatives": [
+       {
+        "adId": "sha256:80a0770fc48e7189",
+        "clickThroughUrls": [
+         "sha256:25c66efe6d1ebb44"
+        ],
+        "clickTrackingUrls": [],
+        "duration": "00:00:16",
+        "id": "sha256:87269b28eaea324d",
+        "mediaFiles": [
+         {
+          "apiFramework": "",
+          "bitrateBps": 2000000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 720,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:c3b3c39dca39e628",
+          "width": 1280
+         },
+         {
+          "apiFramework": "",
+          "bitrateBps": 1000000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 480,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:25aec18ef74ed129",
+          "width": 854
+         },
+         {
+          "apiFramework": "",
+          "bitrateBps": 600000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 360,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:e525b2772ec4b283",
+          "width": 640
+         }
+        ],
+        "sequence": 1,
+        "skipOffset": "",
+        "trackingEvents": [
+         {
+          "event": "start",
+          "offset": "",
+          "url": "sha256:2c1c6ed49d2a5346"
+         },
+         {
+          "event": "progress",
+          "offset": "00:00:10",
+          "url": "sha256:a3975112ec8aadcc"
+         },
+         {
+          "event": "firstQuartile",
+          "offset": "",
+          "url": "sha256:acf1a4fc48ebb19c"
+         },
+         {
+          "event": "midpoint",
+          "offset": "",
+          "url": "sha256:c86aa4bd200a0df6"
+         },
+         {
+          "event": "thirdQuartile",
+          "offset": "",
+          "url": "sha256:41cf0fd4012d3aba"
+         },
+         {
+          "event": "complete",
+          "offset": "",
+          "url": "sha256:72f7d91751f57517"
+         }
+        ]
+       }
+      ],
+      "errorUrls": [
+       "sha256:aa7edd7c8c7e7a9d"
+      ],
+      "extensionsXml": [
+       "sha256:8809870f2865efe3"
+      ],
+      "fallbackOnNoAd": false,
+      "followAdditionalWrappers": true,
+      "id": "sha256:fc82267b45dcbf8d",
+      "impressions": [
+       "sha256:d9bc28b9c1f97059"
+      ],
+      "sequence": 1,
+      "universalAdIds": [
+       {
+        "id": "sha256:bbdd91b14d4efbd1",
+        "registry": "Ad-ID"
+       }
+      ],
+      "verifications": [
+       {
+        "javaScriptResource": "sha256:94c1a9b24a2872e9",
+        "notExecutedReason": 2,
+        "parameters": [],
+        "resource": "",
+        "trackingEvents": [],
+        "vendor": ""
+       },
+       {
+        "javaScriptResource": "sha256:6576ea3767be77b2",
+        "notExecutedReason": 2,
+        "parameters": [],
+        "resource": "",
+        "trackingEvents": [],
+        "vendor": ""
+       }
+      ],
+      "wrapper": false,
+      "wrapperUri": ""
+     }
+    ],
+    "version": "4.2"
+   },
+   "sha256": "8e0727e053f6c50ca7cc84e111308304979fa69568e7c699475d1341d552cdfb"
+  },
+  "VAST 4.2 Samples/Category-test.xml": {
+   "model": {
+    "ads": [
+     {
+      "adType": "",
+      "allowMultipleAds": false,
+      "creatives": [
+       {
+        "adId": "sha256:80a0770fc48e7189",
+        "clickThroughUrls": [
+         "sha256:25c66efe6d1ebb44"
+        ],
+        "clickTrackingUrls": [],
+        "duration": "00:00:16",
+        "id": "sha256:87269b28eaea324d",
+        "mediaFiles": [
+         {
+          "apiFramework": "",
+          "bitrateBps": 2000000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 720,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:c3b3c39dca39e628",
+          "width": 1280
+         },
+         {
+          "apiFramework": "",
+          "bitrateBps": 1000000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 480,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:25aec18ef74ed129",
+          "width": 854
+         },
+         {
+          "apiFramework": "",
+          "bitrateBps": 600000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 360,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:e525b2772ec4b283",
+          "width": 640
+         }
+        ],
+        "sequence": 1,
+        "skipOffset": "",
+        "trackingEvents": [
+         {
+          "event": "start",
+          "offset": "",
+          "url": "sha256:2c1c6ed49d2a5346"
+         },
+         {
+          "event": "progress",
+          "offset": "00:00:10",
+          "url": "sha256:a3975112ec8aadcc"
+         },
+         {
+          "event": "firstQuartile",
+          "offset": "",
+          "url": "sha256:acf1a4fc48ebb19c"
+         },
+         {
+          "event": "midpoint",
+          "offset": "",
+          "url": "sha256:c86aa4bd200a0df6"
+         },
+         {
+          "event": "thirdQuartile",
+          "offset": "",
+          "url": "sha256:41cf0fd4012d3aba"
+         },
+         {
+          "event": "complete",
+          "offset": "",
+          "url": "sha256:72f7d91751f57517"
+         }
+        ]
+       }
+      ],
+      "errorUrls": [
+       "sha256:aa7edd7c8c7e7a9d"
+      ],
+      "extensionsXml": [],
+      "fallbackOnNoAd": false,
+      "followAdditionalWrappers": true,
+      "id": "sha256:8ae6698730d03c96",
+      "impressions": [
+       "sha256:d9bc28b9c1f97059"
+      ],
+      "sequence": 1,
+      "universalAdIds": [
+       {
+        "id": "sha256:bbdd91b14d4efbd1",
+        "registry": "Ad-ID"
+       },
+       {
+        "id": "sha256:333d91364d586bfa",
+        "registry": "FOO-ID"
+       }
+      ],
+      "verifications": [],
+      "wrapper": false,
+      "wrapperUri": ""
+     }
+    ],
+    "version": "4.2"
+   },
+   "sha256": "603831ef36338d936e6981792973204294b95f70e597fcd71f4609d7ddaa4e7c"
+  },
+  "VAST 4.2 Samples/Closed_Caption_Test.xml": {
+   "model": {
+    "ads": [
+     {
+      "adType": "",
+      "allowMultipleAds": false,
+      "creatives": [
+       {
+        "adId": "sha256:80a0770fc48e7189",
+        "clickThroughUrls": [
+         "sha256:25c66efe6d1ebb44"
+        ],
+        "clickTrackingUrls": [],
+        "duration": "00:00:16",
+        "id": "sha256:87269b28eaea324d",
+        "mediaFiles": [
+         {
+          "apiFramework": "",
+          "bitrateBps": 2000000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 720,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:c3b3c39dca39e628",
+          "width": 1280
+         },
+         {
+          "apiFramework": "",
+          "bitrateBps": 1000000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 480,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:25aec18ef74ed129",
+          "width": 854
+         },
+         {
+          "apiFramework": "",
+          "bitrateBps": 600000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 360,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:e525b2772ec4b283",
+          "width": 640
+         }
+        ],
+        "sequence": 1,
+        "skipOffset": "",
+        "trackingEvents": [
+         {
+          "event": "start",
+          "offset": "",
+          "url": "sha256:2c1c6ed49d2a5346"
+         },
+         {
+          "event": "progress",
+          "offset": "00:00:10",
+          "url": "sha256:a3975112ec8aadcc"
+         },
+         {
+          "event": "firstQuartile",
+          "offset": "",
+          "url": "sha256:acf1a4fc48ebb19c"
+         },
+         {
+          "event": "midpoint",
+          "offset": "",
+          "url": "sha256:c86aa4bd200a0df6"
+         },
+         {
+          "event": "thirdQuartile",
+          "offset": "",
+          "url": "sha256:41cf0fd4012d3aba"
+         },
+         {
+          "event": "complete",
+          "offset": "",
+          "url": "sha256:72f7d91751f57517"
+         }
+        ]
+       }
+      ],
+      "errorUrls": [
+       "sha256:aa7edd7c8c7e7a9d"
+      ],
+      "extensionsXml": [
+       "sha256:8809870f2865efe3"
+      ],
+      "fallbackOnNoAd": false,
+      "followAdditionalWrappers": true,
+      "id": "sha256:fc82267b45dcbf8d",
+      "impressions": [
+       "sha256:d9bc28b9c1f97059"
+      ],
+      "sequence": 1,
+      "universalAdIds": [
+       {
+        "id": "sha256:bbdd91b14d4efbd1",
+        "registry": "Ad-ID"
+       }
+      ],
+      "verifications": [],
+      "wrapper": false,
+      "wrapperUri": ""
+     }
+    ],
+    "version": "4.2"
+   },
+   "sha256": "06d4d14a498548ddf71d471ff030c70cad863690b1bcb246a01bc05517080750"
+  },
+  "VAST 4.2 Samples/Event_Tracking-test.xml": {
+   "model": {
+    "ads": [
+     {
+      "adType": "",
+      "allowMultipleAds": false,
+      "creatives": [
+       {
+        "adId": "sha256:80a0770fc48e7189",
+        "clickThroughUrls": [
+         "sha256:25c66efe6d1ebb44"
+        ],
+        "clickTrackingUrls": [],
+        "duration": "00:00:16",
+        "id": "sha256:87269b28eaea324d",
+        "mediaFiles": [
+         {
+          "apiFramework": "",
+          "bitrateBps": 2000000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 720,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:c3b3c39dca39e628",
+          "width": 1280
+         },
+         {
+          "apiFramework": "",
+          "bitrateBps": 1000000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 480,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:25aec18ef74ed129",
+          "width": 854
+         },
+         {
+          "apiFramework": "",
+          "bitrateBps": 600000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 360,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:e525b2772ec4b283",
+          "width": 640
+         }
+        ],
+        "sequence": 1,
+        "skipOffset": "",
+        "trackingEvents": [
+         {
+          "event": "start",
+          "offset": "",
+          "url": "sha256:2c1c6ed49d2a5346"
+         },
+         {
+          "event": "progress",
+          "offset": "00:00:10",
+          "url": "sha256:a3975112ec8aadcc"
+         },
+         {
+          "event": "firstQuartile",
+          "offset": "",
+          "url": "sha256:acf1a4fc48ebb19c"
+         },
+         {
+          "event": "midpoint",
+          "offset": "",
+          "url": "sha256:c86aa4bd200a0df6"
+         },
+         {
+          "event": "thirdQuartile",
+          "offset": "",
+          "url": "sha256:41cf0fd4012d3aba"
+         },
+         {
+          "event": "complete",
+          "offset": "",
+          "url": "sha256:72f7d91751f57517"
+         }
+        ]
+       }
+      ],
+      "errorUrls": [
+       "sha256:aa7edd7c8c7e7a9d"
+      ],
+      "extensionsXml": [
+       "sha256:6eea1f6804f443d7"
+      ],
+      "fallbackOnNoAd": false,
+      "followAdditionalWrappers": true,
+      "id": "sha256:fc82267b45dcbf8d",
+      "impressions": [
+       "sha256:d9bc28b9c1f97059"
+      ],
+      "sequence": null,
+      "universalAdIds": [
+       {
+        "id": "sha256:bbdd91b14d4efbd1",
+        "registry": "Ad-ID"
+       }
+      ],
+      "verifications": [],
+      "wrapper": false,
+      "wrapperUri": ""
+     }
+    ],
+    "version": "4.2"
+   },
+   "sha256": "77a6c2e280ebf459996925fa365aa7de52ab8d8a9be3ce47b218b63ba39c11ea"
+  },
+  "VAST 4.2 Samples/IconClickFallbacks.xml": {
+   "model": {
+    "ads": [
+     {
+      "adType": "",
+      "allowMultipleAds": false,
+      "creatives": [
+       {
+        "adId": "sha256:80a0770fc48e7189",
+        "clickThroughUrls": [
+         "sha256:25c66efe6d1ebb44"
+        ],
+        "clickTrackingUrls": [],
+        "duration": "00:00:16",
+        "id": "sha256:87269b28eaea324d",
+        "mediaFiles": [
+         {
+          "apiFramework": "",
+          "bitrateBps": 2000000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 720,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:c3b3c39dca39e628",
+          "width": 1280
+         },
+         {
+          "apiFramework": "",
+          "bitrateBps": 1000000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 480,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:25aec18ef74ed129",
+          "width": 854
+         },
+         {
+          "apiFramework": "",
+          "bitrateBps": 600000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 360,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:e525b2772ec4b283",
+          "width": 640
+         }
+        ],
+        "sequence": 1,
+        "skipOffset": "",
+        "trackingEvents": [
+         {
+          "event": "start",
+          "offset": "",
+          "url": "sha256:2c1c6ed49d2a5346"
+         },
+         {
+          "event": "progress",
+          "offset": "00:00:10",
+          "url": "sha256:a3975112ec8aadcc"
+         },
+         {
+          "event": "firstQuartile",
+          "offset": "",
+          "url": "sha256:acf1a4fc48ebb19c"
+         },
+         {
+          "event": "midpoint",
+          "offset": "",
+          "url": "sha256:c86aa4bd200a0df6"
+         },
+         {
+          "event": "thirdQuartile",
+          "offset": "",
+          "url": "sha256:41cf0fd4012d3aba"
+         },
+         {
+          "event": "complete",
+          "offset": "",
+          "url": "sha256:72f7d91751f57517"
+         }
+        ]
+       }
+      ],
+      "errorUrls": [
+       "sha256:aa7edd7c8c7e7a9d"
+      ],
+      "extensionsXml": [],
+      "fallbackOnNoAd": false,
+      "followAdditionalWrappers": true,
+      "id": "sha256:fc82267b45dcbf8d",
+      "impressions": [
+       "sha256:d9bc28b9c1f97059"
+      ],
+      "sequence": 1,
+      "universalAdIds": [
+       {
+        "id": "sha256:bbdd91b14d4efbd1",
+        "registry": "Ad-ID"
+       }
+      ],
+      "verifications": [],
+      "wrapper": false,
+      "wrapperUri": ""
+     }
+    ],
+    "version": "4.2"
+   },
+   "sha256": "3639f3aa1ac26a0d652dbbfd3badd142f85461ff305e314260494fad32751c8b"
+  },
+  "VAST 4.2 Samples/Inline_Companion_Tag-test.xml": {
+   "model": {
+    "ads": [
+     {
+      "adType": "",
+      "allowMultipleAds": false,
+      "creatives": [
+       {
+        "adId": "sha256:80a0770fc48e7189",
+        "clickThroughUrls": [
+         "sha256:25c66efe6d1ebb44"
+        ],
+        "clickTrackingUrls": [],
+        "duration": "00:00:16",
+        "id": "sha256:03b07ca887edb311",
+        "mediaFiles": [
+         {
+          "apiFramework": "",
+          "bitrateBps": 2000000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 720,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:c3b3c39dca39e628",
+          "width": 1280
+         },
+         {
+          "apiFramework": "",
+          "bitrateBps": 1000000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 480,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:25aec18ef74ed129",
+          "width": 854
+         },
+         {
+          "apiFramework": "",
+          "bitrateBps": 600000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 360,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:e525b2772ec4b283",
+          "width": 640
+         }
+        ],
+        "sequence": 1,
+        "skipOffset": "",
+        "trackingEvents": [
+         {
+          "event": "start",
+          "offset": "",
+          "url": "sha256:2c1c6ed49d2a5346"
+         },
+         {
+          "event": "progress",
+          "offset": "00:00:10",
+          "url": "sha256:a3975112ec8aadcc"
+         },
+         {
+          "event": "firstQuartile",
+          "offset": "",
+          "url": "sha256:acf1a4fc48ebb19c"
+         },
+         {
+          "event": "midpoint",
+          "offset": "",
+          "url": "sha256:c86aa4bd200a0df6"
+         },
+         {
+          "event": "thirdQuartile",
+          "offset": "",
+          "url": "sha256:41cf0fd4012d3aba"
+         },
+         {
+          "event": "complete",
+          "offset": "",
+          "url": "sha256:72f7d91751f57517"
+         }
+        ]
+       }
+      ],
+      "errorUrls": [
+       "sha256:aa7edd7c8c7e7a9d"
+      ],
+      "extensionsXml": [],
+      "fallbackOnNoAd": false,
+      "followAdditionalWrappers": true,
+      "id": "sha256:41c0d64a0bbd5652",
+      "impressions": [
+       "sha256:d9bc28b9c1f97059"
+      ],
+      "sequence": null,
+      "universalAdIds": [
+       {
+        "id": "sha256:bbdd91b14d4efbd1",
+        "registry": "Ad-ID"
+       },
+       {
+        "id": "sha256:5e6a68690ab43507",
+        "registry": "Ad-ID"
+       }
+      ],
+      "verifications": [],
+      "wrapper": false,
+      "wrapperUri": ""
+     }
+    ],
+    "version": "4.2"
+   },
+   "sha256": "e1dc32843741d1169d4f37eace621477d20a12fcacda6f2f4fdc6715bc548ec9"
+  },
+  "VAST 4.2 Samples/Inline_Linear_Tag-test.xml": {
+   "model": {
+    "ads": [
+     {
+      "adType": "",
+      "allowMultipleAds": false,
+      "creatives": [
+       {
+        "adId": "sha256:80a0770fc48e7189",
+        "clickThroughUrls": [
+         "sha256:25c66efe6d1ebb44"
+        ],
+        "clickTrackingUrls": [],
+        "duration": "00:00:16",
+        "id": "sha256:87269b28eaea324d",
+        "mediaFiles": [
+         {
+          "apiFramework": "",
+          "bitrateBps": 2000000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 720,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:c3b3c39dca39e628",
+          "width": 1280
+         },
+         {
+          "apiFramework": "",
+          "bitrateBps": 1000000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 480,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:25aec18ef74ed129",
+          "width": 854
+         },
+         {
+          "apiFramework": "",
+          "bitrateBps": 600000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 360,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:e525b2772ec4b283",
+          "width": 640
+         }
+        ],
+        "sequence": 1,
+        "skipOffset": "",
+        "trackingEvents": [
+         {
+          "event": "start",
+          "offset": "",
+          "url": "sha256:2c1c6ed49d2a5346"
+         },
+         {
+          "event": "progress",
+          "offset": "00:00:10",
+          "url": "sha256:a3975112ec8aadcc"
+         },
+         {
+          "event": "firstQuartile",
+          "offset": "",
+          "url": "sha256:acf1a4fc48ebb19c"
+         },
+         {
+          "event": "midpoint",
+          "offset": "",
+          "url": "sha256:c86aa4bd200a0df6"
+         },
+         {
+          "event": "thirdQuartile",
+          "offset": "",
+          "url": "sha256:41cf0fd4012d3aba"
+         },
+         {
+          "event": "complete",
+          "offset": "",
+          "url": "sha256:72f7d91751f57517"
+         }
+        ]
+       }
+      ],
+      "errorUrls": [
+       "sha256:aa7edd7c8c7e7a9d"
+      ],
+      "extensionsXml": [
+       "sha256:8809870f2865efe3"
+      ],
+      "fallbackOnNoAd": false,
+      "followAdditionalWrappers": true,
+      "id": "sha256:fc82267b45dcbf8d",
+      "impressions": [
+       "sha256:d9bc28b9c1f97059"
+      ],
+      "sequence": 1,
+      "universalAdIds": [
+       {
+        "id": "sha256:bbdd91b14d4efbd1",
+        "registry": "Ad-ID"
+       },
+       {
+        "id": "sha256:eb4e1b1f1b84dfdb",
+        "registry": "Foo-ID"
+       }
+      ],
+      "verifications": [],
+      "wrapper": false,
+      "wrapperUri": ""
+     }
+    ],
+    "version": "4.2"
+   },
+   "sha256": "b75431aaf54c749b0fd59468e2b735986b7543926aa145bdcac03ba9e9c016a4"
+  },
+  "VAST 4.2 Samples/Inline_Non-Linear_Tag-test.xml": {
+   "model": {
+    "ads": [
+     {
+      "adType": "",
+      "allowMultipleAds": false,
+      "creatives": [],
+      "errorUrls": [
+       "sha256:aa7edd7c8c7e7a9d"
+      ],
+      "extensionsXml": [
+       "sha256:8809870f2865efe3"
+      ],
+      "fallbackOnNoAd": false,
+      "followAdditionalWrappers": true,
+      "id": "sha256:3efdc9dc584c5f26",
+      "impressions": [
+       "sha256:d9bc28b9c1f97059"
+      ],
+      "sequence": 1,
+      "universalAdIds": [
+       {
+        "id": "sha256:bbdd91b14d4efbd1",
+        "registry": "Ad-ID"
+       }
+      ],
+      "verifications": [],
+      "wrapper": false,
+      "wrapperUri": ""
+     }
+    ],
+    "version": "4.2"
+   },
+   "sha256": "3355fbd82b56ca210ee34a8e24cf63ec9480f07a1766f1912ad96a1b03a291b0"
+  },
+  "VAST 4.2 Samples/Inline_Simple.xml": {
+   "model": {
+    "ads": [
+     {
+      "adType": "",
+      "allowMultipleAds": false,
+      "creatives": [
+       {
+        "adId": "sha256:80a0770fc48e7189",
+        "clickThroughUrls": [
+         "sha256:25c66efe6d1ebb44"
+        ],
+        "clickTrackingUrls": [],
+        "duration": "00:00:16",
+        "id": "sha256:87269b28eaea324d",
+        "mediaFiles": [
+         {
+          "apiFramework": "",
+          "bitrateBps": 2000000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 720,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:c3b3c39dca39e628",
+          "width": 1280
+         },
+         {
+          "apiFramework": "",
+          "bitrateBps": 1000000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 480,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:25aec18ef74ed129",
+          "width": 854
+         },
+         {
+          "apiFramework": "",
+          "bitrateBps": 600000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 360,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:e525b2772ec4b283",
+          "width": 640
+         }
+        ],
+        "sequence": 1,
+        "skipOffset": "",
+        "trackingEvents": [
+         {
+          "event": "start",
+          "offset": "",
+          "url": "sha256:2c1c6ed49d2a5346"
+         },
+         {
+          "event": "progress",
+          "offset": "00:00:10",
+          "url": "sha256:a3975112ec8aadcc"
+         },
+         {
+          "event": "firstQuartile",
+          "offset": "",
+          "url": "sha256:acf1a4fc48ebb19c"
+         },
+         {
+          "event": "midpoint",
+          "offset": "",
+          "url": "sha256:c86aa4bd200a0df6"
+         },
+         {
+          "event": "thirdQuartile",
+          "offset": "",
+          "url": "sha256:41cf0fd4012d3aba"
+         },
+         {
+          "event": "complete",
+          "offset": "",
+          "url": "sha256:72f7d91751f57517"
+         }
+        ]
+       }
+      ],
+      "errorUrls": [
+       "sha256:aa7edd7c8c7e7a9d"
+      ],
+      "extensionsXml": [],
+      "fallbackOnNoAd": false,
+      "followAdditionalWrappers": true,
+      "id": "sha256:fc82267b45dcbf8d",
+      "impressions": [
+       "sha256:d9bc28b9c1f97059"
+      ],
+      "sequence": null,
+      "universalAdIds": [
+       {
+        "id": "sha256:bbdd91b14d4efbd1",
+        "registry": "Ad-ID"
+       }
+      ],
+      "verifications": [],
+      "wrapper": false,
+      "wrapperUri": ""
+     }
+    ],
+    "version": "4.2"
+   },
+   "sha256": "38f13534d88525857445318785682d73b9e361b49621a18e5f9c69a066007422"
+  },
+  "VAST 4.2 Samples/No_Wrapper_Tag-test.xml": {
+   "model": {
+    "ads": [
+     {
+      "adType": "",
+      "allowMultipleAds": false,
+      "creatives": [
+       {
+        "adId": "sha256:80a0770fc48e7189",
+        "clickThroughUrls": [
+         "sha256:25c66efe6d1ebb44"
+        ],
+        "clickTrackingUrls": [],
+        "duration": "00:00:16",
+        "id": "sha256:87269b28eaea324d",
+        "mediaFiles": [
+         {
+          "apiFramework": "",
+          "bitrateBps": 2000000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 720,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:c3b3c39dca39e628",
+          "width": 1280
+         },
+         {
+          "apiFramework": "",
+          "bitrateBps": 1000000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 480,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:25aec18ef74ed129",
+          "width": 854
+         },
+         {
+          "apiFramework": "",
+          "bitrateBps": 600000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 360,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:e525b2772ec4b283",
+          "width": 640
+         }
+        ],
+        "sequence": 1,
+        "skipOffset": "",
+        "trackingEvents": [
+         {
+          "event": "start",
+          "offset": "",
+          "url": "sha256:2c1c6ed49d2a5346"
+         },
+         {
+          "event": "progress",
+          "offset": "00:00:10",
+          "url": "sha256:a3975112ec8aadcc"
+         },
+         {
+          "event": "firstQuartile",
+          "offset": "",
+          "url": "sha256:acf1a4fc48ebb19c"
+         },
+         {
+          "event": "midpoint",
+          "offset": "",
+          "url": "sha256:c86aa4bd200a0df6"
+         },
+         {
+          "event": "thirdQuartile",
+          "offset": "",
+          "url": "sha256:41cf0fd4012d3aba"
+         },
+         {
+          "event": "complete",
+          "offset": "",
+          "url": "sha256:72f7d91751f57517"
+         }
+        ]
+       }
+      ],
+      "errorUrls": [
+       "sha256:aa7edd7c8c7e7a9d"
+      ],
+      "extensionsXml": [],
+      "fallbackOnNoAd": false,
+      "followAdditionalWrappers": true,
+      "id": "sha256:fc82267b45dcbf8d",
+      "impressions": [
+       "sha256:d9bc28b9c1f97059"
+      ],
+      "sequence": null,
+      "universalAdIds": [
+       {
+        "id": "sha256:bbdd91b14d4efbd1",
+        "registry": "Ad-ID"
+       },
+       {
+        "id": "sha256:e9eb953a33e808d0",
+        "registry": "Ad-ID2"
+       }
+      ],
+      "verifications": [],
+      "wrapper": false,
+      "wrapperUri": ""
+     }
+    ],
+    "version": "4.2"
+   },
+   "sha256": "e84faedd86227e54eebbaaab82cf787ae74144ac0f6c6ed312beec5dd0444ff7"
+  },
+  "VAST 4.2 Samples/Ready_to_serve_Media_Files_check-test.xml": {
+   "model": {
+    "ads": [
+     {
+      "adType": "",
+      "allowMultipleAds": false,
+      "creatives": [
+       {
+        "adId": "sha256:80a0770fc48e7189",
+        "clickThroughUrls": [
+         "sha256:25c66efe6d1ebb44"
+        ],
+        "clickTrackingUrls": [],
+        "duration": "00:00:16",
+        "id": "sha256:87269b28eaea324d",
+        "mediaFiles": [
+         {
+          "apiFramework": "",
+          "bitrateBps": 2000000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 720,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:c3b3c39dca39e628",
+          "width": 1280
+         },
+         {
+          "apiFramework": "",
+          "bitrateBps": 1000000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 480,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:25aec18ef74ed129",
+          "width": 854
+         },
+         {
+          "apiFramework": "",
+          "bitrateBps": 600000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 360,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:e525b2772ec4b283",
+          "width": 640
+         }
+        ],
+        "sequence": 1,
+        "skipOffset": "",
+        "trackingEvents": [
+         {
+          "event": "start",
+          "offset": "",
+          "url": "sha256:2c1c6ed49d2a5346"
+         },
+         {
+          "event": "progress",
+          "offset": "00:00:10",
+          "url": "sha256:a3975112ec8aadcc"
+         },
+         {
+          "event": "firstQuartile",
+          "offset": "",
+          "url": "sha256:acf1a4fc48ebb19c"
+         },
+         {
+          "event": "midpoint",
+          "offset": "",
+          "url": "sha256:c86aa4bd200a0df6"
+         },
+         {
+          "event": "thirdQuartile",
+          "offset": "",
+          "url": "sha256:41cf0fd4012d3aba"
+         },
+         {
+          "event": "complete",
+          "offset": "",
+          "url": "sha256:72f7d91751f57517"
+         }
+        ]
+       }
+      ],
+      "errorUrls": [
+       "sha256:aa7edd7c8c7e7a9d"
+      ],
+      "extensionsXml": [
+       "sha256:8809870f2865efe3"
+      ],
+      "fallbackOnNoAd": false,
+      "followAdditionalWrappers": true,
+      "id": "sha256:13f82987984a1794",
+      "impressions": [
+       "sha256:d9bc28b9c1f97059"
+      ],
+      "sequence": null,
+      "universalAdIds": [
+       {
+        "id": "sha256:bbdd91b14d4efbd1",
+        "registry": "Ad-ID"
+       }
+      ],
+      "verifications": [],
+      "wrapper": false,
+      "wrapperUri": ""
+     }
+    ],
+    "version": "4.2"
+   },
+   "sha256": "a408e11cec6881da154d3e711d8b394a6d56344a46092023ea9d7a6d4e157754"
+  },
+  "VAST 4.2 Samples/Universal_Ad_ID-multi-test.xml": {
+   "model": {
+    "ads": [
+     {
+      "adType": "",
+      "allowMultipleAds": false,
+      "creatives": [
+       {
+        "adId": "sha256:80a0770fc48e7189",
+        "clickThroughUrls": [
+         "sha256:25c66efe6d1ebb44"
+        ],
+        "clickTrackingUrls": [],
+        "duration": "00:00:16",
+        "id": "sha256:87269b28eaea324d",
+        "mediaFiles": [
+         {
+          "apiFramework": "",
+          "bitrateBps": 2000000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 720,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:c3b3c39dca39e628",
+          "width": 1280
+         },
+         {
+          "apiFramework": "",
+          "bitrateBps": 1000000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 480,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:25aec18ef74ed129",
+          "width": 854
+         },
+         {
+          "apiFramework": "",
+          "bitrateBps": 600000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 360,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:e525b2772ec4b283",
+          "width": 640
+         }
+        ],
+        "sequence": 1,
+        "skipOffset": "",
+        "trackingEvents": [
+         {
+          "event": "start",
+          "offset": "",
+          "url": "sha256:2c1c6ed49d2a5346"
+         },
+         {
+          "event": "progress",
+          "offset": "00:00:10",
+          "url": "sha256:a3975112ec8aadcc"
+         },
+         {
+          "event": "firstQuartile",
+          "offset": "",
+          "url": "sha256:acf1a4fc48ebb19c"
+         },
+         {
+          "event": "midpoint",
+          "offset": "",
+          "url": "sha256:c86aa4bd200a0df6"
+         },
+         {
+          "event": "thirdQuartile",
+          "offset": "",
+          "url": "sha256:41cf0fd4012d3aba"
+         },
+         {
+          "event": "complete",
+          "offset": "",
+          "url": "sha256:72f7d91751f57517"
+         }
+        ]
+       }
+      ],
+      "errorUrls": [
+       "sha256:aa7edd7c8c7e7a9d"
+      ],
+      "extensionsXml": [
+       "sha256:8809870f2865efe3"
+      ],
+      "fallbackOnNoAd": false,
+      "followAdditionalWrappers": true,
+      "id": "sha256:e4b8f2da99fd9407",
+      "impressions": [
+       "sha256:d9bc28b9c1f97059"
+      ],
+      "sequence": null,
+      "universalAdIds": [
+       {
+        "id": "sha256:bbdd91b14d4efbd1",
+        "registry": "Ad-ID"
+       },
+       {
+        "id": "sha256:888df25ae3577242",
+        "registry": "FooId"
+       },
+       {
+        "id": "sha256:36758845c55372ef",
+        "registry": "BarId"
+       }
+      ],
+      "verifications": [],
+      "wrapper": false,
+      "wrapperUri": ""
+     }
+    ],
+    "version": "4.2"
+   },
+   "sha256": "1c97b5f52d14a8231d42fc9005a2e7f585ccf191025d59720ddb200005b6369f"
+  },
+  "VAST 4.2 Samples/Video_Clicks_and_click_tracking-Inline-test.xml": {
+   "model": {
+    "ads": [
+     {
+      "adType": "",
+      "allowMultipleAds": false,
+      "creatives": [
+       {
+        "adId": "sha256:80a0770fc48e7189",
+        "clickThroughUrls": [
+         "sha256:25c66efe6d1ebb44"
+        ],
+        "clickTrackingUrls": [
+         "sha256:cc0a5a3e797d513a"
+        ],
+        "duration": "00:00:16",
+        "id": "sha256:87269b28eaea324d",
+        "mediaFiles": [
+         {
+          "apiFramework": "",
+          "bitrateBps": 2000000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 720,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:c3b3c39dca39e628",
+          "width": 1280
+         },
+         {
+          "apiFramework": "",
+          "bitrateBps": 1000000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 480,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:25aec18ef74ed129",
+          "width": 854
+         },
+         {
+          "apiFramework": "",
+          "bitrateBps": 600000,
+          "codec": "H.264",
+          "delivery": "progressive",
+          "height": 360,
+          "maintainAspectRatio": true,
+          "mezzanine": false,
+          "scalable": true,
+          "type": "video/mp4",
+          "url": "sha256:e525b2772ec4b283",
+          "width": 640
+         }
+        ],
+        "sequence": 1,
+        "skipOffset": "",
+        "trackingEvents": [
+         {
+          "event": "start",
+          "offset": "",
+          "url": "sha256:2c1c6ed49d2a5346"
+         },
+         {
+          "event": "progress",
+          "offset": "00:00:10",
+          "url": "sha256:a3975112ec8aadcc"
+         },
+         {
+          "event": "firstQuartile",
+          "offset": "",
+          "url": "sha256:acf1a4fc48ebb19c"
+         },
+         {
+          "event": "midpoint",
+          "offset": "",
+          "url": "sha256:c86aa4bd200a0df6"
+         },
+         {
+          "event": "thirdQuartile",
+          "offset": "",
+          "url": "sha256:41cf0fd4012d3aba"
+         },
+         {
+          "event": "complete",
+          "offset": "",
+          "url": "sha256:72f7d91751f57517"
+         }
+        ]
+       }
+      ],
+      "errorUrls": [
+       "sha256:aa7edd7c8c7e7a9d"
+      ],
+      "extensionsXml": [
+       "sha256:8809870f2865efe3"
+      ],
+      "fallbackOnNoAd": false,
+      "followAdditionalWrappers": true,
+      "id": "sha256:e58800e32814171e",
+      "impressions": [
+       "sha256:d9bc28b9c1f97059"
+      ],
+      "sequence": null,
+      "universalAdIds": [
+       {
+        "id": "sha256:bbdd91b14d4efbd1",
+        "registry": "Ad-ID"
+       }
+      ],
+      "verifications": [],
+      "wrapper": false,
+      "wrapperUri": ""
+     }
+    ],
+    "version": "4.2"
+   },
+   "sha256": "98651fb865f97947132f6c8e90da9bc31b771d6fea78425a4235c6225d1d3d2a"
+  },
+  "VAST 4.2 Samples/Viewable_Impression-test.xml": {
+   "model": {
+    "ads": [
+     {
+      "adType": "",
+      "allowMultipleAds": true,
+      "creatives": [
+       {
+        "adId": "sha256:80a0770fc48e7189",
+        "clickThroughUrls": [],
+        "clickTrackingUrls": [],
+        "duration": null,
+        "id": "sha256:87269b28eaea324d",
+        "mediaFiles": [],
+        "sequence": 1,
+        "skipOffset": "",
+        "trackingEvents": [
+         {
+          "event": "start",
+          "offset": "",
+          "url": "sha256:716d839f8c703e0d"
+         },
+         {
+          "event": "progress",
+          "offset": "00:00:10",
+          "url": "sha256:a3975112ec8aadcc"
+         }
+        ]
+       }
+      ],
+      "errorUrls": [
+       "sha256:aa7edd7c8c7e7a9d"
+      ],
+      "extensionsXml": [],
+      "fallbackOnNoAd": false,
+      "followAdditionalWrappers": false,
+      "id": "sha256:971e28bfa6d58f30",
+      "impressions": [
+       "sha256:d9bc28b9c1f97059"
+      ],
+      "sequence": 1,
+      "universalAdIds": [],
+      "verifications": [],
+      "wrapper": true,
+      "wrapperUri": "sha256:a46a2f7515bba3d5"
+     }
+    ],
+    "version": "4.2"
+   },
+   "sha256": "891339de745c4f646c456ff7b92909890552d58a1a6a2ffd831ce940550b5417"
+  },
+  "VAST 4.2 Samples/Wrapper_Tag-test.xml": {
+   "model": {
+    "ads": [
+     {
+      "adType": "",
+      "allowMultipleAds": true,
+      "creatives": [],
+      "errorUrls": [
+       "sha256:aa7edd7c8c7e7a9d"
+      ],
+      "extensionsXml": [],
+      "fallbackOnNoAd": false,
+      "followAdditionalWrappers": false,
+      "id": "sha256:e4b8f2da99fd9407",
+      "impressions": [
+       "sha256:d9bc28b9c1f97059"
+      ],
+      "sequence": 1,
+      "universalAdIds": [],
+      "verifications": [],
+      "wrapper": true,
+      "wrapperUri": "sha256:efe9601cabb55e9a"
+     }
+    ],
+    "version": "4.2"
+   },
+   "sha256": "5301fc0c54cacc368270a7193a57284f782106eaec3b29c78e49514d836c246e"
+  }
+ }
+}

@@ -163,6 +163,11 @@ Category text, default severity degraded, not retryable, canonical code `Unimple
 
 Category ads, default severity degraded, not retryable, canonical code `Unavailable`, MediaError 2.
 
+\var umbra::base::ErrorCode::kAdModelUnavailable
+`LUX-7002`: No offered or signalled ad model can be presented.
+
+Category ads, default severity fatal, not retryable, canonical code `FailedPrecondition`, MediaError 4.
+
 \var umbra::base::ErrorCode::kSettingsInvalid
 `LUX-8001`: Setting value is invalid.
 

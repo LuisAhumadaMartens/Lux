@@ -55,6 +55,7 @@
                 "settings",
                 "mute",
                 "volume",
+                "pip",
                 "fullscreen",
                 "cast"
               ]
@@ -85,27 +86,13 @@
         "up": "seek_bar",
         "down": null,
         "left": null,
-        "right": "mute"
-      },
-      {
-        "id": "mute",
-        "up": "seek_bar",
-        "down": null,
-        "left": "play_pause",
-        "right": "volume"
-      },
-      {
-        "id": "volume",
-        "up": null,
-        "down": null,
-        "left": "mute",
         "right": "fullscreen"
       },
       {
         "id": "fullscreen",
         "up": "seek_bar",
         "down": null,
-        "left": "volume",
+        "left": "play_pause",
         "right": "cast"
       },
       {

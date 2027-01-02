@@ -4,11 +4,15 @@ import cat.lux.LuxAssCuePlacement
 import cat.lux.LuxAudioTrackKind
 import cat.lux.LuxStyledCueFlag
 import cat.lux.LuxStyledRunFlag
+import cat.lux.LuxTextEmphasisPosition
+import cat.lux.LuxTextEmphasisStyle
+import cat.lux.LuxTextEmphasisSymbol
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -18,6 +22,21 @@ class LuxPlayerMediaTest {
     private val fixture = Fixture()
     private val media = fixture.bindings.media
     private val player = fixture.player
+
+    @Test
+    fun everySourceAssignmentAndReloadStartsANewGeneration() {
+        val url = "https://example.test/film.mp4"
+        val before = player.loadGeneration
+        player.source = url
+        player.source = url
+        player.pause()
+        assertEquals(before + 2, player.loadGeneration)
+
+        player.source = ""
+        player.source = url
+        player.load()
+        assertEquals(before + 5, player.loadGeneration)
+    }
 
     @Test
     fun aTimeMappingIsHandedToNativeCodeAndCleared() {
@@ -37,7 +56,7 @@ class LuxPlayerMediaTest {
                     }
             }
 
-        player.setAdTimeMapping(mapping)
+        assertTrue(player.setAdTimeMapping(mapping))
         val adapter = requireNotNull(media.mapping)
 
         assertTrue(adapter.hasMapping())
@@ -48,7 +67,9 @@ class LuxPlayerMediaTest {
         assertEquals("pré-roll", adapter.previousBreak(40.0, times)!!.text())
         assertArrayEquals(doubleArrayOf(1.0, 31.0, 2.0, 3.0), times, 0.0)
 
-        player.setAdTimeMapping(null)
+        media.refuseMapping = true
+        assertFalse(player.setAdTimeMapping(mapping))
+        assertTrue(player.setAdTimeMapping(null))
 
         assertNull(media.mapping)
         assertEquals(listOf("mapping set", "mapping cleared"), media.calls.filter { it.startsWith("mapping") })
@@ -73,7 +94,15 @@ class LuxPlayerMediaTest {
                             foregroundArgb = 0x80FF0000.toInt(),
                             color = "red",
                         ),
-                        LuxTextRun(text = "world", timestamp = 1.5),
+                        LuxTextRun(
+                            text = "world",
+                            flags = setOf(LuxStyledRunFlag.HasEmphasisColor),
+                            timestamp = 1.5,
+                            emphasisStyle = LuxTextEmphasisStyle.Open,
+                            emphasisSymbol = LuxTextEmphasisSymbol.Sesame,
+                            emphasisPosition = LuxTextEmphasisPosition.After,
+                            emphasisArgb = 0x80123456.toInt(),
+                        ),
                     ),
                 id = 9,
                 flags = setOf(LuxStyledCueFlag.Vertical, LuxStyledCueFlag.RightToLeft),
@@ -89,6 +118,7 @@ class LuxPlayerMediaTest {
                 fadeOutSeconds = 0.3,
                 assPlacement = LuxAssCuePlacement.Aligned,
                 assScriptHeight = 720.0,
+                shearPercent = -16.78842,
             )
 
         assertEquals(cue, LuxCueCodec.decode(LuxCueCodec.encode(cue)))
@@ -143,6 +173,46 @@ class LuxPlayerMediaTest {
             LuxAdBreak("mid", 1.0, 3.0, 1.0, 1.0, 0.5, null, restrictSkip = false, restrictJump = true),
             player.currentAdBreak,
         )
+    }
+
+    @Test
+    fun aPreparedLinearAdIsReadUntilItStartsOrIsDiscarded() {
+        assertNull(player.preparedLinearAd)
+        assertFalse(player.prepareLinearAd(""))
+        assertTrue(player.prepareLinearAd("https://ads.example.test/a.mp4"))
+
+        assertEquals(
+            LuxLinearAd(0.0, null, readyState = 0, paused = true, complete = false, vastError = 401),
+            player.preparedLinearAd,
+        )
+        assertNull(player.linearAd)
+        player.discardPreparedLinearAd()
+        assertNull(player.preparedLinearAd)
+    }
+
+    @Test
+    fun aLinearAdStartsPausesReportsItsBreakTimeAndEnds() {
+        assertFalse(player.startLinearAd(""))
+        assertTrue(player.prepareLinearAd("https://ads.example.test/a.mp4"))
+        assertTrue(player.startLinearAd("https://ads.example.test/a.mp4", "mid"))
+
+        assertEquals("mid", media.linearBreak)
+        assertNull(player.preparedLinearAd)
+        assertEquals(
+            LuxLinearAd(2.5, 10.0, readyState = 4, paused = false, complete = true, vastError = 0),
+            player.linearAd,
+        )
+        player.setLinearAdPaused(true)
+        assertEquals(
+            LuxLinearAd(2.5, 10.0, readyState = 4, paused = true, complete = false, vastError = 0),
+            player.linearAd,
+        )
+        player.setLinearAdBreakTime(4.5)
+        assertEquals(4.5, media.linearBreakTime, 0.0)
+        assertTrue(player.startLinearAd("https://ads.example.test/b.mp4"))
+        assertEquals("", media.linearBreak)
+        player.endLinearAd()
+        assertNull(player.linearAd)
     }
 
     @Test

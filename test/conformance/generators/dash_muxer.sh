@@ -30,6 +30,7 @@ fi
   -map 0:v -map 1:a \
   -c:v libx264 -threads 1 -profile:v baseline -level:v 3.0 -g 10 -bf 0 \
   -x264-params scenecut=0 -c:a aac -b:a 64k \
+  -af atrim=end_sample=95232 -bsf:a setts=ts=TS-STARTPTS \
   -fflags +bitexact -flags:v +bitexact -map_metadata -1 \
   -f dash -seg_duration "$segment_duration" -use_template "$use_template" \
   -use_timeline "$use_timeline" -single_file "$single_file" \
@@ -43,7 +44,7 @@ import sys
 path = pathlib.Path(sys.argv[1])
 text = path.read_text(encoding="utf-8")
 text = text.replace('urn:mpeg:dash:profile:isoff-live:2011',
-                    'urn:mpeg:dash:profile:isoff-on-demand:2011')
+                    'urn:mpeg:dash:profile:full:2011')
 path.write_text(text, encoding="utf-8")
 PY
 elif [ "$name" = "segment-base.mpd" ]; then

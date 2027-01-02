@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
   <string name="ad_countdown" formatted="false">[{seconds, plural, one {Skíp íñ # séçóñd} other {Skíp íñ # séçóñds}} ~~~]</string>
+  <string name="ad_countdown_compact" formatted="false">[Skíp íñ {seconds} ~~~]</string>
   <string name="ad_pod_position" formatted="false">[Ád {index} óf {count} ~~~]</string>
+  <string name="ad_pod_position_compact" formatted="false">[Ád {index}/{count} ~~~]</string>
+  <string name="ad_skip" formatted="false">[Skíp ~~~]</string>
   <string name="announce_ad_started" formatted="false">[Ádvértíséméñt ~~~]</string>
   <string name="announce_behind_live_edge" formatted="false">[Béhíñd lívé ~~~]</string>
   <string name="announce_error" formatted="false">[Pláýbáçk érrór {code} ~~~]</string>
@@ -10,26 +13,119 @@
   <string name="announce_play" formatted="false">[Pláýíñg ~~~]</string>
   <string name="announce_seeked" formatted="false">[Pláýbáçk pósítíóñ çháñgéd tó {position_s, plural, one {# séçóñd} other {# séçóñds}} ~~~]</string>
   <string name="control_ad_learn_more" formatted="false">[Léárñ móré ~~~]</string>
+  <string name="control_cancel" formatted="false">[Çáñçél ~~~]</string>
   <string name="control_fullscreen" formatted="false">[Fúll sçrééñ ~~~]</string>
   <string name="control_go_live" formatted="false">[Gó tó lívé ~~~]</string>
   <string name="control_live" formatted="false">[LÍVÉ ~~~]</string>
   <string name="control_mute" formatted="false">[Múté ~~~]</string>
   <string name="control_pause" formatted="false">[Páúsé ~~~]</string>
+  <string name="control_pip" formatted="false">[Píçtúré íñ píçtúré ~~~]</string>
   <string name="control_play" formatted="false">[Pláý ~~~]</string>
+  <string name="control_play_now" formatted="false">[Pláý ñów ~~~]</string>
+  <string name="control_replay" formatted="false">[Répláý ~~~]</string>
   <string name="control_seek" formatted="false">[Séék ~~~]</string>
   <string name="control_settings" formatted="false">[Séttíñgs ~~~]</string>
   <string name="control_skip_ad" formatted="false">[Skíp ád ~~~]</string>
+  <string name="control_subtitles" formatted="false">[Súbtítlés ~~~]</string>
+  <string name="control_unmute" formatted="false">[Úñmúté ~~~]</string>
   <string name="control_volume" formatted="false">[Vólúmé ~~~]</string>
+  <string name="error_back" formatted="false">[Báçk ~~~]</string>
+  <string name="error_code_1001_advice" formatted="false">[Çhéçk ýóúr çóññéçtíóñ, théñ trý ágáíñ. ~~~]</string>
+  <string name="error_code_1001_title" formatted="false">[Çáñ’t çóññéçt ~~~]</string>
+  <string name="error_code_1002_advice" formatted="false">[Yóúr áççóúñt ór régíóñ máý ñót íñçlúdé ít. ~~~]</string>
+  <string name="error_code_1002_title" formatted="false">[Yóú çáñ’t wátçh thís vídéó ~~~]</string>
+  <string name="error_code_1006_advice" formatted="false">[Ít máý hávé bééñ móvéd ór rémóvéd. ~~~]</string>
+  <string name="error_code_1006_title" formatted="false">[Thís vídéó ísñ’t áváíláblé ~~~]</string>
+  <string name="error_code_1010_advice" formatted="false">[Trý ágáíñ íñ á móméñt. ~~~]</string>
+  <string name="error_code_1010_title" formatted="false">[Thé sérvíçé ís búsý ~~~]</string>
+  <string name="error_code_3001_advice" formatted="false">[Thé fílé çáñ’t bé réád. ~~~]</string>
+  <string name="error_code_3001_title" formatted="false">[Thís vídéó ís dámágéd ~~~]</string>
+  <string name="error_code_4001_advice" formatted="false">[Trý áñóthér brówsér ór dévíçé. ~~~]</string>
+  <string name="error_code_4001_title" formatted="false">[Thís dévíçé çáñ’t pláý thís vídéó ~~~]</string>
+  <string name="error_code_5001_advice" formatted="false">[Ít çáñ’t bé úñlóçkéd óñ thís dévíçé ór áççóúñt. ~~~]</string>
+  <string name="error_code_5001_title" formatted="false">[Thís vídéó ís prótéçtéd ~~~]</string>
+  <string name="error_copied" formatted="false">[Çópíéd ~~~]</string>
+  <string name="error_copy_code" formatted="false">[{code}, çópý ~~~]</string>
+  <string name="error_copy_details" formatted="false">[{code}, çópý wíth thé détáíls ~~~]</string>
+  <string name="error_detail_attempts" formatted="false">[Áttémpts ~~~]</string>
+  <string name="error_detail_attempts_of" formatted="false">[{count} óf {limit} ~~~]</string>
+  <string name="error_detail_codec" formatted="false">[Çódéç ~~~]</string>
+  <string name="error_detail_name" formatted="false">[Érrór ~~~]</string>
+  <string name="error_detail_reason" formatted="false">[Réásóñ ~~~]</string>
+  <string name="error_detail_server" formatted="false">[Sérvér ~~~]</string>
+  <string name="error_detail_server_reply" formatted="false">[Sérvér réplý ~~~]</string>
+  <string name="error_details" formatted="false">[Móré détáíls ~~~]</string>
+  <string name="error_details_title" formatted="false">[Détáíls ~~~]</string>
+  <string name="error_generic_advice" formatted="false">[Çlósé thé vídéó áñd ópéñ ít ágáíñ. ~~~]</string>
+  <string name="error_generic_title" formatted="false">[Sóméthíñg wéñt wróñg ~~~]</string>
+  <string name="error_hide_details" formatted="false">[Hídé détáíls ~~~]</string>
+  <string name="error_leave_fullscreen" formatted="false">[Léávé fúll sçrééñ ~~~]</string>
   <string name="error_message" formatted="false">[{category, select, network {Ñétwórk érrór {code}.} decode {Déçódér érrór {code}.} other {Pláýbáçk stóppéd. Érrór {code}.}} ~~~]</string>
+  <string name="error_retry" formatted="false">[Trý ágáíñ ~~~]</string>
   <string name="error_title" formatted="false">[Pláýbáçk érrór ~~~]</string>
   <string name="menu_audio" formatted="false">[Áúdíó ~~~]</string>
   <string name="menu_captions" formatted="false">[Çáptíóñs ~~~]</string>
   <string name="menu_captions_off" formatted="false">[Óff ~~~]</string>
+  <string name="menu_close" formatted="false">[Çlósé ~~~]</string>
+  <string name="menu_codec" formatted="false">[Çódéç ~~~]</string>
   <string name="menu_literal" formatted="false">[{text} ~~~]</string>
+  <string name="menu_picture" formatted="false">[Píçtúré ~~~]</string>
   <string name="menu_quality" formatted="false">[Qúálítý ~~~]</string>
   <string name="menu_quality_auto" formatted="false">[Áútó ~~~]</string>
+  <string name="menu_quality_auto_now" formatted="false">[Áútó, {value} ~~~]</string>
+  <string name="menu_quality_now" formatted="false">[Qúálítý, ñów {value} ~~~]</string>
+  <string name="menu_quality_playing_now" formatted="false">[Ñów: {value} ~~~]</string>
   <string name="menu_speed" formatted="false">[Spééd ~~~]</string>
   <string name="menu_speed_normal" formatted="false">[Ñórmál ~~~]</string>
+  <string name="menu_subtitles" formatted="false">[Súbtítlés ~~~]</string>
+  <string name="notice_attempt" formatted="false">[Áttémpt {attempt} óf {attempts} ~~~]</string>
+  <string name="notice_behind_live" formatted="false">[Thát párt ís ñó lóñgér áváíláblé. Pláýíñg thé óldést óñé. ~~~]</string>
+  <string name="notice_connection_lost" formatted="false">[Çóññéçtíóñ lóst. Pláýíñg whát ís álréádý lóádéd. ~~~]</string>
+  <string name="notice_connection_restored" formatted="false">[Çóññéçtéd ágáíñ. ~~~]</string>
+  <string name="notice_dismiss" formatted="false">[Dísmíss ~~~]</string>
+  <string name="notice_hdr_lost" formatted="false">[HDR ísñ’t áváíláblé óñ thís sçrééñ ñów. Pláýíñg íñ SDR. ~~~]</string>
+  <string name="notice_incomplete" formatted="false">[Thís vídéó ís íñçómplété. Ít éñds át {time}. ~~~]</string>
+  <string name="notice_live_ended" formatted="false">[Thís lívé stréám hás éñdéd ~~~]</string>
+  <string name="notice_reconnecting" formatted="false">[Réçóññéçtíñg… ~~~]</string>
+  <string name="notice_subtitles" formatted="false">[Súbtítlés çáñ’t bé shówñ. ~~~]</string>
+  <string name="notice_up_next" formatted="false">[Úp ñéxt ~~~]</string>
+  <string name="notice_up_next_in" formatted="false">[Úp ñéxt íñ {seconds} ~~~]</string>
+  <string name="seek_ad_mark" formatted="false">[Ád ~~~]</string>
+  <string name="statistics_audio" formatted="false">[Áúdíó ~~~]</string>
+  <string name="statistics_bitrate" formatted="false">[Bít ráté ~~~]</string>
+  <string name="statistics_buffer" formatted="false">[Búffér ~~~]</string>
+  <string name="statistics_close" formatted="false">[Çlósé státístíçs ~~~]</string>
+  <string name="statistics_code" formatted="false">[Státístíçs çódé ~~~]</string>
+  <string name="statistics_codec" formatted="false">[Çódéç ~~~]</string>
+  <string name="statistics_copied" formatted="false">[Çópíéd ~~~]</string>
+  <string name="statistics_copy" formatted="false">[Çópý áll ~~~]</string>
+  <string name="statistics_decoder" formatted="false">[Déçódér ~~~]</string>
+  <string name="statistics_dropped" formatted="false">[Dróppéd ~~~]</string>
+  <string name="statistics_dropped_frames" formatted="false">[Dróppéd frámés ~~~]</string>
+  <string name="statistics_hardware" formatted="false">[Hárdwáré ~~~]</string>
+  <string name="statistics_last_code" formatted="false">[Lást çódé ~~~]</string>
+  <string name="statistics_live_delay" formatted="false">[Lívé déláý ~~~]</string>
+  <string name="statistics_network" formatted="false">[Ñétwórk ~~~]</string>
+  <string name="statistics_now" formatted="false">[ñów ~~~]</string>
+  <string name="statistics_progress" formatted="false">[{entered} óf {total} ~~~]</string>
+  <string name="statistics_quality" formatted="false">[Qúálítý ~~~]</string>
+  <string name="statistics_quality_auto" formatted="false">[Áútó, híghést áváíláblé ~~~]</string>
+  <string name="statistics_quality_auto_device" formatted="false">[Áútó, límítéd bý thé dévíçé ~~~]</string>
+  <string name="statistics_quality_auto_setting" formatted="false">[Áútó, límítéd bý á séttíñg ~~~]</string>
+  <string name="statistics_quality_auto_size" formatted="false">[Áútó, límítéd bý pláýér sízé ~~~]</string>
+  <string name="statistics_quality_changes" formatted="false">[Qúálítý çháñgés ~~~]</string>
+  <string name="statistics_quality_chosen" formatted="false">[Çhóséñ bý thé víéwér ~~~]</string>
+  <string name="statistics_short" formatted="false">[Státs ~~~]</string>
+  <string name="statistics_software" formatted="false">[Sóftwáré ~~~]</string>
+  <string name="statistics_stall" formatted="false">[Stáll ~~~]</string>
+  <string name="statistics_stalls" formatted="false">[Stálls ~~~]</string>
+  <string name="statistics_swipe" formatted="false">[Swípé ~~~]</string>
+  <string name="statistics_time_to_start" formatted="false">[Tímé tó stárt ~~~]</string>
+  <string name="statistics_title" formatted="false">[Státístíçs ~~~]</string>
+  <string name="statistics_value_ahead" formatted="false">[{value} s áhéád ~~~]</string>
+  <string name="statistics_value_average" formatted="false">[{value} Mbít/s ávérágé ~~~]</string>
+  <string name="statistics_value_dropped" formatted="false">[{dropped} óf {frames} frámés ~~~]</string>
+  <string name="statistics_video" formatted="false">[Vídéó ~~~]</string>
   <string name="time_behind_live" formatted="false">[-{clock} ~~~]</string>
   <string name="value_live" formatted="false">[Lívé, {behind_s, plural, one {# séçóñd} other {# séçóñds}} béhíñd ~~~]</string>
   <string name="value_muted" formatted="false">[Mútéd ~~~]</string>

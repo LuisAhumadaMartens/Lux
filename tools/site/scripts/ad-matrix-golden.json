@@ -72,6 +72,62 @@
       "/beacon/preroll/start": 1
     }
   },
+  "wrapper": {
+    "events": [
+      "adbreakstart ima-break-1",
+      "adstart ima-break-1 preroll 0/1",
+      "adquartile ima-break-1 preroll 0/1 quartile=1",
+      "adquartile ima-break-1 preroll 0/1 quartile=2",
+      "adquartile ima-break-1 preroll 0/1 quartile=3",
+      "adcomplete ima-break-1 preroll 0/1",
+      "adbreakend ima-break-1",
+      "alladscompleted ima-break-1 preroll 0/1"
+    ],
+    "requests": {
+      "/ad": 1,
+      "/beacon/preroll/complete": 1,
+      "/beacon/preroll/impression": 1,
+      "/beacon/preroll/start": 1,
+      "/beacon/wrapper/complete": 1,
+      "/beacon/wrapper/impression": 1,
+      "/beacon/wrapper/start": 1,
+      "/inline": 1
+    }
+  },
+  "pod": {
+    "events": [
+      "adbreakstart ima-break-1",
+      "adstart ima-break-1 pod-first 0/3",
+      "adquartile ima-break-1 pod-first 0/3 quartile=1",
+      "adquartile ima-break-1 pod-first 0/3 quartile=2",
+      "adquartile ima-break-1 pod-first 0/3 quartile=3",
+      "adcomplete ima-break-1 pod-first 0/3",
+      "adstart ima-break-1 pod-middle 1/3",
+      "adquartile ima-break-1 pod-middle 1/3 quartile=1",
+      "adquartile ima-break-1 pod-middle 1/3 quartile=2",
+      "adquartile ima-break-1 pod-middle 1/3 quartile=3",
+      "adcomplete ima-break-1 pod-middle 1/3",
+      "adstart ima-break-1 pod-last 2/3",
+      "adquartile ima-break-1 pod-last 2/3 quartile=1",
+      "adquartile ima-break-1 pod-last 2/3 quartile=2",
+      "adquartile ima-break-1 pod-last 2/3 quartile=3",
+      "adcomplete ima-break-1 pod-last 2/3",
+      "adbreakend ima-break-1",
+      "alladscompleted ima-break-1 pod-last 2/3"
+    ],
+    "requests": {
+      "/ad": 1,
+      "/beacon/pod-first/complete": 1,
+      "/beacon/pod-first/impression": 1,
+      "/beacon/pod-first/start": 1,
+      "/beacon/pod-last/complete": 1,
+      "/beacon/pod-last/impression": 1,
+      "/beacon/pod-last/start": 1,
+      "/beacon/pod-middle/complete": 1,
+      "/beacon/pod-middle/impression": 1,
+      "/beacon/pod-middle/start": 1
+    }
+  },
   "empty": {
     "events": [
       "aderror"

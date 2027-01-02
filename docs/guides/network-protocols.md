@@ -16,10 +16,14 @@ is not ready yet. HLS and DASH are covered in [HLS, DASH and live](live-streamin
 | `srt` | MPEG-TS | Yes, in a build that links libsrt | No |
 | `udp`, `rtp` | MPEG-TS, unicast or multicast | Yes | No |
 
-Browsers expose no raw sockets, so the web build registers only `http` and `https`. The Android and Apple ports reuse
-the shared protocol code in `penumbra/protocol` but do not register these providers yet. The
-[compatibility matrix](../compatibility.md) tracks the platforms, and [data sources](../architecture/data-sources.md)
+Browsers expose no raw sockets, so the web build registers only `http` and `https`. The Android port registers `http`,
+`https` and `file`, and has yet to register the live protocols. [Data sources](../architecture/data-sources.md)
 documents each provider in full.
+
+On iOS, iPadOS and tvOS, `rtmp`, `rtmps` and `srt` are unavailable. `rtsp` is unavailable over interleaved TCP,
+unicast UDP and multicast UDP. `udp` and `rtp` are unavailable for both unicast and multicast. The Apple port
+registers only its HTTP byte-stream provider. Shipping libsrt for Apple would also require review of the exact
+version, features and target. See the [Apple protocol status](../compatibility.md#apple-network-protocols).
 
 A source that is not HTTP cannot be sought: it has no length and no seekable range. The player keeps playing through
 losses by marking a discontinuity, as [live protocol components](../architecture/live-protocol-sources.md) describes.
@@ -109,9 +113,10 @@ server and is never read.
   missing interface fails the load at once and does not raise an event later.
 - With a source filter, Lux asks the kernel for source-specific multicast and also drops datagrams from other senders
   itself, because not every kernel filters per socket.
-- iOS and tvOS apps need the `com.apple.developer.networking.multicast` entitlement, which Apple grants on request, and
-  the local-network privacy prompt applies to unicast LAN sources as well. Android needs a `MulticastLock` while a
-  multicast source plays. Both belong to the Android and Apple ports.
+- Apps on iOS and iPadOS need the `com.apple.developer.networking.multicast` entitlement for multicast.
+  On those platforms, local network privacy also applies to LAN unicast. See the
+  [Apple protocol status](../compatibility.md#apple-network-protocols) for the tvOS status and platform references.
+  Android needs a `MulticastLock` during multicast playback.
 - RTMP and RTSP open their connection with the same libcurl stack as HTTP. TLS for `rtmps` checks the certificate chain
   and the host name, there is no switch that turns the check off and proxy environment variables are ignored.
 

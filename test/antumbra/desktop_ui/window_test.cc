@@ -1,8 +1,6 @@
 #include <SDL3/SDL_events.h>
-#include <SDL3/SDL_hints.h>
 #include <SDL3/SDL_keycode.h>
 #include <SDL3/SDL_mouse.h>
-#include <SDL3/SDL_platform.h>
 #include <SDL3/SDL_rect.h>
 #include <SDL3/SDL_stdinc.h>
 #include <SDL3/SDL_timer.h>
@@ -10,12 +8,16 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <fstream>
 #include <functional>
+#include <ios>
+#include <iterator>
 #include <memory>
 #include <optional>
 #include <span>
@@ -31,13 +33,17 @@
 #include "fake_sample_source.h"
 #include "fixture_source.h"
 #include "gpu_test_environment.h"
+#include "lux/desktop_ui/accessibility_tree.h"
+#include "lux/desktop_ui/accessibility_update.h"
 #include "lux/desktop_ui/desktop_theme.h"
 #include "lux/desktop_ui/desktop_ui.h"
 #include "lux/desktop_ui/desktop_window.h"
 #include "lux/desktop_ui/desktop_window_access.h"
 #include "lux/desktop_ui/draw_list.h"
+#include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/layout.h"
 #include "lux/desktop_ui/playback_pressure.h"
+#include "lux/desktop_ui/strings.h"
 #include "lux/desktop_ui/style.h"
 #include "penumbra/desktop/caption_preferences.h"
 #include "penumbra/desktop/desktop_port.h"
@@ -48,6 +54,7 @@
 #include "penumbra/desktop/video/window_presenter.h"
 #include "penumbra/interface/components.h"
 #include "penumbra/interface/decoded_frame.h"
+#include "penumbra/interface/encryption_info.h"
 #include "penumbra/interface/media_time.h"
 #include "penumbra/interface/player.h"
 #include "penumbra/interface/port.h"
@@ -55,7 +62,6 @@
 #include "penumbra/interface/stream_info.h"
 #include "player_fixture.h"
 #include "test_frames.h"
-#include "theme_fixture.h"
 #include "umbra/base/error_catalogue.h"
 #include "umbra/base/test_support/fake_tick_clock.h"
 #include "umbra/base/time_ticks.h"
@@ -69,7 +75,11 @@
 #include "umbra/player/text_track.h"
 #include "umbra/settings/settings_keys.h"
 #include "umbra/settings/store.h"
+#include "umbra/theme/bundle.h"
+#include "umbra/theme/embedded_themes.h"
 #include "umbra/theme/feed.h"
+#include "umbra/theme/store.h"
+#include "umbra/theme/theme_files.h"
 #include "umbra/ui/driver.h"
 #include "umbra/ui/input.h"
 #include "umbra/ui/state.h"
@@ -86,6 +96,7 @@
 
 #include "absl/strings/str_cat.h"
 #include "penumbra/desktop/caption_preferences_mac.h"
+#include "penumbra/desktop/video/overlay_frame.h"
 #include "penumbra/desktop/video/presenter.h"
 #endif
 
@@ -116,8 +127,8 @@ SDL_Window* OnlyWindow() {
 class DesktopWindowLifetimeTest : public ::testing::Test {
  protected:
   void SetUp() override {
-    if (std::string_view(SDL_GetPlatform()) == "Linux") {
-      SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "offscreen");
+    if (!penumbra::desktop::testing::PrepareTestWindows()) {
+      GTEST_SKIP() << penumbra::desktop::testing::kNativeWindowsSkipMessage;
     }
     penumbra::desktop::DesktopPortOptions port_options;
     port_options.presenter_preference = preference_;
@@ -354,6 +365,36 @@ TEST_F(DesktopWindowLifetimeTest, DetachKeepsLiveSinkWindowAndIgnoresOldSink) {
   EXPECT_FALSE(window_->RenderFrame());
 }
 
+TEST_F(DesktopWindowLifetimeTest, RegistersVideoEffectsAroundThePresenter) {
+  constexpr std::array<std::uint8_t, 4> kCode = {1, 2, 3, 4};
+  VideoEffect effect{.name = "cat.lux.effect.sample",
+                     .parameters = {{.name = "strength", .value = 0.5F}},
+                     .blur = false,
+                     .passes = 1,
+                     .spirv = kCode,
+                     .msl = kCode};
+  EXPECT_EQ(window_->RegisterVideoEffect(effect),
+            VideoEffectStatus::kRegistered);
+  VideoEffect two_passes = effect;
+  two_passes.name = "cat.lux.effect.heavy";
+  two_passes.passes = 2;
+  EXPECT_EQ(window_->RegisterVideoEffect(two_passes),
+            VideoEffectStatus::kUnsupportedPasses);
+
+  auto sink = CreateSink();
+  if (sink == nullptr) {
+    GTEST_SKIP() << "Windowed GPU presenter unavailable";
+  }
+  effect.blur = true;
+  EXPECT_EQ(window_->RegisterVideoEffect(effect),
+            VideoEffectStatus::kRegistered);
+  effect.name = "not a name";
+  EXPECT_EQ(window_->RegisterVideoEffect(effect),
+            VideoEffectStatus::kInvalidName);
+  static_cast<void>(window_->RenderFrame());
+  ASSERT_TRUE(sink->Stop().ok());
+}
+
 TEST_F(DesktopWindowLifetimeTest, SinkReleaseNotifiesAndDetachRetainsWindow) {
   window_.reset();
   struct Lifetime {
@@ -414,6 +455,99 @@ TEST_F(DesktopWindowLifetimeTest, PlayerMayBeDestroyedBeforeWindow) {
   window_.reset();
   EXPECT_FALSE(port_->CreateVideoSink(penumbra::OutputMode::kTexture).ok());
   sink.reset();
+}
+
+TEST_F(DesktopWindowLifetimeTest,
+       TheAppCanOpenAChapterPanelAndReceiveItsChoice) {
+  std::vector<std::string> choices;
+  window_->SetPanelChoiceHandler(
+      [&choices](std::string_view panel, std::string_view item) {
+        choices.emplace_back(panel);
+        choices.emplace_back(item);
+      });
+  auto sink = CreateSink();
+  ASSERT_NE(sink, nullptr);
+  PanelItem page{.id = "chapters",
+                 .label = "Chapters",
+                 .kind = PanelItemKind::kPage,
+                 .selected = false,
+                 .children = {{.id = "opening",
+                               .label = "Opening",
+                               .kind = PanelItemKind::kChoice,
+                               .selected = true,
+                               .children = {}}}};
+  ASSERT_TRUE(window_->ShowPanel(page));
+  auto& driver = internal::DesktopWindowAccess::Driver(*window_);
+  page.children.push_back(page.children.front());
+  EXPECT_FALSE(window_->ShowPanel(page));
+  static_cast<void>(window_->RenderFrame());
+  ASSERT_TRUE(driver.TakeSnapshot()->menu.plugin);
+  const auto* ui = internal::DesktopWindowAccess::Ui(*window_);
+  ASSERT_NE(ui, nullptr);
+  const auto& menu = ui->GetLayout().menu;
+  ASSERT_TRUE(menu.has_value());
+  ASSERT_EQ(menu->rows.size(), 2U);
+  EXPECT_TRUE(menu->rows.front().header);
+  EXPECT_EQ(menu->rows.front().label.text, "Chapters");
+  EXPECT_EQ(menu->rows.back().label.text, "Opening");
+  driver.Dispatch(umbra::ui::Intent{umbra::ui::MenuPick{.index = 0}});
+  static_cast<void>(window_->RenderFrame());
+  EXPECT_EQ(choices, (std::vector<std::string>{"chapters", "opening"}));
+  EXPECT_FALSE(driver.TakeSnapshot()->menu.open);
+  page.children.pop_back();
+  ASSERT_TRUE(window_->ShowPanel(page));
+  driver.Dispatch(umbra::ui::EngineEvent{umbra::ui::AdBreakStarted{}});
+  EXPECT_FALSE(window_->ShowPanel(page));
+  static_cast<void>(window_->RenderFrame());
+  EXPECT_FALSE(ui->GetLayout().menu.has_value());
+}
+
+TEST_F(DesktopWindowLifetimeTest,
+       StatisticsReadThePlayerAndFollowOnlyTheirOwnSetting) {
+  auto sink = CreateSink();
+  if (sink == nullptr) {
+    GTEST_SKIP() << "Windowed GPU presenter unavailable";
+  }
+  ASSERT_FALSE(player_->settings().Set("qoe.enabled", false));
+  Settle();
+  const auto enter_code = [this] {
+    for (const SDL_Keycode key :
+         {SDLK_UP, SDLK_RIGHT, SDLK_DOWN, SDLK_LEFT, SDLK_UP}) {
+      SDL_Event event{};
+      event.type = SDL_EVENT_KEY_DOWN;
+      event.key.key = key;
+      event.key.mod = SDL_KMOD_LALT;
+      event.key.down = true;
+      ASSERT_TRUE(SDL_PushEvent(&event));
+      ASSERT_TRUE(window_->PumpEvents());
+      static_cast<void>(window_->RenderFrame());
+    }
+    clock_.Advance(absl::Milliseconds(600));
+    Settle();
+    Settle();
+  };
+  const auto* ui = internal::DesktopWindowAccess::Ui(*window_);
+  ASSERT_NE(ui, nullptr);
+
+  enter_code();
+  ASSERT_TRUE(ui->GetLayout().statistics_panel.has_value());
+  const std::vector<std::string>& rows =
+      ui->GetLayout().statistics_panel->spoken;
+  EXPECT_TRUE(std::ranges::any_of(
+      rows, [](const std::string& row) { return row.starts_with("Lux: "); }));
+  EXPECT_FALSE(
+      umbra::player::internal::PlayerAccess::ReadPlaybackReport(*player_)
+          .session_id.empty());
+
+  ASSERT_FALSE(player_->settings().Set("ui.statistics.enabled", false));
+  Settle();
+  Settle();
+  EXPECT_FALSE(ui->GetLayout().statistics_panel.has_value());
+  enter_code();
+  EXPECT_FALSE(ui->GetLayout().statistics_panel.has_value());
+  EXPECT_TRUE(
+      umbra::player::internal::PlayerAccess::ReadPlaybackReport(*player_)
+          .session_id.empty());
 }
 
 TEST_F(DesktopWindowLifetimeTest, KeyboardMuteControlsPlayer) {
@@ -564,6 +698,10 @@ TEST_F(DesktopWindowLifetimeTest, KeyboardVolumeControlsPlayer) {
   ASSERT_TRUE(window_->PumpEvents());
   EXPECT_LT(player_->volume(), 1.0);
   const double lowered = player_->volume();
+  static_cast<void>(window_->RenderFrame());
+  const DesktopUi* ui = internal::DesktopWindowAccess::Ui(*window_);
+  ASSERT_NE(ui, nullptr);
+  EXPECT_TRUE(ui->GetLayout().volume_hover.has_value());
 
   event.key.key = SDLK_UP;
   ASSERT_TRUE(SDL_PushEvent(&event));
@@ -772,7 +910,7 @@ TEST_F(DesktopWindowLifetimeTest, TheThemeSettingsReachTheNextFrame) {
   const auto active = [this] {
     return internal::DesktopWindowAccess::Theme(*window_);
   };
-  EXPECT_EQ(active().theme, "cat.lux.theme.classic");
+  EXPECT_EQ(active().theme, "cat.lux.theme.daylight");
   EXPECT_EQ(active().layout, "two_row");
 
   ASSERT_FALSE(
@@ -781,14 +919,55 @@ TEST_F(DesktopWindowLifetimeTest, TheThemeSettingsReachTheNextFrame) {
       player_->settings().Set("ui.layout.desktop", std::string("absent")));
   RunPendingTasks();
   static_cast<void>(window_->RenderFrame());
-  EXPECT_EQ(active().theme, "cat.lux.theme.classic");
+  EXPECT_EQ(active().theme, "cat.lux.theme.daylight");
   EXPECT_EQ(active().layout, "two_row");
   const DesktopUi* ui = internal::DesktopWindowAccess::Ui(*window_);
   ASSERT_NE(ui, nullptr);
-  EXPECT_EQ(ui->ThemeId(), "cat.lux.theme.classic");
+  EXPECT_EQ(ui->ThemeId(), "cat.lux.theme.daylight");
   EXPECT_TRUE(
       internal::DesktopWindowAccess::Driver(*window_).Config().theme_layout !=
       nullptr);
+}
+
+TEST_F(DesktopWindowLifetimeTest, TheGlassDockIsSolidOnALowMemoryMachine) {
+  auto sink = CreateSink();
+  if (sink == nullptr) {
+    GTEST_SKIP() << "Windowed GPU presenter unavailable";
+  }
+  penumbra::desktop::AmbientConditions machine;
+  internal::DesktopWindowAccess::SetConditionsReader(
+      *window_, [&machine] { return machine; });
+  ASSERT_FALSE(player_->settings().Set("ui.theme.id",
+                                       std::string("cat.lux.theme.laser")));
+  const auto glass_surfaces = [this] {
+    for (int frame = 0; frame < 4; ++frame) {
+      clock_.Advance(absl::Microseconds(kMachineConditionsRefreshUs));
+      RunPendingTasks();
+      static_cast<void>(window_->RenderFrame());
+    }
+    const DrawList* commands =
+        internal::DesktopWindowAccess::DrawCommands(*window_);
+    if (commands == nullptr) {
+      return std::ptrdiff_t{-1};
+    }
+
+    return std::ranges::count_if(
+        commands->Commands(), [](const DrawCommand& command) {
+          return std::holds_alternative<GlassCommand>(command);
+        });
+  };
+  EXPECT_EQ(glass_surfaces(), 1);
+
+  ASSERT_FALSE(player_->settings().Set("ui.surface.glass.enabled", false));
+  EXPECT_EQ(glass_surfaces(), 0);
+
+  ASSERT_FALSE(player_->settings().Set("ui.surface.glass.enabled", true));
+  EXPECT_EQ(glass_surfaces(), 1);
+
+  machine.low_memory = true;
+  EXPECT_EQ(glass_surfaces(), 0);
+  machine.low_memory = false;
+  EXPECT_EQ(glass_surfaces(), 1);
 }
 
 TEST_F(DesktopWindowLifetimeTest,
@@ -812,7 +991,7 @@ TEST_F(DesktopWindowLifetimeTest,
   EXPECT_EQ(config().progress_knob, umbra::ui::ProgressKnob::kAwake);
   EXPECT_EQ(config().controls_idle, umbra::ui::IdleMode::kHidden);
 
-  switch_to("cat.lux.theme.edge");
+  switch_to("cat.lux.theme.laser");
   EXPECT_EQ(config().progress_rest, umbra::ui::ProgressRest::kLine);
   EXPECT_EQ(config().progress_knob, umbra::ui::ProgressKnob::kNever);
   EXPECT_EQ(config().controls_idle, umbra::ui::IdleMode::kProgress);
@@ -828,13 +1007,13 @@ TEST_F(DesktopWindowLifetimeTest,
   ASSERT_FALSE(
       player_->settings().Set("ui.progress.knob", std::string("awake")));
   RunPendingTasks();
-  EXPECT_EQ(config().progress_knob, umbra::ui::ProgressKnob::kAwake);
+  EXPECT_EQ(config().progress_knob, umbra::ui::ProgressKnob::kNever);
 
-  switch_to("cat.lux.theme.classic");
+  switch_to("cat.lux.theme.daylight");
   EXPECT_EQ(config().progress_rest, umbra::ui::ProgressRest::kBuffered);
   EXPECT_EQ(config().controls_idle, umbra::ui::IdleMode::kHidden);
 
-  switch_to("cat.lux.theme.edge");
+  switch_to("cat.lux.theme.laser");
   window_.reset();
   RunPendingTasks();
   const auto snapshot =
@@ -860,11 +1039,110 @@ SDL_Event MouseButton(SDL_EventType type, float x, float y) {
   return event;
 }
 
-SDL_Event MouseMotion(float x, float y) {
+TEST_F(DesktopWindowLifetimeTest, ReplacingAPanelDiscardsStaleRowActions) {
+  auto sink = CreateSink();
+  ASSERT_NE(sink, nullptr);
+  const auto* ui = internal::DesktopWindowAccess::Ui(*window_);
+  ASSERT_NE(ui, nullptr);
+  auto& driver = internal::DesktopWindowAccess::Driver(*window_);
+  std::vector<std::string> choices;
+  window_->SetPanelChoiceHandler(
+      [&choices](std::string_view, std::string_view item) {
+        choices.emplace_back(item);
+      });
+  PanelItem page;
+  page.id = "chapters";
+  page.label = "Chapters";
+  page.kind = PanelItemKind::kPage;
+  for (const std::string_view id : {"opening", "credits"}) {
+    auto& choice = page.children.emplace_back();
+    choice.id = id;
+    choice.label = id;
+  }
+  ASSERT_TRUE(window_->ShowPanel(page));
+  static_cast<void>(window_->RenderFrame());
+  ASSERT_TRUE(ui->GetLayout().menu.has_value());
+  ASSERT_EQ(ui->GetLayout().menu->rows.size(), 3U);
+  const Point point = ui->GetLayout().menu->rows[1].hit.Centre();
+  const auto send = [&](SDL_EventType type, Point at) {
+    SDL_Event event = MouseButton(type, at.x, at.y);
+    ASSERT_TRUE(SDL_PushEvent(&event));
+    ASSERT_TRUE(window_->PumpEvents());
+  };
+  const StringCatalogue catalogue;
+  const auto published_tree = [&] {
+    const auto snapshot = driver.TakeSnapshot();
+    return BuildAccessibilityTree({.view_model = snapshot.get(),
+                                   .layout = &ui->GetLayout(),
+                                   .catalogue = &catalogue,
+                                   .announced_through = 0});
+  };
+  const AccessibilityTree original = published_tree();
+  const auto press = IntentForAction(original, kAccessibleMenuItemBase,
+                                     AccessibleAction::kPress);
+  ASSERT_TRUE(press.has_value());
+  const auto back = IntentForAction(original, kAccessibleMenuHeaderId,
+                                    AccessibleAction::kPress);
+  ASSERT_TRUE(back.has_value());
+  for (const bool render_before_release : {false, true}) {
+    send(SDL_EVENT_MOUSE_BUTTON_DOWN, point);
+    std::swap(page.children[0], page.children[1]);
+    ASSERT_TRUE(window_->ShowPanel(page));
+    if (render_before_release) {
+      static_cast<void>(window_->RenderFrame());
+    }
+    send(SDL_EVENT_MOUSE_BUTTON_UP, point);
+    driver.Dispatch(*press);
+    driver.Dispatch(*back);
+    static_cast<void>(window_->RenderFrame());
+    EXPECT_TRUE(choices.empty());
+    ASSERT_TRUE(ui->GetLayout().menu.has_value());
+  }
+  const AccessibilityUpdate update =
+      DiffAccessibilityTrees(&original, published_tree());
+  EXPECT_NE(std::ranges::find(update.removed, kAccessibleMenuItemBase),
+            update.removed.end());
+  EXPECT_NE(std::ranges::find(update.added, kAccessibleMenuItemBase),
+            update.added.end());
+  const Point outside{1, 1};
+  ASSERT_FALSE(ui->GetLayout().menu->panel.Contains(outside));
+  ASSERT_FALSE(ui->GetLayout().HitTest(outside).has_value());
+  for (const bool render_before_release : {false, true}) {
+    send(SDL_EVENT_MOUSE_BUTTON_DOWN, outside);
+    ASSERT_TRUE(window_->ShowPanel(page));
+    if (render_before_release) {
+      static_cast<void>(window_->RenderFrame());
+    }
+    send(SDL_EVENT_MOUSE_BUTTON_UP, outside);
+    static_cast<void>(window_->RenderFrame());
+    ASSERT_TRUE(ui->GetLayout().menu.has_value());
+  }
+  send(SDL_EVENT_MOUSE_BUTTON_DOWN, outside);
+  send(SDL_EVENT_MOUSE_BUTTON_UP, outside);
+  static_cast<void>(window_->RenderFrame());
+  ASSERT_FALSE(ui->GetLayout().menu.has_value());
+  ASSERT_TRUE(window_->ShowPanel(page));
+  static_cast<void>(window_->RenderFrame());
+  send(SDL_EVENT_MOUSE_BUTTON_DOWN, point);
+  send(SDL_EVENT_MOUSE_BUTTON_UP, point);
+  static_cast<void>(window_->RenderFrame());
+  EXPECT_EQ(choices, (std::vector<std::string>{"opening"}));
+  ASSERT_TRUE(window_->ShowPanel(page));
+  static_cast<void>(window_->RenderFrame());
+  const auto fresh = IntentForAction(
+      published_tree(), kAccessibleMenuItemBase + 1, AccessibleAction::kPress);
+  ASSERT_TRUE(fresh.has_value());
+  driver.Dispatch(*fresh);
+  static_cast<void>(window_->RenderFrame());
+  EXPECT_EQ(choices, (std::vector<std::string>{"opening", "credits"}));
+}
+
+SDL_Event MouseMotion(float x, float y, SDL_MouseButtonFlags held = 0) {
   SDL_MouseMotionEvent motion{};
   motion.type = SDL_EVENT_MOUSE_MOTION;
   motion.x = x;
   motion.y = y;
+  motion.state = held;
   SDL_Event event{};
   std::memcpy(&event, &motion, sizeof(motion));
   return event;
@@ -876,10 +1154,11 @@ class DesktopWindowSeekTest : public umbra::player::test::PlayerFixture {
 
   void SetUpWithCaptionAppearance(
       std::unique_ptr<penumbra::desktop::CaptionAppearanceSource> appearance) {
-    if (std::string_view(SDL_GetPlatform()) == "Linux") {
-      SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "offscreen");
+    if (!penumbra::desktop::testing::PrepareTestWindows()) {
+      GTEST_SKIP() << penumbra::desktop::testing::kNativeWindowsSkipMessage;
     }
-    auto port = penumbra::desktop::CreatePort({}, std::move(appearance));
+    auto port =
+        penumbra::desktop::CreatePort(port_options_, std::move(appearance));
     ASSERT_TRUE(port.ok()) << port.status();
     desktop_port_ = std::move(*port);
     Do([this] { player_ = MakePlayer(); });
@@ -936,8 +1215,15 @@ class DesktopWindowSeekTest : public umbra::player::test::PlayerFixture {
       return frame;
     }
 
+    void HoldProtectedFrames() { protected_.store(true); }
+
+    [[nodiscard]] bool HoldsProtectedFrames() const noexcept override {
+      return protected_.load();
+    }
+
    private:
     penumbra::DecodedVideoFrame frame_;
+    std::atomic<bool> protected_{false};
   };
 
   std::unique_ptr<umbra::player::Player> MakePlayer() {
@@ -1030,8 +1316,8 @@ class DesktopWindowSeekTest : public umbra::player::test::PlayerFixture {
   void Drag(double from, double to) {
     const float y = SeekBar().track.Centre().y;
     Send(MouseButton(SDL_EVENT_MOUSE_BUTTON_DOWN, XAt(from), y));
-    Send(MouseMotion(XAt((from + to) / 2), y));
-    Send(MouseMotion(XAt(to), y));
+    Send(MouseMotion(XAt((from + to) / 2), y, SDL_BUTTON_LMASK));
+    Send(MouseMotion(XAt(to), y, SDL_BUTTON_LMASK));
     Send(MouseButton(SDL_EVENT_MOUSE_BUTTON_UP, XAt(to), y));
   }
 
@@ -1064,12 +1350,225 @@ class DesktopWindowSeekTest : public umbra::player::test::PlayerFixture {
     return Fake()->Seeks().back();
   }
 
+  penumbra::desktop::DesktopPortOptions port_options_;
   std::shared_ptr<penumbra::Port> desktop_port_;
   std::unique_ptr<penumbra::VideoSink> sink_;
   std::unique_ptr<penumbra::desktop::testing::TestFrame> backdrop_;
   std::shared_ptr<BackdropFrames> frames_;
   std::unique_ptr<DesktopWindow> window_;
 };
+
+class DesktopWindowProtectedPictureTest : public DesktopWindowSeekTest {
+ protected:
+  DesktopWindowProtectedPictureTest() {
+    port_options_.presenter_preference =
+        penumbra::desktop::PresenterPreference::kSdlGpu;
+    port_options_.ambient.conditions = [] {
+      return penumbra::desktop::AmbientConditions{};
+    };
+  }
+
+  bool ShowTheGlassDock() {
+    internal::DesktopWindowAccess::SetConditionsReader(
+        *window_, [] { return penumbra::desktop::AmbientConditions{}; });
+    Do([this] {
+      ASSERT_FALSE(player_->settings().Set("ui.theme.id",
+                                           std::string("cat.lux.theme.laser")));
+      ASSERT_FALSE(player_->settings().Set(
+          "drm.clearkey.keys",
+          std::vector<std::string>{"00112233445566778899aabbccddeeff:"
+                                   "ffeeddccbbaa99887766554433221100"}));
+    });
+    KeepOnTop();
+    constexpr std::uint64_t kVisibilityTimeoutNs = 2'000'000'000;
+    const std::uint64_t deadline = SDL_GetTicksNS() + kVisibilityTimeoutNs;
+    bool open = true;
+    do {
+      Do([this, &open] { open = window_->PumpEvents(); });
+    } while (open && !penumbra::desktop::IsWindowOnScreen(OnlyWindow()) &&
+             SDL_GetTicksNS() < deadline);
+    env_.FastForwardBy(absl::Microseconds(kMachineConditionsRefreshUs));
+    return open && penumbra::desktop::IsWindowOnScreen(OnlyWindow());
+  }
+
+  void BeginLoad(bool encrypted) {
+    SetSrc("https://example.test/a.mp4", 600000);
+    if (encrypted) {
+      source_->encryption = Encryption();
+    }
+  }
+
+  static penumbra::EncryptionInfo Encryption() {
+    return penumbra::EncryptionInfo{
+        .scheme = penumbra::EncryptionScheme::kCenc,
+        .key_id = {0x00, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88, 0x99,
+                   0xaa, 0xbb, 0xcc, 0xdd, 0xee, 0xff},
+        .iv = std::vector<std::uint8_t>(8, 1),
+        .subsamples = {},
+        .pattern = std::nullopt};
+  }
+
+  void BuildOutput() {
+    sink_.reset();
+    auto sink = desktop_port_->CreateVideoSink(penumbra::OutputMode::kTexture);
+    ASSERT_TRUE(sink.ok()) << sink.status();
+    sink_ = std::move(*sink);
+    ASSERT_TRUE(sink_->Start(frames_).ok());
+  }
+
+  void BuildOutputWhoseQueueHoldsProtectedFrames() {
+    sink_.reset();
+    auto sink = desktop_port_->CreateVideoSink(penumbra::OutputMode::kTexture);
+    ASSERT_TRUE(sink.ok()) << sink.status();
+    sink_ = std::move(*sink);
+    auto frames = std::make_shared<BackdropFrames>(backdrop_->Frame());
+    frames->HoldProtectedFrames();
+    ASSERT_TRUE(sink_->Start(std::move(frames)).ok());
+  }
+
+  void WriteSamples() {
+    Open();
+    Preroll();
+    Dispatch();
+    Do([this] { EXPECT_FALSE(player_->error().has_value()); });
+  }
+
+  void Frames(int count) {
+    constexpr std::int64_t kRefreshMs = 40;
+    for (int frame = 0; frame < count; ++frame) {
+      env_.FastForwardBy(absl::Milliseconds(kRefreshMs));
+      Frame();
+    }
+  }
+
+  bool Protected() {
+    bool held = false;
+    Do([this, &held] {
+      held = umbra::player::internal::PlayerAccess::ShowsProtectedContent(
+          *player_);
+    });
+    return held;
+  }
+
+  std::uint64_t PictureSamples() {
+    auto* control = penumbra::desktop::GetDesktopWindowControl(*desktop_port_);
+    const auto statistics =
+        control == nullptr ? std::nullopt : control->GetPresenterStatistics();
+    if (!statistics.has_value()) {
+      ADD_FAILURE() << "the window has no presenter";
+      return 0;
+    }
+    return statistics->stats.picture_samples;
+  }
+
+  std::ptrdiff_t GlassSurfaces() {
+    const DrawList* commands =
+        internal::DesktopWindowAccess::DrawCommands(*window_);
+    if (commands == nullptr) {
+      return -1;
+    }
+    return std::ranges::count_if(
+        commands->Commands(), [](const DrawCommand& command) {
+          return std::holds_alternative<GlassCommand>(command);
+        });
+  }
+};
+
+TEST_F(DesktopWindowProtectedPictureTest,
+       GlassSamplesNoPictureOfAProtectedLoadBetweenClearOnes) {
+  if (!ShowTheGlassDock()) {
+    GTEST_SKIP() << "The glass dock cannot be shown on this machine";
+  }
+  BeginLoad(false);
+  BuildOutput();
+  WriteSamples();
+  EXPECT_FALSE(Protected());
+  Frames(4);
+  ASSERT_EQ(GlassSurfaces(), 1);
+  const std::uint64_t first_clear = PictureSamples();
+  EXPECT_GT(first_clear, 0U);
+
+  BeginLoad(true);
+  BuildOutput();
+  EXPECT_FALSE(Protected());
+  WriteSamples();
+  EXPECT_TRUE(Protected());
+  const std::uint64_t before_protected = PictureSamples();
+  Frames(4);
+  EXPECT_EQ(GlassSurfaces(), 1);
+  EXPECT_EQ(PictureSamples(), before_protected);
+
+  BeginLoad(false);
+  EXPECT_FALSE(Protected());
+  Frames(4);
+  EXPECT_EQ(PictureSamples(), before_protected);
+
+  BuildOutput();
+  WriteSamples();
+  EXPECT_FALSE(Protected());
+  Frames(4);
+  EXPECT_EQ(GlassSurfaces(), 1);
+  EXPECT_GT(PictureSamples(), before_protected);
+}
+
+TEST_F(DesktopWindowProtectedPictureTest,
+       ASinkLeftBeforeItsFirstProtectedPresentationIsNeverSampled) {
+  if (!ShowTheGlassDock()) {
+    GTEST_SKIP() << "The glass dock cannot be shown on this machine";
+  }
+  BeginLoad(false);
+  BuildOutput();
+  WriteSamples();
+  Frames(4);
+  ASSERT_EQ(GlassSurfaces(), 1);
+  EXPECT_GT(PictureSamples(), 0U);
+
+  BeginLoad(true);
+  BuildOutputWhoseQueueHoldsProtectedFrames();
+  WriteSamples();
+  EXPECT_TRUE(Protected());
+  const std::uint64_t before_protected = PictureSamples();
+
+  BeginLoad(false);
+  EXPECT_FALSE(Protected());
+  Frames(4);
+  EXPECT_EQ(GlassSurfaces(), 1);
+  EXPECT_EQ(PictureSamples(), before_protected);
+}
+
+TEST_F(DesktopWindowProtectedPictureTest,
+       AClearLeadIsSampledUntilTheFirstEncryptedSampleIsHeld) {
+  if (!ShowTheGlassDock()) {
+    GTEST_SKIP() << "The glass dock cannot be shown on this machine";
+  }
+  BeginLoad(false);
+  BuildOutput();
+  source_->Hold();
+  Open();
+  Preroll();
+  DeliverBatch(umbra::player::test::kVideoTrack, 3);
+  DeliverBatch(umbra::player::test::kAudioTrack, 3);
+  Dispatch();
+  Frames(4);
+  const std::uint64_t lead = PictureSamples();
+  EXPECT_GT(lead, 0U);
+  EXPECT_FALSE(Protected());
+
+  source_->encryption = Encryption();
+  DeliverBatch(umbra::player::test::kVideoTrack, 3);
+  constexpr int kMostGrants = 8;
+  for (int grant = 0; grant < kMostGrants && !Protected(); ++grant) {
+    Do([this] {
+      static_cast<void>(
+          Fake()->RequestData(umbra::player::test::kVideoTrack, 3));
+    });
+  }
+  Do([this] { EXPECT_FALSE(player_->error().has_value()); });
+  ASSERT_TRUE(Protected());
+  const std::uint64_t at_first_encrypted_sample = PictureSamples();
+  Frames(4);
+  EXPECT_EQ(PictureSamples(), at_first_encrypted_sample);
+}
 
 #ifdef __APPLE__
 class DesktopWindowMacCaptionTest : public DesktopWindowSeekTest {
@@ -1209,41 +1708,11 @@ penumbra::VideoColour TokenColour(const umbra::theme::ThemeFeed& feed,
           .alpha = channel(found->second.alpha)};
 }
 
-TEST_F(DesktopWindowSeekTest, TheLetterboxTakesTheColourOfAThemeToken) {
-  Do([this] {
-    ASSERT_FALSE(player_->settings().Set(
-        "ui.video.fill.color", std::string("{color.control.foreground}")));
-  });
-  Prepare();
-
-  const penumbra::VideoColour expected =
-      TokenColour(*testing::DefaultTheme().feed, "color.control.foreground");
-  ASSERT_NE(expected, penumbra::VideoColour{});
-  EXPECT_EQ(SinkFill().colour, expected);
-
-  Do([this] {
-    ASSERT_FALSE(player_->settings().Set("ui.theme.id",
-                                         std::string("cat.lux.theme.edge")));
-    ASSERT_FALSE(player_->settings().Set(
-        "ui.theme.options", std::vector<std::string>{"accent=amber"}));
-    ASSERT_FALSE(player_->settings().Set("ui.video.fill.color",
-                                         std::string("{color.accent.played}")));
-  });
-  Dispatch();
-  Frame();
-
-  const absl::StatusOr<DesktopTheme> edge = OpenDesktopTheme(ThemeRequest{
-      .id = "cat.lux.theme.edge", .options = {"accent=amber"}, .layout = {}});
-  ASSERT_TRUE(edge.ok()) << edge.status();
-  const penumbra::VideoColour amber =
-      TokenColour(*edge->feed, "color.accent.played");
-  ASSERT_NE(amber, expected);
-  EXPECT_EQ(SinkFill().colour, amber);
-}
-
 TEST_F(DesktopWindowSeekTest, ANewThemeSharesItsFilterStacks) {
   Prepare();
   Do([this] {
+    ASSERT_FALSE(
+        player_->settings().Set("ui.motion.reduce", std::string("never")));
     ASSERT_FALSE(
         player_->settings().Set("ui.video.fill.mode", std::string("ambient")));
     ASSERT_FALSE(player_->settings().Set("ui.video.fill.filter",
@@ -1254,18 +1723,377 @@ TEST_F(DesktopWindowSeekTest, ANewThemeSharesItsFilterStacks) {
 
   Do([this] {
     ASSERT_FALSE(player_->settings().Set("ui.theme.id",
-                                         std::string("cat.lux.theme.edge")));
+                                         std::string("cat.lux.theme.laser")));
   });
   Dispatch();
   Frame();
 
-  const absl::StatusOr<DesktopTheme> edge = OpenDesktopTheme(
-      ThemeRequest{.id = "cat.lux.theme.edge", .options = {}, .layout = {}});
-  ASSERT_TRUE(edge.ok()) << edge.status();
-  const auto stack = edge->feed->AmbientFilters().find("ambient");
-  ASSERT_NE(stack, edge->feed->AmbientFilters().end());
+  const absl::StatusOr<DesktopTheme> laser = OpenDesktopTheme(
+      ThemeRequest{.id = "cat.lux.theme.laser", .options = {}, .layout = {}});
+  ASSERT_TRUE(laser.ok()) << laser.status();
+  const auto stack = laser->feed->AmbientFilters().find("ambient");
+  ASSERT_NE(stack, laser->feed->AmbientFilters().end());
   EXPECT_EQ(SinkFill().mode, penumbra::VideoFillMode::kAmbient);
   EXPECT_EQ(SinkFill().filter, stack->second);
+}
+
+constexpr std::string_view kDaylightTheme = "cat.lux.theme.daylight";
+constexpr std::string_view kLaserTheme = "cat.lux.theme.laser";
+constexpr std::string_view kDuskTheme = "cat.example.theme.dusk";
+
+void ReplaceFirst(std::string& text, std::string_view from, std::string_view to,
+                  std::size_t start = 0) {
+  const std::size_t found = text.find(from, start);
+  ASSERT_NE(found, std::string::npos) << from;
+  text.replace(found, from.size(), to);
+}
+
+umbra::theme::ThemeFiles OfficialAsDusk(std::string_view name) {
+  std::ifstream file(
+      std::string(LUX_UI_THEME_DIR) + "/" + std::string(name) + ".lux",
+      std::ios::binary);
+  EXPECT_TRUE(file.good());
+  const std::string official{std::istreambuf_iterator<char>(file),
+                             std::istreambuf_iterator<char>()};
+  std::vector<umbra::theme::Diagnostic> diagnostics;
+  umbra::theme::ThemeFiles files =
+      umbra::theme::UnpackBundle(official, diagnostics)
+          .value_or(umbra::theme::ThemeFiles{});
+  ReplaceFirst(files["theme.json"], "cat.lux.theme." + std::string(name),
+               kDuskTheme);
+  return files;
+}
+
+umbra::theme::ThemeFiles DuskFiles(std::string_view version) {
+  umbra::theme::ThemeFiles files = OfficialAsDusk("daylight");
+  ReplaceFirst(files["theme.json"], R"("version":"1.0.0")",
+               R"("version":")" + std::string(version) + "\"");
+  return files;
+}
+
+std::vector<std::uint8_t> Packed(const umbra::theme::ThemeFiles& files) {
+  std::vector<umbra::theme::Diagnostic> diagnostics;
+  const std::string bundle =
+      umbra::theme::PackBundle(files, diagnostics).value_or(std::string());
+  EXPECT_FALSE(bundle.empty());
+  return {bundle.begin(), bundle.end()};
+}
+
+bool Names(const ThemeReport& report, std::string_view rule) {
+  return std::ranges::any_of(report.diagnostics,
+                             [rule](const ThemeDiagnostic& diagnostic) {
+                               return diagnostic.rule == rule;
+                             });
+}
+
+class DesktopWindowThemeTest : public DesktopWindowSeekTest {
+ protected:
+  void Choose(std::string_view key, std::string_view value) {
+    Do([this, key, value] {
+      ASSERT_FALSE(player_->settings().Set(key, std::string(value)));
+    });
+  }
+
+  ThemeReport Report() {
+    ThemeReport report;
+    Do([this, &report] { report = window_->LatestThemeReport(); });
+    return report;
+  }
+
+  ThemeReport Register(const std::vector<std::uint8_t>& bundle,
+                       std::string_view digest = {},
+                       bool allow_downgrade = false) {
+    ThemeReport report;
+    Do([this, &bundle, &report, digest, allow_downgrade] {
+      report = window_->RegisterTheme(
+          ThemeRegistration{.bundle = bundle,
+                            .expected_digest = digest,
+                            .allow_downgrade = allow_downgrade,
+                            .allow_publisher_change = false});
+    });
+    return report;
+  }
+
+  void UseRuntimeThemes() {
+    Do([this] {
+      internal::DesktopWindowAccess::InstallThemeStore(
+          *window_, umbra::theme::MakeRuntimeThemeStore(
+                        umbra::theme::EmbeddedThemes(),
+                        desktop_port_->GetCryptoProvider()));
+    });
+  }
+
+  std::string DrawnTheme() {
+    Frame();
+    const DesktopUi* ui = internal::DesktopWindowAccess::Ui(*window_);
+    if (ui == nullptr) {
+      ADD_FAILURE() << "the window has no interface";
+      return {};
+    }
+    EXPECT_EQ(internal::DesktopWindowAccess::Theme(*window_).theme,
+              ui->ThemeId());
+    return ui->ThemeId();
+  }
+};
+
+TEST_F(DesktopWindowThemeTest, TheLetterboxTakesTheColourOfAThemeToken) {
+  Prepare();
+  UseRuntimeThemes();
+  umbra::theme::ThemeFiles files = OfficialAsDusk("laser");
+  ReplaceFirst(files["theme.json"],
+               R"("ui.video.fill.color":"{player.video.backdrop}")",
+               R"("ui.video.fill.color":"{color.accent.played}")");
+  const ThemeReport registered = Register(Packed(files));
+  ASSERT_TRUE(registered.registered);
+  Choose("ui.theme.id", kDuskTheme);
+  Dispatch();
+  Frame();
+
+  const absl::StatusOr<DesktopTheme> blue = OpenDesktopTheme(
+      ThemeRequest{.id = "cat.lux.theme.laser", .options = {}, .layout = {}});
+  ASSERT_TRUE(blue.ok()) << blue.status();
+  const penumbra::VideoColour expected =
+      TokenColour(*blue->feed, "color.accent.played");
+  ASSERT_NE(expected, penumbra::VideoColour{});
+  EXPECT_EQ(SinkFill().colour, expected);
+
+  Do([this] {
+    ASSERT_FALSE(player_->settings().Set(
+        "ui.theme.options", std::vector<std::string>{"accent=amber"}));
+  });
+  Dispatch();
+  Frame();
+
+  const absl::StatusOr<DesktopTheme> amber = OpenDesktopTheme(ThemeRequest{
+      .id = "cat.lux.theme.laser", .options = {"accent=amber"}, .layout = {}});
+  ASSERT_TRUE(amber.ok()) << amber.status();
+  const penumbra::VideoColour changed =
+      TokenColour(*amber->feed, "color.accent.played");
+  ASSERT_NE(changed, expected);
+  EXPECT_EQ(SinkFill().colour, changed);
+}
+
+TEST_F(DesktopWindowThemeTest, TheStartOfTheWindowIsReported) {
+  const ThemeReport report = Report();
+
+  EXPECT_EQ(report.operation, ThemeOperation::kSelection);
+  EXPECT_TRUE(report.applied);
+  EXPECT_EQ(report.id, kDaylightTheme);
+  EXPECT_TRUE(report.diagnostics.empty());
+}
+
+TEST_F(DesktopWindowThemeTest, ALiveSwitchLeavesPlaybackAlone) {
+  Prepare();
+  Do([this] { player_->Play([](const auto&) {}); });
+  Dispatch();
+  const penumbra::test::FakePlayer* const pipeline = Fake();
+  ASSERT_NE(pipeline, nullptr);
+  const std::size_t stops = pipeline->StopCalls();
+  const std::size_t flushes = pipeline->FlushCalls();
+  const std::size_t seeks = pipeline->Seeks().size();
+  double position = 0.0;
+  Do([this, &position] { position = player_->current_time(); });
+
+  Choose("ui.theme.id", kLaserTheme);
+  const ThemeReport report = Report();
+
+  EXPECT_TRUE(report.applied);
+  EXPECT_EQ(report.id, kLaserTheme);
+  EXPECT_EQ(DrawnTheme(), kLaserTheme);
+  EXPECT_EQ(Fake(), pipeline);
+  EXPECT_EQ(pipeline->StopCalls(), stops);
+  EXPECT_EQ(pipeline->FlushCalls(), flushes);
+  EXPECT_EQ(pipeline->Seeks().size(), seeks);
+  Do([this, position] {
+    EXPECT_FALSE(player_->paused());
+    EXPECT_EQ(player_->current_time(), position);
+  });
+}
+
+TEST_F(DesktopWindowThemeTest, AFailedSelectionKeepsTheDrawnTheme) {
+  Prepare();
+  Choose("ui.theme.id", kLaserTheme);
+  ASSERT_EQ(DrawnTheme(), kLaserTheme);
+
+  Choose("ui.theme.id", "cat.lux.absent");
+  const ThemeReport report = Report();
+
+  EXPECT_FALSE(report.applied);
+  EXPECT_EQ(report.id, "cat.lux.absent");
+  EXPECT_TRUE(Names(report, "theme.library.unknown") ||
+              Names(report, "theme.registry.unknown"));
+  EXPECT_EQ(DrawnTheme(), kLaserTheme);
+}
+
+TEST_F(DesktopWindowThemeTest, ARefusedOptionOfTheDrawnThemeIsNotApplied) {
+  Prepare();
+  Choose("ui.theme.id", kLaserTheme);
+  ASSERT_TRUE(Report().applied);
+  ASSERT_EQ(DrawnTheme(), kLaserTheme);
+
+  Do([this] {
+    ASSERT_FALSE(player_->settings().Set("ui.theme.options",
+                                         std::vector<std::string>{"invalid"}));
+  });
+  const ThemeReport report = Report();
+
+  EXPECT_EQ(report.operation, ThemeOperation::kSelection);
+  EXPECT_FALSE(report.applied);
+  EXPECT_EQ(report.id, kLaserTheme);
+  EXPECT_FALSE(report.diagnostics.empty());
+  EXPECT_EQ(DrawnTheme(), kLaserTheme);
+}
+
+TEST_F(DesktopWindowThemeTest, ABuildWithoutTheLoaderRefusesToRegister) {
+  Do([this] {
+    internal::DesktopWindowAccess::InstallThemeStore(
+        *window_,
+        umbra::theme::MakeEmbeddedThemeStore(umbra::theme::EmbeddedThemes()));
+  });
+
+  const ThemeReport report = Register(Packed(DuskFiles("1.0.0")));
+
+  EXPECT_EQ(report.operation, ThemeOperation::kRegistration);
+  EXPECT_FALSE(report.registered);
+  EXPECT_FALSE(report.applied);
+  EXPECT_TRUE(Names(report, "theme.registry.unavailable"));
+}
+
+TEST_F(DesktopWindowThemeTest, ARegisteredThemeIsDrawnOnceSelected) {
+  Prepare();
+  UseRuntimeThemes();
+
+  const ThemeReport registered = Register(Packed(DuskFiles("1.0.0")));
+  EXPECT_TRUE(registered.registered);
+  EXPECT_FALSE(registered.applied);
+  EXPECT_EQ(registered.id, kDuskTheme);
+  EXPECT_EQ(registered.version, "1.0.0");
+
+  Choose("ui.theme.id", kDuskTheme);
+  EXPECT_TRUE(Report().applied);
+  EXPECT_EQ(DrawnTheme(), kDuskTheme);
+}
+
+TEST_F(DesktopWindowThemeTest, ARegistrationAnswersAnEarlierSelection) {
+  Prepare();
+  UseRuntimeThemes();
+  Choose("ui.theme.id", kDuskTheme);
+  ASSERT_FALSE(Report().applied);
+  ASSERT_EQ(DrawnTheme(), kDaylightTheme);
+
+  const ThemeReport report = Register(Packed(DuskFiles("1.0.0")));
+
+  EXPECT_TRUE(report.registered);
+  EXPECT_TRUE(report.applied);
+  EXPECT_EQ(DrawnTheme(), kDuskTheme);
+}
+
+TEST_F(DesktopWindowThemeTest, ADigestMismatchFailsWithTheReason) {
+  UseRuntimeThemes();
+
+  const ThemeReport report =
+      Register(Packed(DuskFiles("1.0.0")), std::string(64, '0'));
+
+  EXPECT_FALSE(report.registered);
+  EXPECT_TRUE(Names(report, "theme.registry.digest"));
+}
+
+TEST_F(DesktopWindowThemeTest, ALowerVersionNeedsAnExplicitDowngrade) {
+  Prepare();
+  UseRuntimeThemes();
+  Choose("ui.theme.id", kDuskTheme);
+  ASSERT_TRUE(Register(Packed(DuskFiles("1.1.0"))).applied);
+
+  const ThemeReport refused = Register(Packed(DuskFiles("1.0.0")));
+  EXPECT_FALSE(refused.registered);
+  EXPECT_FALSE(refused.applied);
+  EXPECT_EQ(refused.id, kDuskTheme);
+  EXPECT_EQ(refused.version, "1.0.0");
+  EXPECT_TRUE(Names(refused, "theme.registry.version"));
+  EXPECT_EQ(DrawnTheme(), kDuskTheme);
+  const ThemeReport latest = Report();
+  EXPECT_EQ(latest.operation, ThemeOperation::kRegistration);
+  EXPECT_FALSE(latest.applied);
+  EXPECT_EQ(latest.id, kDuskTheme);
+
+  const ThemeReport accepted = Register(Packed(DuskFiles("1.0.0")), {}, true);
+  EXPECT_TRUE(accepted.registered);
+  EXPECT_TRUE(accepted.applied);
+  EXPECT_EQ(accepted.version, "1.0.0");
+}
+
+TEST_F(DesktopWindowThemeTest, AContrastFailureKeepsTheDrawnTheme) {
+  Prepare();
+  UseRuntimeThemes();
+  umbra::theme::ThemeFiles files = DuskFiles("1.0.0");
+  std::string& scheme = files["tokens/scheme-light.tokens.json"];
+  ReplaceFirst(scheme, "{color.neutral.900}", "{color.neutral.0}",
+               scheme.find("\"text_primary\""));
+  Choose("ui.theme.id", kDuskTheme);
+
+  const ThemeReport report = Register(Packed(files));
+
+  EXPECT_FALSE(report.registered);
+  EXPECT_TRUE(Names(report, "theme.contrast.error"));
+  EXPECT_EQ(DrawnTheme(), kDaylightTheme);
+}
+
+TEST_F(DesktopWindowThemeTest, ARequiredSignatureReturnsToTheBuildsTheme) {
+  Prepare();
+  UseRuntimeThemes();
+  Choose("ui.theme.id", kDuskTheme);
+  ASSERT_TRUE(Register(Packed(DuskFiles("1.0.0"))).applied);
+  ASSERT_EQ(DrawnTheme(), kDuskTheme);
+
+  Choose("ui.theme.signature", "required");
+  const ThemeReport report = Report();
+
+  EXPECT_TRUE(report.applied);
+  EXPECT_EQ(report.id, kDaylightTheme);
+  EXPECT_TRUE(Names(report, "theme.registry.signature"));
+  EXPECT_EQ(DrawnTheme(), kDaylightTheme);
+  EXPECT_FALSE(Register(Packed(DuskFiles("1.1.0"))).registered);
+}
+
+TEST_F(DesktopWindowThemeTest,
+       ARequiredSignatureDropsAnUnsignedThemeWhenTheOptionsFail) {
+  Prepare();
+  UseRuntimeThemes();
+  Choose("ui.theme.id", kDuskTheme);
+  ASSERT_TRUE(Register(Packed(DuskFiles("1.0.0"))).applied);
+  Do([this] {
+    ASSERT_FALSE(player_->settings().Set("ui.theme.options",
+                                         std::vector<std::string>{"invalid"}));
+  });
+  ASSERT_FALSE(Report().applied);
+  ASSERT_EQ(DrawnTheme(), kDuskTheme);
+
+  Choose("ui.theme.signature", "required");
+  const ThemeReport report = Report();
+
+  EXPECT_TRUE(report.applied);
+  EXPECT_EQ(report.id, kDaylightTheme);
+  EXPECT_EQ(DrawnTheme(), kDaylightTheme);
+}
+
+TEST_F(DesktopWindowLifetimeTest,
+       RegisteringAfterThePlayerIsGoneAppliesNothing) {
+  internal::DesktopWindowAccess::InstallThemeStore(
+      *window_,
+      umbra::theme::MakeRuntimeThemeStore(umbra::theme::EmbeddedThemes(),
+                                          port_->GetCryptoProvider()));
+  Set("ui.theme.id", kDuskTheme);
+  player_.reset();
+
+  const std::vector<std::uint8_t> bundle = Packed(DuskFiles("1.0.0"));
+  const ThemeReport report = window_->RegisterTheme(
+      ThemeRegistration{.bundle = bundle,
+                        .expected_digest = {},
+                        .allow_downgrade = false,
+                        .allow_publisher_change = false});
+
+  EXPECT_TRUE(report.registered);
+  EXPECT_FALSE(report.applied);
 }
 
 TEST_F(DesktopWindowSeekTest, ReducedMotionMakesAmbientFillSolid) {
@@ -1273,8 +2101,8 @@ TEST_F(DesktopWindowSeekTest, ReducedMotionMakesAmbientFillSolid) {
   Do([this] {
     ASSERT_FALSE(
         player_->settings().Set("ui.motion.reduce", std::string("never")));
-    ASSERT_FALSE(
-        player_->settings().Set("ui.video.fill.mode", std::string("ambient")));
+    ASSERT_FALSE(player_->settings().Set(
+        "ui.theme.options", std::vector<std::string>{"fill=ambient"}));
   });
   Frame();
   EXPECT_EQ(SinkFill().mode, penumbra::VideoFillMode::kAmbient);
@@ -1313,6 +2141,32 @@ TEST_F(DesktopWindowSeekTest, ADragEndsWithAnAccurateSeekWhateverTheDefault) {
   EXPECT_NE(last.InMicroseconds() % 1'000'000, 0);
   EXPECT_NEAR(static_cast<double>(last.InMicroseconds()), 450'180'000.0,
               2'000'000.0);
+}
+
+TEST_F(DesktopWindowSeekTest, HorizontalWheelSeekingFollowsTheLiveSetting) {
+  Prepare();
+  const ControlLayout& seek = SeekBar();
+  SDL_Event wheel{};
+  wheel.wheel.type = SDL_EVENT_MOUSE_WHEEL;
+  wheel.wheel.x = seek.track.width / 40;
+  wheel.wheel.mouse_x = seek.track.Centre().x;
+  wheel.wheel.mouse_y = seek.track.Centre().y;
+
+  Send(wheel);
+  EXPECT_TRUE(Driver().TakeSnapshot()->seek_bar.scrub.has_value());
+
+  Do([this] {
+    ASSERT_FALSE(player_->settings().Set("ui.seek_on_horizontal_scroll", true));
+  });
+  Send(wheel);
+  EXPECT_TRUE(Driver().TakeSnapshot()->seek_bar.scrub.has_value());
+
+  Do([this] {
+    ASSERT_FALSE(
+        player_->settings().Set("ui.seek_on_horizontal_scroll", false));
+  });
+  Send(wheel);
+  EXPECT_FALSE(Driver().TakeSnapshot()->seek_bar.scrub.has_value());
 }
 
 TEST_F(DesktopWindowSeekTest, ThePlayheadLandsOnThePositionTheSeekResolvedTo) {
@@ -1427,6 +2281,122 @@ TEST_F(DesktopWindowSeekTest, LeavingFullscreenRestoresTheWindowSize) {
   ASSERT_TRUE(SDL_GetWindowSize(window, &width, &height));
   EXPECT_EQ(width, 320);
   EXPECT_EQ(height, 180);
+}
+
+class DesktopWindowNextVideoTest : public DesktopWindowSeekTest {
+ protected:
+  static constexpr const char* kFirst = "https://example.test/a.mp4";
+  static constexpr const char* kSecond = "https://example.test/b.mp4";
+
+  void SetNext() {
+    Do([this] {
+      window_->SetNextVideo(NextVideo{.title = "Chile",
+                                      .source = kSecond,
+                                      .duration_seconds = 754.0,
+                                      .poster_rgba = {},
+                                      .poster_width = 0,
+                                      .poster_height = 0});
+    });
+  }
+
+  void PlayToTheEnd() {
+    SetSrc(kFirst, 600);
+    Open();
+    Preroll();
+    StartPlayback();
+    PortState(penumbra::PlayerState::kPresenting);
+    Grant(umbra::player::test::kVideoTrack);
+    Grant(umbra::player::test::kAudioTrack);
+    ASSERT_TRUE(player_->ended());
+    Dispatch();
+    Frame();
+  }
+
+  void Wait(int seconds) {
+    for (int second = 0; second < seconds; ++second) {
+      env_.FastForwardBy(absl::Seconds(1));
+      Frame();
+    }
+  }
+
+  [[nodiscard]] const Layout& Drawn() const {
+    return internal::DesktopWindowAccess::Ui(*window_)->GetLayout();
+  }
+
+  [[nodiscard]] std::string Source() {
+    std::string source;
+    Do([this, &source] { source = player_->src(); });
+    return source;
+  }
+};
+
+TEST_F(DesktopWindowNextVideoTest, TheCountdownPlaysTheNextVideo) {
+  SetNext();
+  PlayToTheEnd();
+  ASSERT_TRUE(Drawn().up_next.has_value());
+  EXPECT_EQ(Drawn().up_next->title.text, "Chile");
+  Wait(7);
+  EXPECT_EQ(Source(), kFirst);
+  Wait(1);
+  EXPECT_EQ(Source(), kSecond);
+  Frame();
+  EXPECT_FALSE(Drawn().up_next.has_value());
+}
+
+TEST_F(DesktopWindowNextVideoTest, ADisplayRefreshLeavesTheLoadToTheLoop) {
+  SetNext();
+  PlayToTheEnd();
+  KeepOnTop();
+  bool on_screen = false;
+  Do([this, &on_screen] {
+    constexpr std::uint64_t kVisibilityTimeoutNs = 2'000'000'000;
+    const std::uint64_t deadline = SDL_GetTicksNS() + kVisibilityTimeoutNs;
+    do {
+      static_cast<void>(window_->PumpEvents());
+      on_screen = penumbra::desktop::IsWindowOnScreen(OnlyWindow());
+    } while (!on_screen && SDL_GetTicksNS() < deadline);
+  });
+  if (!on_screen) {
+    GTEST_SKIP() << "The test window is covered";
+  }
+  Do([this] { Driver().Dispatch(umbra::ui::Intent{umbra::ui::PlayNext{}}); });
+  const std::uint64_t refreshed =
+      internal::DesktopWindowAccess::RefreshCount(*window_);
+  Do([this] { internal::DesktopWindowAccess::RefreshDue(*window_); });
+  EXPECT_GT(internal::DesktopWindowAccess::RefreshCount(*window_), refreshed);
+  EXPECT_EQ(Source(), kFirst);
+  Frame();
+  EXPECT_EQ(Source(), kSecond);
+}
+
+TEST_F(DesktopWindowNextVideoTest, TheHandlerCanTakeOverTheNextVideo) {
+  std::vector<std::string> offered;
+  Do([this, &offered] {
+    window_->SetPlayNextHandler([&offered](const NextVideo& next) {
+      offered.push_back(next.title);
+      return true;
+    });
+  });
+  SetNext();
+  PlayToTheEnd();
+  Do([this] { Driver().Dispatch(umbra::ui::Intent{umbra::ui::PlayNext{}}); });
+  Frame();
+  Wait(9);
+  EXPECT_EQ(offered, (std::vector<std::string>{"Chile"}));
+  EXPECT_EQ(Source(), kFirst);
+}
+
+TEST_F(DesktopWindowNextVideoTest, CancelAndAClearedNextVideoPlayNothing) {
+  SetNext();
+  PlayToTheEnd();
+  Do([this] {
+    Driver().Dispatch(umbra::ui::Intent{umbra::ui::CancelUpNext{}});
+  });
+  Wait(9);
+  EXPECT_EQ(Source(), kFirst);
+  Do([this] { window_->SetNextVideo(std::nullopt); });
+  Frame();
+  EXPECT_FALSE(Drawn().up_next.has_value());
 }
 
 TEST_F(DesktopWindowSeekTest, ChoosingAnAudioTrackFromTheMenuSwitchesIt) {
@@ -1669,6 +2639,27 @@ TEST_F(DesktopWindowDisplayLinkTest, AStillWindowDrawsOnceAndThenSleeps) {
             Events() - events);
 }
 
+TEST_F(DesktopWindowDisplayLinkTest, DrawsThePaletteOfTheGamutItIsOffered) {
+  if (!StartLinkDriven()) {
+    GTEST_SKIP() << "No display-link presenter";
+  }
+  if (!Loop(kLinkWaitNs, [this] { return Refreshes() > 0; })) {
+    GTEST_SKIP() << "The display link does not fire here";
+  }
+  static_cast<void>(SettleUntilStill());
+  const auto* control = penumbra::desktop::GetDesktopWindowControl(*port_);
+  ASSERT_NE(control, nullptr);
+  const auto statistics = control->GetPresenterStatistics();
+  ASSERT_TRUE(statistics.has_value());
+  const penumbra::desktop::OverlayGamut offered =
+      statistics->capabilities.overlay_gamut;
+  EXPECT_TRUE(offered == penumbra::desktop::OverlayGamut::kSrgb ||
+              offered ==
+                  penumbra::desktop::ReadWindowDisplayGamut(OnlyWindow()));
+  EXPECT_EQ(internal::DesktopWindowAccess::Theme(*window_).palette,
+            penumbra::desktop::OverlayGamutName(offered));
+}
+
 TEST_F(DesktopWindowDisplayLinkTest, AnEventAsksForOneMoreRefresh) {
   if (!StartLinkDriven()) {
     GTEST_SKIP() << "No display-link presenter";
@@ -1693,7 +2684,8 @@ TEST_F(DesktopWindowDisplayLinkTest, AnEventAsksForOneMoreRefresh) {
   EXPECT_LE(Refreshes() - after_event, Events() - events_after);
 }
 
-TEST_F(DesktopWindowDisplayLinkTest, PlayingKeepsTheLinkRunningUntilItPauses) {
+TEST_F(DesktopWindowDisplayLinkTest,
+       RegisteringAnEffectPreservesRefreshDemand) {
   if (!StartLinkDriven()) {
     GTEST_SKIP() << "No display-link presenter";
   }
@@ -1721,6 +2713,23 @@ TEST_F(DesktopWindowDisplayLinkTest, PlayingKeepsTheLinkRunningUntilItPauses) {
   }
   ASSERT_TRUE(Stats().refresh_link_running)
       << DescribeLoop(Refreshes() - before);
+
+  constexpr std::array<std::uint8_t, 4> kCode = {1, 2, 3, 4};
+  const VideoEffect effect{.name = "cat.lux.effect.sample",
+                           .parameters = {},
+                           .blur = false,
+                           .passes = 1,
+                           .spirv = kCode,
+                           .msl = kCode};
+  ASSERT_EQ(window_->RegisterVideoEffect(effect),
+            VideoEffectStatus::kRegistered);
+  const std::uint64_t before_effect = Refreshes();
+  ASSERT_TRUE(Loop(kProgressWaitNs, [this, before_effect] {
+    return !Stats().refresh_link_running || Refreshes() >= before_effect + 2;
+  })) << DescribeLoop(Refreshes() - before_effect);
+  ASSERT_TRUE(Stats().refresh_link_running)
+      << DescribeLoop(Refreshes() - before_effect);
+
   player_->Pause();
   ASSERT_TRUE(player_->paused());
   const std::uint64_t before_pause = Refreshes();
@@ -1733,6 +2742,16 @@ TEST_F(DesktopWindowDisplayLinkTest, PlayingKeepsTheLinkRunningUntilItPauses) {
   const std::uint64_t quiet_refreshes = Refreshes() - paused;
   EXPECT_LE(quiet_refreshes, Events() - paused_events)
       << DescribeLoop(quiet_refreshes);
+
+  ASSERT_TRUE(
+      Loop(kLinkWaitNs, [this] { return !Stats().refresh_link_running; }));
+  const std::uint64_t before_paused_effect = Refreshes();
+  ASSERT_EQ(window_->RegisterVideoEffect(effect),
+            VideoEffectStatus::kRegistered);
+  ASSERT_TRUE(Stats().refresh_link_running);
+  ASSERT_TRUE(Loop(kProgressWaitNs, [this, before_paused_effect] {
+    return Refreshes() > before_paused_effect && !Stats().refresh_link_running;
+  })) << DescribeLoop(Refreshes() - before_paused_effect);
 }
 
 TEST_F(DesktopWindowDisplayLinkTest, AHiddenWindowDrawsNothingUntilItIsShown) {

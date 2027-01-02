@@ -1,6 +1,7 @@
 #include "penumbra/web/webcodecs/webcodecs_decoder.h"
 
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <cstddef>
 #include <cstdint>
@@ -41,6 +42,11 @@ constexpr std::string_view kSoftwareCandidate = "webcodecs-software";
 constexpr size_t kMaxTimingEntries = 256;
 constexpr size_t kOpusPreSkipLowByte = 10;
 constexpr size_t kOpusPreSkipHighByte = 11;
+constexpr std::array kVideoCodecs{CodecId::kH264, CodecId::kHevc, CodecId::kVp8,
+                                  CodecId::kVp9, CodecId::kAv1};
+constexpr std::array kAudioCodecs{
+    CodecId::kAac,  CodecId::kMp3, CodecId::kOpus,   CodecId::kVorbis,
+    CodecId::kFlac, CodecId::kPcm, CodecId::kUnknown};
 
 using EventDetail = std::variant<NeedsData, DecodedVideoFrame,
                                  DecodedAudioBuffer, StateChanged, PortError>;
@@ -72,14 +78,21 @@ DecoderCandidate MakeCandidate(std::string_view name, DecoderKind kind,
   candidate.kind = kind;
   if (type == StreamType::kVideo) {
     candidate.output = DecoderOutput::kGpuSurface;
-    candidate.codecs = {CodecId::kH264, CodecId::kHevc, CodecId::kVp8,
-                        CodecId::kVp9, CodecId::kAv1};
+    candidate.codecs.assign(kVideoCodecs.begin(), kVideoCodecs.end());
   } else {
     candidate.output = DecoderOutput::kCpuBuffer;
-    candidate.codecs = {CodecId::kAac,    CodecId::kMp3,  CodecId::kOpus,
-                        CodecId::kVorbis, CodecId::kFlac, CodecId::kUnknown};
+    candidate.codecs.assign(kAudioCodecs.begin(), kAudioCodecs.end());
   }
   return candidate;
+}
+
+bool DecodesStreamType(const DecoderCandidate& candidate, StreamType type) {
+  const std::span<const CodecId> codecs =
+      type == StreamType::kVideo ? std::span<const CodecId>(kVideoCodecs)
+                                 : std::span<const CodecId>(kAudioCodecs);
+  return candidate.codecs.empty() ||
+         std::ranges::find_first_of(candidate.codecs, codecs) !=
+             candidate.codecs.end();
 }
 
 std::optional<int64_t> MicrosOf(Timestamp timestamp) {
@@ -388,7 +401,10 @@ class WebCodecsDecoder final : public Decoder {
 
   [[nodiscard]] bool OutputMetadataChanged(const StreamInfo& next) const {
     if (const auto* video = std::get_if<VideoInfo>(&info_.format)) {
-      return video->color != std::get<VideoInfo>(next.format).color;
+      const auto& next_video = std::get<VideoInfo>(next.format);
+      return video->color != next_video.color ||
+             video->rotation != next_video.rotation ||
+             video->sample_aspect_ratio != next_video.sample_aspect_ratio;
     }
     return std::get<AudioInfo>(info_.format).channel_mask !=
            std::get<AudioInfo>(next.format).channel_mask;
@@ -592,6 +608,7 @@ class WebCodecsDecoder final : public Decoder {
     decoded.format = PixelFormat::kOpaque;
     if (const auto* video = std::get_if<VideoInfo>(&info_.format)) {
       decoded.color = video->color;
+      decoded.video_info = *video;
     }
     decoded.storage = std::move(storage);
     has_output_ = true;
@@ -769,6 +786,10 @@ absl::StatusOr<std::unique_ptr<Decoder>> CreateWebCodecsDecoder(
     return absl::InvalidArgumentError(
         absl::StrCat("unknown WebCodecs candidate ", candidate.name));
   }
+  if (!DecodesStreamType(candidate, type)) {
+    return absl::InvalidArgumentError(absl::StrCat(
+        "the candidate ", candidate.name, " decodes another stream type"));
+  }
   if (config.encryption_scheme.has_value()) {
     return absl::UnimplementedError(
         "encrypted streams are not decoded through WebCodecs");
@@ -780,8 +801,7 @@ absl::StatusOr<std::unique_ptr<Decoder>> CreateWebCodecsDecoder(
   if (!configuration.ok()) {
     return configuration.status();
   }
-  if (output->SupportsCodec(type, configuration->codec) ==
-      CodecSupport::kUnsupported) {
+  if (output->SupportsCodec(*configuration) == CodecSupport::kUnsupported) {
     return absl::UnimplementedError(
         absl::StrCat("the browser has no decoder for ", configuration->codec));
   }

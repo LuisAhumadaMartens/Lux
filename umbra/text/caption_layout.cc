@@ -100,13 +100,23 @@ InitialPlacement HorizontalRect(const CaptionCueLayout& cue,
   CaptionRect rect{.x = 0, .y = 0, .width = width, .height = height};
   const float position =
       safe.x + PercentageOffset(safe.width, cue.position_percent);
-  const float requested_left =
-      AlignedStart(position, 0.0F, box_width, cue.alignment);
-  const float box_left =
+  float requested_left = AlignedStart(position, 0.0F, box_width, cue.alignment);
+  float box_left =
       Clamp(requested_left, safe.x, safe.x + safe.width - box_width);
-  rect.x = AlignedStart(box_left, box_width, width,
-                        cue.text_alignment.value_or(cue.alignment));
+  const CaptionAlignment text_alignment =
+      cue.text_alignment.value_or(cue.alignment);
+  rect.x = AlignedStart(box_left, box_width, width, text_alignment);
+  if (cue.region_extent_percent.has_value()) {
+    const float room = std::max(width, safe.x + safe.width - position);
+    const float extent = Clamp(
+        PercentageOffset(safe.width, *cue.region_extent_percent), width, room);
+    rect.x = AlignedStart(position, extent, width, text_alignment);
+  }
   rect.x = Clamp(rect.x, safe.x, safe.x + safe.width - width);
+  if (cue.region_extent_percent.has_value()) {
+    requested_left = rect.x;
+    box_left = rect.x;
+  }
   if (cue.snap_line.has_value()) {
     const int line = *cue.snap_line;
     if (line >= 0) {

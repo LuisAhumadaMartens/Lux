@@ -5,6 +5,13 @@ to the pipeline's `SampleSource` interface. Manifest probing and parsing happen
 before construction; the source receives the parsed presentation, its final
 manifest URL, the port's HTTP transport and the task runner.
 
+Source routing also supplies the refresh factories and the playlist index
+parser. The pipeline consumes presentation snapshots and segment indexes
+through `umbra::manifest_model`. The reload interfaces carry typed HLS and DASH
+metadata needed for retries and live playback. The parser-backed implementations
+live in `umbra::manifest`, which the target-graph check keeps outside the
+pipeline's link dependencies.
+
 The source selects the first video switching set in the first available
 period. For audio it applies the player's configured preferred-language list
 using RFC 4647 basic filtering and truncation. When the initial HLS video
@@ -18,13 +25,29 @@ selected tracks to `SegmentFetcher`, which resolves
 relative segment URLs, fetches initialisation and media segments, observes byte
 budgets and keeps delivery ordered. Its default load policy uses the supplied
 buffer forward goal and audio/video byte limits; an embedder may supply a
-`LoadPolicy` that also accounts for current port budgets and buffered samples.
+`LoadPolicy` that also accounts for current port budgets and buffered samples. The default policy counts the samples
+that the queue, the store and the port hold against [one budget](buffering.md#one-budget-for-adaptive-playback).
 When a DASH manifest declares no base URL, relative segment references use the
-manifest URL, including when recovery is enabled. Static DASH manifests resolve
-relative base URLs against the manifest URL before constructing segment indexes.
-Dynamic manifests retain their existing relative URL identities across refreshes
-and redirects. Resolving their base URLs and alternative-base recovery remain
-follow-up work.
+manifest URL, including when recovery is enabled. Static and dynamic manifests
+resolve relative base URLs against the URL the MPD was fetched from, after
+redirects. When the base URL is absolute, segment indexes keep the references
+relative to it and the fetcher resolves them for each request. A refresh that
+moves the base URL, for example through a redirect, therefore keeps the identity
+of every segment, and later requests use the new location.
+
+The same holds for byte ranges of the base URL itself, written as the reference
+`#`. The fetcher, the DASH index resolver and the side-loaded text loader resolve
+it to the current base URL without a fragment, so failover moves SegmentBase
+index and media requests and range-only SegmentList requests. The demuxer is
+given the resolved URL, which keeps container detection by file extension. An
+index resolved from a sidx or WebM Cues keeps the reference, so a cached index
+is not tied to the server that served it.
+
+Recovery names each DASH source after its `BaseURL` text as the MPD declares it,
+resolved through the hierarchy but not against the manifest URL. An excluded
+base URL stays excluded when a refresh moves it, and the stream stays on the
+base URL it failed over to. If a refresh declares different base URLs, the
+ladder forgets the old ones and uses the first new one.
 Static presentations report their declared duration. Dynamic presentations
 report an infinite duration.
 
@@ -257,10 +280,18 @@ successor that is already exhausted advances again from its own state. The
 selection carries the period start, and the fetcher restarts that stream at
 the boundary instead of at the end of the last outgoing segment. Selecting a
 track whose identifier repeats from the previous period is a handover, not an
-in-period update, so the initialisation data is delivered again. Outgoing
-samples at or after the period end are dropped when a later period follows, and
-the overlap trim of the next period is measured against the clipped end, so a
-segment that overhangs the boundary neither skips nor duplicates media. The
+in-period update, so the initialisation data is delivered again. When a later
+period follows, outgoing audio at or after the period end is dropped. Outgoing
+video at or after the period end, and the rest of that segment in decode order,
+is held until the next period's first video sample arrives. Held samples
+presented before that sample are delivered, and those at or after it are
+dropped. So when the next period's first frame starts after its period start,
+as with a composition offset and no edit list, the outgoing frames fill the
+gap, and the result no longer depends on whether a refresh listed the next
+period before the outgoing segment began. A seek or the end of the stream
+discards held samples. The overlap trim of the next period is measured against
+the clipped end, so a segment that overhangs the boundary neither skips nor
+duplicates media. The
 default fetch window measures playable time across a period boundary. Once
 the window reaches beyond the outgoing stream's last segment, it skips the
 gap to the incoming period and spends the remaining forward goal there.
@@ -339,6 +370,15 @@ When adjacent segments overlap in presentation time, video samples before the
 previous segment end are discarded and audio samples are trimmed at that
 boundary. A discontinuity starts a new overlap range.
 
+HLS MPEG-TS segments can reuse PAT version numbers across independently muxed
+discontinuity sequences. The demuxer reads the first PAT of each segment as a
+fresh table, while retaining the current stream mapping for input that relies
+on previously read tables. The pipeline keeps its logical audio and video
+track IDs when the demuxer announces new elementary stream PIDs. An MPEG-TS
+media segment that finishes without any demuxed samples raises a source error.
+For Low-Latency HLS, the source checks after processing the fetched parts of
+the parent segment.
+
 An HLS stream may reset its media timestamps at `EXT-X-DISCONTINUITY`, and the
 two sides of the tag may use unrelated timestamp bases. The source keeps the
 discontinuity sequence of the first segment that it fetches, from either kind,
@@ -399,6 +439,11 @@ lookup, live duration, and a scripted HLS TS segment fetched through the fake
 transport and delivered through `SampleSink`. The discontinuity tests parse
 their playlists with `ParseHlsPlaylist`, so the source sees the presentation
 that the parser builds, and one of them checks that every segment is requested.
+The sliding HLS playback test runs a six-segment MPEG-TS window through the
+playback state machine for 200 window advances on a fake clock. It checks
+audio and video output from the modelled port every 250 ms, rejects stalls and
+errors, and checks that the player reports each new window. The generated
+`hls-live-simulator-generated` asset checks the final playlist snapshot separately.
 Two tests serve an fMP4 segment whose video track starts with an empty edit and
 whose audio track has none, once from a media playlist and once through a
 multivariant playlist, and check that the first video sample keeps its 21 ms delay

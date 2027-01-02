@@ -11,9 +11,11 @@
 
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
+#include "penumbra/desktop/video/ambient_filter.h"
 #include "penumbra/desktop/video/overlay_frame.h"
 #include "penumbra/desktop/video/presentation_timing.h"
 #include "penumbra/desktop/video/video_geometry.h"
+#include "penumbra/interface/components.h"
 #include "penumbra/interface/decoded_frame.h"
 #include "penumbra/interface/media_time.h"
 #include "penumbra/interface/port_types.h"
@@ -128,6 +130,7 @@ struct PresenterCapabilities {
   bool variable_refresh = false;
   bool hdr10_output = false;
   bool extended_linear_output = false;
+  OverlayGamut overlay_gamut = OverlayGamut::kSrgb;
   std::vector<PixelFormat> cpu_formats;
   FrameSampling frame_sampling = FrameSampling::kEveryFrame;
 };
@@ -135,6 +138,7 @@ struct PresenterCapabilities {
 struct PresenterStats {
   uint64_t presented_frames = 0;
   uint64_t dropped_frames = 0;
+  uint64_t picture_samples = 0;
   uint64_t repeated_refreshes = 0;
   uint64_t submitted_refreshes = 0;
   uint64_t shown_refreshes = 0;
@@ -182,6 +186,7 @@ class PresenterObserver {
 struct PresentRequest {
   const DecodedVideoFrame* frame = nullptr;
   Rational sample_aspect_ratio = Rational::Of(1, 1);
+  VideoRotation rotation = VideoRotation::kNone;
   std::optional<PixelRect> bounds;
   HdrStaticMetadata hdr_static_metadata = {};
   HdrOutputMode hdr_output = HdrOutputMode::kAuto;
@@ -189,6 +194,7 @@ struct PresentRequest {
   VideoFit fit = VideoFit::kContain;
   VideoFill fill = {};
   uint64_t source = 0;
+  bool protected_content = false;
 };
 
 struct RgbaImage {
@@ -208,7 +214,13 @@ class Presenter {
   [[nodiscard]] virtual bool CanPresent() const { return true; }
   [[nodiscard]] virtual PixelSize TargetPixels() const { return PixelSize{}; }
   virtual void SetOverlaySource(std::shared_ptr<OverlaySource> source) = 0;
+  virtual void SetAmbientEffects(const AmbientEffects& effects) {
+    static_cast<void>(effects);
+  }
   [[nodiscard]] virtual RefreshRate CurrentRefreshRate() const = 0;
+  [[nodiscard]] virtual DisplayTiming MeasuredDisplayTiming() const {
+    return DisplayTiming{};
+  }
   [[nodiscard]] virtual PresenterStats Stats() const = 0;
   [[nodiscard]] virtual PresenterCapabilities Capabilities() const = 0;
 };

@@ -92,6 +92,8 @@ It rejects other elements and attributes, literal colours, external references, 
 Each icon has a budget of 4096 source path commands and 4096 normalised commands across all shapes, including
 clip geometry. Quadratic segments convert directly to cubics. Elliptical arcs use cubic Hermite interpolation
 with a step size derived from the major radius to keep interpolation error below 0.01 view-box units.
+The points computed for an arc are rounded to nine decimal places, so every platform packs the same bytes.
+Coordinates written in the file are kept exactly.
 The bundle checker reports the file and either `theme.svg.invalid` or `theme.svg.limit`.
 The `airplay` and `cast` glyphs belong to the platform.
 
@@ -145,11 +147,14 @@ token path. It returns false when it reports an error. A warning does not change
 |------|-------|
 | Identity and versions | `theme.manifest.required`, `member`, `type`, `json`, `format`, `id`, `name`, `version`, `schemes`; `theme.contract.requires` and `theme.contract.newer` reject a `requires.contract` above the player's version, while an older one passes |
 | Tokens | `theme.token.missing` names a semantic token absent from the merged base files; `theme.token.type` and `theme.token.value` check each semantic token in every file against its contract type and range; `theme.token.alias` flags an alias to an unknown token; `theme.token.context` and `theme.token.sources` check the token sources; `theme.file.missing` and `theme.file.reference` check every referenced file |
+| Playback clock | `theme.clock` reports invalid playback clock modes or cycles. |
 | Settings | `theme.settings.key` names a key that is not themeable; `theme.settings.member` rejects `ui.video.fit`, `ui.size.mode` and `ui.size.aspect_ratio` in `settings`; `theme.settings.required`, `value` and `limit`; `theme.option.*` check option names, declared values, defaults and overlays |
 | Layouts | `theme.layout.class`, `slots`, `slot`, `rest`, `region`, `item`, `control`, `unplaceable`, `limit`, `surface`, `name` and `defaults`; `theme.layout.progress` allows progress once; `theme.layout.grow` allows one growing item in a row; `theme.layout.placement` requires each declared slot and the rest slot exactly once |
 | Filter stacks | `theme.filter.length`, `operation`, `member`, `parameter`, `range`, `colour`, `name`, `limit`, `stack`; `theme.filter.blur.position` and `blur.unit`; `theme.filter.effect.stack`, `nested`, `fallback`, `name` and `parameters`; `theme.filter.unknown` and `ambient` check the stack that `ui.video.fill.filter` names, in `settings` or in an option overlay |
-| Animations | `theme.animation.slot`, `member`, `type`, `timing`, `track`, `target`, `property`, `stop`, `stagger`, `origin`, `keyframe`, `value`, `easing`, `reduced`, `source`, `topology`, `morph.limit` and `rest` check the structure, the bounds and the references of each slot's animation; the resolver adds `theme.animation.token`, `flash` and `contrast` |
-| Icons and assets | `theme.icon.unknown` and `route` reject names outside the replaceable set; `theme.icon.omitted` is a warning for each replaceable icon the theme leaves out, and `theme.icon.required` is the error that replaces it when `ValidationOptions::official` is set; `theme.icon.token` and `theme.decoration.token` reject a `data-token` that names no colour token of the contract; `theme.surface.*`, `theme.decoration.*` and `theme.route.*` check the other sections |
+| Animations | `theme.animation.slot`, `member`, `type`, `timing`, `track`, `target`, `property`, `stop`, `stagger`, `origin`, `keyframe`, `value`, `easing`, `reduced`, `tv`, `bottom_height`, `source`, `topology`, `morph.limit` and `rest` check the structure, the bounds and the references of each slot's animation; the resolver adds `theme.animation.token`, `flash` and `contrast` |
+| Settings menu | `theme.menu.style` reports an unknown or wrongly typed `settingsMenu`. Menu transition tracks follow the slot rules below. |
+| Statistics | `theme.statistics` reports an unknown or wrongly typed member of `statistics`. |
+| Icons and assets | `theme.icon.unknown` and `route` reject names outside the replaceable set; `theme.icon.omitted` warns when a theme leaves out a replaceable icon in its declared contract version; `theme.icon.required` replaces that warning when `ValidationOptions::official` is set; `theme.icon.token` and `theme.decoration.token` reject a `data-token` that names no colour token of the contract; `theme.surface.*`, `theme.decoration.*` and `theme.route.*` check the other sections |
 | Fonts | `theme.font.name`, `family`, `licence`, `licence_file`, `faces`, `face`, `weight`, `style`, `ranges`, `features`, `member` and `limit` check the `fonts` section against the schema: at most two families and four faces in total, an SPDX licence expression, a licence text file with content, and face files that the theme contains; `theme.file.missing` names a missing file. |
 
 Token ranges follow the contract: opacity from 0 to 1, a layer not below 0, a dimension of at least 0 in `px` or
@@ -225,9 +230,9 @@ checks need, with every offset and length bounds-checked.
 
 OTS is built from the overlay port in [`cmake/ports/ots`](../../cmake/ports/ots), with the Graphite tables off. It is
 part of the `desktop` vcpkg feature, so `lux-theme` always has it. The `LUX_THEME_FONTS` CMake option, on by default
-for the desktop port, selects the `theme-fonts` vcpkg feature for other ports and requires the `ots` package. The
-WebAssembly build leaves it off until the size it adds is measured. Drawing the sanitised faces in the renderers belongs to later issues of the
-theming programme.
+for the desktop port and native builds with the runtime loader, selects the `theme-fonts` vcpkg feature for other ports and requires the `ots` package. The
+WebAssembly build leaves it off to meet the [size budget](../research/theming-sizing-and-filters.md).
+Desktop and web renderers read the checked faces from the theme feed.
 
 ## Reading layouts
 
@@ -236,6 +241,23 @@ each layout's classes, slots, rest slot and regions in the contract order `top`,
 `ThemeResolver::Layouts` returns the set of the theme it loaded. `LayoutSelector::Select` picks a layout for a class
 and keeps the previous one when it fails. `umbra::ui` places controls in the selected layout; see
 [Theme layouts](ui.md#theme-layouts).
+
+### Narrow players
+
+The desktop and web chrome measure the player itself in logical or CSS pixels. The thresholds are cumulative.
+
+| Player width | Content controls |
+| --- | --- |
+| Under 620 px | Picture-in-picture moves into settings. The live seek bar gets its own row. |
+| Under 480 px | Captions leave the bar, the elapsed clock drops the total, and an open settings menu fills the player. |
+| Under 340 px | The clock and volume controls leave the bar. Mute moves into settings. |
+| Under 240 px | The player keeps centre play, fullscreen and a passive 3 px progress line. |
+
+At the threshold itself the wider layout still applies. Settings use the current theme's menu surface and hold focus
+on resize. A scrollable menu fades over its last 36 px while it has more items below. The shared defaults live in
+`tools/design/generate_theme_ids.py`, which generates the desktop and web width constants. The ad band follows
+[ADR-0042](../adr/0042-keep-player-chrome-off-the-ad-and-reduce-it-to-an-ad-band.md). Below 240 px, Lux hides its
+optional Learn more action. Ad status, available skip and the provider’s input region remain available.
 
 ## Animations
 
@@ -261,12 +283,20 @@ the schema cannot:
   `error`) is checked at its end only. `controls.hide`, `seek` and every loop have no end state to check, and the
   `preview` of `scrub` is not drawn before scrubbing. Colour keyframes are not checked against the target's own token,
   which depends on the renderer.
+- **Television.** Contract 3 adds a `tv` variant to playback slots. It has the timing and track rules of the base
+  animation. Each renderer looks for the variant when playback requests television motion and falls back to the base
+  animation. A bottom or edge `translate` track can share the bottom region's height using `bottom_height`.
 - **Reduced motion.** A `reduced` variant may animate `opacity`, `fill`, `stroke` and `stop_color` only. A transition
   lasts at most 200 ms and a loop at least 1000 ms.
 
+On web and desktop, `menu.open`, `menu.page`, `menu.choice` and `menu.close` enable the matching transitions for
+`settingsMenu`. When a slot is absent, its event takes effect immediately. Reduced motion disables all four menu slots.
+
 The resolver publishes `ResolvedTheme::animations` for the selection's motion context. In the `reduced` context a slot
 that has a `reduced` variant plays it, and a slot without one is absent, which means the player shows the end state or
-the static icon. Each resolved animation holds explicit values:
+the static icon. The normal motion context also stores the resolved `tv` variant when supplied. Compiled themes
+keep it in the existing animation section with the same projection schema and compiled format.
+Each resolved animation holds explicit values:
 
 | Part | Resolved form |
 |------|---------------|
@@ -282,6 +312,19 @@ opacity or in relative luminance. An animation that flashes more than three time
 passes of a loop and the back and forth of an alternating loop, is `theme.animation.flash`. A colour keyframe of a loop
 must reach 3:1 against `color.surface.base` in all three palettes, with its alpha composited over that surface, because a loop has no end state at rest
 (`theme.animation.contrast`).
+
+### Reference vectors
+
+Renderers play the resolved form with different animation engines, so `test/fixtures/theme_animation_vectors.json`
+states what that form means at fixed times. Its `animations` member is an animation section that covers every slot
+and every property, and `reduced.animations` holds the variants of the reduced motion context. A renderer decodes
+both with its own section reader.
+
+Each entry of `samples` names a context, a slot, a track by position, a target index for stagger, the time since the
+start in milliseconds and the direction. It gives the expected position within the animation and the value there:
+`numbers` for one or two numbers, `colour` as four channels, or `from`, `to` and `mix` for a morph or a clip.
+`tolerance` is the largest difference allowed. A renderer that cannot reproduce a value through its animation engine
+evaluates that track itself.
 
 ## Resolving a theme
 
@@ -318,8 +361,10 @@ the one palette of the selection, and every value a renderer receives is in it.
 
 `contract.json` lists the pairs. Each pair is checked in all three palettes whatever palette the snapshot uses, on the
 final rounded values: both colours become extended encoded sRGB without clipping, a translucent background is composited
-over its opaque backdrop and the foreground over the background, then relative luminance gives the ratio. A pair whose
-background is translucent and has no opaque backdrop is `theme.contrast.backdrop`.
+over its backdrop and the foreground over the background, then relative luminance gives the ratio. A pair whose
+background is translucent and names no backdrop is `theme.contrast.backdrop`. The video shows through a translucent
+backdrop, so the pair is measured over a black and a white frame and the lower ratio counts. The button pairs name
+`color.surface.scrim`, the shade that controls without a surface of their own sit on.
 
 Both focus rings, `color.focus.ring` and the `player.focus.ring` that renderers draw around the focused control, are
 `graphic` pairs against `color.surface.base` and `color.surface.elevated`. A theme whose ring is lost against either
@@ -347,6 +392,31 @@ is then checked as a `graphic` pair, at 3:1 in all three palettes, against `colo
 control bar that the platform button sits on. The message names the member and the
 background, and a failure rejects the selection like any other contrast error.
 
+## Playback clock
+
+A theme that declares `clock` or supplies a clock option specifies `requires.contract: 2` or higher.
+The clock gives the initial format and the optional activation sequence.
+
+```json
+{
+  "mode": "elapsed_total",
+  "cycle": ["elapsed_total", "elapsed_remaining"]
+}
+```
+
+The modes are `elapsed_total`, `elapsed_remaining`, `split_total`, `split_remaining` and `remaining`.
+The list can contain each mode once. Omit the list or use an empty list to disable cycling. The theme layout
+provides the primary and secondary labels for a split display.
+
+An option can declare a `clock` map keyed by its values. Each entry replaces both the mode and the cycle when
+selected. The resolver applies options in ascending order by name. Within the manifest or a single option value,
+an explicit clock takes precedence over the old clock settings.
+
+Older bundles use `settings["ui.time.mode"]` and the optional `settings["ui.time.toggle"]`. The resolver
+normalises both forms to the same compiled representation. The UI reads the clock from its active theme feed.
+The settings registry retains the legacy keys for compatibility. To change the clock from an app, use a clock
+option declared by the active theme.
+
 ## Theme-layer settings
 
 `ResolvedTheme::settings` holds the values the theme layer of the settings registry takes from the theme: the
@@ -355,18 +425,23 @@ manifest members `fit`, `sizing` and `aspectRatio` under the keys the contract n
 option has in the selection, which wins over the theme's own value. A member the theme leaves out has no entry, so
 the lower layers decide. A `ThemeFeed` hands the entries over as JSON, from compiled data as well as from a resolver.
 `Store::ReplaceThemeJson` reads them by each setting's type and passes them to `Store::ReplaceTheme`, and an integrator
-or user value outranks them key by key, as [settings](settings.md) describes. The desktop window installs the layer
+or user value outranks them key by key, except for a
+[setting the theme owns](settings-ownership.md#what-the-registry-enforces), as [settings](settings.md) describes. The desktop window installs the layer
 when it opens a theme. The C ABI installs it when `lux_ui_create` attaches a UI, so the web, Apple and Android players
-follow the same settings, and `lux_ui_destroy` removes it.
+follow the same settings, and `lux_ui_destroy` removes it. The playback clock follows the active theme feed.
 
 The fill keys `ui.video.fill.mode` and `ui.video.fill.color` are `required`, so `ReplaceTheme` rejects a theme that omits
 either, and `ui.video.fill.filter` is optional. The colour is a token reference or a literal colour. The component token
 `player.video.backdrop` is the reference the registry defaults to; it aliases the semantic token
-`color.surface.backdrop`, and the classic theme sets that to black, because no layer below the theme has a black of
+`color.surface.backdrop`, and the official themes set that to black, because no layer below the theme has a black of
 its own. Umbra resolves a reference against the tokens of the active selection and the palette in force, and
 hands the player an 8-bit sRGB colour for each colour token, so a palette change updates the fill at once. The C ABI and
 the desktop window share these colours, the theme's filter stacks and the request for reduced decoration with the
 player each time they select the theme or change its contexts.
+
+The shared colours, and the colours inside the shared filter stacks, always come from the theme's sRGB palette, whatever
+palette the renderer draws with. A compiled theme reads them from its sRGB variant, and a run-time theme resolves that
+palette as well, so both fill the video with the same colour.
 
 ## Projecting a theme
 
@@ -395,13 +470,54 @@ rejects a catalogue with a repeated name, path data that is not plain, or a shap
 that the embedded set is exactly the contract's replaceable set and that no route icon (`airplay`, `cast`) has artwork.
 
 `ResolveIcons` returns one `ResolvedIcon` for every replaceable icon in the contract. An icon the theme declares in the
-`icons` member resolves to the theme's own file and is marked `from_theme`. Every other icon resolves to the embedded
-artwork, and `ValidateTheme` has already reported one `theme.icon.omitted` warning for it. Route icons are never
-resolved: the platform draws them, and `theme.icon.route` rejects a theme that supplies one.
+`icons` member resolves to the theme's own file and is marked `from_theme`. Every other icon resolves to embedded
+artwork. `ValidateTheme` reports a `theme.icon.omitted` warning for icons in the theme's declared contract version.
+An icon added by a later contract uses the embedded fallback without a warning. The desktop atlas also fills missing
+version 2 icons in older compiled themes. Route icons belong to the platform, and `theme.icon.route` rejects a theme
+that supplies one.
 
 The strict check for official themes is `ValidateTheme` with `ValidationOptions::official` set: a replaceable icon the
 theme omits is then a `theme.icon.required` error instead of a `theme.icon.omitted` warning. The `--strict` mode of the
 future `lux-theme check` command sets that option.
+
+## Playback error presentation
+
+Web and desktop use a centred blocking panel as the default error presentation. The playback projection
+supplies the catalogue code and retry flag. The UI catalogue supplies a heading and advice for codes
+1001, 1002, 1006, 1010, 3001, 4001 and 5001, with generic wording for other codes. The panel uses its
+own contrast-safe shade and text colours. The token generator writes the default panel metrics and
+colours for both renderers. Theme icons remain available through the existing icon inventory.
+
+Retry appears for retryable errors, and fullscreen adds an exit. Copying the code puts the `LUX-xxxx` code on the
+clipboard, followed by the rows of the details while they are open.
+
+When the application sets `ui.error.details`, an error with recorded details also offers More details. The rows
+are the error name and reason from the catalogue, then whatever was recorded of the server reply, the server
+host, the attempts and the codec. A path, query, fragment, token or user name never reaches them. The `settingsMenu`
+style shapes errors and playback notices on web and desktop.
+
+### Notices
+
+A notice is a small card at the top left of the player, mirrored for right-to-left locales on desktop. It holds the
+error icon, one line of text and a dismiss button, and it stays clear of the controls. It loses its button under 340
+logical pixels wide and on a television, and its icon under 240. It arrives over 200 ms and leaves over 120 ms, and
+moves at once when reduced motion is on. The token generator writes its default sizes and colours for both renderers.
+[ADR-0103](../adr/0103-time-playback-notices-in-the-shared-ui.md) records which warnings it shows and for how long.
+
+A dropped connection has two notices of its own, one while the loaded part still plays and one when the connection is
+back. When the buffer runs out first, the picture dims and "Reconnecting…" stands under the spinner until data
+arrives or the error card takes over. The optional `reconnecting` member defaults to `plain`. The `settingsMenu` value
+gives the label the corresponding notice treatment and sets `themed_reconnecting` in the resolved
+`theme_animations` section. The web player uses the theme's regular font weight in this treatment.
+
+A theme with `"detailed": true` adds the code to a notice about a warning and the number of the running attempt under
+"Reconnecting…". Both members require contract 2.
+
+### Seek previews and fonts
+
+With chapter segments enabled, the seek preview uses the title of the chapter at the pointed time, including a single
+chapter that spans the whole film. The preview shows the time alone for an untitled chapter. On web, late font loading
+triggers another measurement of the clock and control bar.
 
 ## Official themes
 
@@ -419,27 +535,14 @@ writes. `check_themes.py` fails when a listed theme has no such file or a file h
 it packs and compiles every folder again and fails when the committed bytes differ, as the generated settings and
 tokens do. `python3 tools/design/check_themes.py --tool <lux-theme> --update` rewrites both after an edit to a theme.
 
-The first official theme is `themes/classic/`. It holds the look that Lux shipped before themes, with no visual
-change: the primitive, semantic and component tokens and their five contexts in `tokens/`, one icon file for each
-replaceable icon in `icons/`, a two-row layout for desktop and mobile and a TV variant, and the settings that the
-contract marks as required. `python3 tools/design/generate_theme_icons.py` writes the icon files from
-`design/icons/icons.json`, so the embedded fallback artwork and the theme's own icons cannot differ.
-
-Two more folders carry the other layouts of the prototype. Both began as the example manifests in
-`tools/design/fixtures/` and are starting points whose looks are free to change. Their token files and icons began as
-copies of those in `themes/classic/`; the icon generator does not rewrite them.
-
-| Folder | Layouts | Look |
-|--------|---------|------|
-| `themes/inline/` | `inline` on every layout class | One row with the track between the two times. The track is hidden until the pointer comes near, and the frame follows the picture's aspect ratio |
-| `themes/edge/` | `edge` on every class and `hybrid`, the mobile default | A track flush with the bottom edge under a glass dock, chapter segments, remaining time, a 21:9 frame that the picture covers, an ambient filter, and the `accent` and `dock` options |
-
-The official icons have no named parts and the volume icons differ in shape, so `themes/edge/` animates neither the
-parts of the error icon nor a morph between volume icons, unlike the example manifest it began from. It also bundles no
-font. `official_themes_test.cc` holds the rows and items of every layout.
+Every official theme is generated. [Official themes from one base](official-themes.md) explains how to change what
+they share and how to add one; their folders are never edited by hand. The first folder of `themes/index.json`,
+`themes/dawn/`, is the default theme. When a player's `ui.theme.id` names a theme that no build or application holds,
+such as an identifier an application saved before that theme was removed, the player draws the default theme and the
+selection report says that the request was not applied.
 
 A token source stays beside the theme that owns it. The DTCG resolver document that the token generator reads is
-the build input `tools/design/classic.resolver.json`, because a theme folder holds only token files.
+the build input `tools/design/tokens.resolver.json`, because a theme folder holds only token files.
 
 ## Embedding themes in the build
 
@@ -453,7 +556,8 @@ embeds [compiled themes](compiled-and-runtime-themes.md), not bundles. The build
 official folder as it is, so an ordinary build runs no tool. Any other folder is compiled at build time with
 `lux-theme compile`; a cross build passes a host copy as `LUX_THEME_TOOL`, and a configuration that has no tool fails
 with that advice. A folder with no `theme.json` or no `id`, or two folders with one `id`, fail configuration. The
-library holds one byte array for each theme and `EmbeddedThemes()` returns the identifiers and bytes in list order.
+library stores data that several themes have in common once, and `EmbeddedThemes()` returns the themes in list order
+([shared data](compiled-and-runtime-themes.md#the-compiled-format)).
 
 `ThemeLibrary` in `umbra/theme/library.h` takes those entries with `AddEmbedded`, keeps their order and reports each as
 `PublisherState::kEmbedded`. `Open` reads the compiled theme, chooses the variant that the option entries and the
@@ -555,7 +659,7 @@ the [fuzz README](../../test/fuzz/README.md).
 
 The library tests in `umbra_theme_unittests` cover default selection, identifiers, rejected entries and corrupt data,
 and the compiled theme tests check every option value and palette against the resolver, the refusals and the format.
-`umbra_embedded_themes_unittests` links a library built from the classic theme and a copy of it with another
+`umbra_embedded_themes_unittests` links a library built from the Daylight theme and a copy of it with another
 identifier. It checks the order, that the second theme is selectable, that the embedded bytes are the committed compiled
 theme, and that the embedded theme and the committed bundle loaded with `LoadThemeBundle` give equal section bodies.
 The `lux_themes_selection.*` CTest cases run `test/build/themes/select_themes.cmake` for the default list, an explicit

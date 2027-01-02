@@ -8,10 +8,12 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <iterator>
 #include <limits>
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <span>
 #include <string>
 #include <string_view>
@@ -46,11 +48,32 @@ struct Node {
   bool sequential = false;
   double begin = 0.0;
   double end = kIndefinite;
+  bool foreign = false;
 };
 
 std::string_view LocalName(std::string_view name) {
   const std::size_t colon = name.rfind(':');
   return colon == std::string_view::npos ? name : name.substr(colon + 1);
+}
+
+std::string_view Prefix(std::string_view name) {
+  const std::size_t colon = name.rfind(':');
+  return colon == std::string_view::npos ? std::string_view()
+                                         : name.substr(0, colon);
+}
+
+bool IsSmpteNamespace(std::string_view uri) {
+  return uri.starts_with("http://www.smpte-ra.org/schemas/2052-1/");
+}
+
+bool IsTtmlElementNamespace(std::string_view uri) {
+  return uri == "http://www.w3.org/ns/ttml" ||
+         (uri.starts_with("http://www.w3.org/2006/") && uri.ends_with("ttaf1"));
+}
+
+bool IsTtmlAttributeNamespace(std::string_view uri) {
+  return uri.starts_with("http://www.w3.org/ns/ttml") ||
+         uri.starts_with("http://www.w3.org/2006/") || IsSmpteNamespace(uri);
 }
 
 absl::Status Invalid(std::string reason) {
@@ -128,8 +151,71 @@ class XmlReader {
     if (!Consume(">") || stack.empty() || stack.back()->name != *name) {
       return Invalid("mismatched XML closing tag");
     }
+    const bool foreign = stack.back()->foreign;
     stack.pop_back();
+    Undeclare(scopes_.back());
+    scopes_.pop_back();
+    if (foreign) {
+      DropLastChild(*stack.back());
+    }
     return absl::OkStatus();
+  }
+
+  static void DropLastChild(Node& parent) {
+    parent.children.pop_back();
+    parent.text_segments.pop_back();
+  }
+
+  using Attributes = std::vector<std::pair<std::string, std::string>>;
+
+  std::vector<std::string> Declare(const Attributes& attributes) {
+    std::vector<std::string> declared;
+    for (const auto& [name, value] : attributes) {
+      std::string prefix;
+      if (name.starts_with("xmlns:")) {
+        prefix = name.substr(6);
+      } else if (name != "xmlns") {
+        continue;
+      }
+      namespaces_[prefix].push_back(value);
+      declared.push_back(std::move(prefix));
+    }
+    return declared;
+  }
+
+  void Undeclare(const std::vector<std::string>& declared) {
+    for (const std::string& prefix : declared) {
+      namespaces_[prefix].pop_back();
+    }
+  }
+
+  [[nodiscard]] std::string_view NamespaceOf(std::string_view prefix) const {
+    const auto found = namespaces_.find(prefix);
+    return found == namespaces_.end() || found->second.empty()
+               ? std::string_view()
+               : std::string_view(found->second.back());
+  }
+
+  [[nodiscard]] bool IsForeignElement(std::string_view name) const {
+    const std::string_view uri = NamespaceOf(Prefix(name));
+    if (uri.empty() || uri == root_namespace_ || IsTtmlElementNamespace(uri)) {
+      return false;
+    }
+    return !IsSmpteNamespace(uri) || LocalName(name) != "image";
+  }
+
+  [[nodiscard]] std::string AttributeKey(const std::string& name) const {
+    const std::string_view prefix = Prefix(name);
+    if (prefix.empty()) {
+      return name;
+    }
+    if (name == "xml:space" || prefix == "xmlns") {
+      return name;
+    }
+    const std::string_view uri = NamespaceOf(prefix);
+    const bool known = prefix == "xml" || uri.empty() ||
+                       uri == root_namespace_ || IsTtmlAttributeNamespace(uri);
+    return known ? std::string(LocalName(name)) : name;
   }
 
   absl::Status OpenElement(Node& root, std::vector<Node*>& stack) {
@@ -147,6 +233,7 @@ class XmlReader {
     Node node;
     node.name = std::move(*name);
     bool self_closing = false;
+    Attributes attributes;
     while (true) {
       SkipSpace();
       if (Consume("/>")) {
@@ -156,11 +243,23 @@ class XmlReader {
       if (Consume(">")) {
         break;
       }
-      const absl::Status status = ReadAttribute(node);
+      const absl::Status status = ReadAttribute(attributes);
       if (!status.ok()) {
         return status;
       }
     }
+    std::vector<std::string> declared = Declare(attributes);
+    if (stack.empty()) {
+      root_namespace_ = NamespaceOf(Prefix(node.name));
+    }
+    for (auto& [key, value] : attributes) {
+      if (!node.attributes.emplace(AttributeKey(key), std::move(value))
+               .second) {
+        return Invalid("duplicate XML attribute");
+      }
+    }
+    node.foreign = !stack.empty() && IsForeignElement(node.name);
+    const bool foreign = node.foreign;
     if (stack.empty()) {
       if (!root.name.empty()) {
         return Invalid("multiple XML root elements");
@@ -176,10 +275,18 @@ class XmlReader {
         stack.push_back(&stack.back()->children.back());
       }
     }
+    if (!self_closing) {
+      scopes_.push_back(std::move(declared));
+      return absl::OkStatus();
+    }
+    Undeclare(declared);
+    if (foreign) {
+      DropLastChild(*stack.back());
+    }
     return absl::OkStatus();
   }
 
-  absl::Status ReadAttribute(Node& node) {
+  absl::Status ReadAttribute(Attributes& attributes) {
     auto key = ReadName();
     if (!key.ok()) {
       return key.status();
@@ -196,11 +303,7 @@ class XmlReader {
     if (*key == "xml:space" && *value != "default" && *value != "preserve") {
       return Invalid("invalid xml:space value");
     }
-    const std::string local =
-        *key == "xml:space" ? *key : std::string(LocalName(*key));
-    if (!node.attributes.emplace(local, std::move(*value)).second) {
-      return Invalid("duplicate XML attribute");
-    }
+    attributes.emplace_back(std::move(*key), std::move(*value));
     return absl::OkStatus();
   }
 
@@ -332,6 +435,9 @@ class XmlReader {
   std::size_t max_nodes_;
   std::size_t node_count_ = 0;
   std::size_t position_ = 0;
+  std::map<std::string, std::vector<std::string>, std::less<>> namespaces_;
+  std::vector<std::vector<std::string>> scopes_;
+  std::string root_namespace_;
 };
 
 std::optional<double> Number(std::string_view value) {
@@ -350,7 +456,7 @@ bool IsXmlSpace(char value) {
   return value == ' ' || value == '\t' || value == '\r' || value == '\n';
 }
 
-std::optional<std::array<std::uint64_t, 2>> ParseFrameRateMultiplier(
+std::optional<std::array<std::uint64_t, 2>> ParsePositivePair(
     std::string_view value) {
   std::array<std::uint64_t, 2> parts{};
   std::size_t position = 0;
@@ -550,33 +656,33 @@ std::optional<double> ParseTime(std::string_view value,
   return ParseOffsetTime(value, frame_rate, tick_rate);
 }
 
-std::string Attribute(const Node& node, std::string_view name) {
+std::string_view Attribute(const Node& node, std::string_view name) {
   const auto found = node.attributes.find(name);
-  return found == node.attributes.end() ? std::string() : found->second;
+  return found == node.attributes.end() ? std::string_view() : found->second;
 }
+
+enum class LengthUnit { kPercent, kPixel, kRootWidth, kRootHeight };
 
 struct Length {
   double value = 0.0;
-  bool pixels = false;
+  LengthUnit unit = LengthUnit::kPercent;
 };
 
-std::optional<std::array<Length, 2>> ParseLengths(std::string_view value) {
-  std::array<Length, 2> result{};
-  std::size_t position = 0;
-  for (Length& length : result) {
-    while (position < value.size() && IsXmlSpace(value[position])) {
-      ++position;
+std::optional<Length> ParseLength(std::string_view token) {
+  struct Suffix {
+    std::string_view text;
+    LengthUnit unit;
+  };
+  constexpr std::array kSuffixes{
+      Suffix{.text = "px", .unit = LengthUnit::kPixel},
+      Suffix{.text = "rw", .unit = LengthUnit::kRootWidth},
+      Suffix{.text = "rh", .unit = LengthUnit::kRootHeight},
+      Suffix{.text = "%", .unit = LengthUnit::kPercent}};
+  for (const Suffix& suffix : kSuffixes) {
+    if (!token.ends_with(suffix.text)) {
+      continue;
     }
-    const std::size_t start = position;
-    while (position < value.size() && !IsXmlSpace(value[position])) {
-      ++position;
-    }
-    std::string_view token = value.substr(start, position - start);
-    const bool pixels = token.ends_with("px");
-    if (!pixels && !token.ends_with('%')) {
-      return std::nullopt;
-    }
-    token.remove_suffix(pixels ? 2 : 1);
+    token.remove_suffix(suffix.text.size());
     std::string_view digits = token;
     if (digits.starts_with('-') || digits.starts_with('+')) {
       digits.remove_prefix(1);
@@ -589,19 +695,170 @@ std::optional<std::array<Length, 2>> ParseLengths(std::string_view value) {
     if (!parsed.has_value()) {
       return std::nullopt;
     }
-    length = {.value = *parsed, .pixels = pixels};
+    return Length{.value = *parsed, .unit = suffix.unit};
   }
-  while (position < value.size() && IsXmlSpace(value[position])) {
-    ++position;
+  return std::nullopt;
+}
+
+std::string_view NextToken(std::string_view value, std::size_t* position) {
+  while (*position < value.size() && IsXmlSpace(value[*position])) {
+    ++*position;
   }
-  return position == value.size() ? std::optional(result) : std::nullopt;
+  const std::size_t start = *position;
+  while (*position < value.size() && !IsXmlSpace(value[*position])) {
+    ++*position;
+  }
+  return value.substr(start, *position - start);
+}
+
+std::optional<std::array<Length, 2>> ParseLengths(std::string_view value) {
+  std::array<Length, 2> result{};
+  std::size_t position = 0;
+  for (Length& length : result) {
+    const auto parsed = ParseLength(NextToken(value, &position));
+    if (!parsed.has_value()) {
+      return std::nullopt;
+    }
+    length = *parsed;
+  }
+  return NextToken(value, &position).empty() ? std::optional(result)
+                                             : std::nullopt;
+}
+
+enum class PositionKeyword { kNone, kCentre, kLeft, kRight, kTop, kBottom };
+
+struct PositionAxis {
+  Length offset{.value = 50.0, .unit = LengthUnit::kPercent};
+  bool from_far_edge = false;
+};
+
+struct Position {
+  PositionAxis horizontal;
+  PositionAxis vertical;
+};
+
+struct PositionTerm {
+  PositionKeyword keyword = PositionKeyword::kNone;
+  std::optional<Length> offset;
+};
+
+PositionKeyword ParsePositionKeyword(std::string_view token) {
+  if (token == "center") {
+    return PositionKeyword::kCentre;
+  }
+  if (token == "left") {
+    return PositionKeyword::kLeft;
+  }
+  if (token == "right") {
+    return PositionKeyword::kRight;
+  }
+  if (token == "top") {
+    return PositionKeyword::kTop;
+  }
+  return token == "bottom" ? PositionKeyword::kBottom : PositionKeyword::kNone;
+}
+
+bool IsHorizontalEdge(PositionKeyword keyword) {
+  return keyword == PositionKeyword::kLeft ||
+         keyword == PositionKeyword::kRight;
+}
+
+bool IsVerticalEdge(PositionKeyword keyword) {
+  return keyword == PositionKeyword::kTop ||
+         keyword == PositionKeyword::kBottom;
+}
+
+bool FitsHorizontally(const PositionTerm& term) {
+  return !IsVerticalEdge(term.keyword);
+}
+
+bool FitsVertically(const PositionTerm& term) {
+  return !IsHorizontalEdge(term.keyword);
+}
+
+PositionAxis ResolveTerm(const PositionTerm& term) {
+  PositionAxis axis;
+  if (term.keyword == PositionKeyword::kNone) {
+    axis.offset = term.offset.value_or(axis.offset);
+  } else if (term.keyword != PositionKeyword::kCentre) {
+    axis.offset = term.offset.value_or(Length{});
+    axis.from_far_edge = term.keyword == PositionKeyword::kRight ||
+                         term.keyword == PositionKeyword::kBottom;
+  }
+  return axis;
+}
+
+std::optional<std::vector<PositionTerm>> ReadPositionTerms(
+    std::string_view value, std::size_t token_count) {
+  std::vector<PositionTerm> terms;
+  std::size_t position = 0;
+  for (std::size_t index = 0; index < token_count; ++index) {
+    const std::string_view token = NextToken(value, &position);
+    const PositionKeyword keyword = ParsePositionKeyword(token);
+    if (keyword != PositionKeyword::kNone) {
+      terms.push_back({.keyword = keyword, .offset = std::nullopt});
+      continue;
+    }
+    const auto length = ParseLength(token);
+    if (!length.has_value()) {
+      return std::nullopt;
+    }
+    const bool offsets_edge = token_count > 2 && !terms.empty() &&
+                              !terms.back().offset.has_value() &&
+                              (IsHorizontalEdge(terms.back().keyword) ||
+                               IsVerticalEdge(terms.back().keyword));
+    if (offsets_edge) {
+      terms.back().offset = length;
+    } else if (token_count > 2) {
+      return std::nullopt;
+    } else {
+      terms.push_back({.keyword = PositionKeyword::kNone, .offset = length});
+    }
+  }
+  return terms;
+}
+
+std::optional<Position> ParsePosition(std::string_view value) {
+  std::size_t token_count = 0;
+  std::size_t position = 0;
+  while (token_count <= 4 && !NextToken(value, &position).empty()) {
+    ++token_count;
+  }
+  if (token_count == 0 || token_count > 4) {
+    return std::nullopt;
+  }
+  const auto terms = ReadPositionTerms(value, token_count);
+  if (!terms.has_value() || terms->size() > 2) {
+    return std::nullopt;
+  }
+  const PositionTerm& first = terms->front();
+  if (terms->size() == 1) {
+    if (token_count > 2) {
+      return std::nullopt;
+    }
+    return IsVerticalEdge(first.keyword)
+               ? Position{.horizontal = {}, .vertical = ResolveTerm(first)}
+               : Position{.horizontal = ResolveTerm(first), .vertical = {}};
+  }
+  const PositionTerm& second = terms->back();
+  if (FitsHorizontally(first) && FitsVertically(second)) {
+    return Position{.horizontal = ResolveTerm(first),
+                    .vertical = ResolveTerm(second)};
+  }
+  const bool keywords = first.keyword != PositionKeyword::kNone &&
+                        second.keyword != PositionKeyword::kNone;
+  if (keywords && FitsVertically(first) && FitsHorizontally(second)) {
+    return Position{.horizontal = ResolveTerm(second),
+                    .vertical = ResolveTerm(first)};
+  }
+  return std::nullopt;
 }
 
 std::optional<std::array<double, 2>> ParsePixelExtent(std::string_view value) {
   const auto lengths = ParseLengths(value);
   if (!lengths.has_value() ||
       !std::ranges::all_of(*lengths, [](const Length& length) {
-        return length.pixels && length.value > 0.0;
+        return length.unit == LengthUnit::kPixel && length.value > 0.0;
       })) {
     return std::nullopt;
   }
@@ -610,7 +867,7 @@ std::optional<std::array<double, 2>> ParsePixelExtent(std::string_view value) {
 
 std::optional<std::array<Length, 2>> ParseRegionExtent(std::string_view value) {
   if (absl::StripAsciiWhitespace(value) == "auto") {
-    constexpr Length kFullLength{.value = 100.0, .pixels = false};
+    constexpr Length kFullLength{.value = 100.0, .unit = LengthUnit::kPercent};
     return std::array{kFullLength, kFullLength};
   }
   const auto lengths = ParseLengths(value);
@@ -633,7 +890,7 @@ struct Timing {
 absl::StatusOr<double> ParseTickRate(const Node& root, double frame_rate,
                                      double sub_frame_rate,
                                      bool has_frame_rate) {
-  const std::string tick_rate_value = Attribute(root, "tickRate");
+  const std::string_view tick_rate_value = Attribute(root, "tickRate");
   if (!tick_rate_value.empty()) {
     const auto parsed = Number(tick_rate_value);
     if (!parsed.has_value() || *parsed <= 0.0) {
@@ -651,7 +908,7 @@ absl::StatusOr<double> ParseTickRate(const Node& root, double frame_rate,
 absl::StatusOr<Timing> ParseTimingParameters(const Node& root) {
   Timing timing;
   double frame_rate = 30.0;
-  const std::string frame_rate_value = Attribute(root, "frameRate");
+  const std::string_view frame_rate_value = Attribute(root, "frameRate");
   if (!frame_rate_value.empty()) {
     const auto parsed = Number(frame_rate_value);
     if (!parsed.has_value() || *parsed <= 0.0) {
@@ -660,7 +917,7 @@ absl::StatusOr<Timing> ParseTimingParameters(const Node& root) {
     frame_rate = *parsed;
   }
   timing.nominal_frame_rate = frame_rate;
-  const std::string sub_frame_rate = Attribute(root, "subFrameRate");
+  const std::string_view sub_frame_rate = Attribute(root, "subFrameRate");
   if (!sub_frame_rate.empty()) {
     std::uint64_t parsed_rate = 0;
     const char* const first = std::to_address(sub_frame_rate.begin());
@@ -671,9 +928,9 @@ absl::StatusOr<Timing> ParseTimingParameters(const Node& root) {
     }
     timing.sub_frame_rate = static_cast<double>(parsed_rate);
   }
-  const std::string multiplier = Attribute(root, "frameRateMultiplier");
+  const std::string_view multiplier = Attribute(root, "frameRateMultiplier");
   if (!multiplier.empty()) {
-    const auto parsed = ParseFrameRateMultiplier(multiplier);
+    const auto parsed = ParsePositivePair(multiplier);
     if (!parsed.has_value()) {
       return Invalid("invalid TTML frame rate multiplier");
     }
@@ -695,7 +952,7 @@ absl::StatusOr<Timing> ParseTimingParameters(const Node& root) {
 
 bool ResolveTiming(const Node& node, const Timing& parent, Timing* result) {
   *result = parent;
-  const std::string begin = Attribute(node, "begin");
+  const std::string_view begin = Attribute(node, "begin");
   if (!begin.empty()) {
     const auto offset =
         ParseTime(begin, parent.nominal_frame_rate, parent.frame_rate,
@@ -708,8 +965,8 @@ bool ResolveTiming(const Node& node, const Timing& parent, Timing* result) {
       return false;
     }
   }
-  const std::string end = Attribute(node, "end");
-  const std::string dur = Attribute(node, "dur");
+  const std::string_view end = Attribute(node, "end");
+  const std::string_view dur = Attribute(node, "dur");
   if (!end.empty()) {
     const auto offset =
         ParseTime(end, parent.nominal_frame_rate, parent.frame_rate,
@@ -753,7 +1010,7 @@ bool HasText(const Node& node) {
 
 std::optional<double> ParseOffset(const Node& node, std::string_view name,
                                   const Timing& parameters) {
-  const std::string value = Attribute(node, name);
+  const std::string_view value = Attribute(node, name);
   if (value.empty()) {
     return std::nullopt;
   }
@@ -785,9 +1042,14 @@ double ExplicitEnd(const Node& node, const Timing& parameters,
   return implicit_end;
 }
 
+bool IsMetadata(const Node& node) { return LocalName(node.name) == "metadata"; }
+
 absl::Status ResolveChildren(Node* node, const Timing& parameters,
                              double* implicit_end) {
   for (Node& child : node->children) {
+    if (IsMetadata(child)) {
+      continue;
+    }
     const double child_begin = node->sequential ? *implicit_end : node->begin;
     absl::Status status =
         ResolveContainment(&child, parameters, child_begin, node->sequential);
@@ -825,8 +1087,10 @@ absl::Status ResolveContainment(Node* node, const Timing& parameters,
   if (!std::isfinite(node->begin)) {
     return Invalid("invalid TTML timing expression");
   }
-  const bool leaf = name == "br" || (name == "span" && node->children.empty() &&
-                                     HasText(*node));
+  const bool leaf =
+      name == "br" || (name == "image" && !Attribute(*node, "src").empty()) ||
+      (name == "span" && std::ranges::all_of(node->children, IsMetadata) &&
+       HasText(*node));
   double implicit_end = node->begin;
   if (leaf) {
     implicit_end = in_sequence ? node->begin : kIndefinite;
@@ -863,7 +1127,14 @@ struct TextFragment {
   bool hidden;
 };
 
-enum class FontSizeUnit { kCell, kPercent, kPixel, kEm };
+enum class FontSizeUnit {
+  kCell,
+  kPercent,
+  kPixel,
+  kEm,
+  kRootWidth,
+  kRootHeight
+};
 
 struct FontSizeSpec {
   double value = 0.0;
@@ -879,6 +1150,8 @@ std::optional<FontSizeSpec> ParseLengthSpec(std::string_view value,
   };
   constexpr std::array kSuffixes{
       Suffix{.text = "px", .unit = FontSizeUnit::kPixel},
+      Suffix{.text = "rw", .unit = FontSizeUnit::kRootWidth},
+      Suffix{.text = "rh", .unit = FontSizeUnit::kRootHeight},
       Suffix{.text = "em", .unit = FontSizeUnit::kEm},
       Suffix{.text = "%", .unit = FontSizeUnit::kPercent},
       Suffix{.text = "c", .unit = FontSizeUnit::kCell}};
@@ -903,6 +1176,22 @@ std::optional<FontSizeSpec> ParseLengthSpec(std::string_view value,
 
 std::optional<FontSizeSpec> ParseFontSize(std::string_view value) {
   return ParseLengthSpec(value, false);
+}
+
+Length RootLength(const FontSizeSpec& spec) {
+  switch (spec.unit) {
+    case FontSizeUnit::kPixel:
+      return {.value = spec.value, .unit = LengthUnit::kPixel};
+    case FontSizeUnit::kRootWidth:
+      return {.value = spec.value, .unit = LengthUnit::kRootWidth};
+    case FontSizeUnit::kRootHeight:
+      return {.value = spec.value, .unit = LengthUnit::kRootHeight};
+    case FontSizeUnit::kCell:
+    case FontSizeUnit::kPercent:
+    case FontSizeUnit::kEm:
+      break;
+  }
+  return {.value = spec.value, .unit = LengthUnit::kPercent};
 }
 
 using PaddingSpec = std::array<FontSizeSpec, 4>;
@@ -958,6 +1247,7 @@ struct RunStyle {
   std::optional<bool> hidden;
   std::optional<bool> right_to_left;
   std::optional<std::string_view> origin;
+  std::optional<Position> position;
   std::optional<std::array<Length, 2>> extent;
   std::optional<std::string_view> writing_mode;
   std::optional<std::string_view> text_align;
@@ -965,6 +1255,8 @@ struct RunStyle {
   std::optional<PaddingSpec> padding;
   std::optional<double> opacity;
   std::optional<FontSizeSpec> line_height_spec;
+  std::optional<player::TextEmphasis> emphasis;
+  std::optional<double> shear_percent;
 };
 
 void MergeStyle(const RunStyle& source, RunStyle* target) {
@@ -1004,6 +1296,9 @@ void MergeStyle(const RunStyle& source, RunStyle* target) {
   if (source.origin.has_value()) {
     target->origin = source.origin;
   }
+  if (source.position.has_value()) {
+    target->position = source.position;
+  }
   if (source.extent.has_value()) {
     target->extent = source.extent;
   }
@@ -1024,6 +1319,12 @@ void MergeStyle(const RunStyle& source, RunStyle* target) {
   }
   if (source.line_height_spec.has_value()) {
     target->line_height_spec = source.line_height_spec;
+  }
+  if (source.emphasis.has_value()) {
+    target->emphasis = source.emphasis;
+  }
+  if (source.shear_percent.has_value()) {
+    target->shear_percent = source.shear_percent;
   }
 }
 
@@ -1102,6 +1403,145 @@ std::optional<std::uint32_t> ParseColour(std::string_view value) {
     }
   }
   return std::nullopt;
+}
+
+std::string_view NextStyleToken(std::string_view* remaining) {
+  std::size_t start = 0;
+  while (start < remaining->size() && IsXmlSpace((*remaining)[start])) {
+    ++start;
+  }
+  std::size_t end = start;
+  int depth = 0;
+  while (end < remaining->size() &&
+         (depth > 0 || !IsXmlSpace((*remaining)[end]))) {
+    if ((*remaining)[end] == '(') {
+      ++depth;
+    } else if ((*remaining)[end] == ')') {
+      --depth;
+    }
+    ++end;
+  }
+  const std::string_view token = remaining->substr(start, end - start);
+  remaining->remove_prefix(end);
+  return token;
+}
+
+template <typename Value, std::size_t kCount>
+std::optional<Value> NamedValue(
+    std::string_view token, const std::array<std::string_view, kCount>& names) {
+  const auto index = static_cast<std::size_t>(
+      std::distance(names.begin(), std::ranges::find(names, token)));
+  if (index == names.size()) {
+    return std::nullopt;
+  }
+  return static_cast<Value>(index);
+}
+
+template <typename Value>
+bool SetOnce(std::optional<Value>* target, Value value) {
+  if (target->has_value()) {
+    return false;
+  }
+  *target = value;
+  return true;
+}
+
+struct EmphasisTokens {
+  std::optional<player::TextEmphasisStyle> style;
+  std::optional<player::TextEmphasisSymbol> symbol;
+  std::optional<player::TextEmphasisPosition> position;
+  std::optional<std::uint32_t> colour;
+  bool current_colour = false;
+
+  bool Take(std::string_view token) {
+    constexpr std::array<std::string_view, 4> kStyles = {"none", "auto",
+                                                         "filled", "open"};
+    constexpr std::array<std::string_view, 3> kSymbols = {"circle", "dot",
+                                                          "sesame"};
+    constexpr std::array<std::string_view, 3> kPositions = {"outside", "before",
+                                                            "after"};
+    if (const auto value =
+            NamedValue<player::TextEmphasisStyle>(token, kStyles);
+        value.has_value()) {
+      return SetOnce(&style, *value);
+    }
+    if (const auto value =
+            NamedValue<player::TextEmphasisSymbol>(token, kSymbols);
+        value.has_value()) {
+      return SetOnce(&symbol, *value);
+    }
+    if (const auto value =
+            NamedValue<player::TextEmphasisPosition>(token, kPositions);
+        value.has_value()) {
+      return SetOnce(&position, *value);
+    }
+    return TakeColour(token);
+  }
+
+  bool TakeColour(std::string_view token) {
+    if (colour.has_value() || current_colour) {
+      return false;
+    }
+    if (token == "current") {
+      current_colour = true;
+      return true;
+    }
+    colour = ParseColour(token);
+    return colour.has_value();
+  }
+
+  [[nodiscard]] std::optional<player::TextEmphasis> Resolve() const {
+    const bool shapeless = style == player::TextEmphasisStyle::kNone ||
+                           style == player::TextEmphasisStyle::kAuto;
+    if (shapeless && symbol.has_value()) {
+      return std::nullopt;
+    }
+    player::TextEmphasis emphasis;
+    emphasis.style =
+        style.value_or(symbol.has_value() ? player::TextEmphasisStyle::kFilled
+                                          : player::TextEmphasisStyle::kAuto);
+    emphasis.symbol = symbol.value_or(player::TextEmphasisSymbol::kCircle);
+    emphasis.position =
+        position.value_or(player::TextEmphasisPosition::kOutside);
+    emphasis.color_argb = colour.value_or(0U);
+    emphasis.has_color = colour.has_value();
+    return emphasis;
+  }
+};
+
+std::optional<player::TextEmphasis> ParseTextEmphasis(std::string_view value) {
+  EmphasisTokens tokens;
+  std::string_view remaining = value;
+  std::string_view token = NextStyleToken(&remaining);
+  if (token.empty()) {
+    return std::nullopt;
+  }
+  for (; !token.empty(); token = NextStyleToken(&remaining)) {
+    if (!tokens.Take(token)) {
+      return std::nullopt;
+    }
+  }
+  return tokens.Resolve();
+}
+
+std::optional<double> ParseShear(std::string_view value) {
+  constexpr double kMaxShearPercent = 100.0;
+  const auto length = ParseLength(absl::StripAsciiWhitespace(value));
+  if (!length.has_value() || length->unit != LengthUnit::kPercent) {
+    return std::nullopt;
+  }
+  return std::clamp(length->value, -kMaxShearPercent, kMaxShearPercent);
+}
+
+void ApplyEmphasisAndShearAttributes(const Node& node, RunStyle* style) {
+  if (const auto emphasis = ParseTextEmphasis(Attribute(node, "textEmphasis"));
+      emphasis.has_value()) {
+    style->emphasis = emphasis;
+  }
+  if (const auto shear = ParseShear(Attribute(node, "shear"));
+      shear.has_value()) {
+    style->shear_percent = shear;
+  }
 }
 
 std::uint32_t CompositeOver(std::uint32_t top, std::uint32_t bottom) {
@@ -1252,16 +1692,32 @@ std::optional<std::string> ParseFontFamily(std::string_view value) {
 }
 
 std::optional<std::string_view> ParseTextAlign(std::string_view value) {
-  if (value == "left" || value == "start") {
+  if (value == "left") {
+    return "left";
+  }
+  if (value == "right") {
+    return "right";
+  }
+  if (value == "start") {
     return "start";
   }
-  if (value == "right" || value == "end") {
+  if (value == "end") {
     return "end";
   }
   if (value == "center") {
     return "center";
   }
   return std::nullopt;
+}
+
+std::string_view LogicalTextAlign(std::string_view value, bool right_to_left) {
+  if (value == "left") {
+    return right_to_left ? "end" : "start";
+  }
+  if (value == "right") {
+    return right_to_left ? "start" : "end";
+  }
+  return value;
 }
 
 std::optional<std::string_view> ParseDisplayAlign(std::string_view value) {
@@ -1335,7 +1791,7 @@ void ApplyPaddingAttribute(const Node& node, RunStyle* style) {
 }
 
 void ApplyLineHeightAttribute(const Node& node, RunStyle* style) {
-  const std::string value = Attribute(node, "lineHeight");
+  const std::string_view value = Attribute(node, "lineHeight");
   if (absl::StripAsciiWhitespace(value) == "normal") {
     style->line_height_spec =
         FontSizeSpec{.value = 0.0, .unit = FontSizeUnit::kCell};
@@ -1344,13 +1800,14 @@ void ApplyLineHeightAttribute(const Node& node, RunStyle* style) {
   }
 }
 
-void ApplyInlineStyle(const Node& node, RunStyle* style) {
-  ApplyDisplayAlignAttribute(node, style);
-  ApplyLineHeightAttribute(node, style);
-  ApplyPaddingAttribute(node, style);
+void ApplyGeometryAttributes(const Node& node, RunStyle* style) {
   if (const auto origin = node.attributes.find("origin");
       origin != node.attributes.end()) {
     style->origin = origin->second;
+  }
+  if (const auto position = ParsePosition(Attribute(node, "position"));
+      position.has_value()) {
+    style->position = position;
   }
   if (const auto extent = ParseRegionExtent(Attribute(node, "extent"));
       extent.has_value()) {
@@ -1360,6 +1817,33 @@ void ApplyInlineStyle(const Node& node, RunStyle* style) {
       writing_mode != node.attributes.end()) {
     style->writing_mode = writing_mode->second;
   }
+}
+
+constexpr std::array<std::string_view, 21> kInlineStyleAttributes = {
+    "backgroundColor", "color",          "direction",    "display",
+    "displayAlign",    "extent",         "fontFamily",   "fontSize",
+    "fontStyle",       "fontWeight",     "lineHeight",   "opacity",
+    "origin",          "padding",        "position",     "shear",
+    "textAlign",       "textDecoration", "textEmphasis", "visibility",
+    "writingMode"};
+
+static_assert(std::ranges::is_sorted(kInlineStyleAttributes));
+
+bool HasInlineStyleAttribute(const Node& node) {
+  return std::ranges::any_of(node.attributes, [](const auto& attribute) {
+    return std::ranges::binary_search(kInlineStyleAttributes,
+                                      std::string_view(attribute.first));
+  });
+}
+
+void ApplyInlineStyle(const Node& node, RunStyle* style) {
+  if (!HasInlineStyleAttribute(node)) {
+    return;
+  }
+  ApplyDisplayAlignAttribute(node, style);
+  ApplyLineHeightAttribute(node, style);
+  ApplyPaddingAttribute(node, style);
+  ApplyGeometryAttributes(node, style);
   if (const auto alignment = node.attributes.find("textAlign");
       alignment != node.attributes.end()) {
     if (const auto parsed = ParseTextAlign(alignment->second);
@@ -1367,7 +1851,7 @@ void ApplyInlineStyle(const Node& node, RunStyle* style) {
       style->text_align = parsed;
     }
   }
-  const std::string direction = Attribute(node, "direction");
+  const std::string_view direction = Attribute(node, "direction");
   if (!direction.empty()) {
     style->right_to_left = direction == "rtl";
   }
@@ -1385,7 +1869,7 @@ void ApplyInlineStyle(const Node& node, RunStyle* style) {
       weight.has_value()) {
     style->bold = weight;
   }
-  const std::string font_style = Attribute(node, "fontStyle");
+  const std::string_view font_style = Attribute(node, "fontStyle");
   if (font_style == "italic" || font_style == "oblique" ||
       font_style == "normal") {
     style->italic = font_style != "normal";
@@ -1400,11 +1884,12 @@ void ApplyInlineStyle(const Node& node, RunStyle* style) {
   ApplyBackgroundAttribute(node, style);
   ApplyOpacityAttribute(node, style);
   ApplyFontFamilyAttribute(node, style);
+  ApplyEmphasisAndShearAttributes(node, style);
   if (const auto size = ParseFontSize(Attribute(node, "fontSize"));
       size.has_value()) {
     style->font_size_spec = size;
   }
-  const std::string decoration = Attribute(node, "textDecoration");
+  const std::string_view decoration = Attribute(node, "textDecoration");
   std::string_view remaining = decoration;
   while (!remaining.empty()) {
     const std::size_t start = remaining.find_first_not_of(" \t\r\n");
@@ -1446,6 +1931,7 @@ void ApplyRunStyle(const RunStyle& resolved, player::StyledTextRun* style) {
   if (resolved.font_size.has_value()) {
     style->font_size = *resolved.font_size;
   }
+  style->emphasis = resolved.emphasis.value_or(style->emphasis);
 }
 
 std::vector<std::string_view> StyleReferences(const Node& node) {
@@ -1469,6 +1955,23 @@ std::vector<std::string_view> StyleReferences(const Node& node) {
     remaining.remove_prefix(end);
   }
   return references;
+}
+
+std::optional<double> ParseAspectRatio(std::string_view value) {
+  const auto parts = ParsePositivePair(value);
+  if (!parts.has_value()) {
+    return std::nullopt;
+  }
+  return static_cast<double>((*parts)[0]) / static_cast<double>((*parts)[1]);
+}
+
+std::optional<double> RootAspectRatio(const Node& root) {
+  if (const auto display =
+          ParseAspectRatio(Attribute(root, "displayAspectRatio"));
+      display.has_value()) {
+    return display;
+  }
+  return ParseAspectRatio(Attribute(root, "aspectRatio"));
 }
 
 std::array<double, 2> ParseCellResolution(std::string_view value) {
@@ -1498,6 +2001,10 @@ std::array<double, 2> ParseCellResolution(std::string_view value) {
       parts[1] > 0 ? static_cast<double>(parts[1]) : kDefaultCellRows};
 }
 
+bool IsContentElement(std::string_view name) {
+  return name == "body" || name == "div" || name == "p" || name == "span";
+}
+
 class StyleResolver {
  public:
   absl::Status Initialize(const Node& root) {
@@ -1509,10 +2016,34 @@ class StyleResolver {
     if (!status.ok()) {
       return status;
     }
+    ApplyInitialValues(root);
     return ResolveDefinitions();
   }
 
   [[nodiscard]] double CellRows() const { return cell_rows_; }
+
+  [[nodiscard]] RunStyle InitialRegionStyle() const {
+    RunStyle style = initial_;
+    ResolveFontSize(&style, 0.0);
+    return style;
+  }
+
+  [[nodiscard]] std::optional<double> InitialFontSize() const {
+    RunStyle style;
+    style.font_size_spec = initial_.font_size_spec;
+    ResolveFontSize(&style, 0.0);
+    return style.font_size;
+  }
+
+  [[nodiscard]] std::optional<std::array<double, 2>> ResolvePosition(
+      const Position& position, const std::array<double, 2>& extent) const {
+    const auto x = PlaceAxis(position.horizontal, false, extent[0]);
+    const auto y = PlaceAxis(position.vertical, true, extent[1]);
+    if (!x.has_value() && !y.has_value()) {
+      return std::nullopt;
+    }
+    return std::array{x.value_or(0.0), y.value_or(0.0)};
+  }
 
   [[nodiscard]] std::optional<std::array<double, 2>> ResolveOrigin(
       std::string_view value) const {
@@ -1547,19 +2078,12 @@ class StyleResolver {
 
   [[nodiscard]] std::optional<std::array<double, 2>> ResolvePercentages(
       const std::array<Length, 2>& lengths) const {
-    const auto& [x, y] = lengths;
-    if (!pixel_extent_.has_value() && (x.pixels || y.pixels)) {
+    const auto x = ResolveLength(lengths[0], false);
+    const auto y = ResolveLength(lengths[1], true);
+    if (!x.has_value() || !y.has_value()) {
       return std::nullopt;
     }
-    const auto [width, height] =
-        pixel_extent_.value_or(std::array{100.0, 100.0});
-    const auto percentage = [](const Length& length, double extent) {
-      if (length.pixels) {
-        return (std::clamp(length.value, 0.0, extent) / extent) * 100.0;
-      }
-      return std::clamp(length.value, 0.0, 100.0);
-    };
-    return std::array{percentage(x, width), percentage(y, height)};
+    return std::array{std::clamp(*x, 0.0, 100.0), std::clamp(*y, 0.0, 100.0)};
   }
 
   void ResolveFontSize(RunStyle* style, double parent_percent) const {
@@ -1582,11 +2106,15 @@ class StyleResolver {
         percent = parent * spec->value;
         break;
       case FontSizeUnit::kPixel:
-        if (!pixel_extent_.has_value()) {
+      case FontSizeUnit::kRootWidth:
+      case FontSizeUnit::kRootHeight: {
+        const auto length = ResolveLength(RootLength(*spec), true);
+        if (!length.has_value()) {
           return;
         }
-        percent = spec->value * 100.0 / (*pixel_extent_)[1];
+        percent = *length;
         break;
+      }
     }
     if (std::isfinite(percent) && percent > 0.0) {
       style->font_size = std::min(percent, kMaxFontSizePercent);
@@ -1609,10 +2137,9 @@ class StyleResolver {
         percent = font_size * spec.value;
         break;
       case FontSizeUnit::kPixel:
-        if (!pixel_extent_.has_value()) {
-          return 0.0;
-        }
-        percent = spec.value * 100.0 / (*pixel_extent_)[1];
+      case FontSizeUnit::kRootWidth:
+      case FontSizeUnit::kRootHeight:
+        percent = ResolveLength(RootLength(spec), true).value_or(0.0);
         break;
     }
     return std::isfinite(percent) && percent > 0.0
@@ -1636,11 +2163,20 @@ class StyleResolver {
     if (name == "u" && !resolved->underline.has_value()) {
       resolved->underline = true;
     }
+    if (IsContentElement(name)) {
+      if (!resolved->background.has_value()) {
+        resolved->background = initial_.background;
+      }
+      if (!resolved->display_none.has_value()) {
+        resolved->display_none = initial_.display_none;
+      }
+    }
     return absl::OkStatus();
   }
 
   absl::Status ResolveRegion(const Node& node, RunStyle* resolved) const {
-    absl::Status status = ResolveReferences(node, resolved);
+    RunStyle specified;
+    absl::Status status = ResolveReferences(node, &specified);
     if (!status.ok()) {
       return status;
     }
@@ -1648,17 +2184,80 @@ class StyleResolver {
       if (LocalName(child.name) != "style") {
         continue;
       }
-      status = Resolve(child, resolved);
+      status = Resolve(child, &specified);
       if (!status.ok()) {
         return status;
       }
     }
-    ApplyInlineStyle(node, resolved);
+    ApplyInlineStyle(node, &specified);
+    *resolved = initial_;
+    if (specified.position.has_value()) {
+      resolved->origin.reset();
+    }
+    if (specified.origin.has_value()) {
+      resolved->position.reset();
+    }
+    MergeStyle(specified, resolved);
     ResolveFontSize(resolved, 0.0);
     return absl::OkStatus();
   }
 
  private:
+  [[nodiscard]] std::optional<double> ResolveLength(const Length& length,
+                                                    bool vertical) const {
+    if (length.unit == LengthUnit::kPercent ||
+        length.unit ==
+            (vertical ? LengthUnit::kRootHeight : LengthUnit::kRootWidth)) {
+      return length.value;
+    }
+    if (!pixel_extent_.has_value()) {
+      return std::nullopt;
+    }
+    const auto [width, height] = *pixel_extent_;
+    double pixels = length.value;
+    if (length.unit == LengthUnit::kRootWidth) {
+      pixels *= width / 100.0;
+    } else if (length.unit == LengthUnit::kRootHeight) {
+      pixels *= height / 100.0;
+    }
+    const double percent = pixels * 100.0 / (vertical ? height : width);
+    return std::isfinite(percent) ? std::optional(percent) : std::nullopt;
+  }
+
+  [[nodiscard]] std::optional<double> PlaceAxis(const PositionAxis& axis,
+                                                bool vertical,
+                                                double extent) const {
+    const double free_space = 100.0 - extent;
+    const auto offset =
+        axis.offset.unit == LengthUnit::kPercent
+            ? std::optional(axis.offset.value * free_space / 100.0)
+            : ResolveLength(axis.offset, vertical);
+    if (!offset.has_value()) {
+      return std::nullopt;
+    }
+    const double start = axis.from_far_edge ? free_space - *offset : *offset;
+    return std::isfinite(start) ? std::optional(std::clamp(start, 0.0, 100.0))
+                                : std::nullopt;
+  }
+
+  void ApplyInitialValues(const Node& root) {
+    for (const Node& head : root.children) {
+      if (LocalName(head.name) != "head") {
+        continue;
+      }
+      for (const Node& styling : head.children) {
+        if (LocalName(styling.name) != "styling") {
+          continue;
+        }
+        for (const Node& initial : styling.children) {
+          if (LocalName(initial.name) == "initial") {
+            ApplyInlineStyle(initial, &initial_);
+          }
+        }
+      }
+    }
+  }
+
   [[nodiscard]] std::optional<double> PaddingPercent(
       const FontSizeSpec& length, bool vertical_side,
       const std::array<double, 2>& region_extent,
@@ -1675,12 +2274,9 @@ class StyleResolver {
                   (vertical_side ? region_height : region_width) / 100.0;
         break;
       case FontSizeUnit::kPixel:
-        if (!pixel_extent_.has_value()) {
-          return std::nullopt;
-        }
-        percent = length.value * 100.0 /
-                  (vertical_side ? (*pixel_extent_)[1] : (*pixel_extent_)[0]);
-        break;
+      case FontSizeUnit::kRootWidth:
+      case FontSizeUnit::kRootHeight:
+        return ResolveLength(RootLength(length), vertical_side);
       case FontSizeUnit::kEm:
         percent = length.value * font_size_percent;
         if (!vertical_side) {
@@ -1780,6 +2376,7 @@ class StyleResolver {
   std::map<std::string_view, std::size_t, std::less<>> index_;
   std::vector<Definition> definitions_;
   std::optional<std::array<double, 2>> pixel_extent_;
+  RunStyle initial_;
   double cell_columns_ = kDefaultCellColumns;
   double cell_rows_ = kDefaultCellRows;
 };
@@ -1788,6 +2385,7 @@ struct Region {
   RunStyle style;
   Timing timing;
   std::optional<std::array<double, 2>> extent;
+  std::optional<std::array<double, 2>> origin;
   std::optional<std::array<double, 4>> padding;
 };
 
@@ -1803,6 +2401,68 @@ std::optional<std::array<double, 4>> ResolveRegionPadding(
       region.style.writing_mode.value_or(std::string_view()),
       region.extent.value_or(std::array{100.0, 100.0}),
       region.style.font_size.value_or(100.0 / styles.CellRows()));
+}
+
+void ResolveRegionGeometry(const StyleResolver& styles, Region* region) {
+  if (region->style.extent.has_value()) {
+    region->extent = styles.ResolvePercentages(*region->style.extent);
+  }
+  if (region->style.position.has_value()) {
+    region->origin = styles.ResolvePosition(
+        *region->style.position,
+        region->extent.value_or(std::array{100.0, 100.0}));
+  } else if (region->style.origin.has_value()) {
+    region->origin = styles.ResolveOrigin(*region->style.origin);
+  }
+  region->padding = ResolveRegionPadding(styles, *region);
+}
+
+Region DefaultRegion(const StyleResolver& styles) {
+  Region region{.style = styles.InitialRegionStyle(),
+                .timing = {},
+                .extent = std::nullopt,
+                .origin = std::nullopt,
+                .padding = std::nullopt};
+  ResolveRegionGeometry(styles, &region);
+  return region;
+}
+
+struct SelectedRegion {
+  const Region* declared = nullptr;
+  Region fallback;
+
+  [[nodiscard]] const Region& Area() const {
+    return declared != nullptr ? *declared : fallback;
+  }
+};
+
+SelectedRegion SelectRegion(const StyleResolver& styles,
+                            const RegionMap& regions, std::string_view id) {
+  const auto found = regions.find(id);
+  if (found != regions.end()) {
+    return {.declared = &found->second, .fallback = {}};
+  }
+  return {.declared = nullptr, .fallback = DefaultRegion(styles)};
+}
+
+void ClipToRegion(const Timing& region, double* begin,
+                  std::optional<double>* end) {
+  *begin = std::max(*begin, region.begin);
+  if (region.end.has_value() && (!end->has_value() || *region.end < **end)) {
+    *end = region.end;
+  }
+}
+
+std::optional<double> InheritedFontSize(const StyleResolver& styles,
+                                        const RegionMap& regions,
+                                        std::string_view region,
+                                        const RunStyle& content_style) {
+  if (content_style.font_size.has_value()) {
+    return content_style.font_size;
+  }
+  const auto found = regions.find(region);
+  return found == regions.end() ? styles.InitialFontSize()
+                                : found->second.style.font_size;
 }
 
 void DropAnimatedOpacity(const Node& region, RunStyle* style) {
@@ -1830,10 +2490,7 @@ absl::Status IndexRegions(const Node& root, const StyleResolver& styles,
         if (!status.ok()) {
           return status;
         }
-        if (resolved.style.extent.has_value()) {
-          resolved.extent = styles.ResolvePercentages(*resolved.style.extent);
-        }
-        resolved.padding = ResolveRegionPadding(styles, resolved);
+        ResolveRegionGeometry(styles, &resolved);
         DropAnimatedOpacity(*node, &resolved.style);
         if (!ResolveTiming(*node, document_timing, &resolved.timing)) {
           return Invalid("invalid TTML region timing expression");
@@ -1858,24 +2515,96 @@ bool IsVerticalGrowingRight(std::string_view mode) {
   return mode == "tblr" || mode == "tb-lr";
 }
 
-bool HasHiddenRegion(const Node& node, const RegionMap& regions) {
-  const auto reference = node.attributes.find("region");
-  if (reference == node.attributes.end()) {
-    return false;
+struct RegionScope {
+  std::string_view target;
+  std::string_view associated;
+  bool filtered = false;
+
+  [[nodiscard]] bool Keeps() const { return !filtered || associated == target; }
+
+  [[nodiscard]] bool Enters() const { return associated.empty() || Keeps(); }
+
+  [[nodiscard]] RegionScope Child(const Node& child) const {
+    RegionScope scope = *this;
+    if (const auto reference = child.attributes.find("region");
+        reference != child.attributes.end() && !reference->second.empty()) {
+      scope.associated = reference->second;
+    }
+    return scope;
   }
-  const auto region = regions.find(reference->second);
-  return region != regions.end() && region->second.style.display_none == true;
+};
+
+struct SpanRegions {
+  std::vector<std::string_view> declared;
+  std::set<std::string_view> seen;
+  std::size_t elements = 0;
+  bool foreign = false;
+};
+
+void FindSpanRegions(const Node& node, std::string_view paragraph_region,
+                     const RegionMap& regions, SpanRegions* found) {
+  for (const Node& child : node.children) {
+    if (IsMetadata(child)) {
+      continue;
+    }
+    ++found->elements;
+    if (const auto reference = child.attributes.find("region");
+        reference != child.attributes.end() && !reference->second.empty() &&
+        reference->second != paragraph_region) {
+      found->foreign = true;
+      if (regions.contains(reference->second) &&
+          found->seen.insert(reference->second).second) {
+        found->declared.emplace_back(reference->second);
+      }
+    }
+    FindSpanRegions(child, paragraph_region, regions, found);
+  }
+}
+
+bool IsRubyContainer(const Node& node) {
+  const std::string_view ruby = Attribute(node, "ruby");
+  return ruby == "container" || ruby == "baseContainer" ||
+         ruby == "textContainer";
+}
+
+bool IsContentText(const Node& node, std::string_view segment) {
+  return !segment.empty() &&
+         !(IsRubyContainer(node) && std::ranges::all_of(segment, IsXmlSpace));
+}
+
+void ShrinkRubyText(const Node& parent, const Node& child,
+                    const RunStyle& resolved, double parent_size,
+                    double cell_rows, player::StyledTextRun* style) {
+  if (resolved.font_size.has_value()) {
+    return;
+  }
+  const std::string_view ruby = Attribute(child, "ruby");
+  const bool starts_ruby_text =
+      ruby == "textContainer" ||
+      (ruby == "text" && Attribute(parent, "ruby") != "textContainer");
+  if (!starts_ruby_text) {
+    return;
+  }
+  style->font_size =
+      (parent_size > 0.0 ? parent_size : 100.0 / cell_rows) / 2.0;
+}
+
+void ApplyLanguage(const Node& node, player::StyledTextRun* style) {
+  if (const auto language = node.attributes.find("lang");
+      language != node.attributes.end()) {
+    style->language = language->second;
+  }
 }
 
 absl::Status CollectText(const Node& node, std::vector<TextFragment>* fragments,
-                         const StyleResolver& styles, const RegionMap& regions,
+                         const StyleResolver& styles, const RegionScope& scope,
                          player::StyledTextRun style, bool preserve,
                          bool ruby_text, bool hidden, double begin,
                          double end) {
   preserve = PreserveSpace(node, preserve);
   for (std::size_t index = 0; index < node.text_segments.size(); ++index) {
-    if (fragments != nullptr && !node.sequential &&
-        !node.text_segments[index].empty()) {
+    if (fragments != nullptr && !node.sequential && scope.Keeps() &&
+        IsContentText(node, node.text_segments[index])) {
       style.text = node.text_segments[index];
       fragments->push_back(
           {style, preserve, ruby_text, false, begin, end, hidden});
@@ -1885,6 +2614,9 @@ absl::Status CollectText(const Node& node, std::vector<TextFragment>* fragments,
     }
     const Node& child = node.children[index];
     const std::string_view name = LocalName(child.name);
+    if (IsMetadata(child)) {
+      continue;
+    }
     RunStyle resolved;
     absl::Status status = styles.Resolve(child, &resolved);
     if (!status.ok()) {
@@ -1893,8 +2625,11 @@ absl::Status CollectText(const Node& node, std::vector<TextFragment>* fragments,
     styles.ResolveFontSize(&resolved, style.font_size);
     player::StyledTextRun child_style = style;
     ApplyRunStyle(resolved, &child_style);
+    ShrinkRubyText(node, child, resolved, style.font_size, styles.CellRows(),
+                   &child_style);
+    const RegionScope child_scope = scope.Child(child);
     if (name == "br") {
-      if (fragments != nullptr && !node.sequential) {
+      if (fragments != nullptr && !node.sequential && child_scope.Keeps()) {
         child_style.text = "\n";
         fragments->push_back({std::move(child_style), true, ruby_text, true,
                               std::max(begin, child.begin),
@@ -1903,15 +2638,12 @@ absl::Status CollectText(const Node& node, std::vector<TextFragment>* fragments,
       }
       continue;
     }
-    if (const auto language = child.attributes.find("lang");
-        language != child.attributes.end()) {
-      child_style.language = language->second;
-    }
-    const bool hides_span = name == "span" && (resolved.display_none == true ||
-                                               HasHiddenRegion(child, regions));
+    ApplyLanguage(child, &child_style);
+    const bool omits_span = name == "span" && (resolved.display_none == true ||
+                                               !child_scope.Enters());
     status =
-        CollectText(child, hides_span ? nullptr : fragments, styles, regions,
-                    std::move(child_style), preserve,
+        CollectText(child, omits_span ? nullptr : fragments, styles,
+                    child_scope, std::move(child_style), preserve,
                     ruby_text || Attribute(child, "ruby") == "text",
                     resolved.hidden.value_or(hidden),
                     std::max(begin, child.begin), std::min(end, child.end));
@@ -1973,17 +2705,12 @@ void NormalizeText(std::vector<TextFragment>* fragments, player::TextCue* cue) {
   AppendTextFragments(fragments, cue);
 }
 
-void ApplyCueOrigin(const StyleResolver& styles,
-                    const std::optional<std::string_view>& origin,
+void ApplyCueOrigin(const std::optional<std::array<double, 2>>& origin,
                     player::TextCue* cue) {
   if (!origin.has_value()) {
     return;
   }
-  const auto parsed_origin = styles.ResolveOrigin(*origin);
-  if (!parsed_origin.has_value()) {
-    return;
-  }
-  const auto [x, y] = *parsed_origin;
+  const auto [x, y] = *origin;
   cue->position = cue->vertical ? y : x;
   cue->line = cue->vertical ? x : y;
   cue->position_alignment = "line-left";
@@ -2010,8 +2737,7 @@ bool HasPadding(const std::optional<std::array<double, 4>>& padding) {
          std::ranges::any_of(*padding, [](double side) { return side > 0.0; });
 }
 
-void ApplyRegionBox(const StyleResolver& styles,
-                    const std::optional<std::string_view>& origin,
+void ApplyRegionBox(const std::optional<std::array<double, 2>>& origin,
                     const std::optional<std::string_view>& display_align,
                     const std::array<double, 2>& extent,
                     const std::optional<std::array<double, 4>>& padding,
@@ -2021,12 +2747,8 @@ void ApplyRegionBox(const StyleResolver& styles,
   if (cue->vertical || (align == "before" && !padded)) {
     return;
   }
-  std::array<double, 2> start{0.0, 0.0};
-  if (origin.has_value()) {
-    if (const auto parsed = styles.ResolveOrigin(*origin); parsed.has_value()) {
-      start = *parsed;
-    }
-  }
+  const std::array<double, 2> start =
+      origin.value_or(std::array<double, 2>{0.0, 0.0});
   const std::array<double, 4> inset =
       padding.value_or(std::array<double, 4>{0.0, 0.0, 0.0, 0.0});
   const double share = BlockShare(align);
@@ -2060,6 +2782,7 @@ struct EmitState {
   std::size_t bitmap_bytes = 0;
   std::map<std::string, const Node*, std::less<>> embedded_images;
   std::map<std::string, std::optional<PngImage>, std::less<>> decoded_images;
+  std::vector<const Node*> ancestors;
 };
 
 void IndexEmbeddedImages(const Node& root, EmitState* state) {
@@ -2068,7 +2791,7 @@ void IndexEmbeddedImages(const Node& root, EmitState* state) {
     const auto [node, in_metadata] = nodes.back();
     nodes.pop_back();
     if (in_metadata && LocalName(node->name) == "image") {
-      const std::string id = Attribute(*node, "id");
+      const std::string_view id = Attribute(*node, "id");
       if (!id.empty()) {
         state->embedded_images.emplace(id, node);
       }
@@ -2085,7 +2808,7 @@ std::optional<PngImage> DecodeEmbeddedImage(const Node& node,
   if (!absl::EqualsIgnoreCase(Attribute(node, "imageType"), "png")) {
     return std::nullopt;
   }
-  const std::string encoding = Attribute(node, "encoding");
+  const std::string_view encoding = Attribute(node, "encoding");
   if (!encoding.empty() && !absl::EqualsIgnoreCase(encoding, "base64")) {
     return std::nullopt;
   }
@@ -2210,10 +2933,9 @@ absl::Status EmitSlices(const std::vector<TextFragment>& fragments,
 player::TextCue MakeCue(const std::string& region, const RunStyle& layout,
                         const std::array<double, 2>& extent,
                         bool region_writes_right_to_left,
-                        const std::optional<std::string_view>& origin,
+                        const std::optional<std::array<double, 2>>& origin,
                         const std::optional<std::string_view>& display_align,
-                        const std::optional<std::array<double, 4>>& padding,
-                        const StyleResolver& styles) {
+                        const std::optional<std::array<double, 4>>& padding) {
   player::TextCue cue;
   cue.region = region;
   cue.right_to_left =
@@ -2224,10 +2946,17 @@ player::TextCue MakeCue(const std::string& region, const RunStyle& layout,
   }
   cue.size = cue.vertical ? extent[1] : extent[0];
   cue.size_is_region_extent = true;
-  cue.alignment = layout.text_align.value_or("start");
+  cue.alignment =
+      LogicalTextAlign(layout.text_align.value_or("start"), cue.right_to_left);
   cue.position_alignment = "center";
-  ApplyCueOrigin(styles, origin, &cue);
-  ApplyRegionBox(styles, origin, display_align, extent, padding, &cue);
+  cue.shear_percent = layout.shear_percent.value_or(0.0);
+  ApplyCueOrigin(origin, &cue);
+  ApplyRegionBox(origin, display_align, extent, padding, &cue);
+  if (!cue.vertical && layout.text_align.has_value() &&
+      cue.alignment != "center" && cue.position_alignment == "center") {
+    cue.position = 0;
+    cue.position_alignment = "line-left";
+  }
   return cue;
 }
 
@@ -2296,24 +3025,24 @@ void ApplyRegionOpacity(double opacity, std::vector<TextFragment>* fragments) {
     run.foreground_argb = ScaleAlpha(
         run.has_foreground_color ? run.foreground_argb : kOpaqueWhite, opacity);
     run.has_foreground_color = true;
+    if (run.emphasis.has_color) {
+      run.emphasis.color_argb = ScaleAlpha(run.emphasis.color_argb, opacity);
+    }
     if (run.has_background_color) {
       run.background_argb = ScaleAlpha(run.background_argb, opacity);
     }
   }
 }
 
-RegionPaint ResolveRegionPaint(const StyleResolver& styles,
-                               const Region& region) {
+RegionPaint ResolveRegionPaint(const Region& region, bool declared) {
+  if (!declared && !region.style.background.has_value()) {
+    return {};
+  }
   RegionPaint paint;
   const std::array<double, 2> extent =
       region.extent.value_or(std::array{100.0, 100.0});
-  std::array<double, 2> origin{0.0, 0.0};
-  if (region.style.origin.has_value()) {
-    if (const auto parsed = styles.ResolveOrigin(*region.style.origin);
-        parsed.has_value()) {
-      origin = *parsed;
-    }
-  }
+  const std::array<double, 2> origin =
+      region.origin.value_or(std::array<double, 2>{0.0, 0.0});
   paint.box =
       std::array{origin[0], origin[1], std::min(extent[0], 100.0 - origin[0]),
                  std::min(extent[1], 100.0 - origin[1])};
@@ -2327,11 +3056,33 @@ RegionPaint ResolveRegionPaint(const StyleResolver& styles,
   return paint;
 }
 
+absl::Status CheckHiddenParagraph(const Node& node,
+                                  const ParagraphWindow& window,
+                                  const std::optional<double>& end,
+                                  const StyleResolver& styles,
+                                  const RegionScope& scope,
+                                  player::StyledTextRun style, bool preserve,
+                                  bool hidden) {
+  if (!scope.filtered) {
+    if (!end.has_value()) {
+      return Invalid("TTML paragraph has no resolved end time");
+    }
+    if (window.Skips(*end)) {
+      return absl::OkStatus();
+    }
+    if (!window.IsFinite(*end)) {
+      return Invalid("invalid TTML timing expression");
+    }
+  }
+  return CollectText(node, nullptr, styles, scope, std::move(style), preserve,
+                     false, hidden, node.begin, node.end);
+}
+
 absl::Status EmitParagraph(const Node& node, const Timing& timing,
                            TtmlDocument* document,
                            const TtmlParserOptions& options,
                            const StyleResolver& styles, EmitState* state,
-                           const std::string& region,
+                           const RegionScope& scope,
                            const std::string& language, bool preserve,
                            const RunStyle& content_style,
                            const std::optional<std::string_view>& origin,
@@ -2341,28 +3092,30 @@ absl::Status EmitParagraph(const Node& node, const Timing& timing,
   }
   double begin = timing.begin;
   auto end = timing.end.has_value() ? timing.end : options.implicit_end;
-  RunStyle layout;
-  std::array extent{100.0, 100.0};
-  std::optional<std::array<double, 4>> padding;
-  RegionPaint region_paint;
-  const auto found = regions.find(region);
-  if (found != regions.end()) {
-    region_paint = ResolveRegionPaint(styles, found->second);
-    layout = found->second.style;
-    padding = found->second.padding;
-    extent = found->second.extent.value_or(extent);
-    const Timing& region_timing = found->second.timing;
-    begin = std::max(begin, region_timing.begin);
-    if (region_timing.end.has_value() &&
-        (!end.has_value() || *region_timing.end < *end)) {
-      end = region_timing.end;
-    }
+  const SelectedRegion selected = SelectRegion(styles, regions, scope.target);
+  const Region& area = selected.Area();
+  RunStyle layout = area.style;
+  const std::array extent = area.extent.value_or(std::array{100.0, 100.0});
+  const RegionPaint region_paint =
+      ResolveRegionPaint(area, selected.declared != nullptr);
+  if (selected.declared != nullptr) {
+    ClipToRegion(area.timing, &begin, &end);
   }
   const double region_opacity = layout.opacity.value_or(1.0);
   const bool region_hidden = layout.display_none == true;
   const bool region_writes_right_to_left =
       layout.writing_mode == "rltb" || layout.writing_mode == "rl";
-  const auto cue_origin = origin.has_value() ? origin : layout.origin;
+  const bool vertical =
+      layout.writing_mode.has_value() && IsVertical(*layout.writing_mode);
+  const bool region_authors_no_origin =
+      selected.declared != nullptr && !origin.has_value() &&
+      !area.style.origin.has_value() && !area.style.position.has_value();
+  std::optional<std::array<double, 2>> cue_origin = area.origin;
+  if (origin.has_value()) {
+    cue_origin = styles.ResolveOrigin(*origin);
+  } else if (region_authors_no_origin && !vertical) {
+    cue_origin = std::array{0.0, 0.0};
+  }
   layout.background.reset();
   const auto display_align = layout.display_align;
   MergeStyle(content_style, &layout);
@@ -2373,35 +3126,29 @@ absl::Status EmitParagraph(const Node& node, const Timing& timing,
   const ParagraphWindow window{
       .begin = begin,
       .sample_time_offset = options.sample_time_offset,
-      .clipped = found != regions.end() || !timing.end.has_value()};
+      .clipped = selected.declared != nullptr || !timing.end.has_value()};
   if (!shown) {
-    if (!end.has_value()) {
-      return Invalid("TTML paragraph has no resolved end time");
-    }
-    if (window.Skips(*end)) {
-      return absl::OkStatus();
-    }
-    if (!window.IsFinite(*end)) {
-      return Invalid("invalid TTML timing expression");
-    }
-    return CollectText(node, nullptr, styles, regions, std::move(style),
-                       preserve, false, hidden, node.begin, node.end);
+    return CheckHiddenParagraph(node, window, end, styles, scope,
+                                std::move(style), preserve, hidden);
   }
-  player::TextCue cue =
-      MakeCue(region, layout, extent, region_writes_right_to_left, cue_origin,
-              display_align, padding, styles);
+  player::TextCue cue = MakeCue(std::string(scope.target), layout, extent,
+                                region_writes_right_to_left, cue_origin,
+                                display_align, area.padding);
   ApplyRegionPaint(region_paint, &cue);
   ApplyLineHeight(styles, layout.line_height_spec, style.font_size, &cue);
   style.language = language;
   std::vector<TextFragment> fragments;
   absl::Status status =
-      CollectText(node, &fragments, styles, regions, std::move(style), preserve,
+      CollectText(node, &fragments, styles, scope, std::move(style), preserve,
                   false, hidden, node.begin, node.end);
   if (!status.ok()) {
     return status;
   }
   ApplyRegionOpacity(region_opacity, &fragments);
   if (!end.has_value()) {
+    if (scope.filtered && std::ranges::none_of(fragments, CarriesContent)) {
+      return absl::OkStatus();
+    }
     end = ContentEnd(fragments);
     if (!end.has_value()) {
       return Invalid("TTML paragraph has no resolved end time");
@@ -2423,28 +3170,23 @@ absl::Status EmitImage(const Node& node, const Timing& timing,
                        const std::string& region,
                        const std::optional<std::string_view>& origin,
                        const RegionMap& regions) {
-  const std::string reference = Attribute(node, "backgroundImage");
+  const bool element = LocalName(node.name) == "image";
+  const std::string_view reference =
+      Attribute(node, element ? "src" : "backgroundImage");
   if (reference.empty() ||
       (timing.end.has_value() && *timing.end < timing.begin)) {
     return absl::OkStatus();
   }
   double begin = timing.begin;
   auto end = timing.end.has_value() ? timing.end : options.implicit_end;
-  std::array extent{100.0, 100.0};
-  std::optional<std::string_view> region_origin;
-  const auto found = regions.find(region);
-  if (found != regions.end()) {
-    if (found->second.style.display_none == true) {
-      return absl::OkStatus();
-    }
-    extent = found->second.extent.value_or(extent);
-    region_origin = found->second.style.origin;
-    const Timing& region_timing = found->second.timing;
-    begin = std::max(begin, region_timing.begin);
-    if (region_timing.end.has_value() &&
-        (!end.has_value() || *region_timing.end < *end)) {
-      end = region_timing.end;
-    }
+  const SelectedRegion selected = SelectRegion(styles, regions, region);
+  const Region& area = selected.Area();
+  if (area.style.display_none == true) {
+    return absl::OkStatus();
+  }
+  const std::array extent = area.extent.value_or(std::array{100.0, 100.0});
+  if (selected.declared != nullptr) {
+    ClipToRegion(area.timing, &begin, &end);
   }
   if (!end.has_value()) {
     return Invalid("TTML image has no resolved end time");
@@ -2452,7 +3194,7 @@ absl::Status EmitImage(const Node& node, const Timing& timing,
   const ParagraphWindow window{
       .begin = begin,
       .sample_time_offset = options.sample_time_offset,
-      .clipped = found != regions.end() || !timing.end.has_value()};
+      .clipped = selected.declared != nullptr || !timing.end.has_value()};
   if (window.Skips(*end)) {
     return absl::OkStatus();
   }
@@ -2462,8 +3204,14 @@ absl::Status EmitImage(const Node& node, const Timing& timing,
   if (begin >= *end) {
     return absl::OkStatus();
   }
-  const PngImage* image = ResolveImage(reference, options, state);
+  const std::string_view type =
+      element ? Attribute(node, "type") : std::string_view();
+  const PngImage* image =
+      type.empty() || absl::EqualsIgnoreCase(type, "image/png")
+          ? ResolveImage(reference, options, state)
+          : nullptr;
   if (image == nullptr) {
+    document->undecodable_image = true;
     return absl::OkStatus();
   }
   if (document->text_cues.size() + document->bitmap_cues.size() >=
@@ -2482,13 +3230,11 @@ absl::Status EmitImage(const Node& node, const Timing& timing,
   cue.width = image->width;
   cue.height = image->height;
   cue.has_region = true;
-  const auto cue_origin = origin.has_value() ? origin : region_origin;
+  const auto cue_origin =
+      origin.has_value() ? styles.ResolveOrigin(*origin) : area.origin;
   if (cue_origin.has_value()) {
-    if (const auto resolved = styles.ResolveOrigin(*cue_origin);
-        resolved.has_value()) {
-      cue.region_x_percent = (*resolved)[0];
-      cue.region_y_percent = (*resolved)[1];
-    }
+    cue.region_x_percent = (*cue_origin)[0];
+    cue.region_y_percent = (*cue_origin)[1];
   }
   cue.region_width_percent = std::min(extent[0], 100.0 - cue.region_x_percent);
   cue.region_height_percent = std::min(extent[1], 100.0 - cue.region_y_percent);
@@ -2496,12 +3242,96 @@ absl::Status EmitImage(const Node& node, const Timing& timing,
   return absl::OkStatus();
 }
 
+bool HidesContent(std::string_view name, const RunStyle& style) {
+  return style.display_none == true && IsContentElement(name);
+}
+
+bool CarriesImage(const Node& node, std::string_view name,
+                  const RunStyle& style) {
+  return name == "div" ||
+         (name == "image" && node.timed && style.display_none != true);
+}
+
+absl::Status InheritStyle(const Node& node, const StyleResolver& styles,
+                          const RegionMap& regions, std::string_view region,
+                          RunStyle* content_style, RunStyle* resolved) {
+  absl::Status status = styles.Resolve(node, resolved);
+  if (!status.ok()) {
+    return status;
+  }
+  styles.ResolveFontSize(
+      resolved,
+      InheritedFontSize(styles, regions, region, *content_style).value_or(0.0));
+  const auto backdrop = content_style->background;
+  MergeStyle(*resolved, content_style);
+  content_style->background =
+      CompositeBackground(resolved->background, backdrop);
+  return absl::OkStatus();
+}
+
+absl::Status EmitByRegion(const Node& node, const Timing& timing,
+                          TtmlDocument* document,
+                          const TtmlParserOptions& options,
+                          const StyleResolver& styles, EmitState* state,
+                          const std::string& region,
+                          const std::string& language, bool preserve,
+                          const RunStyle& content_style,
+                          const std::optional<std::string_view>& origin,
+                          const RegionMap& regions, bool visible) {
+  SpanRegions spans;
+  FindSpanRegions(node, region, regions, &spans);
+  if (!spans.foreign) {
+    return EmitParagraph(node, timing, document, options, styles, state,
+                         {.target = region, .associated = region}, language,
+                         preserve, content_style, origin, regions, visible);
+  }
+  std::vector<std::string_view> targets = std::move(spans.declared);
+  if (!region.empty() || regions.empty()) {
+    targets.assign(1, region);
+  }
+  if (targets.empty()) {
+    return CollectText(node, nullptr, styles, {}, {}, preserve, false, false,
+                       node.begin, node.end);
+  }
+  if (targets.size() * (spans.elements + state->ancestors.size() + 1) >
+      kMaxSliceWork) {
+    return Invalid("TTML paragraph regions are too complex");
+  }
+  for (const std::string_view target : targets) {
+    RunStyle inherited;
+    RunStyle own;
+    for (const Node* ancestor : state->ancestors) {
+      RunStyle resolved;
+      absl::Status status = InheritStyle(*ancestor, styles, regions, target,
+                                         &inherited, &resolved);
+      if (!status.ok()) {
+        return status;
+      }
+    }
+    absl::Status status =
+        InheritStyle(node, styles, regions, target, &inherited, &own);
+    if (status.ok()) {
+      status = EmitParagraph(
+          node, timing, document, options, styles, state,
+          {.target = target, .associated = region, .filtered = true}, language,
+          preserve, inherited, own.origin, regions, visible);
+    }
+    if (!status.ok()) {
+      return status;
+    }
+  }
+  return absl::OkStatus();
+}
+
 absl::Status Walk(const Node& node, const Timing& parent,
                   TtmlDocument* document, const TtmlParserOptions& options,
                   const StyleResolver& styles, EmitState* state,
                   std::string region, std::string language, bool preserve,
-                  RunStyle content_style, const RegionMap& regions,
+                  const RunStyle& content_style, const RegionMap& regions,
                   bool visible) {
+  if (IsMetadata(node)) {
+    return absl::OkStatus();
+  }
   Timing timing = parent;
   const std::string_view name = LocalName(node.name);
   if (node.timed) {
@@ -2528,38 +3358,35 @@ absl::Status Walk(const Node& node, const Timing& parent,
   }
   preserve = PreserveSpace(node, preserve);
   RunStyle resolved;
-  absl::Status style_status = styles.Resolve(node, &resolved);
+  RunStyle inherited = content_style;
+  absl::Status style_status =
+      InheritStyle(node, styles, regions, region, &inherited, &resolved);
   if (!style_status.ok()) {
     return style_status;
   }
-  const bool hides_content =
-      resolved.display_none == true &&
-      (name == "body" || name == "div" || name == "p" || name == "span");
-  visible = visible && !hides_content;
-  styles.ResolveFontSize(&resolved, content_style.font_size.value_or(0.0));
-  const auto backdrop = content_style.background;
-  MergeStyle(resolved, &content_style);
-  content_style.background = CompositeBackground(resolved.background, backdrop);
+  visible = visible && !HidesContent(name, resolved);
   if (name == "p") {
-    return EmitParagraph(node, timing, document, options, styles, state, region,
-                         language, preserve, content_style, resolved.origin,
-                         regions, visible);
+    return EmitByRegion(node, timing, document, options, styles, state, region,
+                        language, preserve, inherited, resolved.origin, regions,
+                        visible);
   }
-  if (name == "div" && visible) {
+  if (visible && CarriesImage(node, name, resolved)) {
     absl::Status status = EmitImage(node, timing, document, options, styles,
                                     state, region, resolved.origin, regions);
     if (!status.ok()) {
       return status;
     }
   }
+  state->ancestors.push_back(&node);
   for (const Node& child : node.children) {
     absl::Status status =
         Walk(child, timing, document, options, styles, state, region, language,
-             preserve, content_style, regions, visible);
+             preserve, inherited, regions, visible);
     if (!status.ok()) {
       return status;
     }
   }
+  state->ancestors.pop_back();
   return absl::OkStatus();
 }
 
@@ -2591,7 +3418,7 @@ absl::StatusOr<TtmlDocument> ParseTtml(std::string_view document,
   if (!timing.ok()) {
     return timing.status();
   }
-  const std::string time_base = Attribute(*root, "timeBase");
+  const std::string_view time_base = Attribute(*root, "timeBase");
   if (!time_base.empty() && time_base != "media" && time_base != "clock") {
     return Invalid("unsupported TTML time base");
   }
@@ -2620,6 +3447,11 @@ absl::StatusOr<TtmlDocument> ParseTtml(std::string_view document,
                 {}, regions, true);
   if (!status.ok()) {
     return status;
+  }
+  if (const auto aspect = RootAspectRatio(*root); aspect.has_value()) {
+    for (player::BitmapCue& cue : result.bitmap_cues) {
+      cue.root_aspect_ratio = *aspect;
+    }
   }
   return result;
 }

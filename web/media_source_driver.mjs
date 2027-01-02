@@ -24,6 +24,7 @@ const readyStates = [
 
 const elementEvents = [
   "loadedmetadata",
+  "resize",
   "loadeddata",
   "canplay",
   "playing",
@@ -43,6 +44,11 @@ const minimumRate = 0.0625;
 const maximumRate = 16;
 const infinitePosition = Number.POSITIVE_INFINITY;
 const bufferedMarginSeconds = 0.5;
+const maximumSeekRetries = 4;
+const maximumPausedSeekBytes = 8 * 1024 * 1024;
+const maximumPausedSeekFragments = 2;
+const pausedSeekWaitMs = 70;
+const pausedSeekForwardWaitMs = 150;
 const mediaSourcePreferences = new Set(["auto", "always", "never"]);
 
 export function selectMediaSourceClass(api, preference) {
@@ -59,20 +65,204 @@ export function selectMediaSourceClass(api, preference) {
   return order.find((candidate) => candidate !== null) ?? null;
 }
 
+function spellingsOf(mimeType) {
+  const sampleEntry = mimeType.replace('audio/mp4; codecs="opus"', 'audio/mp4; codecs="Opus"');
+  return sampleEntry === mimeType ? [mimeType] : [mimeType, sampleEntry];
+}
+
+function acceptedSpelling(constructor, mimeType) {
+  return spellingsOf(mimeType).find((spelling) => {
+    try {
+      return constructor.isTypeSupported(spelling) === true;
+    } catch {
+      return false;
+    }
+  });
+}
+
 export function mediaSourceSupports(api, preference, mimeType) {
   const selected = selectMediaSourceClass(api, preference);
-  if (selected === null) {
-    return false;
+  return selected !== null && acceptedSpelling(selected.constructor, mimeType) !== undefined;
+}
+
+export function sourceBufferSupportsChangeType(api, preference) {
+  const managed = selectMediaSourceClass(api, preference)?.managed;
+  const buffer = managed ? api.ManagedSourceBuffer ?? api.SourceBuffer : api.SourceBuffer;
+  return typeof buffer?.prototype?.changeType === "function";
+}
+
+const av1Probe = Object.freeze({
+  type: "media-source",
+  video: Object.freeze({
+    contentType: 'video/mp4; codecs="av01.0.04M.08"',
+    width: 640,
+    height: 360,
+    bitrate: 1000000,
+    framerate: 30,
+  }),
+});
+
+const av1Checks = new WeakMap();
+const claimCheckLimitMs = 1000;
+
+export function checkMediaSourceClaims(api = globalThis) {
+  const capabilities = api.navigator?.mediaCapabilities;
+  if (typeof capabilities?.decodingInfo !== "function"
+      || !mediaSourceSupports(api, "auto", av1Probe.video.contentType)) {
+    return Promise.resolve();
   }
+  let check = av1Checks.get(api);
+  if (check === undefined) {
+    check = { refuted: false };
+    const answered = new Promise((resolve) => resolve(capabilities.decodingInfo(av1Probe))).then(
+      (answer) => {
+        check.refuted = answer?.supported === false;
+      },
+      () => {},
+    );
+    check.settled = new Promise((resolve) => {
+      const timer = setTimeout(resolve, claimCheckLimitMs);
+      answered.then(() => {
+        clearTimeout(timer);
+        resolve();
+      });
+    });
+    av1Checks.set(api, check);
+  }
+  return check.settled;
+}
+
+export function mediaSourceClaimRefuted(api, mimeType) {
+  return mimeType.includes("av01.") && av1Checks.get(api)?.refuted === true;
+}
+
+const quarterTurnClips = [
+  ['video/mp4; codecs="avc1.42C00A"',
+    "AAAAHGZ0eXBpc281AAACAGlzbzVpc282bXA0MQAAAsJtb292AAAAbG12aGQAAAAAAAAAAAAAAAAAAAPoAAAAAAABAAABAAAA"
+    + "AAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAC"
+    + "AAAB6XRyYWsAAABcdGtoZAAAAAMAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAD//wAA"
+    + "AAAAAAAAAAAAEAAAAAAAAEAAAAAAIAAAABAAAAAAAYVtZGlhAAAAIG1kaGQAAAAAAAAAAAAAAAAAAEAAAAAAAFXEAAAAAAAt"
+    + "aGRscgAAAAAAAAAAdmlkZQAAAAAAAAAAAAAAAFZpZGVvSGFuZGxlcgAAAAEwbWluZgAAABR2bWhkAAAAAQAAAAAAAAAAAAAA"
+    + "JGRpbmYAAAAcZHJlZgAAAAAAAAABAAAADHVybCAAAAABAAAA8HN0YmwAAACkc3RzZAAAAAAAAAABAAAAlGF2YzEAAAAAAAAA"
+    + "AQAAAAAAAAAAAAAAAAAAAAAAIAAQAEgAAABIAAAAAAAAAAEMTGF2YyBsaWJ4MjY0AAAAAAAAAAAAAAAAAAAAAAAAAAAY//8A"
+    + "AAAuYXZjQwFCwAr/4QAWZ0LACtkLsBEAAAMAAQAAAwACDxImSAEABWjLg8sgAAAAEHBhc3AAAAABAAAAAQAAABBzdHRzAAAA"
+    + "AAAAAAAAAAAQc3RzYwAAAAAAAAAAAAAAFHN0c3oAAAAAAAAAAAAAAAAAAAAQc3RjbwAAAAAAAAAAAAAAKG12ZXgAAAAgdHJl"
+    + "eAAAAAAAAAABAAAAAQAAAAAAAAAAAAAAAAAAAD11ZHRhAAAANW1ldGEAAAAAAAAAIWhkbHIAAAAAAAAAAG1kaXJhcHBsAAAA"
+    + "AAAAAAAAAAAACGlsc3QAAABobW9vZgAAABBtZmhkAAAAAAAAAAEAAABQdHJhZgAAABx0ZmhkAAIAOAAAAAEAAEAAAAAAEwEB"
+    + "AAAAAAAUdGZkdAEAAAAAAAAAAAAAAAAAABh0cnVuAAAABQAAAAEAAABwAgAAAAAAABttZGF0AAAAD2WIhAV///8PRQABQt8n"
+    + "gA=="],
+  ['video/mp4; codecs="vp09.00.10.08"',
+    "AAAAHGZ0eXBpc281AAACAGlzbzVpc282bXA0MQAAArJtb292AAAAbG12aGQAAAAAAAAAAAAAAAAAAAPoAAAAAAABAAABAAAA"
+    + "AAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAC"
+    + "AAAB2XRyYWsAAABcdGtoZAAAAAMAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAD//wAA"
+    + "AAAAAAAAAAAAEAAAAAAAAEAAAAAAIAAAABAAAAAAAXVtZGlhAAAAIG1kaGQAAAAAAAAAAAAAAAAAAEAAAAAAAFXEAAAAAAAt"
+    + "aGRscgAAAAAAAAAAdmlkZQAAAAAAAAAAAAAAAFZpZGVvSGFuZGxlcgAAAAEgbWluZgAAABR2bWhkAAAAAQAAAAAAAAAAAAAA"
+    + "JGRpbmYAAAAcZHJlZgAAAAAAAAABAAAADHVybCAAAAABAAAA4HN0YmwAAACUc3RzZAAAAAAAAAABAAAAhHZwMDkAAAAAAAAA"
+    + "AQAAAAAAAAAAAAAAAAAAAAAAIAAQAEgAAABIAAAAAAAAAAEPTGF2YyBsaWJ2cHgtdnA5AAAAAAAAAAAAAAAAAAAAAAAY//8A"
+    + "AAAUdnBjQwEAAAAACoICAgIAAAAAAApmaWVsAQAAAAAQcGFzcAAAAAEAAAABAAAAEHN0dHMAAAAAAAAAAAAAABBzdHNjAAAA"
+    + "AAAAAAAAAAAUc3RzegAAAAAAAAAAAAAAAAAAABBzdGNvAAAAAAAAAAAAAAAobXZleAAAACB0cmV4AAAAAAAAAAEAAAABAAAA"
+    + "AAAAAAAAAAAAAAAAPXVkdGEAAAA1bWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAbWRpcmFwcGwAAAAAAAAAAAAAAAAIaWxzdAAA"
+    + "AGhtb29mAAAAEG1maGQAAAAAAAAAAQAAAFB0cmFmAAAAHHRmaGQAAgA4AAAAAQAAQAAAAAAdAQEAAAAAABR0ZmR0AQAAAAAA"
+    + "AAAAAAAAAAAAGHRydW4AAAAFAAAAAQAAAHACAAAAAAAAJW1kYXSCSYNCAAHwAPYAOCQcGEoAADBgAAAiP//9SIyZAA=="],
+];
+
+const rotationCapabilities = new WeakMap();
+
+function rotationCapability(document, Source) {
+  const initial = { honoursMatrix: null, probe: null };
+  if (!document) return initial;
+  let bySource = rotationCapabilities.get(document);
+  if (!bySource) {
+    bySource = new WeakMap();
+    rotationCapabilities.set(document, bySource);
+  }
+  if (!bySource.has(Source)) bySource.set(Source, initial);
+  return bySource.get(Source);
+}
+
+async function probeRotation(document, api, Source) {
+  const clip = quarterTurnClips.find(([mime]) => Source.isTypeSupported(mime));
+  if (!clip || !document?.createElement) return null;
+  const source = new Source();
+  const video = document.createElement("video");
+  const url = api.URL.createObjectURL(source);
+  let timer;
   try {
-    return selected.constructor.isTypeSupported(mimeType) === true;
-  } catch {
-    return false;
+    video.muted = true;
+    video.playsInline = true;
+    video.preload = "auto";
+    video.disableRemotePlayback = true;
+    return await new Promise((resolve) => {
+      timer = api.setTimeout(() => resolve(null), 5000);
+      const measure = () => {
+        if (video.videoWidth === 16 && video.videoHeight === 32) resolve(true);
+        if (video.videoWidth === 32 && video.videoHeight === 16) resolve(false);
+      };
+      video.onloadedmetadata = measure;
+      video.onresize = measure;
+      video.onerror = () => resolve(null);
+      source.onsourceopen = () => {
+        try {
+          const buffer = source.addSourceBuffer(clip[0]);
+          buffer.onupdateend = () => {
+            if (source.readyState === "open") source.endOfStream();
+          };
+          buffer.onerror = () => resolve(null);
+          buffer.appendBuffer(Uint8Array.from(atob(clip[1]), (byte) => byte.charCodeAt(0)));
+        } catch {
+          resolve(null);
+        }
+      };
+      video.src = url;
+      video.load();
+    });
+  } finally {
+    api.clearTimeout(timer);
+    video.onloadedmetadata = null;
+    video.onresize = null;
+    video.onerror = null;
+    source.onsourceopen = null;
+    video.removeAttribute("src");
+    video.load();
+    api.URL.revokeObjectURL(url);
   }
 }
 
-export function sourceBufferSupportsChangeType(api) {
-  return typeof api.SourceBuffer?.prototype?.changeType === "function";
+function sameRotation(left, right) {
+  return left.rotation === right.rotation && left.width === right.width && left.height === right.height;
+}
+
+function replaceRotationRange(ranges, geometry) {
+  const { start, end } = geometry;
+  if (!(end > start)) return ranges;
+  const replacement = geometry.rotation === undefined ? null : { ...geometry };
+  const next = [];
+  for (const range of ranges) {
+    if (range.end < start || range.start > end) {
+      next.push(range);
+    } else if (replacement && sameRotation(range, replacement)) {
+      replacement.start = Math.min(replacement.start, range.start);
+      replacement.end = Math.max(replacement.end, range.end);
+    } else {
+      if (range.start < start) next.push({ ...range, end: start });
+      if (range.end > end) next.push({ ...range, start: end });
+    }
+  }
+  if (replacement) next.push(replacement);
+  return next.sort((left, right) => left.start - right.start);
+}
+
+function nearestRotationRange(ranges, time) {
+  let nearest = null;
+  let distance = Infinity;
+  for (const range of ranges) {
+    const away = Math.max(range.start - time, time - range.end, 0);
+    if (away <= distance) {
+      nearest = range;
+      distance = away;
+    }
+  }
+  return nearest;
 }
 
 function rangesOf(buffer) {
@@ -102,9 +292,20 @@ function bufferedEnd(buffer) {
   return rangesOf(buffer).at(-1)?.[1] ?? 0;
 }
 
+function operationFailure(error) {
+  return error?.name === "QuotaExceededError" ? OperationOutcome.quotaExceeded : OperationOutcome.failed;
+}
+
 export class MediaSourceController {
   #api;
   #element;
+  #rotations = [];
+  #rotation = 0;
+  #rotationCapability;
+  #initialGeometry = null;
+  #uniformGeometry = true;
+  #hasMetadata = false;
+  #probingRotation = false;
   #sink;
   #options;
   #now;
@@ -117,6 +318,10 @@ export class MediaSourceController {
   #epoch = 0;
   #reset = null;
   #pendingSeek = null;
+  #seekRetries = 0;
+  #seekAnnounced = null;
+  #batchPausedSeeks;
+  #pausedSeek = null;
   #timestampOffset = 0;
   #timer = null;
   #closed = false;
@@ -125,10 +330,12 @@ export class MediaSourceController {
   #pending = [];
   #listeners = [];
   #rate = 0;
+  #silenced = false;
   #endRequested = false;
   #timeline = null;
   #liveRangeSet = false;
   #resizeObserver = null;
+  #displayElement;
   #contentBox = null;
   #pipWindow = null;
   #ratioQuery = null;
@@ -140,6 +347,7 @@ export class MediaSourceController {
       throw new TypeError("A media element is required");
     }
     this.#element = element;
+    this.#batchPausedSeeks = typeof element.webkitEnterFullscreen === "function";
     this.#sink = sink;
     this.#api = api;
     this.#options = {
@@ -165,7 +373,7 @@ export class MediaSourceController {
   }
 
   supportsChangeType() {
-    return sourceBufferSupportsChangeType(this.#api);
+    return sourceBufferSupportsChangeType(this.#api, this.#options.mediaSource);
   }
 
   open({ epoch, buffers, timestampOffset }) {
@@ -180,11 +388,13 @@ export class MediaSourceController {
       this.#fail(ElementErrorKind.notSupported, "No Media Source implementation");
       return;
     }
+    this.#rotationCapability = rotationCapability(this.#element.ownerDocument, selected.constructor);
     this.#managed = selected.managed;
     const mediaSource = new selected.constructor();
     this.#mediaSource = mediaSource;
     this.#listen(mediaSource, "sourceopen", () => this.#onSourceOpen(buffers));
     this.#listen(mediaSource, "sourceclose", () => {
+      this.#endPausedSeek(false);
       if (!this.#closed && this.#tracks.size > 0 && !this.#elementFailedToDecode()) {
         this.#fail(ElementErrorKind.sourceClosed, "The media source closed");
       }
@@ -196,28 +406,42 @@ export class MediaSourceController {
     for (const name of elementEvents) {
       this.#listen(this.#element, name, (event) => this.#onElementEvent(event));
     }
+    if (this.#batchPausedSeeks) {
+      this.#listen(this.#element, "play", () => this.#endPausedSeek());
+    }
     this.#observeDisplay();
     this.#attach(mediaSource);
   }
 
-  append(operation, trackId, bytes) {
-    this.#run(trackId, operation, (queue) => queue.append(bytes));
+  append(operation, trackId, bytes, geometry) {
+    if (!this.#batchPausedSeeks) {
+      this.#run(trackId, operation, (queue) => queue.append(bytes), geometry);
+      return;
+    }
+    this.#whenReady(trackId, (track) => this.#appendForPausedSeek(trackId, track, { operation, bytes, geometry }));
   }
 
   remove(operation, trackId, start, end) {
-    this.#run(trackId, operation, (queue) => queue.remove(start, end));
+    this.#whenReady(trackId, (track) => {
+      this.#flushPausedTrack(trackId);
+      this.#execute(trackId, track, operation, (queue) => queue.remove(start, end), { start, end });
+    });
   }
 
   changeType(trackId, mimeType) {
     this.#desiredTypes.set(trackId, mimeType);
     this.#whenReady(trackId, (track) => {
+      this.#flushPausedTrack(trackId);
       this.#queueTypeChange(track, mimeType);
     });
   }
 
   reset(epoch, position) {
     const reset = { epoch, position, types: new Map(this.#desiredTypes) };
+    this.#endPausedSeek(false);
+    this.#abandonSeekAhead();
     this.#reset = reset;
+    this.#rotations = [];
     this.#pendingSeek = null;
     this.#endRequested = false;
     this.#pending = [];
@@ -231,12 +455,17 @@ export class MediaSourceController {
   }
 
   setTimeline(duration, start = null, end = null) {
+    for (const trackId of this.#pausedSeek?.tracks.keys() ?? []) this.#flushPausedTrack(trackId);
     this.#timeline = { duration, start, end, applied: false, trimmed: false };
     this.#settle();
   }
 
   setCurrentTime(position) {
-    this.#pendingSeek = null;
+    this.#endPausedSeek();
+    if (this.#pendingSeek !== null) {
+      this.#pendingSeek = position;
+      this.#seekRetries = 0;
+    }
     this.#element.currentTime = position;
     this.#scheduleSnapshot();
   }
@@ -248,6 +477,7 @@ export class MediaSourceController {
       this.#scheduleSnapshot();
       return;
     }
+    this.#endPausedSeek();
     this.#element.playbackRate = clampRate(rate);
     const started = this.#element.play();
     if (started && typeof started.catch === "function") {
@@ -269,10 +499,16 @@ export class MediaSourceController {
   }
 
   setVolume(volume) {
+    const silent = volume <= 0;
+    if (silent !== this.#silenced) {
+      this.#silenced = silent;
+      this.#element.muted = silent;
+    }
     this.#element.volume = volume;
   }
 
   endOfStream() {
+    this.#endPausedSeek();
     this.#endRequested = true;
     this.#settle();
   }
@@ -282,6 +518,10 @@ export class MediaSourceController {
       return;
     }
     this.#closed = true;
+    this.#endPausedSeek(false);
+    this.#rotations = [];
+    this.#publishRotation(0);
+    this.#abandonSeekAhead();
     this.#stopTimer();
     this.#resizeObserver?.disconnect();
     this.#resizeObserver = null;
@@ -323,6 +563,9 @@ export class MediaSourceController {
   #observeDisplay() {
     const element = this.#element;
     const document = this.#document();
+    const surface = element.parentElement;
+    this.#displayElement = element.getRootNode?.().host && element.part?.contains("video") &&
+        surface?.part?.contains("surface") ? surface : element;
     const initial = this.#elementBoxFromLayout();
     if (initial !== null) {
       this.#contentBox = initial;
@@ -330,9 +573,9 @@ export class MediaSourceController {
     if (typeof this.#api.ResizeObserver === "function") {
       this.#resizeObserver = new this.#api.ResizeObserver((entries) => this.#onResize(entries));
       try {
-        this.#resizeObserver.observe(element, { box: "device-pixel-content-box" });
+        this.#resizeObserver.observe(this.#displayElement, { box: "device-pixel-content-box" });
       } catch {
-        this.#resizeObserver.observe(element);
+        this.#resizeObserver.observe(this.#displayElement);
       }
     }
     this.#watchRatio(true);
@@ -345,7 +588,7 @@ export class MediaSourceController {
   }
 
   #elementBoxFromLayout() {
-    const { clientWidth, clientHeight } = this.#element;
+    const { clientWidth, clientHeight } = this.#displayElement;
     if (typeof clientWidth !== "number" || typeof clientHeight !== "number") {
       return null;
     }
@@ -362,7 +605,7 @@ export class MediaSourceController {
     }
     const device = entry.devicePixelContentBoxSize?.[0];
     if (device) {
-      const mode = this.#api.getComputedStyle?.(this.#element)?.writingMode ?? "";
+      const mode = this.#api.getComputedStyle?.(this.#displayElement)?.writingMode ?? "";
       const vertical = mode.startsWith("vertical-") || mode.startsWith("sideways-");
       this.#contentBox = {
         width: vertical ? device.blockSize : device.inlineSize,
@@ -494,7 +737,7 @@ export class MediaSourceController {
     }
     try {
       for (const { trackId, mimeType } of buffers) {
-        const buffer = this.#mediaSource.addSourceBuffer(mimeType);
+        const buffer = this.#mediaSource.addSourceBuffer(this.#spelled(mimeType));
         buffer.mode = "segments";
         buffer.timestampOffset = this.#timestampOffset;
         const track = { queue: this.#createQueue(buffer), mimeType, trim: null };
@@ -502,6 +745,7 @@ export class MediaSourceController {
         if (this.#managed) {
           this.#listen(buffer, "bufferedchange", () => {
             if (this.#reset === null && track.trim === null) {
+              if (track.mimeType.startsWith("video/")) this.#pruneRotation(buffer);
               this.#sink.buffered(trackId, rangesOf(buffer));
             }
           });
@@ -526,6 +770,10 @@ export class MediaSourceController {
     this.#emitSnapshot();
   }
 
+  #spelled(mimeType) {
+    return acceptedSpelling(this.#mediaSource.constructor, mimeType) ?? mimeType;
+  }
+
   #createQueue(buffer) {
     return new SourceBufferQueue(buffer, {
       currentTime: () => this.#element.currentTime,
@@ -534,15 +782,15 @@ export class MediaSourceController {
     });
   }
 
-  #run(trackId, operation, start) {
+  #run(trackId, operation, start, geometry) {
     this.#whenReady(trackId, (track) => {
-      this.#execute(trackId, track, operation, start);
+      this.#execute(trackId, track, operation, start, geometry);
     });
   }
 
   #queueTypeChange(track, mimeType) {
     const epoch = this.#epoch;
-    track.queue.changeType(mimeType).then(
+    track.queue.changeType(this.#spelled(mimeType)).then(
       () => {
         track.mimeType = mimeType;
         this.#settle();
@@ -573,28 +821,162 @@ export class MediaSourceController {
     }
   }
 
-  #execute(trackId, track, operation, start) {
+  #canBatchPausedVideo() {
+    const element = this.#element;
+    return element.paused && !element.mediaKeys && !element.webkitKeys;
+  }
+
+  #appendForPausedSeek(trackId, track, entry) {
+    if (this.#pausedSeek !== null && !this.#canBatchPausedVideo()) this.#endPausedSeek();
+    const seek = this.#pausedSeek;
+    const { bytes, geometry, operation } = entry;
+    if (seek === null || !track.mimeType.startsWith("video/") || !geometry ||
+        !Number.isFinite(geometry.start) || !Number.isFinite(geometry.end) ||
+        geometry.start >= geometry.end || bytes.byteLength > maximumPausedSeekBytes) {
+      this.#flushPausedTrack(trackId);
+      this.#execute(trackId, track, operation, (queue) => queue.append(bytes), geometry);
+      return;
+    }
+
+    let batch = seek.tracks.get(trackId);
+    if (!batch) {
+      batch = { track, entries: [], bytes: 0, timer: null, covered: false };
+      seek.tracks.set(trackId, batch);
+    }
+    if (batch.entries.length === maximumPausedSeekFragments ||
+        batch.bytes + bytes.byteLength > maximumPausedSeekBytes) {
+      this.#flushPausedTrack(trackId);
+    }
+    batch.entries.push(entry);
+    batch.bytes += bytes.byteLength;
+
+    if (!batch.covered && batch.entries.length === maximumPausedSeekFragments) {
+      const firstEnds = batch.entries[0].geometry.end;
+      const spansDestination = firstEnds <= seek.position && geometry.end > seek.position;
+      const count = spansDestination ? maximumPausedSeekFragments : 1;
+      this.#flushPausedTrack(trackId, seek, count);
+    }
+    if (batch.entries.length > 0 && batch.timer === null) {
+      const wait = batch.covered ? pausedSeekForwardWaitMs : pausedSeekWaitMs;
+      batch.timer = this.#api.setTimeout(() => {
+        if (this.#pausedSeek === seek) this.#flushPausedTrack(trackId);
+      }, wait);
+    }
+  }
+
+  #flushPausedTrack(trackId, seek = this.#pausedSeek, count = maximumPausedSeekFragments) {
+    const batch = seek?.tracks.get(trackId);
+    if (!batch?.entries.length) return;
+    const entries = batch.entries.splice(0, count);
+    const size = entries.reduce((sum, entry) => sum + entry.bytes.byteLength, 0);
+    batch.bytes -= size;
+    const reachedDestination = !batch.covered &&
+      entries.some(({ geometry }) => geometry.start <= seek.position && seek.position < geometry.end);
+    if (batch.entries.length === 0 || reachedDestination) {
+      if (batch.timer !== null) this.#api.clearTimeout(batch.timer);
+      batch.timer = null;
+    }
+    batch.covered ||= reachedDestination;
+    if (entries.length === 1) {
+      const { operation, bytes, geometry } = entries[0];
+      this.#execute(trackId, batch.track, operation, (queue) => queue.append(bytes), geometry);
+    } else {
+      this.#appendSeekGroup(trackId, batch.track, entries, size);
+    }
+  }
+
+  #endPausedSeek(submit = true) {
+    const seek = this.#pausedSeek;
+    if (seek === null) return;
+    this.#pausedSeek = null;
+    for (const [trackId, batch] of seek.tracks) {
+      if (submit) {
+        this.#flushPausedTrack(trackId, seek);
+      } else {
+        if (batch.timer !== null) this.#api.clearTimeout(batch.timer);
+        batch.entries.length = 0;
+      }
+    }
+  }
+
+  #appendSeekGroup(trackId, track, entries, size) {
+    const data = new Uint8Array(size);
+    let offset = 0;
+    for (const { bytes } of entries) {
+      data.set(bytes, offset);
+      offset += bytes.byteLength;
+    }
     const epoch = this.#epoch;
     const queue = track.queue;
-    start(queue).then(
-      () => this.#complete(epoch, queue, trackId, operation, OperationOutcome.done),
+    const append = (bytes) => queue.update(() => queue.sourceBuffer.appendBuffer(bytes));
+    queue.enqueue(async () => {
+      try {
+        await append(data);
+      } catch (error) {
+        if (error?.name !== "QuotaExceededError" || queue.disposed) throw error;
+        if (this.#acceptsOperation(epoch)) this.#endPausedSeek();
+        const results = [];
+        for (const { bytes } of entries) {
+          if (queue.disposed) break;
+          let outcome = OperationOutcome.done;
+          try {
+            await append(bytes);
+          } catch (failure) {
+            outcome = operationFailure(failure);
+          }
+          results.push({ outcome, ranges: rangesOf(queue.sourceBuffer) });
+        }
+        return results;
+      }
+      return null;
+    }).then(
+      (results) => {
+        if (!this.#acceptsOperation(epoch)) return;
+        for (const [index, { operation, geometry }] of entries.entries()) {
+          const { outcome = OperationOutcome.done, ranges } = results?.[index] ?? {};
+          if (outcome === OperationOutcome.done) this.#recordGeometry(epoch, track, queue, geometry);
+          this.#complete(epoch, queue, trackId, operation, outcome, ranges);
+        }
+      },
       (error) => {
-        const outcome = error?.name === "QuotaExceededError"
-          ? OperationOutcome.quotaExceeded
-          : OperationOutcome.failed;
-        this.#complete(epoch, queue, trackId, operation, outcome);
+        for (const { operation } of entries) {
+          this.#complete(epoch, queue, trackId, operation, operationFailure(error));
+        }
       },
     );
   }
 
-  #complete(epoch, queue, trackId, operation, outcome) {
+  #execute(trackId, track, operation, start, geometry) {
+    const epoch = this.#epoch;
+    const queue = track.queue;
+    start(queue).then(
+      () => {
+        this.#recordGeometry(epoch, track, queue, geometry);
+        this.#complete(epoch, queue, trackId, operation, OperationOutcome.done);
+      },
+      (error) => this.#complete(epoch, queue, trackId, operation, operationFailure(error)),
+    );
+  }
+
+  #recordGeometry(epoch, track, queue, geometry) {
+    if (geometry && this.#acceptsOperation(epoch) && track.mimeType.startsWith("video/")) {
+      if (geometry.rotation !== undefined) {
+        this.#initialGeometry ??= geometry;
+        this.#uniformGeometry &&= sameRotation(this.#initialGeometry, geometry);
+      }
+      this.#rotations = replaceRotationRange(this.#rotations, geometry);
+      this.#pruneRotation(queue.sourceBuffer);
+    }
+  }
+
+  #complete(epoch, queue, trackId, operation, outcome, ranges) {
     if (!this.#acceptsOperation(epoch)) {
       return;
     }
     if (outcome === OperationOutcome.failed && this.#elementFailedToDecode()) {
       return;
     }
-    this.#sink.operation(operation, trackId, outcome, rangesOf(queue.sourceBuffer));
+    this.#sink.operation(operation, trackId, outcome, ranges ?? rangesOf(queue.sourceBuffer));
     this.#settle();
   }
 
@@ -643,12 +1025,32 @@ export class MediaSourceController {
         start - bufferedMarginSeconds <= position && position <= end + bufferedMarginSeconds));
   }
 
-  #seekAheadOfRemoval(position) {
+  async #seekAheadOfRemoval(position) {
     if (!this.#seekableAt(position) || this.#bufferedNear(position)) {
       return false;
     }
-    this.#element.currentTime = position;
-    return this.#element.seeking === true;
+    this.#assignSeek(position);
+    if (this.#element.seeking !== true) {
+      return false;
+    }
+    return new Promise((resolve) => {
+      this.#seekAnnounced = resolve;
+    });
+  }
+
+  #settleSeekAhead(event = null) {
+    const settle = this.#seekAnnounced;
+    if (settle === null) return;
+    const announced = event?.type === "seeking";
+    if (!announced && this.#element.seeking === true) return;
+    this.#seekAnnounced = null;
+    settle(announced);
+  }
+
+  #abandonSeekAhead() {
+    const settle = this.#seekAnnounced;
+    this.#seekAnnounced = null;
+    settle?.(false);
   }
 
   async #finishReset(reset) {
@@ -656,15 +1058,23 @@ export class MediaSourceController {
     try {
       await Promise.all(tracks.map((track) => this.#drainTrack(track, reset)));
       if (!this.#isCurrentReset(reset)) return;
-      const moved = reset.position != null && this.#seekAheadOfRemoval(reset.position);
+      const batch = this.#batchPausedSeeks && reset.position != null && this.#canBatchPausedVideo() &&
+        !rangesOf(this.#element).some(([start, end]) => start <= reset.position && reset.position < end);
+      const moved = reset.position != null && await this.#seekAheadOfRemoval(reset.position);
+      if (!this.#isCurrentReset(reset)) return;
       await Promise.all(tracks.map((track) => this.#emptyTrack(track)));
       if (!this.#isCurrentReset(reset)) return;
       this.#settleTimeline();
-      if (reset.position != null) {
-        if (!moved) {
-          this.#element.currentTime = reset.position;
-        }
-        this.#pendingSeek = reset.position;
+      if (reset.position != null && !moved) {
+        this.#assignSeek(reset.position);
+      }
+      if (batch && this.#canBatchPausedVideo()) {
+        this.#pausedSeek = {
+          position: reset.position,
+          assigned: this.#element.currentTime,
+          awaitingAnnouncement: !moved && this.#element.seeking,
+          tracks: new Map(),
+        };
       }
     } catch (error) {
       if (this.#isCurrentReset(reset)) {
@@ -687,6 +1097,9 @@ export class MediaSourceController {
   }
 
   #buffersIdle() {
+    if (this.#pausedSeek !== null && [...this.#pausedSeek.tracks.values()].some(({ entries }) => entries.length > 0)) {
+      return false;
+    }
     return [...this.#tracks.values()].every(({ queue }) => queue.idle);
   }
 
@@ -697,13 +1110,36 @@ export class MediaSourceController {
     this.#settleThenEnd();
   }
 
+  #assignSeek(position) {
+    this.#element.currentTime = position;
+    this.#pendingSeek = position;
+    this.#seekRetries = 0;
+  }
+
+  #completeSeek() {
+    const target = this.#pendingSeek;
+    const element = this.#element;
+    if (this.#reset !== null || target === null || element.readyState < 1 || element.seeking) return;
+    const position = element.currentTime;
+    const clampedToEnd = element.ended === true && position < target &&
+      position >= element.duration - bufferedMarginSeconds;
+    if (clampedToEnd || Math.abs(position - target) <= bufferedMarginSeconds) {
+      this.#pendingSeek = null;
+    }
+  }
+
   #retrySeek() {
     const target = this.#pendingSeek;
     const element = this.#element;
-    if (this.#closed || target === null || element.seeking) return;
-    if (this.#seekableAt(target)) {
-      this.setCurrentTime(target);
+    if (this.#closed || this.#reset !== null || target === null || element.seeking) return;
+    if (Math.abs(element.currentTime - target) <= bufferedMarginSeconds || !this.#seekableAt(target)) return;
+    if (this.#seekRetries > maximumSeekRetries) return;
+    if (this.#seekRetries++ === maximumSeekRetries) {
+      this.#fail(ElementErrorKind.sourceClosed, "the media element did not take the seek position");
+      return;
     }
+    element.currentTime = target;
+    this.#scheduleSnapshot();
   }
 
   #settleTimeline() {
@@ -826,7 +1262,17 @@ export class MediaSourceController {
     if (this.#closed) {
       return;
     }
+    if (event.type === "loadedmetadata") this.#hasMetadata = true;
+    const seek = this.#pausedSeek;
+    if (seek !== null && event.type === "seeking") {
+      if (seek.awaitingAnnouncement && this.#element.currentTime === seek.assigned) {
+        seek.awaitingAnnouncement = false;
+      } else {
+        this.#endPausedSeek();
+      }
+    }
     if (event.type === "error") {
+      this.#endPausedSeek(false);
       const code = this.#element.error?.code;
       const message = this.#element.error?.message || "Media element error";
       const kind = code === 3
@@ -838,7 +1284,63 @@ export class MediaSourceController {
       return;
     }
     this.#emitSnapshot();
-    if (event.type === "seeked") this.#retrySeek();
+    this.#settleSeekAhead(event);
+    this.#retrySeek();
+  }
+
+  #pruneRotation(buffer) {
+    if (this.#rotations.length > 0) {
+      const buffered = rangesOf(buffer);
+      this.#rotations = this.#rotations.flatMap((geometry) => {
+        const kept = [];
+        for (const [from, to] of buffered) {
+          const start = Math.max(from, geometry.start);
+          const end = Math.min(to, geometry.end);
+          if (end > start) kept.push({ ...geometry, start, end });
+        }
+        return kept;
+      });
+    }
+    this.#updateRotation();
+  }
+
+  #publishRotation(rotation) {
+    if (this.#rotation === rotation) return;
+    this.#rotation = rotation;
+    if (rotation) this.#element.setAttribute("data-lux-mse-rotation", String(rotation));
+    else this.#element.removeAttribute("data-lux-mse-rotation");
+    this.#element.dispatchEvent(new Event("lux-mse-rotation"));
+  }
+
+  #updateRotation() {
+    const element = this.#element;
+    const geometry = nearestRotationRange(this.#rotations, element.currentTime);
+    if (!geometry) return;
+    const { width, height, rotation } = geometry;
+    if (!rotation) {
+      this.#publishRotation(0);
+      return;
+    }
+    const capability = this.#rotationCapability;
+    if (capability.honoursMatrix === null && this.#uniformGeometry && this.#hasMetadata &&
+        rotation !== 180 && width !== height) {
+      if (element.videoWidth === width && element.videoHeight === height) capability.honoursMatrix = false;
+      if (element.videoWidth === height && element.videoHeight === width) capability.honoursMatrix = true;
+    }
+    if (!this.#probingRotation && capability.honoursMatrix === null &&
+        (!this.#uniformGeometry || rotation === 180 || width === height ||
+          (this.#hasMetadata && element.videoWidth && element.videoHeight))) {
+      this.#probingRotation = true;
+      capability.probe ??= probeRotation(element.ownerDocument, this.#api, this.#mediaSource.constructor)
+        .catch(() => null).then((honours) => {
+          capability.honoursMatrix ??= honours;
+          capability.probe = null;
+        });
+      capability.probe.then(() => {
+        if (!this.#closed) this.#updateRotation();
+      });
+    }
+    this.#publishRotation(capability.honoursMatrix === false ? rotation : 0);
   }
 
   #emitSnapshot() {
@@ -846,16 +1348,14 @@ export class MediaSourceController {
       return;
     }
     const element = this.#element;
+    this.#updateRotation();
     const quality = typeof element.getVideoPlaybackQuality === "function"
       ? element.getVideoPlaybackQuality()
       : null;
     const readyState = Math.min(4, Math.max(0, element.readyState | 0));
     const seeking = element.seeking === true;
     const ended = element.ended === true;
-    if (this.#pendingSeek !== null &&
-        Math.abs(element.currentTime - this.#pendingSeek) < 0.000001) {
-      this.#pendingSeek = null;
-    }
+    this.#completeSeek();
     const advancing = !element.paused && !seeking && !ended
       && element.playbackRate > 0 && readyState >= 3;
     this.#sink.element({
@@ -865,13 +1365,16 @@ export class MediaSourceController {
       readyState,
       advancing,
       seeking,
+      seekPending: this.#pendingSeek !== null,
       ended,
       totalVideoFrames: quality?.totalVideoFrames ?? 0,
       droppedVideoFrames: quality?.droppedVideoFrames ?? 0,
       corruptedVideoFrames: quality?.corruptedVideoFrames ?? 0,
       displayWidth: this.#display.width,
       displayHeight: this.#display.height,
-      videoHeight: Math.max(0, element.videoHeight | 0),
+      videoHeight: Math.max(0, (this.#rotation === 90 || this.#rotation === 270
+        ? element.videoWidth
+        : element.videoHeight) | 0),
     });
   }
 
@@ -880,6 +1383,8 @@ export class MediaSourceController {
       return;
     }
     this.#timer = this.#api.setInterval(() => {
+      this.#settleSeekAhead();
+      this.#retrySeek();
       if (!this.#element.paused && !this.#element.seeking) {
         this.#emitSnapshot();
       }

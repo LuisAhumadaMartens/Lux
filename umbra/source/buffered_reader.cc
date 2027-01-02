@@ -9,6 +9,7 @@
 #include <optional>
 #include <span>
 #include <utility>
+#include <vector>
 
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
@@ -84,6 +85,10 @@ std::shared_ptr<ReadRequest> BufferedReader::Read(
             absl::OutOfRangeError("the source is not seekable and the "
                                   "requested bytes are no longer buffered"));
   } else {
+    if (offset < last_offset_) {
+      hold_bytes_ = 0;
+    }
+    last_offset_ = offset;
     pending_ = Pending{.offset = offset, .size = size, .request = request};
     cursor_ = offset;
     Pump();
@@ -120,6 +125,27 @@ void BufferedReader::DeliverAvailableBytes() {
   assert(sequence_.CalledOnValidSequence());
   deliver_available_ = true;
   Pump();
+}
+
+void BufferedReader::SetFetchingEnabled(bool enabled) {
+  assert(sequence_.CalledOnValidSequence());
+  if (fetching_enabled_ == enabled) {
+    return;
+  }
+  fetching_enabled_ = enabled;
+  if (enabled && pending_.has_value() && !pending_->request->Cancelled()) {
+    Pump();
+  }
+}
+
+void BufferedReader::HoldForRewind(size_t max_bytes) {
+  assert(sequence_.CalledOnValidSequence());
+  if (closed_ || source_->Info().seekable) {
+    return;
+  }
+  hold_bytes_ = max_bytes;
+  held_ = true;
+  last_offset_ = 0;
 }
 
 void BufferedReader::Pump() {
@@ -175,7 +201,8 @@ void BufferedReader::Pump() {
 }
 
 void BufferedReader::MaybeFetch() {
-  if (closed_ || fetch_ != nullptr || !deferred_error_.ok()) {
+  if (closed_ || !fetching_enabled_ || fetch_ != nullptr ||
+      !deferred_error_.ok()) {
     return;
   }
   const std::optional<uint64_t> end_of_source = EndOfSource();
@@ -187,7 +214,11 @@ void BufferedReader::MaybeFetch() {
   if (pending_.has_value()) {
     const uint64_t requested_end = pending_->offset + pending_->size;
     want_end = std::max(want_end, requested_end);
-    needed = requested_end > BufferEnd() ? requested_end - BufferEnd() : 0;
+    const bool skipping =
+        !source_->Info().seekable && pending_->offset > BufferEnd();
+    if (!skipping && requested_end > BufferEnd()) {
+      needed = requested_end - BufferEnd();
+    }
   }
   if (BufferEnd() >= want_end) {
     return;
@@ -244,11 +275,22 @@ void BufferedReader::ResetBufferAt(uint64_t offset) {
 }
 
 void BufferedReader::TrimBefore(uint64_t offset) {
-  if (offset <= buffer_start_) {
+  if (offset <= buffer_start_ || buffer_.size() <= hold_bytes_) {
     return;
   }
-  buffer_.erase(buffer_.begin(), buffer_.begin() + static_cast<std::ptrdiff_t>(
-                                                       offset - buffer_start_));
+  hold_bytes_ = 0;
+  const auto dropped = static_cast<size_t>(offset - buffer_start_);
+  const size_t kept = buffer_.size() - dropped;
+  if (kept > options_.read_ahead_bytes && dropped < kept) {
+    return;
+  }
+  const auto first = buffer_.begin() + static_cast<std::ptrdiff_t>(dropped);
+  if (held_) {
+    std::vector<uint8_t>(first, buffer_.end()).swap(buffer_);
+    held_ = kept > options_.read_ahead_bytes;
+  } else {
+    buffer_.erase(buffer_.begin(), first);
+  }
   buffer_start_ = offset;
 }
 

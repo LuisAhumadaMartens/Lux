@@ -133,6 +133,19 @@ TEST(WebVttCueStyleTest, ColourSyntaxCoversNamesHexAndFunctions) {
   }
 }
 
+TEST(WebVttCueStyleTest, BackgroundColourStylesTheBoxOfMatchingRuns) {
+  const auto runs = Runs(
+      "::cue(.boxed) { background-color: rgba(32, 64, 0, 0.8) }\n"
+      "::cue(.clear) { background-color: transparent-ish }",
+      "plain <c.boxed>boxed</c> <c.clear>clear</c>");
+  ASSERT_EQ(runs.size(), 4U);
+  EXPECT_FALSE(runs[0].has_background_color);
+  EXPECT_TRUE(runs[1].has_background_color);
+  EXPECT_EQ(runs[1].background_argb, 0xCC204000U);
+  EXPECT_FALSE(runs[1].has_foreground_color);
+  EXPECT_FALSE(runs[3].has_background_color);
+}
+
 TEST(WebVttCueStyleTest, FontWeightAcceptsKeywordsAndNumbers) {
   EXPECT_TRUE(Runs("::cue { font-weight: 700 }", "x")[0].bold);
   EXPECT_TRUE(Runs("::cue { font-weight: 600 }", "x")[0].bold);
@@ -212,7 +225,7 @@ TEST(WebVttCueStyleTest, SheetBuiltFromNoStylesIsEmpty) {
   const WebVttCueStyleSheet sheet{std::vector<WebVttStyle>{}};
   EXPECT_TRUE(sheet.empty());
   std::vector<StyledTextRun> runs(1);
-  sheet.Apply(runs);
+  sheet.Apply(runs, {});
   EXPECT_FALSE(runs[0].has_foreground_color);
 }
 
@@ -226,6 +239,26 @@ TEST(WebVttCueStyleTest, RuleCountIsBounded) {
       {.selector = selectors, .declarations = "color: red"}};
   const WebVttCueStyleSheet sheet(styles);
   EXPECT_EQ(sheet.RuleCount(), 4096U);
+}
+
+TEST(WebVttCueStyleTest, TheClassTypeMatchesOnlyInsideAClassSpan) {
+  const auto runs = Runs("::cue(c) { color: red }",
+                         "<b.x>a</b><c>b<i>c</i></c><v.x Esme>d</v>");
+  ASSERT_EQ(runs.size(), 4U);
+  EXPECT_FALSE(runs[0].has_foreground_color);
+  EXPECT_EQ(runs[1].foreground_argb, kRed);
+  EXPECT_EQ(runs[2].foreground_argb, kRed);
+  EXPECT_FALSE(runs[3].has_foreground_color);
+}
+
+TEST(WebVttCueStyleTest, ClassesOnOtherTagsMatchSelectors) {
+  const auto runs = Runs(
+      "::cue(v.loud[voice=\"Fred\"]) { color: red }\n"
+      "::cue(i.note) { color: blue }",
+      "<v.loud Fred>a</v><i.note>b</i>");
+  ASSERT_EQ(runs.size(), 2U);
+  EXPECT_EQ(runs[0].foreground_argb, kRed);
+  EXPECT_EQ(runs[1].foreground_argb, kBlue);
 }
 
 }

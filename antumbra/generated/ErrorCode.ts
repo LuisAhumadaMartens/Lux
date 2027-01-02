@@ -32,6 +32,7 @@ export enum ErrorCode {
   TextInvalid = 6001,
   TextFeatureUnsupported = 6002,
   AdsUnavailable = 7001,
+  AdModelUnavailable = 7002,
   SettingsInvalid = 8001,
   PlayerCancelled = 8002,
   PlayerInternal = 8003,

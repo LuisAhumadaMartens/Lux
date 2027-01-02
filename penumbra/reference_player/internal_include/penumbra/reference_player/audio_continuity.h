@@ -40,6 +40,7 @@ class AudioContinuity final {
  private:
   MediaTime expected_ = MediaTime::Unknown();
   bool exact_start_ = false;
+  bool trimming_ = false;
   uint64_t silence_frames_ = 0;
   uint64_t skipped_frames_ = 0;
   uint64_t discontinuities_ = 0;

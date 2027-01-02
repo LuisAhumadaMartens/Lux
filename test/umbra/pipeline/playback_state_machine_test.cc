@@ -37,7 +37,9 @@
 #include "umbra/base/task_runner.h"
 #include "umbra/base/test_support/test_task_environment.h"
 #include "umbra/base/url_redactor.h"
+#include "umbra/observability/category.h"
 #include "umbra/observability/metrics.h"
+#include "umbra/observability/trace.h"
 #include "umbra/pipeline/buffer_manager.h"
 #include "umbra/pipeline/interstitial_splicer.h"
 #include "umbra/pipeline/live_timeline.h"
@@ -45,13 +47,24 @@
 #include "umbra/pipeline/memory_profile.h"
 #include "umbra/pipeline/picture_info.h"
 #include "umbra/pipeline/playback_state.h"
+#include "umbra/pipeline/sample_ledger.h"
 #include "umbra/pipeline/sample_rendition.h"
 #include "umbra/pipeline/sample_source.h"
+#include "umbra/pipeline/sample_store.h"
 #include "umbra/player/media_state.h"
 #include "umbra/player/statistics.h"
 #include "umbra/player/tracks.h"
 
 namespace umbra::pipeline {
+
+class MemoryPressureTestAccess {
+ public:
+  static std::optional<SampleStore::TrackLevel> Level(
+      const PlaybackStateMachine& machine, uint32_t track_id) {
+    return machine.store_.Level(track_id);
+  }
+};
+
 namespace {
 
 using Names = std::vector<std::string>;
@@ -434,7 +447,8 @@ class MachineTest : public ::testing::Test {
             .min_rate = 0.97,
             .max_rate = 1.03,
             .edge_step = penumbra::TimeDelta::FromSeconds(2),
-            .segment_duration = penumbra::TimeDelta::FromSeconds(2)};
+            .segment_duration = penumbra::TimeDelta::FromSeconds(2),
+            .clock_position = std::nullopt};
   }
 
   void LoadLive(const LivePolicy& policy = {}) {
@@ -619,6 +633,42 @@ class RejectingControlRunner final : public penumbra::ControlTaskRunner {
  private:
   std::shared_ptr<penumbra::ControlTaskRunner> delegate_;
 };
+
+#if LUX_TRACE_ENABLED
+TEST_F(MachineTest, TracesStateChangesOnlyWhenPlayerCategoryIsEnabled) {
+  config_.on_transition = {};
+  const auto original_mask = observability::GetTraceCategoryMask();
+  const auto capture = [this](observability::Category category) {
+    observability::SetTraceCategoryMask(observability::CategoryBit(category));
+    observability::ClearTrace();
+    ToPlaying();
+    Do([this] { machine_->Pause(); });
+    Do([this] { machine_->Pause(); });
+    Do([this] { machine_->Load(nullptr); });
+    Destroy();
+    Names names;
+    for (const auto& event : observability::DumpTrace()) {
+      if (std::string_view(event.name).starts_with("playback.state ")) {
+        EXPECT_EQ(event.category, observability::Category::kPlayer);
+        EXPECT_EQ(event.phase, observability::TracePhase::kInstant);
+        names.emplace_back(event.name);
+      }
+    }
+    return names;
+  };
+  const auto enabled = capture(observability::Category::kPlayer);
+  const auto disabled = capture(observability::Category::kDemux);
+  observability::SetTraceCategoryMask(original_mask);
+  observability::ClearTrace();
+  EXPECT_EQ(
+      enabled,
+      Names({"playback.state idle>loading", "playback.state loading>prerolling",
+             "playback.state prerolling>ready", "playback.state ready>playing",
+             "playback.state playing>paused", "playback.state paused>idle",
+             "playback.state idle>loading", "playback.state loading>idle"}));
+  EXPECT_TRUE(disabled.empty());
+}
+#endif
 
 TEST_F(MachineTest, NoSourceResetPostFailureReportsAnError) {
   Do([this] {
@@ -893,6 +943,94 @@ TEST_F(MachineTest, ResumingDeferredOpenArmsStallTimer) {
   EXPECT_EQ(Pull(), (Names{"stalled"}));
 }
 
+TEST_F(MachineTest, TheSourceStopsLoadingWhileThePortHasEndedStreaming) {
+  Create();
+  Load();
+  Open();
+
+  Do([this] { ASSERT_TRUE(Fake()->EmitStreaming(false).ok()); });
+  EXPECT_EQ(source_->media_loading, (std::vector<bool>{false}));
+
+  Do([this] { ASSERT_TRUE(Fake()->EmitStreaming(true).ok()); });
+  EXPECT_EQ(source_->media_loading, (std::vector<bool>{false, true}));
+}
+
+TEST_F(MachineTest, ASeekLetsTheSourceLoadAfterStreamingEnded) {
+  ToBuffered();
+  Do([this] { ASSERT_TRUE(Fake()->EmitStreaming(false).ok()); });
+
+  Seek(2500);
+
+  EXPECT_EQ(source_->media_loading, (std::vector<bool>{false, true}));
+}
+
+TEST_F(MachineTest, ARebuiltPortLetsTheSourceLoadAfterStreamingEnded) {
+  Create();
+  Load();
+  Open();
+  Do([this] { ASSERT_TRUE(Fake()->EmitStreaming(false).ok()); });
+
+  Do([this] {
+    ASSERT_TRUE(
+        Fake()
+            ->ReportError({.status = absl::UnavailableError("lost"),
+                           .category = penumbra::PortErrorCategory::kPlatform,
+                           .recovery = penumbra::RecoveryHint::kRecreate})
+            .ok());
+  });
+
+  EXPECT_EQ(source_->media_loading, (std::vector<bool>{false, true}));
+}
+
+TEST_F(MachineTest, ASourceFailureWhenLoadingResumesCanCloseTheRebuiltPort) {
+  Create();
+  Load();
+  Open();
+  Do([this] { ASSERT_TRUE(Fake()->EmitStreaming(false).ok()); });
+  source_->media_resume_error =
+      base::ErrorDetail{base::ErrorCode::kNetworkUrlInvalid,
+                        base::ErrorCategory::kNetwork,
+                        base::ErrorSeverity::kFatal,
+                        false,
+                        {},
+                        nullptr};
+
+  Do([this] {
+    ASSERT_TRUE(
+        Fake()
+            ->ReportError({.status = absl::UnavailableError("lost"),
+                           .category = penumbra::PortErrorCategory::kPlatform,
+                           .recovery = penumbra::RecoveryHint::kRecreate})
+            .ok());
+  });
+
+  EXPECT_EQ(source_->media_loading, (std::vector<bool>{false, true}));
+  EXPECT_TRUE(source_->closed);
+  ASSERT_TRUE(machine_->GetError().has_value());
+  EXPECT_EQ(machine_->GetError()->detail.code,
+            base::ErrorCode::kNetworkUrlInvalid);
+}
+
+TEST_F(MachineTest, NoStallIsReportedWhileThePortHasEndedStreaming) {
+  Create();
+  Load();
+  source_->Hold();
+  Open();
+  static_cast<void>(Pull());
+  Do([this] { ASSERT_TRUE(Fake()->EmitStreaming(false).ok()); });
+
+  env_.FastForwardBy(
+      absl::Milliseconds(PlaybackStateMachine::kStalledAfterMs * 2));
+  Names events = Pull();
+  EXPECT_EQ(std::ranges::count(events, "stalled"), 0);
+
+  Do([this] { ASSERT_TRUE(Fake()->EmitStreaming(true).ok()); });
+  env_.FastForwardBy(
+      absl::Milliseconds(PlaybackStateMachine::kStalledAfterMs * 2));
+  events = Pull();
+  EXPECT_EQ(std::ranges::count(events, "stalled"), 1);
+}
+
 TEST_F(MachineTest, ProgressTimerOnlyArmsForNewData) {
   const auto gated = std::make_shared<GatedRunner>(control_);
   Do([this, gated] {
@@ -1135,7 +1273,106 @@ TEST_F(MachineTest, EncryptedSamplesAreDecryptedBeforeTheyReachThePort) {
   EXPECT_FALSE(Fake()->Samples()[0].encryption.has_value());
   EXPECT_EQ(Fake()->Samples()[0].data.size(), 2);
   EXPECT_EQ(Fake()->Samples()[1].data.size(), 4);
+  EXPECT_TRUE(Fake()->Samples()[0].protected_content);
+  EXPECT_TRUE(Fake()->Samples()[1].protected_content);
   EXPECT_FALSE(machine_->GetError().has_value());
+}
+
+TEST_F(MachineTest, DecryptedCopiesStayInTheLedgerUntilThePortReleasesThem) {
+  Create();
+  Load();
+  source_->ledger = std::make_shared<SampleLedger>();
+  source_->Hold();
+  Open();
+  Do([this] {
+    machine_->SetSampleDecryptor([](penumbra::EncodedSample& sample) {
+      sample.data = penumbra::SharedBytes::Adopt({9, 9});
+      sample.encryption.reset();
+      return absl::OkStatus();
+    });
+    std::vector<penumbra::EncodedSample> samples;
+    samples.push_back(EncryptedVideoSample(0, 1));
+    source_->sink->OnSamples(source_->seek_ticket, kVideoTrack,
+                             std::move(samples));
+  });
+  Grant(kVideoTrack, 3);
+  EXPECT_EQ(source_->ledger->Bytes(penumbra::StreamType::kVideo), 2U);
+  Do([this] { static_cast<void>(Fake()->TakeSamples()); });
+  EXPECT_EQ(source_->ledger->Bytes(penumbra::StreamType::kVideo), 0U);
+}
+
+TEST_F(MachineTest, ALoadStaysProtectedFromItsFirstEncryptedSample) {
+  Create();
+  Load();
+  source_->Hold();
+  Open();
+  const auto deliver = [this](std::int64_t pts, bool encrypted) {
+    Do([this, pts, encrypted] {
+      std::vector<penumbra::EncodedSample> samples;
+      samples.push_back(EncryptedVideoSample(pts, 1));
+      if (!encrypted) {
+        samples.back().encryption.reset();
+      }
+      source_->sink->OnSamples(source_->seek_ticket, kVideoTrack,
+                               std::move(samples));
+    });
+    Grant(kVideoTrack, 1);
+  };
+  Do([this] {
+    machine_->SetSampleDecryptor([](penumbra::EncodedSample& sample) {
+      sample.encryption.reset();
+      return absl::OkStatus();
+    });
+  });
+  deliver(0, false);
+  EXPECT_FALSE(machine_->HoldsProtectedSamples());
+  deliver(100, true);
+  EXPECT_TRUE(machine_->HoldsProtectedSamples());
+  deliver(200, false);
+  EXPECT_TRUE(machine_->HoldsProtectedSamples());
+  ASSERT_EQ(Fake()->Samples().size(), 3U);
+  EXPECT_FALSE(Fake()->Samples()[0].protected_content);
+  EXPECT_TRUE(Fake()->Samples()[1].protected_content);
+  EXPECT_TRUE(Fake()->Samples()[2].protected_content);
+  Load();
+  EXPECT_FALSE(machine_->HoldsProtectedSamples());
+}
+
+TEST_F(MachineTest, ARecreatedPlayerIsToldThatTheLoadIsProtected) {
+  Create();
+  Load();
+  source_->Hold();
+  Open();
+  Do([this] {
+    machine_->SetSampleDecryptor([](penumbra::EncodedSample& sample) {
+      sample.encryption.reset();
+      return absl::OkStatus();
+    });
+  });
+  Inject(kAudioTrack, 0, "KKK");
+  Do([this] {
+    std::vector<penumbra::EncodedSample> samples;
+    samples.push_back(EncryptedVideoSample(0, 1));
+    samples.push_back(EncryptedVideoSample(100, 2));
+    samples.back().encryption.reset();
+    samples.push_back(EncryptedVideoSample(200, 3));
+    samples.back().encryption.reset();
+    source_->sink->OnSamples(source_->seek_ticket, kVideoTrack,
+                             std::move(samples));
+  });
+  Grant(kVideoTrack, 1);
+  ASSERT_EQ(WrittenMs(kVideoTrack, 0), (std::vector<int64_t>{0}));
+  SetMediaTime(100);
+  Do([this] { ReportRecreate(Fake()); });
+  ASSERT_EQ(port_.PlayersCreated(), 2);
+  EXPECT_TRUE(source_->seeks.empty());
+  Grant(kVideoTrack, 2);
+  ASSERT_EQ(WrittenMs(kVideoTrack, 0), (std::vector<int64_t>{100, 200}));
+  for (const penumbra::EncodedSample& sample : Fake()->Samples()) {
+    EXPECT_FALSE(sample.encryption.has_value());
+    EXPECT_TRUE(sample.protected_content);
+  }
+  EXPECT_TRUE(machine_->HoldsProtectedSamples());
 }
 
 TEST_F(MachineTest, KeyGateHoldsEncryptedSamplesUntilTheKeyArrives) {
@@ -1177,12 +1414,12 @@ TEST_F(MachineTest, LicenceFailuresAreFatal) {
   Load();
   Open();
   Do([this] {
-    machine_->FailDecryption({base::ErrorCode::kDrmLicenseDenied,
-                              base::ErrorCategory::kDrm,
-                              base::ErrorSeverity::kFatal,
-                              false,
-                              {{"reason", "denied"}},
-                              nullptr});
+    machine_->FailPlayback({base::ErrorCode::kDrmLicenseDenied,
+                            base::ErrorCategory::kDrm,
+                            base::ErrorSeverity::kFatal,
+                            false,
+                            {{"reason", "denied"}},
+                            nullptr});
   });
   ASSERT_TRUE(machine_->GetError().has_value());
   EXPECT_EQ(machine_->GetError()->detail.code,
@@ -1501,6 +1738,44 @@ TEST_F(MachineTest, ThePlayerIsCreatedWithTheAudioSessionSettings) {
   EXPECT_FALSE(Fake()->Config().audio_session.resume_after_interruption);
   EXPECT_FALSE(Fake()->Config().audio_session.pause_on_route_loss);
   EXPECT_TRUE(Fake()->AudioSessionUpdates().empty());
+}
+
+TEST_F(MachineTest, ThePlayerIsCreatedWithTheDefaultAudioOutputSettings) {
+  ToReady();
+  EXPECT_EQ(Fake()->Config().audio_output, penumbra::AudioOutputSettings{});
+  EXPECT_EQ(Fake()->Config().audio_output.latency_hint,
+            penumbra::AudioLatencyHint::kPlayback);
+  EXPECT_EQ(Fake()->Config().audio_output.queue_ms, 200);
+}
+
+TEST_F(MachineTest, ThePlayerIsCreatedWithTheAudioOutputSettings) {
+  Create();
+  Do([this] {
+    machine_->SetAudioOutputSettings(
+        {.latency_hint = penumbra::AudioLatencyHint::kInteractive,
+         .queue_ms = 80});
+  });
+  Load();
+  Open();
+  EXPECT_EQ(Fake()->Config().audio_output.latency_hint,
+            penumbra::AudioLatencyHint::kInteractive);
+  EXPECT_EQ(Fake()->Config().audio_output.queue_ms, 80);
+}
+
+TEST_F(MachineTest, ThePlayerIsCreatedWithTheEnqueueAhead) {
+  Create();
+  Do([this] {
+    machine_->SetEnqueueAhead(penumbra::TimeDelta::FromMilliseconds(1500));
+  });
+  Load();
+  Open();
+  EXPECT_EQ(Fake()->Config().enqueue_ahead,
+            std::optional(penumbra::TimeDelta::FromMilliseconds(1500)));
+}
+
+TEST_F(MachineTest, AnUnsetEnqueueAheadLeavesThePortDefault) {
+  ToReady();
+  EXPECT_FALSE(Fake()->Config().enqueue_ahead.has_value());
 }
 
 TEST_F(MachineTest, AudioSessionSettingChangesReachAnOpenPlayerOnce) {
@@ -2312,6 +2587,46 @@ TEST_F(MachineTest, EndWhilePausedOmitsPause) {
   EXPECT_EQ(machine_->GetState(), S::kEnded);
 }
 
+TEST_F(MachineTest, AScrubHoldStopsTheClockWithoutPausingThePlayer) {
+  ToPlaying();
+  Do([this] { machine_->HoldForScrub(true); });
+  EXPECT_EQ(Fake()->Rates().back(), 0.0);
+  EXPECT_FALSE(machine_->IsPaused());
+  EXPECT_TRUE(Pull().empty());
+  Seek(2000);
+  DeliverAndReady();
+  EXPECT_EQ(Fake()->Rates().back(), 0.0);
+  EXPECT_FALSE(machine_->IsPaused());
+  const Names held = Pull();
+  EXPECT_EQ(std::ranges::count(held, "pause"), 0);
+  EXPECT_EQ(std::ranges::count(held, "seeked"), 1);
+  Do([this] { machine_->HoldForScrub(false); });
+  EXPECT_EQ(Fake()->Rates().back(), 1.0);
+  EXPECT_FALSE(machine_->IsPaused());
+}
+
+TEST_F(MachineTest, AScrubHoldDoesNotPlayAPausedPlayer) {
+  ToReady();
+  Do([this] { machine_->HoldForScrub(true); });
+  Do([this] { machine_->HoldForScrub(false); });
+  EXPECT_EQ(Fake()->Rates(), (std::vector<double>{0.0}));
+  EXPECT_TRUE(machine_->IsPaused());
+}
+
+TEST_F(MachineTest, AHeldPlayerDoesNotEndOrLoopUntilItIsReleased) {
+  ToPlaying();
+  Pull();
+  Do([this] { machine_->HoldForScrub(true); });
+  PortState(PlayerState::kEndOfStream);
+  EXPECT_FALSE(machine_->IsEnded());
+  EXPECT_FALSE(machine_->IsPaused());
+  EXPECT_EQ(std::ranges::count(Pull(), "ended"), 0);
+  Do([this] { machine_->HoldForScrub(false); });
+  EXPECT_TRUE(machine_->IsEnded());
+  EXPECT_TRUE(machine_->IsPaused());
+  EXPECT_EQ(std::ranges::count(Pull(), "ended"), 1);
+}
+
 TEST_F(MachineTest, EndedSnapshotsReflectLoopWhenTheEventWasQueued) {
   ToEnded();
   Do([this] {
@@ -2436,6 +2751,20 @@ TEST_F(MachineTest, LoopRestartsInsteadOfEnding) {
   EXPECT_FALSE(machine_->IsPaused());
   EXPECT_EQ(machine_->GetState(), S::kSeeking);
   EXPECT_EQ(Fake()->Seeks().back(), MediaTime::Zero());
+}
+
+TEST_F(MachineTest, AnExhaustedSourceLedgerEvictsTheBackBuffer) {
+  config_.buffer.video_max_bytes = 4096;
+  ToBuffered();
+  source_->ledger = std::make_shared<SampleLedger>();
+  const penumbra::SharedBytes held = source_->ledger->Charge(
+      penumbra::StreamType::kVideo,
+      penumbra::SharedBytes::Adopt(std::vector<uint8_t>(4096)));
+  SetMediaTime(700);
+  Tick();
+  Seek(200);
+  EXPECT_EQ(source_->seeks,
+            (std::vector<MediaTime>{MediaTime::FromMilliseconds(200)}));
 }
 
 TEST_F(MachineTest, SeekBackwardInsideTheBackBufferNeedsNoSourceSeek) {
@@ -2658,6 +2987,51 @@ TEST_F(MachineTest, ABufferedSeekRestoresThePictureOfTheReadAheadSamples) {
   EXPECT_EQ(current,
             (pipeline::PictureInfo{
                 .display_width = 640, .display_height = 360, .period = 0}));
+}
+
+TEST_F(MachineTest, ARotatedPictureIsReportedUpright) {
+  Create();
+  Load();
+  source_->Hold();
+  Open();
+  penumbra::StreamInfo turned_info = VideoStream().info;
+  std::get<penumbra::VideoInfo>(turned_info.format).rotation =
+      penumbra::VideoRotation::k90;
+  Inject(kVideoTrack, 0, "KKK", nullptr);
+  Inject(kAudioTrack, 0, "KKK", nullptr);
+  Inject(kVideoTrack, 300, "KKK", nullptr,
+         std::make_shared<const penumbra::StreamInfo>(turned_info));
+  Inject(kAudioTrack, 300, "KKK", nullptr);
+  Feed(2);
+  PortState(PlayerState::kReady);
+  Pull();
+
+  const auto picture = [this] {
+    std::optional<pipeline::PictureInfo> current;
+    Do([this, &current] { current = machine_->Picture(); });
+    return current;
+  };
+  SetMediaTime(200);
+  EXPECT_EQ(picture(),
+            (pipeline::PictureInfo{
+                .display_width = 640, .display_height = 360, .period = 0}));
+  EXPECT_EQ(std::ranges::count(Pull(), "resize"), 0);
+  SetMediaTime(300);
+  EXPECT_EQ(picture(),
+            (pipeline::PictureInfo{
+                .display_width = 360, .display_height = 640, .period = 0}));
+  EXPECT_EQ(std::ranges::count(Pull(), "resize"), 1);
+
+  Seek(100);
+  EXPECT_TRUE(source_->seeks.empty());
+  EXPECT_EQ(picture(),
+            (pipeline::PictureInfo{
+                .display_width = 640, .display_height = 360, .period = 0}));
+  Seek(400);
+  EXPECT_TRUE(source_->seeks.empty());
+  EXPECT_EQ(picture(),
+            (pipeline::PictureInfo{
+                .display_width = 360, .display_height = 640, .period = 0}));
 }
 
 TEST_F(MachineTest, ASeekOutsideTheStoredRangeSeeksTheSourceWithOneTicket) {
@@ -3447,6 +3821,66 @@ TEST_F(MachineTest, MemoryPressureEvictsTheBackBufferAndStopsFetching) {
   EXPECT_GT(RequestsFor(*source_, kVideoTrack), before);
 }
 
+TEST_F(MachineTest, RetainedBytesFitTheBudgetsReducedByCriticalPressure) {
+  constexpr uint64_t kVideoMaxBytes = 400;
+  constexpr uint64_t kAudioMaxBytes = 360;
+  config_.buffer.forward_goal_ms = 4000;
+  config_.buffer.back_goal_ms = 60000;
+  config_.buffer.video_max_bytes = kVideoMaxBytes;
+  config_.buffer.audio_max_bytes = kAudioMaxBytes;
+  Create();
+  PreloadAuto();
+  Load(10000);
+  source_->mark_access_points = true;
+  source_->keyframe_interval_ms = 500;
+  Open();
+  PortState(PlayerState::kReady);
+  StartPlayback();
+  PortState(PlayerState::kPresenting);
+  Grant(kVideoTrack, 35);
+  Grant(kAudioTrack, 35);
+  SetMediaTime(3200);
+  env_.FastForwardBy(absl::Milliseconds(config_.timeupdate_interval_ms));
+  const auto level = [this](uint32_t track) {
+    return MemoryPressureTestAccess::Level(*machine_, track).value();
+  };
+  const SampleStore::TrackLevel video = level(kVideoTrack);
+  const SampleStore::TrackLevel audio = level(kAudioTrack);
+  ASSERT_GT(video.bytes, kVideoMaxBytes / 2);
+  ASSERT_LE(video.bytes, kVideoMaxBytes);
+  ASSERT_GT(audio.bytes, kAudioMaxBytes / 2);
+  ASSERT_LE(audio.bytes, kAudioMaxBytes);
+  ASSERT_EQ(video.buffered_start, MediaTime::Zero());
+  ASSERT_EQ(audio.buffered_start, MediaTime::Zero());
+  source_->Hold();
+  Pull();
+
+  EXPECT_TRUE(
+      port_.SignalMemoryPressure(penumbra::MemoryPressure::kCritical).ok());
+  env_.RunUntilIdle();
+
+  EXPECT_LE(level(kVideoTrack).bytes, kVideoMaxBytes / 2);
+  EXPECT_LE(level(kAudioTrack).bytes, kAudioMaxBytes / 2);
+  EXPECT_EQ(level(kVideoTrack).buffered_start,
+            MediaTime::FromMilliseconds(3000));
+  EXPECT_EQ(level(kAudioTrack).buffered_start,
+            MediaTime::FromMilliseconds(3200));
+  EXPECT_EQ(level(kVideoTrack).buffered_end, video.buffered_end);
+  EXPECT_EQ(level(kAudioTrack).buffered_end, audio.buffered_end);
+
+  const size_t written = Fake()->Samples().size();
+  Grant(kVideoTrack, 10);
+  Grant(kAudioTrack, 10);
+  const std::vector<int64_t> next = {3500, 3600, 3700, 3800, 3900,
+                                     4000, 4100, 4200, 4300, 4400};
+  EXPECT_EQ(WrittenMs(kVideoTrack, written), next);
+  EXPECT_EQ(WrittenMs(kAudioTrack, written), next);
+  env_.FastForwardBy(absl::Milliseconds(config_.timeupdate_interval_ms));
+  const Names events = Pull();
+  EXPECT_EQ(std::ranges::count(events, "waiting"), 0);
+  EXPECT_FALSE(machine_->GetError().has_value());
+}
+
 TEST_F(MachineTest, TheConfiguredBufferSurvivesConstruction) {
   config_.buffer.forward_goal_ms = 5000;
   config_.buffer.back_goal_ms = 2000;
@@ -3526,6 +3960,7 @@ TEST_F(MachineTest, UnsupportedStreamAtPortCreationFailsTheResource) {
   EXPECT_EQ(machine_->GetError()->code, MediaErrorCode::kSrcNotSupported);
   EXPECT_EQ(machine_->GetError()->detail.code,
             base::ErrorCode::kCodecUnsupported);
+  EXPECT_TRUE(machine_->GetError()->detail.context.contains("codec"));
   EXPECT_EQ(machine_->GetReadyState(), ReadyState::kHaveNothing);
   EXPECT_EQ(port_.ActivePlayers(), 0);
 }
@@ -4753,6 +5188,62 @@ TEST_F(MachineTest, DroppedFramesAreReportedBeforeALoadReplacesThePort) {
   EXPECT_EQ(reported, (std::vector<uint64_t>{6}));
 }
 
+TEST_F(MachineTest, AudioUnderrunsStayUnreportedWhenThePortDoesNotCountThem) {
+  std::vector<uint64_t> reported;
+  config_.on_audio_underruns = [&reported](uint64_t count) {
+    reported.push_back(count);
+  };
+  ToPlaying();
+  env_.FastForwardBy(absl::Milliseconds(config_.timeupdate_interval_ms));
+  EXPECT_TRUE(reported.empty());
+}
+
+TEST_F(MachineTest, AudioUnderrunsAreReportedFromTheFirstCountOnwards) {
+  std::vector<uint64_t> reported;
+  config_.on_audio_underruns = [&reported](uint64_t count) {
+    reported.push_back(count);
+  };
+  ToPlaying();
+  Fake()->SetAudioUnderruns(0);
+  env_.FastForwardBy(absl::Milliseconds(config_.timeupdate_interval_ms));
+  EXPECT_EQ(reported, (std::vector<uint64_t>{0}));
+  env_.FastForwardBy(absl::Milliseconds(config_.timeupdate_interval_ms));
+  EXPECT_EQ(reported, (std::vector<uint64_t>{0}));
+  Fake()->SetAudioUnderruns(3);
+  env_.FastForwardBy(absl::Milliseconds(config_.timeupdate_interval_ms));
+  Fake()->SetAudioUnderruns(5);
+  env_.FastForwardBy(absl::Milliseconds(config_.timeupdate_interval_ms));
+  EXPECT_EQ(reported, (std::vector<uint64_t>{0, 3, 2}));
+}
+
+TEST_F(MachineTest, AudioUnderrunsAreNotRepeatedAcrossASeek) {
+  std::vector<uint64_t> reported;
+  config_.on_audio_underruns = [&reported](uint64_t count) {
+    reported.push_back(count);
+  };
+  ToPlaying();
+  Fake()->SetAudioUnderruns(4);
+  Seek(1000);
+  EXPECT_EQ(reported, (std::vector<uint64_t>{4}));
+  Preroll(1);
+  env_.FastForwardBy(absl::Milliseconds(config_.timeupdate_interval_ms));
+  EXPECT_EQ(reported, (std::vector<uint64_t>{4}));
+  Fake()->SetAudioUnderruns(6);
+  env_.FastForwardBy(absl::Milliseconds(config_.timeupdate_interval_ms));
+  EXPECT_EQ(reported, (std::vector<uint64_t>{4, 2}));
+}
+
+TEST_F(MachineTest, AudioUnderrunsAreReportedBeforeALoadReplacesThePort) {
+  std::vector<uint64_t> reported;
+  config_.on_audio_underruns = [&reported](uint64_t count) {
+    reported.push_back(count);
+  };
+  ToPlaying();
+  Fake()->SetAudioUnderruns(6);
+  Load();
+  EXPECT_EQ(reported, (std::vector<uint64_t>{6}));
+}
+
 TEST_F(MachineTest, QueueNotifiesWhenFirstEventArrives) {
   Create();
   int notifications = 0;
@@ -4786,6 +5277,25 @@ TEST_F(MachineTest, AdaptationLimitsCarryThePortOutputConditions) {
                                           .display_height = 720,
                                           .overload_height = 0}));
     EXPECT_FALSE(sink->AdaptationLimitsFor(ticket + 1).has_value());
+  });
+}
+
+TEST_F(MachineTest, AChangedDisplayAsksTheSourceToReconsiderItsRendition) {
+  ToBuffered();
+  const auto sink = source_->sink;
+  const auto ticket = source_->seek_ticket;
+  Do([&] {
+    const size_t before = source_->output_condition_changes;
+    Fake()->SetOutputConditions(
+        {.display_width = 1280, .display_height = 720, .overload_height = 0});
+    ASSERT_TRUE(sink->AdaptationLimitsFor(ticket).has_value());
+    EXPECT_EQ(source_->output_condition_changes, before + 1);
+    ASSERT_TRUE(sink->AdaptationLimitsFor(ticket).has_value());
+    EXPECT_EQ(source_->output_condition_changes, before + 1);
+    Fake()->SetOutputConditions(
+        {.display_width = 96, .display_height = 54, .overload_height = 0});
+    ASSERT_TRUE(sink->AdaptationLimitsFor(ticket).has_value());
+    EXPECT_EQ(source_->output_condition_changes, before + 2);
   });
 }
 
@@ -5584,11 +6094,80 @@ TEST_F(TrackSwitchTest, ATruncatingPortNeverRecallsInsideTheGuard) {
 }
 
 TEST_F(TrackSwitchTest,
-       ATruncationThePortRefusesRecreatesThePlayerAndRefetches) {
+       ASpliceThePortsClockHasPassedMovesToTheNextAccessPoint) {
+  port_.SetTruncationGuard(penumbra::TimeDelta::FromMilliseconds(200));
+  ToPlayingSwitchable();
+  Grant(kAudioTrack, 6);
+  SetMediaTime(300);
+  Fake()->FailNextTruncation(absl::OutOfRangeError("inside the guard"));
+  Fake()->FailNextTruncation(absl::OutOfRangeError("inside the guard"));
+  source_->pending_configuration[kAudioTrack] = AudioRate(44100);
+  ASSERT_TRUE(SelectAudio("a-es"));
+  EXPECT_EQ(port_.PlayersCreated(), 1);
+  EXPECT_TRUE(source_->seeks.empty());
+  ASSERT_EQ(Fake()->Truncations().size(), 1U);
+  EXPECT_EQ(Fake()->Truncations()[0].from, MediaTime::FromMilliseconds(700));
+  const size_t before = Fake()->Samples().size();
+  Grant(kAudioTrack, 3);
+  ASSERT_EQ(WrittenMs(kAudioTrack, before),
+            (std::vector<int64_t>{700, 800, 900}));
+  EXPECT_EQ(SampleRateOf(Written(kAudioTrack, before).front()), 44100);
+  EXPECT_FALSE(machine_->GetError().has_value());
+  EXPECT_TRUE(NoSwitchEvents(Pull()));
+}
+
+TEST_F(TrackSwitchTest, ARefusedSplicePastWhatThePortHoldsNeedsNoTruncation) {
   port_.SetTruncationGuard(penumbra::TimeDelta::FromMilliseconds(200));
   ToPlayingSwitchable();
   SetMediaTime(300);
   Fake()->FailNextTruncation(absl::OutOfRangeError("inside the guard"));
+  source_->pending_configuration[kAudioTrack] = AudioRate(44100);
+  const size_t before = Fake()->Samples().size();
+  ASSERT_TRUE(SelectAudio("a-es"));
+  EXPECT_EQ(port_.PlayersCreated(), 1);
+  EXPECT_TRUE(source_->seeks.empty());
+  EXPECT_TRUE(Fake()->Truncations().empty());
+  Grant(kAudioTrack, 6);
+  const std::vector<int64_t> written = WrittenMs(kAudioTrack, before);
+  ASSERT_FALSE(written.empty());
+  EXPECT_EQ(written.front(), 600);
+  EXPECT_EQ(SampleRateOf(Written(kAudioTrack, before).front()), 44100);
+  EXPECT_FALSE(machine_->GetError().has_value());
+}
+
+TEST_F(TrackSwitchTest, ARefusedSpliceThatRecallsNothingRecreatesThePlayer) {
+  port_.SetTruncationGuard(penumbra::TimeDelta::FromMilliseconds(200));
+  port_.SetDeferredEndReports(true);
+  config_.buffer.forward_goal_ms = 3000;
+  Describe(900);
+  PreloadAuto();
+  Open();
+  Preroll(3);
+  Grant(kAudioTrack, 3);
+  ASSERT_TRUE(Fake()->InputEnded(kAudioTrack));
+  source_->description.duration = MediaTime::FromMilliseconds(1500);
+  SetMediaTime(700);
+  Fake()->FailNextTruncation(absl::OutOfRangeError("inside the guard"));
+  source_->pending_configuration[kAudioTrack] = AudioRate(44100);
+  ASSERT_TRUE(SelectAudio("a-es"));
+  ASSERT_EQ(source_->restarts.size(), 1U);
+  EXPECT_EQ(source_->restarts[0].start, MediaTime::FromMilliseconds(900));
+  ASSERT_EQ(port_.PlayersCreated(), 2);
+  EXPECT_EQ(source_->seeks,
+            (std::vector<MediaTime>{MediaTime::FromMilliseconds(700)}));
+  EXPECT_FALSE(machine_->GetError().has_value());
+  Grant(kAudioTrack, 4);
+  ASSERT_EQ(WrittenMs(kAudioTrack, 0),
+            (std::vector<int64_t>{700, 800, 900, 1000}));
+  EXPECT_EQ(SampleRateOf(Written(kAudioTrack, 0).front()), 44100);
+}
+
+TEST_F(TrackSwitchTest, ATruncationThatFailsRecreatesThePlayerAndRefetches) {
+  port_.SetTruncationGuard(penumbra::TimeDelta::FromMilliseconds(200));
+  ToPlayingSwitchable();
+  SetMediaTime(300);
+  Fake()->FailNextTruncation(
+      absl::FailedPreconditionError("track has reported its end"));
   source_->pending_configuration[kAudioTrack] = AudioRate(44100);
   ASSERT_TRUE(SelectAudio("a-es"));
   ASSERT_EQ(port_.PlayersCreated(), 2);
@@ -6624,6 +7203,105 @@ TEST_F(LiveCatchUpTest, TheEdgeEstimateGrowsBetweenPublishedSteps) {
   }
   EXPECT_EQ(PortRate(), 1.0);
   EXPECT_TRUE(SeeksAfterJoin().empty());
+}
+
+class LiveClockPositionTest : public LiveCatchUpTest {
+ protected:
+  static LiveTimeline EarlyWindow(int64_t edge_ms, int64_t clock_ms) {
+    LiveTimeline timeline = Window(0, 0);
+    timeline.edge = MediaTime::FromMilliseconds(edge_ms);
+    timeline.clock_position = MediaTime::FromMilliseconds(clock_ms);
+    return timeline;
+  }
+
+  void ToEarlyLivePlayingAt(int64_t position_ms) {
+    config_.on_metric = [this](const observability::MetricsEvent& event) {
+      if (const auto* sample =
+              std::get_if<observability::LiveLatencySample>(&event)) {
+        latencies_.push_back(sample->latency_ms);
+      }
+    };
+    LoadLive();
+    source_->description.live = EarlyWindow(20000, 18200);
+    source_->description.start_position =
+        MediaTime::FromMilliseconds(position_ms);
+    source_->first_sample_ms = position_ms;
+    Open();
+    Preroll();
+    Pull();
+    StartPlayback();
+    PortState(PlayerState::kPresenting);
+    SetMediaTime(position_ms);
+    Tick();
+    Pull();
+    latencies_.clear();
+  }
+
+  std::vector<std::int64_t> latencies_;
+};
+
+TEST_F(LiveClockPositionTest, TheTargetIsHeldBehindTheClockAndNotTheEdge) {
+  ToEarlyLivePlayingAt(12200);
+  for (int i = 0; i < 6; ++i) {
+    Advance(250);
+  }
+  EXPECT_EQ(PortRate(), 1.0);
+  EXPECT_EQ(CatchUpRate(), 1.0);
+  EXPECT_TRUE(SeeksAfterJoin().empty());
+  ASSERT_FALSE(latencies_.empty());
+  for (const std::int64_t latency : latencies_) {
+    EXPECT_NEAR(static_cast<double>(latency), 6000.0, 250.0);
+  }
+}
+
+TEST_F(LiveClockPositionTest, APlayheadTheTargetBehindTheEdgeSlowsDown) {
+  ToEarlyLivePlayingAt(14000);
+  Advance(250);
+  EXPECT_NEAR(PortRate(), 0.97, 1e-9);
+  EXPECT_TRUE(SeeksAfterJoin().empty());
+  ASSERT_FALSE(latencies_.empty());
+  EXPECT_NEAR(static_cast<double>(latencies_.back()), 4200.0, 250.0);
+}
+
+TEST_F(LiveClockPositionTest, EachPublishedClockRestartsTheEstimate) {
+  ToEarlyLivePlayingAt(12200);
+  for (int second = 1; second <= 4; ++second) {
+    for (int i = 0; i < 4; ++i) {
+      Advance(250);
+    }
+    const int64_t clock_ms = 18200 + (second * 1000);
+    PublishLive(EarlyWindow(((clock_ms + 1800) / 2000) * 2000, clock_ms));
+  }
+  Advance(250);
+  EXPECT_EQ(PortRate(), 1.0);
+  EXPECT_TRUE(SeeksAfterJoin().empty());
+  ASSERT_FALSE(latencies_.empty());
+  for (const std::int64_t latency : latencies_) {
+    EXPECT_NEAR(static_cast<double>(latency), 6000.0, 250.0);
+  }
+}
+
+TEST_F(LiveClockPositionTest, TheLatenciesAndTheSeekToLiveUseTheClock) {
+  ToEarlyLivePlayingAt(12200);
+  Do([this] {
+    EXPECT_EQ(machine_->TargetLatency(), penumbra::TimeDelta::FromSeconds(6));
+    EXPECT_EQ(machine_->LiveLatency(), penumbra::TimeDelta::FromSeconds(6));
+    EXPECT_TRUE(machine_->IsAtLiveEdge());
+    EXPECT_TRUE(machine_->SeekToLive().ok());
+  });
+  EXPECT_EQ(Fake()->Seeks().back(), MediaTime::FromMilliseconds(12200));
+  Do([this] {
+    ASSERT_TRUE(machine_->GetSeekableRange().has_value());
+    EXPECT_EQ(machine_->GetSeekableRange()->start, MediaTime::Zero());
+    EXPECT_EQ(machine_->GetSeekableRange()->end, MediaTime::FromSeconds(20));
+  });
+}
+
+TEST_F(LiveClockPositionTest, ADriftBeyondTheMaximumSeeksBehindTheClock) {
+  ToEarlyLivePlayingAt(4000);
+  Advance(250);
+  ASSERT_FALSE(SeeksAfterJoin().empty());
+  EXPECT_EQ(Fake()->Seeks().back(), MediaTime::FromMilliseconds(12200));
 }
 
 class LiveCatchUpConvergenceTest : public LiveCatchUpTest,

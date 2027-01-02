@@ -15,6 +15,7 @@
 #include "fetch_test_support.h"
 #include "gmock/gmock.h"
 #include "gtest/gtest.h"
+#include "penumbra/interface/http_transport.h"
 #include "penumbra/interface/media_time.h"
 #include "recovery_test_support.h"
 #include "umbra/base/error_catalogue.h"
@@ -22,6 +23,7 @@
 #include "umbra/base/status.h"
 #include "umbra/fetch/content_steering.h"
 #include "umbra/fetch/error_classifier.h"
+#include "umbra/fetch/fetch_failure.h"
 #include "umbra/fetch/fetch_types.h"
 #include "umbra/fetch/segment_fetcher.h"
 #include "umbra/manifest/presentation.h"
@@ -130,6 +132,61 @@ TEST(RecoveryLadderTest, RefreshDoesNotReplaceCloneWithPrimaryTrack) {
   EXPECT_EQ(target.tracks.back(), clone);
 }
 
+TEST(RecoveryLadderTest, ChangedSourcesReplaceTheRememberedBaseUrls) {
+  class RecordingTarget final : public RecoveryTarget {
+   public:
+    absl::Status SelectTrack([[maybe_unused]] StreamKind kind,
+                             StreamSelection selection,
+                             [[maybe_unused]] SwitchMode mode) override {
+      base_urls.push_back(std::move(selection.base_url));
+      return absl::OkStatus();
+    }
+    void Retry([[maybe_unused]] StreamKind kind) override {}
+    void Resync([[maybe_unused]] StreamKind kind) override {}
+    void ClearTrack([[maybe_unused]] StreamKind kind) override {}
+    std::vector<std::string> base_urls;
+  };
+
+  RecoveryFixture fixture;
+  const auto track = HostTrack("v1", "a");
+  fixture.redundancy->sources["v1"] = {
+      Source("a/", track, "https://one.test/a/"),
+      Source("b/", track, "https://one.test/b/")};
+  fixture.Create(RecoveryConfig{});
+  RecordingTarget target;
+  fixture.Run([&] {
+    fixture.ladder->SetTarget(&target);
+    StreamSelection selection;
+    selection.track = track;
+    selection.base_url = "https://one.test/a/";
+    ASSERT_TRUE(fixture.ladder
+                    ->SelectTrack(StreamKind::kVideo, selection,
+                                  SwitchMode::kAfterInFlight)
+                    .ok());
+    fixture.redundancy->sources["v1"] = {
+        Source("a/", track, "https://two.test/a/"),
+        Source("b/", track, "https://two.test/b/")};
+    fixture.ladder->OnSourcesChanged();
+    EXPECT_EQ(fixture.ladder->CurrentPathway(StreamKind::kVideo), "a/");
+    ASSERT_TRUE(fixture.ladder->OnPlaylistFailover(StreamKind::kVideo));
+
+    fixture.redundancy->sources["v1"] = {
+        Source("c/", track, "https://three.test/c/"),
+        Source("d/", track, "https://three.test/d/")};
+    fixture.ladder->OnSourcesChanged();
+    EXPECT_EQ(fixture.ladder->CurrentPathway(StreamKind::kVideo), "c/");
+
+    fixture.redundancy->sources["v1"] = {};
+    fixture.ladder->OnSourcesChanged();
+    EXPECT_EQ(fixture.ladder->CurrentPathway(StreamKind::kVideo), "c/");
+    ASSERT_TRUE(fixture.ladder->OnPlaylistFailover(StreamKind::kVideo));
+    fixture.ladder->SetTarget(fixture.target.get());
+  });
+  EXPECT_THAT(target.base_urls,
+              ElementsAre("https://one.test/a/", "https://two.test/b/",
+                          "https://three.test/d/"));
+}
+
 TEST(RecoveryLadderTest, FailoverAndRefreshKeepThePeriodEnd) {
   class RecordingTarget final : public RecoveryTarget {
    public:
@@ -211,6 +268,7 @@ TEST(RecoveryLadderTest, RetryCountsAndDelaysMatchSettings) {
   EXPECT_EQ(detail.severity, base::ErrorSeverity::kFatal);
   EXPECT_EQ(detail.context.at("http_status"), "503");
   EXPECT_EQ(detail.context.at("attempts"), "3");
+  EXPECT_EQ(detail.context.at("attempt_limit"), "3");
   EXPECT_EQ(fixture.observer->Count(RecoveryStep::kFatal), 1U);
   const size_t total = fixture.transport->log.size();
   fixture.Advance(absl::Seconds(60));
@@ -332,6 +390,64 @@ TEST(RecoveryLadderTest, MidPlayback503ContinuesOnTheAlternativeBaseUrl) {
             4U);
 }
 
+TEST(RecoveryLadderTest, SegmentAskedForTooEarlyPlaysOnceItIsPublished) {
+  RecoveryFixture fixture;
+  fixture.policy->Set(Seconds(8), Seconds(8));
+  fixture.Create();
+  fixture.Select(HostTrack("v1", "a", 6));
+  fixture.Advance(absl::Seconds(1));
+  EXPECT_THAT(fixture.sink->sequences, ElementsAre(0, 1));
+  ASSERT_TRUE(fixture.host_a->SetScript(ErrorScript(425)).ok());
+  fixture.policy->Set(Seconds(60), Seconds(60));
+  fixture.Run([&] { fixture.fetcher->OnBufferChanged(); });
+  fixture.Advance(absl::Milliseconds(200));
+  ASSERT_TRUE(fixture.host_a->SetScript(BodyScript()).ok());
+  fixture.Advance(absl::Seconds(10));
+  EXPECT_THAT(fixture.observer->DelaysMs(RecoveryStep::kRetry),
+              ElementsAre(500));
+  EXPECT_EQ(CountUrls(*fixture.transport, "https://a.test/v1/seg2"), 2U);
+  EXPECT_THAT(fixture.sink->errors, IsEmpty());
+  EXPECT_THAT(fixture.sink->sequences, ElementsAre(0, 1, 2, 3, 4, 5));
+  EXPECT_EQ(fixture.observer->Count(RecoveryStep::kFailover), 0U);
+}
+
+TEST(RecoveryLadderTest, SegmentStillTooEarlyAfterTheRetriesFailsOver) {
+  RecoveryFixture fixture;
+  const auto track =
+      MakeTrack("v1", StreamKind::kVideo,
+                MakeIndex(IndexOptions().Base("media").Count(6)));
+  fixture.redundancy->sources["v1"] = {
+      Source("a", track, "https://a.test/dash/manifest.mpd"),
+      Source("b", track, "https://b.test/dash/manifest.mpd")};
+  fixture.policy->Set(Seconds(8), Seconds(8));
+  fixture.Create();
+  fixture.Select(track, "https://a.test/dash/manifest.mpd");
+  fixture.Advance(absl::Seconds(1));
+  ASSERT_TRUE(fixture.host_a->SetScript(ErrorScript(425)).ok());
+  fixture.policy->Set(Seconds(60), Seconds(60));
+  fixture.Run([&] { fixture.fetcher->OnBufferChanged(); });
+  fixture.Advance(absl::Seconds(10));
+  EXPECT_THAT(fixture.observer->DelaysMs(RecoveryStep::kRetry),
+              ElementsAre(500, 1000, 2000));
+  EXPECT_EQ(CountUrls(*fixture.transport, "https://a.test/dash/media/seg2"),
+            4U);
+  EXPECT_EQ(fixture.observer->Count(RecoveryStep::kFailover), 1U);
+  EXPECT_THAT(fixture.sink->errors, IsEmpty());
+  EXPECT_THAT(fixture.sink->sequences, ElementsAre(0, 1, 2, 3, 4, 5));
+}
+
+TEST(RecoveryLadderTest, InitSegmentAskedForTooEarlyIsNotRetried) {
+  RecoveryFixture fixture;
+  ASSERT_TRUE(fixture.host_a->SetScript(ErrorScript(425)).ok());
+  fixture.Create();
+  fixture.Select(HostTrack("v1", "a"));
+  fixture.Advance(absl::Seconds(10));
+  EXPECT_THAT(fixture.transport->TimesMs("init.mp4"), ElementsAre(0));
+  EXPECT_THAT(fixture.observer->DelaysMs(RecoveryStep::kRetry), IsEmpty());
+  ASSERT_THAT(fixture.sink->errors, SizeIs(1));
+  EXPECT_EQ(DetailOf(fixture.sink->errors[0]).context.at("http_status"), "425");
+}
+
 TEST(RecoveryLadderTest, ForbiddenFailsOverWithoutRetryThenIsFatal) {
   RecoveryFixture fixture;
   AddHlsDuplicates(fixture);
@@ -431,6 +547,53 @@ TEST(RecoveryLadderTest, LongRetryAfterFailsOverAtOnceAndOutlivesSteering) {
   });
   EXPECT_FALSE(excluded);
   EXPECT_EQ(pathway, "a");
+}
+
+TEST(RecoveryLadderTest, UnnamedPlaylistsKeepIndependentRetryAfterDeadlines) {
+  RecoveryFixture fixture;
+  const auto primary = HostTrack("v1", "a");
+  auto first = Source("\nhttps://a.test", primary, "https://a.test/manifest");
+  first.copy_id = "https://a.test/first.m3u8";
+  auto second = Source("\nhttps://a.test", HostTrack("v1b", "a"),
+                       "https://a.test/manifest");
+  second.copy_id = "https://a.test/second.m3u8";
+  fixture.redundancy->sources["v1"] = {
+      first, second,
+      Source("b", HostTrack("v1c", "b"), "https://b.test/manifest")};
+  RecoveryConfig config;
+  config.pathway_exclusion = absl::Seconds(10);
+  fixture.Create(config);
+  fixture.Select(primary);
+
+  const auto fail = [&](const RedundantSource& source, absl::Duration delay) {
+    fixture.Run([&] {
+      fixture.ladder->OnStreamError(
+          StreamKind::kVideo, 0,
+          AttachFetchFailure(absl::UnavailableError("unavailable"),
+                             {.url = source.copy_id,
+                              .request_class = penumbra::RequestClass::kMedia,
+                              .http_status = 503,
+                              .retry_after = delay}));
+    });
+  };
+  const auto pathway = [&] {
+    std::string result;
+    fixture.Run(
+        [&] { result = fixture.ladder->CurrentPathway(StreamKind::kVideo); });
+    return result;
+  };
+
+  fail(first, absl::Seconds(120));
+  ASSERT_EQ(fixture.observer->Count(RecoveryStep::kFailover), 1U);
+  ASSERT_EQ(pathway(), first.pathway_id);
+  fail(second, absl::Seconds(600));
+  ASSERT_EQ(pathway(), "b");
+  fixture.env.FastForwardBy(absl::Seconds(11));
+  fixture.Select(primary);
+  EXPECT_EQ(pathway(), "b");
+  fixture.env.FastForwardBy(absl::Seconds(110));
+  fixture.Select(primary);
+  EXPECT_EQ(pathway(), first.pathway_id);
 }
 
 TEST(RecoveryLadderTest, MissingSegmentIsFetchedFromAnotherRepresentation) {

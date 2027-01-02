@@ -45,9 +45,20 @@ report for that browser when reviewing a newer result, including when playback h
 
 Run `python3 tools/compatibility/generate.py` and include the generated matrix in the same pull request. The Web
 column under **Sources and protocols** links each passing H.264/AAC MSE fixture to the exact workflow attempt.
-Only passing fixtures supply evidence. Each link names the browser, its version, and the test platform. The macOS
-job's `mse-desktop-results` artefact includes one `safaridriver` report each for desktop Safari and the iPhone and
-iPad simulators. Playwright's WebKit build keeps its own file.
+Each link names the browser, its version, and the test platform. The stamped progressive WebM and Matroska
+fixtures record the selected MSE or WebCodecs path, playback failures, and unsupported codec identifiers.
+They use the player's automatic output selection. The browser probe checks the MSE MIME type and the
+fixture's video configuration through Media Capabilities when available. It also checks WebCodecs on
+devices that can use it. The macOS job's `mse-desktop-results` artefact includes one
+`safaridriver` report each for desktop Safari and the iPhone and iPad simulators. Playwright's WebKit build keeps its
+own file. The `mse-android-results` artefact includes the Chrome emulator report.
+
+The nightly workflow and relevant pushes to main also run the previous stable Chrome and Firefox major releases
+and current Firefox ESR on Linux. The jobs resolve releases from vendor metadata and report the version opened by
+WebDriver. Find the reports in `mse-chrome-previous-results`, `mse-firefox-previous-results` and
+`mse-firefox-esr-results`. Each report covers the five H.264/AAC MSE fixtures and the stamped AV1 MP4, WebM
+and Matroska fixtures. The report records unsupported WebCodecs configurations for individual clips by name.
+
 Support floors and release-test candidates come from `matrix.json`.
 
 The hosted simulator step launches Safari after each device boots and then starts its WebDriver suite. Hosted
@@ -86,8 +97,24 @@ Download the `reports-linux-gcc` and `reports-macos-xcode` artefacts for the rev
 
 The beacon and fetch checks cover the whole run, so a scenario is `passed` only when every case passed and those checks
 held. The Desktop column under **Ads** links each platform that passed. It needs the same scenarios as the web rows, without
-`remote` and `omid`. The desktop window cannot schedule a VMAP playlist, so `breaks` is `not-run` and **Client-side VAST
-4 / VMAP** gets no desktop link until it can.
+`remote` and `omid`. The `breaks` scenario covers the VMAP playlists that the desktop window schedules.
+
+## Apple simulator playback evidence
+
+Copy `conformance.json` from each reviewed `apple-results-<device>-latest-none` artefact of the **Apple packages**
+workflow into `tools/compatibility/apple-results/`, one file per simulator. Keep the full report as issued.
+The Apple source cells link to the hosted attempts and count the passing streams for each source.
+These tests check that playback starts and advances.
+
+For the Apple codec cells, download `apple-port-test-results` from the reviewed attempt. Use
+`dashboard.py collect` with each of `ios-port-tests.xml` and `tvos-port-tests.xml`. Set the platform to
+`iOS, iPadOS, tvOS` and pass `--env output_mode=simulator` and the port test job's `--job-id`. Take the device model, OS, and toolchain from the
+corresponding job step. Replace `apple-results/ios-port.json` and `apple-results/tvos-port.json` with the
+collected reports, including failures and skips, then regenerate the matrix.
+
+Each link names the profiles whose fixture tests all passed on that simulator. The video tests exercise the
+sample-buffer player through end of playback. The audio tests decode compressed samples to PCM. In the combined
+FLAC and MP3 row, the MP3 link covers the three MPEG versions named.
 
 ## Conformance results
 

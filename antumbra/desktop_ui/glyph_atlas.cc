@@ -9,7 +9,9 @@
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "lux/desktop_ui/font_face.h"
+#include "lux/desktop_ui/glyph_blur.h"
 #include "lux/desktop_ui/structure.h"
+#include "umbra/observability/trace.h"
 
 namespace lux::desktop_ui {
 namespace {
@@ -68,21 +70,25 @@ bool GlyphAtlas::Reserve(int width, int height, int& x, int& y) {
   return true;
 }
 
-absl::StatusOr<AtlasGlyph> GlyphAtlas::Lookup(const FontFace& font,
-                                              std::uint32_t glyph,
-                                              float pixel_size,
-                                              std::size_t face_id,
-                                              GlyphStyle style) {
+absl::StatusOr<AtlasGlyph> GlyphAtlas::Lookup(
+    const FontFace& font, std::uint32_t glyph, float pixel_size,
+    std::size_t face_id, GlyphStyle style, float blur_sigma) {
   if (!std::isfinite(pixel_size) || pixel_size <= 0 ||
       pixel_size > kGlyphAtlasSize) {
     return absl::InvalidArgumentError("Glyph size exceeds the raster limit");
   }
+  if (!std::isfinite(blur_sigma)) {
+    return absl::InvalidArgumentError("Glyph blur must be finite");
+  }
+  const auto quantised_blur = static_cast<std::int32_t>(std::lround(
+      std::clamp(blur_sigma, 0.0F, kMaxGlyphBlurSigma) * kSizeQuantum));
   const Key key{
       face_id, glyph,
       static_cast<std::int32_t>(std::lround(pixel_size * kSizeQuantum)),
       static_cast<std::uint8_t>((style.bold ? 1U : 0U) |
                                 (style.italic ? 2U : 0U) |
-                                (style.sideways ? 4U : 0U))};
+                                (style.sideways ? 4U : 0U)),
+      quantised_blur};
   const auto found = glyphs_.find(key);
   if (found != glyphs_.end()) {
     return found->second;
@@ -91,8 +97,12 @@ absl::StatusOr<AtlasGlyph> GlyphAtlas::Lookup(const FontFace& font,
   if (glyphs_.size() >= kMaxCachedGlyphs) {
     return absl::ResourceExhaustedError("Glyph cache is full");
   }
-  const std::optional<GlyphBitmap> bitmap =
-      font.Rasterise(glyph, pixel_size, style);
+  LUX_TRACE_INSTANT(kText, "glyph_rasterise");
+  std::optional<GlyphBitmap> bitmap = font.Rasterise(glyph, pixel_size, style);
+  if (bitmap.has_value() && quantised_blur > 0) {
+    bitmap =
+        BlurGlyph(*bitmap, static_cast<float>(quantised_blur) / kSizeQuantum);
+  }
   if (!bitmap.has_value() || (bitmap->width > 0 && bitmap->height > 0 &&
                               (bitmap->width + (2 * kGlyphPadding) > size_ ||
                                bitmap->height + (2 * kGlyphPadding) > size_))) {

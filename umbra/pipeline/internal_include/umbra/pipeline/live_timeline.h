@@ -18,6 +18,8 @@ struct LiveTimeline {
   double max_rate = 1.0;
   penumbra::TimeDelta edge_step;
   penumbra::TimeDelta segment_duration;
+  std::optional<penumbra::MediaTime> clock_position;
+  bool growing_window = false;
 
   friend bool operator==(const LiveTimeline&, const LiveTimeline&) = default;
 };
@@ -31,6 +33,9 @@ struct LivePolicy {
   LiveBehindWindowRecovery recovery =
       LiveBehindWindowRecovery::kSeekToWindowStart;
 };
+
+[[nodiscard]] penumbra::MediaTime LiveLatencyOrigin(
+    const LiveTimeline& timeline);
 
 [[nodiscard]] penumbra::MediaTime LivePosition(const LiveTimeline& timeline);
 
@@ -53,6 +58,10 @@ struct LivePolicy {
 
 [[nodiscard]] penumbra::TimeDelta LiveLatency(const LiveTimeline& timeline,
                                               penumbra::MediaTime position);
+
+[[nodiscard]] penumbra::TimeDelta SmoothedLiveLatency(
+    const LiveTimeline& timeline, penumbra::MediaTime position,
+    penumbra::TimeDelta since_origin_moved);
 
 }
 

@@ -61,6 +61,12 @@ real-time `Read` call maps the first frame it takes to a media time, then
 publishes that time, the frame count and the monotonic time of the call through
 a sequence-protected record. The call takes no lock and posts no task.
 
+A seek flushes the ring while the device thread may still be inside `Read`. The flush moves the read position with an
+atomic exchange, which orders it after a read that has finished, and `Read` loads that position with acquire ordering,
+so it never sees a flushed position without the audio written before it. The sample slots are relaxed atomics: a read
+still in progress may overlap audio pushed after the flush without a data race, and it then fails to take its frames
+and returns none.
+
 `GetSnapshot` and the output poll read the latest record and pass it to
 `MediaClock::UpdateAudio` together with the sink's reported output latency, so
 `currentTime` follows the sound being heard rather than the system clock. The
@@ -141,7 +147,9 @@ for a track in the controller's `grantable` set, so the amount of decoded output
   ring (six seconds) waits in a per-track staging list on the control sequence and moves when the sink has made room.
   Nothing ahead of the clock is dropped.
 - **Seek position.** After a seek or flush, video frames before the position are discarded on arrival and do not
-  count towards a level. Audio before the position is trimmed by the continuity plan.
+  count towards a level, except the last of them when a gap shorter than its duration leaves the position between it
+  and the next frame (see [presentation flow](presentation-flow.md)). Audio before the position is trimmed by the
+  continuity plan.
 - **Expiry.** A frame that the clock has passed without a sink pull, by the lateness threshold of
   `playback.sync.frame_drop_lateness_percent` of its duration, is removed by the output poll and counted as dropped.
   A frame without a duration is judged against 100 ms. A sink that never pulls therefore cannot stop playback or the
@@ -186,6 +194,26 @@ applies its plan before pushing to the ring:
 
 Differences below ten milliseconds are ignored and absorbed by the clock's own
 correction.
+
+### Audio that starts after the video
+
+Some files begin with video alone: the first audio sample is seconds later than
+the first frame. A sink that received that sample at once would pull the clock
+forward to it, and every frame before it would be dropped as late.
+
+In a stream with video, the reference player therefore holds each audio track
+until the first decoded frame says where the picture starts. That start, or the
+seek target when it is later, is compared with the first staged audio buffer. If
+the audio is more than ten milliseconds behind it, the player leads the audio in
+with silence that carries the missing media times, so the clock runs through the
+lead-in as it does through a gap. This meets the ADR-0024 rule that media time
+advances before the first audio sample without a jump at the handover.
+
+The silence is produced as the ring drains and at most half a second of it is
+queued, so a rate change takes effect during the lead-in. A lead-in longer than
+60 seconds is taken for a timestamp fault and is not filled: the buffer is
+written as it arrives and the clock resynchronises. A stream whose video and
+audio both start late is not padded, and nor is an audio-only stream.
 
 ## Synchronisation settings
 
@@ -234,7 +262,12 @@ audio-only and video-only timing, offsets in both directions, a decoder that
 delivers frames late while the sink keeps receiving whole reads, and a seeded
 property test that `currentTime` never decreases across latency changes, pauses,
 resumes and underruns, and silence insertion, trimming and aligned start after
-seeks. The ten-minute MP4, TS and WebM matrix on macOS and Linux
+seeks. `ReferenceKeyframeSkipTest` drives audio and video on the fake clock and
+decoder: a lag 1 microsecond beyond the threshold discards the samples before
+the next keyframe, a lag equal to it decodes every sample, a larger configured
+threshold is honoured and a seek ends a skip; in each case video resumes at the
+keyframe's timestamp while every audio read is filled and the clock advances by
+the elapsed time. The ten-minute MP4, TS and WebM matrix on macOS and Linux
 remains the job of the weekly sync harness.
 
 ## Cadence and frame selection
@@ -245,11 +278,12 @@ requires a candidate to remain unchanged for two seconds before switching.
 This keeps boundary jitter from changing the pattern on every refresh.
 
 `VideoFrameSelector` picks the newest due frame that is no more than the
-configured percentage of one frame interval late. Older frames beyond that
-threshold are counted as drops. The default threshold is 100 percent, matching
-`playback.sync.frame_drop_lateness_percent` in the settings schema. The caller
-removes the dropped prefix from its frame queue and keeps audio consumption
-independent of video selection. A late prefix is removed even when the next
+configured percentage of one frame interval late. Every frame queued before the
+selected one is removed without being shown, so each counts as a drop, whether
+or not it has passed the threshold. The default threshold is 100 percent,
+matching `playback.sync.frame_drop_lateness_percent` in the settings schema. The
+caller removes the dropped prefix from its frame queue and keeps audio
+consumption independent of video selection. A late prefix is removed even when the next
 frame is still early, so it is counted only once and does not occupy queue
 capacity. Late frames beyond the consumed prefix are counted when removed.
 The bounded reference-player queue also counts decoded frames rejected when
@@ -257,7 +291,82 @@ it is full. This accounts for frames that were never presented, but does not
 provide backpressure: early frames can still be lost when decoding outruns
 presentation.
 
+## Keyframe skip
+
+When the reference player decodes a video frame while its clock runs, it
+measures the lag as the clock time minus the frame's presentation time. A lag
+greater than `SyncSettings::keyframe_skip_lag_ms`, the value of
+`playback.sync.keyframe_skip_lag_ms` (500 ms by default), starts a keyframe skip
+for that track. A lag at or below the threshold leaves the frame to the
+late-frame policy above.
+
+During a skip the player keeps granting video samples but discards every
+encoded sample before the next keyframe instead of writing it to the decoder,
+and counts each one as a dropped frame. The first keyframe, or the first sample
+that carries a configuration change, ends the skip: it and the samples after it
+in the same write reach the decoder, and video resumes at that keyframe. Frames
+already in the decoder when the skip began still arrive and follow the
+late-frame policy, but cannot start another skip, because the lag is checked
+again only from a frame at or after the resumed keyframe. A keyframe that is
+itself more than the threshold behind starts the next skip. The decoder is not
+flushed, since a flush belongs to a seek ticket. A seek or a flush ends a skip
+in progress.
+
+Only video samples are discarded. Audio grants, decoding and sink consumption
+carry on, so the audio clock advances through the catch-up without a gap.
+
+These components provide the clock, cadence, late-frame policy and keyframe
+skip. The vsync deadline source remains an integration point for the full
+reference-player path. Platform present timing is also needed before desktop
+display resampling can be enabled, as ADR-0024 and ADR-0030 specify.
+
+## Display resample
+
+`playback.sync.mode` set to `display_resample` asks the reference player for
+the opt-in desktop mode of ADR-0024; `playback.sync.resample_max_change_percent`
+limits the speed change, 1 per cent by default. Umbra passes both in
+`SyncSettings`, and the player refuses a limit outside 0 to 100 per cent.
+
+On every update the player reads `VideoSink::GetDisplayTiming` from its video
+output and gives it, with the content frame rate and the playback rate, to
+`DisplayResampleController`. `FitDisplayResample` tries every cadence of one to
+five frames: for each it rounds the number of refreshes those frames would
+cover, and the ratio is the measured refresh rate times the frames, divided by
+the refreshes times the content rate at the playback rate. The smallest speed
+change within the limit wins, and on a tie the cadence with fewer frames. For
+23.976 fps on 120 Hz that is five refreshes per frame and a ratio of 1.001; for
+24 fps on 60 Hz it is five refreshes per two frames and a ratio of exactly 1.
+While a cadence holds, a new measurement that keeps the same cadence and moves
+the ratio by no more than 0.0001 keeps the ratio in use, so refresh jitter
+does not re-anchor the clock or restart the converter's boundary smoothing.
+
+The player gives the chosen ratio to `MediaClock::SetResampleRatio` and,
+through `ReferenceAudioConverterProvider::SetAudioDisplayResampleRatio`, to
+every audio converter, which applies it on top of the time-stretch rate.
+Converters created later take the same ratio. Media time therefore still
+follows the audio clock, now at the playback rate times the ratio, and the
+playback rate the application set stays as it was: the converter's rate and
+the clock's playback rate keep the requested value.
+
+The player returns to audio master, with a ratio of exactly 1, when the sink
+reports no timing (`kNoDisplayTiming`), when the timing is unstable or outside
+1 to 1000 Hz (`kInvalidDisplayTiming`), when the content declares no frame rate
+(`kVariableFrameRate`) or when no cadence fits within the limit
+(`kNoCadenceWithinLimit`). The reason is in `PlaybackSnapshot::sync`, and each
+change of mode, ratio or reason is written to the port log as one line, for
+example `sync mode audio requested display_resample reason
+no_display_timing`. The setting stays as set, so the next update with eligible
+timing, for example after the window moves to a display whose refresh fits,
+restores display resample. A configuration change that reaches presentation
+updates the frame rate the controller uses.
+
+On macOS 14 and later the desktop sink reports the refresh rate the Metal
+presenter measures from `CAMetalDisplayLink`
+([desktop video](desktop-video.md)); on Linux the SDL_GPU presenter has no
+platform timing, so a session asked for display resample reports
+`kNoDisplayTiming` there. The reference-player tests drive the whole path with
+a fake timing source.
+
 These components provide the clock, cadence and late-frame policy. The
 vsync deadline source and the decoder keyframe-skip request remain integration
-points for the full reference-player path. Platform present timing is also needed before desktop
-display resampling can be enabled, as ADR-0024 and ADR-0030 specify.
+points for the full reference-player path.

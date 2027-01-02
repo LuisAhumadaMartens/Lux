@@ -1,7 +1,8 @@
+import { execFile } from 'node:child_process';
 import { cp, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
-import { parseArgs } from 'node:util';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { parseArgs, promisify } from 'node:util';
 
 const { chromium } = process.env.LUX_PLAYWRIGHT_PATH
   ? await import(pathToFileURL(resolve(process.env.LUX_PLAYWRIGHT_PATH)))
@@ -9,15 +10,15 @@ const { chromium } = process.env.LUX_PLAYWRIGHT_PATH
 
 const brand = new URL('../../../brand/', import.meta.url);
 const background = '#10131A';
-const info = { author: 'xcode', version: 1 };
 const mark = await readFile(new URL('lux-mark.svg', brand), 'utf8');
+const filledMark = await readFile(new URL('lux-mark-light-fill.svg', brand), 'utf8');
 const outlinedMark = await readFile(new URL('lux-mark-light-outline.svg', brand), 'utf8');
 const mono = await readFile(new URL('lux-mark-mono.svg', brand), 'utf8');
 
-function icon(svg, width = 690, height = width, plate = 'square', scale = 1) {
+function icon(svg, width = 690, height = width, plate = background, scale = 1) {
   const artwork = svg ? svg.slice(svg.indexOf('>') + 1, svg.lastIndexOf('</svg>')) : '';
   const markPosition = `translate(${width / 2} ${height / 2}) scale(${height * scale / 690}) translate(-483.5 -498)`;
-  const rectangle = `<rect width="${width}" height="${height}" fill="${background}"/>`;
+  const rectangle = `<rect width="${width}" height="${height}" fill="${plate}"/>`;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}">${plate === 'none' ? '' : rectangle}<g transform="${markPosition}">${artwork}</g></svg>`;
 }
 
@@ -57,9 +58,13 @@ async function webIcons(page, root) {
   for (const { src, sizes, purpose } of icons) {
     const size = Number(sizes.split('x')[0]);
     const scale = purpose === 'maskable' ? 0.85 : 1;
-    await output(root, src, await png(page, icon(mark, 690, 690, 'square', scale), size, size, true));
+    await output(root, src, await png(page, icon(mark, 690, 690, background, scale), size, size, true));
   }
-  await output(root, 'apple-touch-icon.png', await png(page, icon(mark), 180, 180, true));
+  await output(root, 'apple-touch-icon.png', await png(page, icon(filledMark, 690, 690, '#FFFFFF', 0.94), 180, 180, true));
+  const sizes = [16, 32, 48];
+  const small = [];
+  for (const size of sizes) small.push({ size, data: await png(page, outlinedMark, size) });
+  await output(root, 'favicon.ico', ico(small));
   await json(root, 'manifest.webmanifest', {
     name: 'Lux', short_name: 'Lux', start_url: './', scope: './',
     display: 'standalone', background_color: background, theme_color: background, icons,
@@ -70,45 +75,9 @@ export function generateWebIcons(root) {
   return withPage(page => webIcons(page, root));
 }
 
-async function tvImages(page, root, sizes, svg, opaque) {
-  const images = [];
-  for (const [width, height, scale] of sizes) {
-    const filename = `image@${scale}x.png`;
-    await output(root, filename, await png(page, svg, width, height, opaque));
-    images.push({ idiom: 'tv', scale: `${scale}x`, filename });
-  }
-  await json(root, 'Contents.json', { images, info });
-}
-
-async function tvIcons(page, root) {
-  const catalog = join(root, 'tvos/Assets.xcassets');
-  const brandAssets = join(catalog, 'App Icon & Top Shelf Image.brandassets');
-  await json(catalog, 'Contents.json', { info });
-  const assets = [];
-  for (const [name, width, height, sizes] of [
-    ['App Icon', 400, 240, [[400, 240, 1], [800, 480, 2]]],
-    ['App Icon - App Store', 1280, 768, [[1280, 768, 1]]],
-  ]) {
-    const filename = name + '.imagestack';
-    const layers = ['Foreground', 'Background'];
-    const stack = join(brandAssets, filename);
-    await json(stack, 'Contents.json', { layers: layers.map(layer => ({ filename: layer + '.imagestacklayer' })), info });
-    for (const layer of layers) {
-      const folder = join(stack, layer + '.imagestacklayer');
-      const front = layer === 'Foreground';
-      await json(folder, 'Contents.json', { info });
-      await tvImages(page, join(folder, 'Content.imageset'), sizes,
-        icon(front ? mark : null, width, height, front ? 'none' : 'square'), !front);
-    }
-    assets.push({ idiom: 'tv', role: 'primary-app-icon', size: `${width}x${height}`, filename });
-  }
-  for (const [width, role] of [[1920, 'top-shelf-image'], [2320, 'top-shelf-image-wide']]) {
-    const filename = role + '.imageset';
-    await tvImages(page, join(brandAssets, filename), [[width, 720, 1], [width * 2, 1440, 2]],
-      icon(mark, width, 720), true);
-    assets.push({ idiom: 'tv', role, size: `${width}x720`, filename });
-  }
-  await json(brandAssets, 'Contents.json', { assets, info });
+function tvIcons(root) {
+  const script = fileURLToPath(new URL('../../apple/tv_icons.py', import.meta.url));
+  return promisify(execFile)('python3', [script, '--output', join(root, 'tvos/Assets.xcassets')]);
 }
 
 async function androidVector(page, svg) {
@@ -182,6 +151,16 @@ async function desktopIcons(page, root) {
   for (const size of [16, 24, 32, 48, 64, 128, 256, 512]) {
     const data = await png(page, outlinedMark, size);
     await output(root, `linux/hicolor/${size}x${size}/apps/lux.png`, data);
+    if (size === 64) {
+      const rows = [];
+      for (let offset = 0; offset < data.length; offset += 12) {
+        const bytes = data.subarray(offset, offset + 12);
+        const literals = Array.from(bytes, byte => `0x${byte.toString(16).padStart(2, '0')}`);
+        rows.push(`    ${literals.join(', ')},`);
+      }
+      await output(root, 'desktop/window_icon.inc',
+        'constexpr unsigned char kWindowIconPng[] = {\n' + rows.join('\n') + '\n};\n');
+    }
     if (size <= 256) {
       images.push({ size, data });
     }
@@ -221,11 +200,11 @@ async function main() {
     if (values.output) {
       const root = resolve(values.output);
       await cp(new URL('AppIcon.icon', brand), join(root, 'apple/AppIcon.icon'), { recursive: true });
-      await tvIcons(page, root);
+      await tvIcons(root);
       await androidIcons(page, root);
       await desktopIcons(page, root);
       await webIcons(page, join(root, 'web'));
-      await output(root, 'web/favicon.svg', outlinedMark);
+      await cp(new URL('../public/favicon.svg', import.meta.url), join(root, 'web/favicon.svg'));
     }
   });
 }

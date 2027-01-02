@@ -5,12 +5,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
-import { guides } from '../src/website/guides.mjs';
+import { preRelease } from '../src/site.mjs';
+import { guideFallbacks, guides } from '../src/website/guides.mjs';
 import { languages, translator } from '../src/website/languages.mjs';
 import {
+  alternates,
   descriptionLimit,
   pageMetadata,
-  socialImageAlt,
+  socialCards,
   socialImageFile,
   socialImageSize,
   summarise,
@@ -41,9 +43,36 @@ test('a page names itself, its address and its social image in its own language'
     metadata.meta.filter((tag) => tag.property === 'og:locale:alternate').map((tag) => tag.content),
     ['en_GB', 'ca_ES'],
   );
-  assert.equal(content(metadata, 'og:image'), 'https://lux.cat/social/es.png');
-  assert.equal(content(metadata, 'og:image:alt'), translator('es')(socialImageAlt));
+  assert.equal(content(metadata, 'og:image'), 'https://lux.cat/social/home-es.jpg');
+  assert.equal(content(metadata, 'og:image:alt'), 'Lux · Reproductor de video de código abierto');
   assert.equal(content(metadata, 'twitter:card'), 'summary_large_image');
+});
+
+test('the home title says what Lux is and that it is a pre-release', () => {
+  for (const { id } of languages) {
+    const { title } = pageMetadata({ lang: id, path: '', title: 'Home', description: 'Text.' });
+    const t = translator(id);
+    assert.equal(title, ['Lux', t('Open-source video player'), ...(preRelease ? [t('Pre-release')] : [])].join(' · '));
+  }
+});
+
+test('a guide that is still in English points search engines to the English page', () => {
+  const page = { lang: 'es', path: 'guides/ads/', title: 'Anuncios', description: 'Texto.' };
+  assert.equal(pageMetadata({ ...page, original: true }).canonical, 'https://lux.cat/guides/ads/');
+  assert.equal(pageMetadata(page).canonical, 'https://lux.cat/es/guides/ads/');
+  assert.ok(guideFallbacks.has('/es/guides/ads/'));
+  assert.ok(!guideFallbacks.has('/es/guides/web/') && !guideFallbacks.has('/guides/ads/'));
+});
+
+test('every page is announced in each language with a default', () => {
+  assert.deepEqual(alternates('guides/ads/', guideFallbacks), []);
+  assert.equal(alternates('guides/web/', guideFallbacks).length, 4);
+  assert.deepEqual(alternates('demo/'), [
+    { hreflang: 'en', href: 'https://lux.cat/demo/' },
+    { hreflang: 'es', href: 'https://lux.cat/es/demo/' },
+    { hreflang: 'ca', href: 'https://lux.cat/ca/demo/' },
+    { hreflang: 'x-default', href: 'https://lux.cat/demo/' },
+  ]);
 });
 
 test('a page without a description fails the build', () => {
@@ -80,9 +109,9 @@ test('every policy is published in every language with the same sections', async
 
 test('the footer labels and page descriptions are translated', () => {
   const home =
-    'An open-source media player with an HTMLMediaElement-shaped API. It plays HLS, DASH and media files on the web and desktop. Mobile and TV playback is in development.';
+    'Lux is a free, open-source video player for HLS, DASH, MP4 and WebM, with themes, subtitles, ads and live streams. It runs on the web, Mac and Linux.';
   for (const lang of ['es', 'ca']) {
-    for (const key of [...policyLinks.map(([, label]) => label), home, socialImageAlt]) {
+    for (const key of [...policyLinks.map(([, label]) => label), home, ...Object.values(socialCards).flatMap(({ headline, line }) => [headline, line])]) {
       assert.notEqual(translator(lang)(key), key, lang + ': ' + key);
     }
   }
@@ -98,14 +127,21 @@ test('the files a policy links on this site are published', async () => {
   }
 });
 
-test('one social image is drawn for each language at the announced size', async (t) => {
+function jpegSize(image) {
+  let at = 2;
+  while (image[at + 1] < 0xc0 || image[at + 1] > 0xc3) at += 2 + image.readUInt16BE(at + 2);
+  return { width: image.readUInt16BE(at + 7), height: image.readUInt16BE(at + 5) };
+}
+
+test('each card is drawn for each language at the announced size and small enough for a chat', async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'lux-social-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   await generateSocialImages(root);
-  const images = await Promise.all(languages.map(({ id }) => readFile(join(root, socialImageFile(id)))));
-  for (const image of images) {
-    assert.equal(image.readUInt32BE(16), socialImageSize.width);
-    assert.equal(image.readUInt32BE(20), socialImageSize.height);
+  const files = Object.keys(socialCards).flatMap((kind) => languages.map(({ id }) => socialImageFile(id, kind)));
+  const images = await Promise.all(files.map((file) => readFile(join(root, file))));
+  for (const [index, image] of images.entries()) {
+    assert.deepEqual(jpegSize(image), socialImageSize, files[index]);
+    assert.ok(image.length < 300_000, files[index] + ': ' + image.length);
   }
-  assert.equal(new Set(images.map((image) => image.toString('base64'))).size, languages.length);
+  assert.equal(new Set(images.map((image) => image.toString('base64'))).size, files.length);
 });

@@ -3,15 +3,22 @@
 const byId = id => document.getElementById(id);
 
 function docs() {
+  const current = new AbortController();
+  const { signal } = current;
+  window.addEventListener("luxlanguage", () => {
+    current.abort();
+    docs();
+  }, { once: true });
   const menu = byId("menu");
+  const chapters = byId("chapters");
   const search = byId("query");
   const results = byId("results");
   const entries = Array.from(byId("entries").content.querySelectorAll("a"));
   const expand = open => menu.setAttribute("aria-expanded", String(open));
   menu.onclick = () => expand(menu.getAttribute("aria-expanded") !== "true");
-  byId("chapters").addEventListener("click", event => {
+  chapters.addEventListener("click", event => {
     if (event.target.closest("a")) expand(false);
-  });
+  }, { signal });
   search.oninput = () => {
     const query = search.value.trim().toLowerCase();
     byId("links").hidden = Boolean(query);
@@ -26,14 +33,21 @@ function docs() {
       expand(true);
       search.focus();
     }
-    if (event.key === "Escape") {
+    if (event.key === "Escape" && (chapters.contains(event.target) || event.target === menu)) {
+      const menuVisible = menu.getClientRects().length > 0;
+      if (!menuVisible && event.target !== search && !results.contains(event.target)) return;
+      event.preventDefault();
       search.value = "";
       search.oninput();
-      search.blur();
+      if (menuVisible) {
+        menu.focus();
+      } else {
+        search.focus();
+      }
       expand(false);
     }
     if (event.key === "Enter" && event.target === search && search.value.trim()) results.querySelector("a")?.click();
-  });
+  }, { signal });
   for (const table of document.querySelectorAll("article table")) {
     const scroll = document.createElement("div");
     scroll.className = "scroll";
@@ -72,8 +86,9 @@ function docs() {
       else a.removeAttribute("aria-current");
     });
   }
-  addEventListener("scroll",highlight,{passive:true});
+  addEventListener("scroll",highlight,{passive:true,signal});
   highlight();
+  if (search.value) search.oninput();
 }
 
 function demo() {
@@ -90,34 +105,12 @@ function demo() {
     if (!open) byId("subtitle-input").value = "";
   }
   subtitles(new URLSearchParams(location.search).has("sub"));
+  window.addEventListener("luxlanguage", () => {
+    if (!subs.hidden) toggle.textContent = window.luxText("Remove subtitles");
+  });
   toggle.onclick = () => {
     subtitles(subs.hidden);
     if (!subs.hidden) byId("subtitle-input").focus();
-  };
-  const copy = byId("copy-link");
-  const link = byId("permalink");
-  copy.addEventListener("click", () => {
-    link.hidden = false;
-    link.select();
-  });
-  new MutationObserver(() => {
-    if (!copy.dataset.copied) return;
-    link.hidden = true;
-    copy.querySelector("span").textContent = window.luxText("Copied");
-    setTimeout(() => {
-      copy.querySelector("span").textContent = window.luxText("Copy link");
-      delete copy.dataset.copied;
-    },1800);
-  }).observe(copy,{attributes:true,attributeFilter:["data-copied"]});
-  const filter = byId("filter");
-  filter.oninput = () => {
-    const term = filter.value.toLowerCase().trim();
-    for (const fieldset of document.querySelectorAll("#settings fieldset")) {
-      for (const row of fieldset.querySelectorAll(".lux-setting")) {
-        row.hidden = !row.textContent.toLowerCase().includes(term);
-      }
-      fieldset.hidden = !fieldset.querySelector(".lux-setting:not([hidden])");
-    }
   };
 }
 

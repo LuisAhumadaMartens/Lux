@@ -1,12 +1,12 @@
 #include "umbra/theme/raster.h"
 
 #include <algorithm>
-#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <map>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -95,6 +95,13 @@ std::string_view Reference(std::string_view value) {
   return value.substr(5, value.size() - 6);
 }
 
+std::uint8_t Byte(float value) {
+  const float scaled = std::clamp(value, 0.0F, 1.0F) * 255.0F;
+  const int whole = static_cast<int>(scaled);
+  return static_cast<std::uint8_t>(
+      whole + static_cast<int>(scaled - static_cast<float>(whole) >= 0.5F));
+}
+
 class Rasteriser {
  public:
   Rasteriser(const SvgIcon& icon, int width, int height)
@@ -107,11 +114,8 @@ class Rasteriser {
       return status;
     }
     CoverageBitmap bitmap{.width = width_, .height = height_, .pixels = {}};
-    bitmap.pixels.reserve(canvas.size());
-    for (const float value : canvas) {
-      bitmap.pixels.push_back(static_cast<std::uint8_t>(
-          std::lround(std::clamp(value, 0.0F, 1.0F) * 255.0F)));
-    }
+    bitmap.pixels.resize(canvas.size());
+    std::ranges::transform(canvas, bitmap.pixels.begin(), Byte);
     return bitmap;
   }
 
@@ -416,9 +420,10 @@ class Rasteriser {
         return status;
       }
       Layer cover;
-      ScanRings(FillRings(*lines), style.fill_rule, width_, height_, cover);
-      if (auto status = Composite(cover, style.fill, style.fill_opacity, user,
-                                  destination);
+      const PixelBounds bounds =
+          ScanRings(FillRings(*lines), style.fill_rule, width_, height_, cover);
+      if (auto status = Composite(cover, bounds, style.fill, style.fill_opacity,
+                                  user, destination);
           !status.ok()) {
         return status;
       }
@@ -438,15 +443,17 @@ class Rasteriser {
         return status;
       }
       Layer cover;
-      ScanRings(*outline, FillRule::kNonZero, width_, height_, cover);
-      return Composite(cover, style.stroke, style.stroke_opacity, user,
+      const PixelBounds bounds =
+          ScanRings(*outline, FillRule::kNonZero, width_, height_, cover);
+      return Composite(cover, bounds, style.stroke, style.stroke_opacity, user,
                        destination);
     }
     return absl::OkStatus();
   }
 
-  absl::Status Composite(const Layer& cover, const Paint& paint, double opacity,
-                         const Box& user, Layer& destination) {
+  absl::Status Composite(const Layer& cover, const PixelBounds& bounds,
+                         const Paint& paint, double opacity, const Box& user,
+                         Layer& destination) {
     std::optional<Gradient> gradient;
     if (paint.kind == PaintKind::kGradient) {
       std::vector<size_t> stops;
@@ -466,22 +473,33 @@ class Rasteriser {
         return absl::OkStatus();
       }
     }
-    for (int y = 0; y < height_; ++y) {
-      for (int x = 0; x < width_; ++x) {
+    if (!gradient) {
+      for (int y = bounds.top; y < bounds.bottom; ++y) {
+        const size_t start = (static_cast<size_t>(y) * width_) + bounds.left;
+        const size_t length = bounds.right - bounds.left;
+        const auto under = std::span(destination).subspan(start, length);
+        std::ranges::transform(
+            std::span(cover).subspan(start, length), under, under.begin(),
+            [opacity](float covered, float below) {
+              const auto source = static_cast<float>(covered * opacity);
+              return source + (below * (1 - source));
+            });
+      }
+      return absl::OkStatus();
+    }
+    for (int y = bounds.top; y < bounds.bottom; ++y) {
+      for (int x = bounds.left; x < bounds.right; ++x) {
         const size_t at = (static_cast<size_t>(y) * width_) + x;
         if (cover[at] <= 0) {
           continue;
         }
-        double alpha = cover[at] * opacity;
-        if (gradient) {
-          Vec2 point = base_.Invert({.x = x + 0.5, .y = y + 0.5});
-          if (gradient->object_units) {
-            point = {.x = (point.x - user.x0) / (user.x1 - user.x0),
-                     .y = (point.y - user.y0) / (user.y1 - user.y0)};
-          }
-          alpha *= GradientAlpha(*gradient, point);
+        Vec2 point = base_.Invert({.x = x + 0.5, .y = y + 0.5});
+        if (gradient->object_units) {
+          point = {.x = (point.x - user.x0) / (user.x1 - user.x0),
+                   .y = (point.y - user.y0) / (user.y1 - user.y0)};
         }
-        const auto source = static_cast<float>(alpha);
+        const auto source = static_cast<float>(cover[at] * opacity *
+                                               GradientAlpha(*gradient, point));
         destination[at] = source + (destination[at] * (1 - source));
       }
     }

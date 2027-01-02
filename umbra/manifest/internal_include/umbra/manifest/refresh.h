@@ -11,6 +11,19 @@
 
 namespace umbra::manifest {
 
+class PresentationRefresher {
+ public:
+  virtual ~PresentationRefresher() = default;
+  PresentationRefresher(const PresentationRefresher&) = delete;
+  PresentationRefresher& operator=(const PresentationRefresher&) = delete;
+
+  virtual void Start() = 0;
+  virtual void Stop() = 0;
+
+ protected:
+  PresentationRefresher() = default;
+};
+
 [[nodiscard]] bool HlsDateRangeEndOnNextValid(const HlsDateRange& range);
 
 [[nodiscard]] absl::Status MergeHlsDateRange(

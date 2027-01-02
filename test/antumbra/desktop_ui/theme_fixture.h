@@ -30,8 +30,8 @@ inline const DesktopTheme& DefaultTheme() {
   return *kTheme;
 }
 
-inline std::string ClassicBundle() {
-  const std::ifstream file(std::string(LUX_UI_THEME_DIR) + "/classic.lux",
+inline std::string DefaultBundle() {
+  const std::ifstream file(std::string(LUX_UI_THEME_DIR) + "/dawn.lux",
                            std::ios::binary);
   std::ostringstream bytes;
   bytes << file.rdbuf();
@@ -42,17 +42,17 @@ inline std::shared_ptr<umbra::theme::ThemeFeed> LoadedTheme(
     const umbra::theme::Selection& selection) {
   std::vector<umbra::theme::Diagnostic> diagnostics;
   std::shared_ptr<umbra::theme::ThemeFeed> feed = umbra::theme::LoadThemeBundle(
-      ClassicBundle(), umbra::theme::EmbeddedContract(), selection,
+      DefaultBundle(), umbra::theme::EmbeddedContract(), selection,
       diagnostics);
   EXPECT_NE(feed, nullptr);
   return feed;
 }
 
-inline const umbra::theme::ThemeResolver& ClassicResolver() {
+inline const umbra::theme::ThemeResolver& DefaultResolver() {
   static const umbra::theme::ThemeResolver* const kResolver = [] {
     std::vector<umbra::theme::Diagnostic> diagnostics;
     return umbra::theme::ThemeResolver::Create(
-               umbra::theme::UnpackBundle(ClassicBundle(), diagnostics).value(),
+               umbra::theme::UnpackBundle(DefaultBundle(), diagnostics).value(),
                umbra::theme::EmbeddedContract(), diagnostics)
         .release();
   }();
@@ -62,9 +62,10 @@ inline const umbra::theme::ThemeResolver& ClassicResolver() {
 inline Style ThemeStyle(const umbra::theme::Selection& selection = {}) {
   std::vector<umbra::theme::Diagnostic> diagnostics;
   const std::shared_ptr<const umbra::theme::ResolvedTheme> resolved =
-      ClassicResolver().Resolve(selection, diagnostics);
+      DefaultResolver().Resolve(selection, diagnostics);
   EXPECT_NE(resolved, nullptr);
-  return resolved == nullptr ? Style{} : StyleOf(resolved->tokens);
+  return resolved == nullptr ? Style{}
+                             : StyleOf(resolved->tokens, selection.palette);
 }
 
 inline std::shared_ptr<const umbra::theme::ThemeLayout> ExampleLayout(

@@ -9,6 +9,7 @@ settled until the relevant work-item acceptance criteria are reviewed.
 
 The schema is TOML under `settings/`. With the theme layer from ADR-0069, precedence from lowest to highest is
 compiled default, port default, active theme, integrator configuration, user preference and per-source override.
+A key that the theme owns (ADR-0106) takes no integrator, user or per-source value while a theme is attached.
 An integrator lock removes the user layer from resolution for that key, including preferences written before
 the lock was set.
 
@@ -34,7 +35,7 @@ work may delay it. Consumers must not rely on an immediate callback or frame bou
 
 ## Design tokens (ADR-0019)
 
-Tokens remain pure DTCG 2025.10 JSON under `themes/classic/tokens/`; the generator and lint check must preserve the
+Tokens remain pure DTCG 2025.10 JSON under `tools/design/tokens/`; the generator and lint check must preserve the
 accepted taxonomy and public naming rules. The following proposed contracts address how that source maps into
 public outputs and runtime themes.
 

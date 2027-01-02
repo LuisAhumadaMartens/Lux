@@ -24,7 +24,6 @@
 #include "umbra/manifest/segment_index.h"
 #include "umbra/player/text_track.h"
 #include "umbra/player/text_track_routing.h"
-#include "umbra/source/url.h"
 
 namespace umbra::player::internal {
 namespace {
@@ -65,11 +64,11 @@ std::optional<std::string> Resolve(std::string_view manifest_url,
   if (manifest_url.empty()) {
     return uri;
   }
-  const auto url = source::ResolveReference(manifest_url, uri);
+  auto url = manifest::ResolveSegmentReference(manifest_url, uri);
   if (!url.ok()) {
     return std::nullopt;
   }
-  return url->ToString();
+  return *std::move(url);
 }
 
 int Attempts(const std::map<std::int64_t, int>& failures, std::int64_t key) {
@@ -132,6 +131,10 @@ void DashTextLoader::Collect(const DashTextSource& source,
       std::get_if<manifest::DashTrackExtension>(&source.track->extension);
   const bool mp4 = extension != nullptr && (extension->text_codec == "wvtt" ||
                                             extension->text_codec == "stpp");
+  if (extension != nullptr && !extension->base_urls.empty() &&
+      extension->base_urls.front().find("://") != std::string::npos) {
+    manifest_url = extension->base_urls.front();
+  }
   std::string init_url;
   if (mp4 && !index->InitSections().empty()) {
     const auto resolved =
@@ -188,14 +191,24 @@ void DashTextLoader::WatchTrack() {
       });
 }
 
+void DashTextLoader::SetMediaLoading(bool enabled) {
+  if (media_loading_ == enabled) {
+    return;
+  }
+  media_loading_ = enabled;
+  if (enabled) {
+    Pump();
+  }
+}
+
 void DashTextLoader::Pump() {
   if (pumping_) {
     return;
   }
   const auto keep_alive = shared_from_this();
   pumping_ = true;
-  while (!stopped_ && !Paused() && in_flight_ < kMaxConcurrentRequests &&
-         StartNext()) {
+  while (!stopped_ && media_loading_ && !Paused() &&
+         in_flight_ < kMaxConcurrentRequests && StartNext()) {
   }
   pumping_ = false;
 }
@@ -319,8 +332,10 @@ void DashTextLoader::DeliverMp4(const Request& request,
       return;
     }
   }
+  TextTrackWarnings warnings;
   std::vector<penumbra::EncodedSample> wvtt;
-  for (const penumbra::EncodedSample& sample : output.samples) {
+  std::map<std::uint32_t, std::shared_ptr<const penumbra::StreamInfo>> configs;
+  for (penumbra::EncodedSample& sample : output.samples) {
     const auto stream = std::ranges::find_if(
         output.streams, [&sample](const penumbra::StreamInfo& candidate) {
           return candidate.track_id == sample.track_id &&
@@ -329,16 +344,27 @@ void DashTextLoader::DeliverMp4(const Request& request,
     if (stream == output.streams.end()) {
       continue;
     }
-    if (stream->codec_string == "stpp") {
+    std::shared_ptr<const penumbra::StreamInfo>& config =
+        configs[sample.track_id];
+    if (sample.config_change != nullptr) {
+      config = sample.config_change;
+    } else if (config == nullptr) {
+      config = std::make_shared<const penumbra::StreamInfo>(*stream);
+    }
+    if (config->codec_string == "stpp") {
       static_cast<void>(LoadDashStppSample(
           *config_.track, sample,
           demuxer.ContainerTimestamp(sample.track_id, sample.pts),
-          request.timing));
-    } else if (stream->codec_string == "wvtt") {
+          request.timing, config_.parse, &warnings));
+    } else if (config->codec_string == "wvtt") {
+      sample.config_change = config;
       wvtt.push_back(sample);
     }
   }
-  LoadDashWvttSamples(*config_.track, wvtt, request.timing);
+  LoadDashWvttSamples(*config_.track, wvtt, request.timing, config_.parse);
+  if (config_.warn) {
+    config_.warn(warnings);
+  }
 }
 
 bool DashTextLoader::Paused() const {

@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "penumbra/interface/player.h"
+#include "penumbra/interface/rational.h"
 
 namespace penumbra {
 
@@ -52,6 +53,9 @@ class VideoFrameSource {
     static_cast<void>(lead);
     return TakeDueFrameAtCurrentTime(fallback);
   }
+  [[nodiscard]] virtual bool HoldsProtectedFrames() const noexcept {
+    return false;
+  }
 };
 
 struct DisplayBox {
@@ -60,6 +64,14 @@ struct DisplayBox {
 
   friend constexpr bool operator==(const DisplayBox&,
                                    const DisplayBox&) = default;
+};
+
+struct DisplayTiming {
+  Rational refresh_rate;
+  bool stable = false;
+
+  friend constexpr bool operator==(const DisplayTiming&,
+                                   const DisplayTiming&) = default;
 };
 
 class VideoSink {
@@ -78,6 +90,9 @@ class VideoSink {
   [[nodiscard]] virtual FrameSampling GetFrameSampling() const {
     return FrameSampling::kNone;
   }
+  [[nodiscard]] virtual DisplayTiming GetDisplayTiming() const {
+    return DisplayTiming{};
+  }
 };
 
 class AudioSource {
@@ -94,6 +109,9 @@ class AudioSink {
   [[nodiscard]] virtual absl::StatusOr<TimeDelta> GetOutputLatency() const = 0;
   [[nodiscard]] virtual bool OutputLatencyIncludesQueue() const {
     return false;
+  }
+  [[nodiscard]] virtual std::optional<uint64_t> GetUnderrunCount() const {
+    return std::nullopt;
   }
   virtual absl::Status Stop() = 0;
 };

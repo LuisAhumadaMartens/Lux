@@ -1,6 +1,5 @@
 #include "umbra/ads_ui/ad_ui_bridge.h"
 
-#include <string>
 #include <string_view>
 #include <utility>
 #include <variant>
@@ -17,16 +16,15 @@ AdUiBridge::AdUiBridge(ads::ProviderLifecycle& provider, DispatchUi dispatch_ui,
     : provider_(provider),
       options_(std::move(options)),
       capabilities_(provider.Capabilities()),
-      translator_(std::move(dispatch_ui), [this](const std::string& url) {
-        return OffersClickThrough(url);
-      }) {}
+      translator_(std::move(dispatch_ui)) {}
 
 void AdUiBridge::OnProviderEvent(const ads::AdProviderEvent& event) {
   if (event.type == ads::AdProviderEvent::Type::kAdClick) {
     OnClick(event);
     return;
   }
-  translator_.Translate(event, capabilities_);
+  translator_.Translate(event, capabilities_,
+                        OffersClickThrough(event.click_through_url));
 }
 
 bool AdUiBridge::OnHostEffect(const ui::Effect& effect) {

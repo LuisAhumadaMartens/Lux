@@ -1,0 +1,26 @@
+{
+  "name": "Haze",
+  "version": "0.1.0",
+  "description": "One row that turns to glass under the pointer, with glass settings.",
+  "volume": "upwards",
+  "layout": "inline",
+  "bar": {
+    "rest_px": 6,
+    "awake_px": 10,
+    "near_opacity": 0.16
+  },
+  "time": {
+    "separator": "|",
+    "text_px": 14
+  },
+  "spacing": {
+    "gap_px": 18,
+    "captions_px": 84
+  },
+  "glass": "awake",
+  "play_button": "glass",
+  "shade": {
+    "rest_opacity": 0.85
+  },
+  "settings": "sheet"
+}

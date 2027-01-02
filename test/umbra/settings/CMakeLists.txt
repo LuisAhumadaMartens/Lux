@@ -22,6 +22,10 @@ gtest_discover_tests(umbra_settings_unittests
   DISCOVERY_TIMEOUT 60
   PROPERTIES TIMEOUT 300)
 
+if(EMSCRIPTEN)
+  return()
+endif()
+
 add_executable(settings_lookup_benchmark settings_lookup_benchmark.cc)
 target_link_libraries(settings_lookup_benchmark PRIVATE
   umbra::settings benchmark::benchmark_main)

@@ -44,6 +44,36 @@ since = "0.1.0"
 description = "Name of the audio output device that the desktop audio sink opens, as SDL reports it. The empty default opens the system default device, which SDL follows when the user changes it. A name that no device has makes the sink fail to start with a not-found error. The sink never falls back to the default device at start, only after a named device is removed during playback. `audio.output.buffer_frames` is not a key: the sink keeps SDL's device default until the sync measurements of #93 justify another value."
 
 [[settings]]
+key = "audio.output.latency_hint"
+type = "enum"
+default = "playback"
+values = [
+  { value = "interactive", description = "Ask for the lowest output latency the device offers, at the cost of more wake-ups." },
+  { value = "balanced", description = "Balance output latency against power use." },
+  { value = "playback", description = "Prefer uninterrupted playback and low power use over output latency." },
+]
+unit = ""
+platforms = ["web"]
+audience = "integrator"
+stability = "experimental"
+apply = "next_load"
+since = "0.1.0"
+description = "Latency category that the audio output asks the platform for. On the web it is the `latencyHint` of the `AudioContext` that plays audio on the WebCodecs path; the MediaSource path leaves audio to the media element, where the key has no effect. Lux measures the output delay it gets and keeps audio and video in step whatever the value. The default is playback."
+
+[[settings]]
+key = "audio.output.queue_ms"
+type = "integer"
+default = 200
+range = { min = 50, max = 2000 }
+unit = "ms"
+platforms = ["web"]
+audience = "integrator"
+stability = "experimental"
+apply = "next_load"
+since = "0.1.0"
+description = "Length of the queue of decoded audio that the output keeps ahead of the device. On the web it sizes the queue of the `AudioWorklet` on the WebCodecs path: the worklet fills the queue to this length and asks for more while half of it and one device buffer are still queued. The queue never holds less than two device buffers, whose size the latency hint decides. A longer queue rides out a busier main thread; a shorter one makes volume and rate changes audible sooner. The default is 200."
+
+[[settings]]
 key = "audio.resampler.quality"
 type = "enum"
 default = "high"
@@ -126,21 +156,33 @@ key = "audio.resume_after_interruption"
 type = "boolean"
 default = true
 unit = ""
-platforms = ["ios", "ipados", "tvos"]
+platforms = ["android", "google_tv", "ios", "ipados", "tvos"]
 audience = "end_user"
 stability = "experimental"
 apply = "live"
 since = "0.1.0"
-description = "Resumes playback when an audio session interruption ends and the system passes `shouldResume`. Playback that the user paused during the interruption stays paused. The default is true."
+description = "Resumes playback when an interruption ends: an Apple audio session interruption for which the system passes `shouldResume`, or a transient loss of Android audio focus. Playback that the user paused during the interruption stays paused. The default is true."
 
 [[settings]]
 key = "audio.pause_on_route_loss"
 type = "boolean"
 default = true
 unit = ""
-platforms = ["ios", "ipados", "tvos"]
+platforms = ["android", "google_tv", "ios", "ipados", "tvos"]
 audience = "end_user"
 stability = "experimental"
 apply = "live"
 since = "0.1.0"
 description = "Pauses playback when the audio route loses its previous output device, for example when headphones are unplugged. The default is true."
+
+[[settings]]
+key = "audio.focus.enabled"
+type = "boolean"
+default = true
+unit = ""
+platforms = ["android", "google_tv"]
+audience = "integrator"
+stability = "experimental"
+apply = "live"
+since = "0.1.0"
+description = "Requests Android audio focus while audible media plays, pauses when another application takes it and lets the system duck for short sounds. When false, the host application owns audio focus."

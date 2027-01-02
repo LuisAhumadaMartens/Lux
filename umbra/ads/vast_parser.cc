@@ -525,24 +525,25 @@ void ParseExtensions(const XmlNode& content, VastAd& ad) {
   }
 }
 
+void ParseUniversalId(const XmlNode& node, VastAd& ad) {
+  const std::string id =
+      node.text.empty() ? Attribute(node, "idValue") : node.text;
+  std::string registry = Attribute(node, "idRegistry");
+  if (registry.empty()) {
+    registry = "unknown";
+  }
+  ad.universal_ad_ids.push_back({id, registry});
+}
+
 void ParseUniversalIds(const XmlNode& content, VastAd& ad) {
   const XmlNode* creatives = Child(content, "Creatives");
   if (creatives == nullptr) {
     return;
   }
   for (const XmlNode* creative : Children(*creatives, "Creative")) {
-    const XmlNode* universal_id = Child(*creative, "UniversalAdId");
-    if (universal_id == nullptr) {
-      continue;
+    for (const XmlNode* universal_id : Children(*creative, "UniversalAdId")) {
+      ParseUniversalId(*universal_id, ad);
     }
-    const std::string id = universal_id->text.empty()
-                               ? Attribute(*universal_id, "idValue")
-                               : universal_id->text;
-    std::string registry = Attribute(*universal_id, "idRegistry");
-    if (registry.empty()) {
-      registry = "unknown";
-    }
-    ad.universal_ad_ids.push_back({id, registry});
   }
 }
 

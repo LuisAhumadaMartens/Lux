@@ -6,6 +6,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 SUFFIXES = {'.cc', '.h', '.cpp', '.hpp', '.m', '.mm', '.js', '.jsx', '.mjs', '.ts', '.tsx', '.swift', '.kt', '.java', '.xml', '.svg', '.html', '.css'}
 EXCLUDED = {'build', 'node_modules', 'third_party', '.git', 'fixtures'}
 GENERATED = (
+    'antumbra/apps/apple-sample/Generated/',
     'antumbra/desktop_ui/generated/',
     'antumbra/desktop_ui/internal_include/lux/desktop_ui/generated/',
     'antumbra/generated/android/res/drawable/',

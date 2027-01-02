@@ -197,10 +197,12 @@ class MutedAutoplayTest : public testing::Test {
     if (reported.ok()) {
       latency = *reported;
     }
-    const AudioClockUpdate update{.media_time = record.media_time,
-                                  .output_latency = latency,
-                                  .audio_offset = TimeDelta::Zero(),
-                                  .observed_at_us = record.observed_at_us};
+    const AudioClockUpdate update{
+        .media_time = record.media_time,
+        .output_latency = latency,
+        .audio_offset = TimeDelta::Zero(),
+        .observed_at_us = record.observed_at_us,
+        .rate_change_at_us = record.rate_change_at_us};
     if (audio_engaged_) {
       clock_.SlewForAudioRead(update, now_us_, record.media_rate,
                               audio_latency_,

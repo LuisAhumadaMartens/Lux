@@ -7,3 +7,49 @@
   border-radius: 0.5rem;
   background-color: #fff;
 }
+
+starlight-theme-select select {
+  pointer-events: none;
+}
+
+starlight-theme-select label {
+  cursor: pointer;
+}
+
+#select-menu {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  min-width: 148px;
+  padding: 5px;
+  border: 1px solid var(--sl-color-hairline);
+  border-radius: 14px;
+  background: var(--sl-color-bg-nav);
+  color: var(--sl-color-white);
+  box-shadow: 0 10px 26px #050d2826;
+}
+
+#select-menu button {
+  display: block;
+  width: 100%;
+  padding: 9px 15px;
+  border: 0;
+  border-radius: 9px;
+  outline: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+  text-align: start;
+  cursor: pointer;
+}
+
+#select-menu [aria-selected='true'] {
+  color: var(--sl-color-text-accent);
+  font-weight: 600;
+}
+
+#select-menu button:focus {
+  background: #005ae0;
+  color: #fff;
+}

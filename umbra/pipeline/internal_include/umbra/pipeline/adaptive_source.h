@@ -21,10 +21,12 @@
 #include "umbra/base/tick_clock.h"
 #include "umbra/fetch/fetch_types.h"
 #include "umbra/fetch/recovery_ladder.h"
-#include "umbra/manifest/dash_mpd_parser.h"
+#include "umbra/manifest/dash_live.h"
+#include "umbra/manifest/hls_live.h"
 #include "umbra/manifest/presentation.h"
 #include "umbra/pipeline/buffer_manager.h"
 #include "umbra/pipeline/cmcd_options.h"
+#include "umbra/pipeline/hls_index_resolver.h"
 #include "umbra/pipeline/progressive_source.h"
 #include "umbra/pipeline/sample_source.h"
 #include "umbra/settings/store.h"
@@ -47,6 +49,10 @@ struct AdaptiveSourceConfig {
   std::shared_ptr<penumbra::CryptoProvider> crypto;
   std::shared_ptr<base::SequencedTaskRunner> runner;
   std::shared_ptr<fetch::IndexResolver> index_resolver;
+  PlaylistIndexParser parse_playlist_index = nullptr;
+  decltype(&manifest::HlsMediaPlaylistRefresher::Create) create_hls_refresher =
+      nullptr;
+  decltype(&manifest::CreateDashMpdRefresher) create_dash_refresher = nullptr;
   std::shared_ptr<fetch::TransferTimingSink> transfer_timing;
   std::shared_ptr<fetch::LoadPolicy> load_policy;
   std::shared_ptr<const abr::AbrPolicy> abr_policy;
@@ -90,10 +96,12 @@ class AdaptiveSource final : public SampleSource {
   [[nodiscard]] bool SelectVideoTrack(std::string_view id) override;
   [[nodiscard]] bool ClearVideoTrackSelection() override;
   [[nodiscard]] size_t QueuedVideoContinuation() const override;
+  [[nodiscard]] std::shared_ptr<SampleLedger> Ledger() const override;
   [[nodiscard]] bool RestartTrack(penumbra::SeekTicket ticket,
                                   uint32_t track_id,
                                   const TrackRestart& window) override;
   [[nodiscard]] VideoReplacement VideoReplacementBelow(int32_t height) override;
+  void OnOutputConditionsChanged() override;
   [[nodiscard]] std::string SelectedAudioTrackId() const override;
   [[nodiscard]] std::string SelectedVideoTrackId() const override;
   [[nodiscard]] std::optional<absl::Time> DateAt(
@@ -110,8 +118,12 @@ class AdaptiveSource final : public SampleSource {
   [[nodiscard]] SeekPoint ResolveSeek(penumbra::MediaTime position,
                                       SeekMode mode,
                                       FastSeekSnap snap) const override;
+  [[nodiscard]] std::optional<penumbra::MediaTime> LiveResyncPoint(
+      penumbra::MediaTime position,
+      penumbra::MediaTime latest_key_frame) const override;
   void Seek(penumbra::SeekTicket ticket,
             penumbra::MediaTime decode_position) override;
+  void SetMediaLoading(bool enabled) override;
   void Close() override;
 
  private:

@@ -1,0 +1,7 @@
+at 0.000000
+paragraph "r1" h ltr
+align start
+region-background ff000000 0.000000 0.000000 50.000000 50.000000
+inline-size 50.000000
+text --- "tts:extent=\"50rw 50rh\""
+at 1.000000

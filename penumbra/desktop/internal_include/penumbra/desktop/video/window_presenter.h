@@ -18,9 +18,14 @@ class WindowPresenter : public Presenter {
   [[nodiscard]] PixelSize TargetPixels() const override = 0;
   [[nodiscard]] virtual float PixelDensity() const = 0;
   [[nodiscard]] virtual PixelRect VideoRect() const = 0;
+  virtual void SetPictureOffset(float logical_points) {
+    static_cast<void>(logical_points);
+  }
 };
 
 [[nodiscard]] RefreshRate ReadWindowRefreshRate(SDL_Window* window);
+
+[[nodiscard]] OverlayGamut ReadWindowDisplayGamut(SDL_Window* window);
 
 [[nodiscard]] bool IsDisplayStateEvent(const SDL_Event& event);
 

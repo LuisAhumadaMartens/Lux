@@ -6,6 +6,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -19,6 +20,7 @@
 #include "umbra/manifest/manifest_error.h"
 #include "umbra/manifest/segment.h"
 #include "umbra/manifest/url_template.h"
+#include "umbra/source/url.h"
 
 namespace umbra::manifest {
 namespace {
@@ -370,7 +372,7 @@ MediaTime ExplicitSegmentIndex::EndOf(std::size_t position) const {
 }
 
 bool ExplicitSegmentIndex::Equals(const SegmentIndex& other) const {
-  const auto* that = dynamic_cast<const ExplicitSegmentIndex*>(&other);
+  const auto* that = other.AsExplicit();
   return that != nullptr &&
          FirstSequenceNumber() == that->FirstSequenceNumber() &&
          InitSections() == that->InitSections() &&
@@ -540,7 +542,7 @@ Segment TemplateSegmentIndex::At(std::size_t position) const {
 }
 
 bool TemplateSegmentIndex::Equals(const SegmentIndex& other) const {
-  const auto* that = dynamic_cast<const TemplateSegmentIndex*>(&other);
+  const auto* that = other.AsTemplate();
   return that != nullptr &&
          FirstSequenceNumber() == that->FirstSequenceNumber() &&
          media_template_ == that->media_template_ &&
@@ -617,6 +619,18 @@ TemplateSegmentIndex::WithOpenWindow(std::int64_t first_offset,
       .period_start = period_start_,
       .discontinuity_sequence = discontinuity_sequence_,
       .open_series = open_series_});
+}
+
+absl::StatusOr<std::string> ResolveSegmentReference(
+    std::string_view base_url, std::string_view reference) {
+  auto resolved = source::ResolveReference(base_url, reference);
+  if (!resolved.ok()) {
+    return resolved.status();
+  }
+  if (reference == kBaseUrlReference) {
+    resolved->fragment.reset();
+  }
+  return resolved->ToString();
 }
 
 SegmentIndexProvider SegmentIndexProvider::Resolved(

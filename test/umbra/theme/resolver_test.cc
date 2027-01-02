@@ -240,7 +240,7 @@ TEST_F(ResolverTest, PublishesEachFilterStackInListOrder) {
   EXPECT_EQ(frost.filter.operations[1].kind, Kind::kNoise);
 }
 
-TEST_F(ResolverTest, ReplacesARegisteredEffectWithItsFallback) {
+TEST_F(ResolverTest, CarriesARegisteredEffectBesideItsFallback) {
   const std::unique_ptr<ThemeResolver> resolver = Create();
   ASSERT_NE(resolver, nullptr);
   std::vector<Diagnostic> diagnostics;
@@ -253,6 +253,37 @@ TEST_F(ResolverTest, ReplacesARegisteredEffectWithItsFallback) {
   ASSERT_EQ(stack.filter.operation_count, 1);
   EXPECT_EQ(stack.filter.operations[0].kind,
             penumbra::VideoFilterKind::kSaturate);
+  EXPECT_EQ(stack.filter.effect,
+            (penumbra::VideoFilterEffect{
+                .name = "cat.lux.effect.refraction",
+                .parameters = {{.name = "strength", .value = 0.4F}}}));
+  EXPECT_EQ(ToVideoFilterStack(theme->filters.at("ambient"), theme->palette)
+                .filter.effect,
+            penumbra::VideoFilterEffect{});
+}
+
+TEST_F(ResolverTest, AnAmbientEffectKeepsItsParametersInNameOrder) {
+  Edit(manifest_, "set", "/filters/ambient",
+       Parse(R"([{"op":"effect","name":"cat.lux.effect.glow",)"
+             R"("parameters":{"spread":2,"amount":0.5},)"
+             R"("fallback":[{"op":"blur","radius_percent":6},)"
+             R"({"op":"saturate","amount":1.4}]}])"));
+  const std::unique_ptr<ThemeResolver> resolver = Create();
+  ASSERT_NE(resolver, nullptr);
+  std::vector<Diagnostic> diagnostics;
+  const std::shared_ptr<const ResolvedTheme> theme =
+      resolver->Resolve(Defaults(), diagnostics);
+  ASSERT_NE(theme, nullptr) << Describe(diagnostics);
+  const PortFilterStack stack =
+      ToVideoFilterStack(theme->filters.at("ambient"), theme->palette);
+  EXPECT_FALSE(stack.blur_radius_px.has_value());
+  EXPECT_FLOAT_EQ(stack.filter.blur_percent, 6.0F);
+  ASSERT_EQ(stack.filter.operation_count, 1);
+  EXPECT_EQ(stack.filter.effect,
+            (penumbra::VideoFilterEffect{
+                .name = "cat.lux.effect.glow",
+                .parameters = {{.name = "amount", .value = 0.5F},
+                               {.name = "spread", .value = 2.0F}}}));
 }
 
 TEST_F(ResolverTest, ResolvesATintThroughATokenInTheSelectedPalette) {
@@ -311,6 +342,31 @@ TEST_F(ResolverTest, OptionValuesOverlayTheThemeSettings) {
   ASSERT_NE(theme, nullptr) << Describe(diagnostics);
   EXPECT_EQ(Serialise(Setting(*theme, "ui.surface.glass.enabled")), "false");
   EXPECT_EQ(Serialise(Setting(*theme, "ui.video.fit")), R"("cover")");
+}
+
+TEST_F(ResolverTest, AnOptionReplacesTheEntireClock) {
+  Edit(manifest_, "set", "/requires/contract", Parse("2"));
+  Edit(
+      manifest_, "set", "/clock",
+      Parse(
+          R"({"mode":"split_total","cycle":["split_total","split_remaining"]})"));
+  Edit(manifest_, "set", "/options/dock/clock",
+       Parse(R"({"bare":{"mode":"remaining"}})"));
+  const std::unique_ptr<ThemeResolver> resolver = Create();
+  ASSERT_NE(resolver, nullptr);
+  std::vector<Diagnostic> diagnostics;
+  const auto initial = resolver->Resolve(Defaults(), diagnostics);
+  ASSERT_NE(initial, nullptr) << Describe(diagnostics);
+  EXPECT_EQ(Serialise(Setting(*initial, "ui.time.mode")), R"("split_total")");
+  EXPECT_EQ(Serialise(Setting(*initial, "ui.time.toggle")),
+            R"(["split_total","split_remaining"])");
+
+  Selection bare = Defaults();
+  bare.options = {"dock=bare"};
+  const auto selected = resolver->Resolve(bare, diagnostics);
+  ASSERT_NE(selected, nullptr) << Describe(diagnostics);
+  EXPECT_EQ(Serialise(Setting(*selected, "ui.time.mode")), R"("remaining")");
+  EXPECT_EQ(Serialise(Setting(*selected, "ui.time.toggle")), "[]");
 }
 
 TEST_F(ResolverTest, EmitsOnlyTheSelectedPalette) {
@@ -763,7 +819,7 @@ TEST_F(ResolverTest, ALargeTextPairBelowTheSizeThresholdIsCheckedAsText) {
       << Describe(diagnostics);
 }
 
-TEST_F(ResolverTest, ATranslucentBackgroundNeedsAnOpaqueBackdrop) {
+TEST_F(ResolverTest, ATranslucentBackgroundNeedsABackdrop) {
   contract_.contrast_pairs = {ContrastPair{.foreground = "color.text.primary",
                                            .background = "color.surface.scrim",
                                            .backdrop = "",
@@ -785,6 +841,33 @@ TEST_F(ResolverTest, ATranslucentBackgroundNeedsAnOpaqueBackdrop) {
   EXPECT_EQ(Create(diagnostics), nullptr);
   EXPECT_TRUE(HasMessage(diagnostics, "theme.contrast.error", "over"))
       << Describe(diagnostics);
+}
+
+TEST_F(ResolverTest, ATranslucentBackdropIsMeasuredOverTheWorstFrame) {
+  contract_.contrast_pairs = {
+      ContrastPair{.foreground = "color.text.primary",
+                   .background = "color.surface.overlay",
+                   .backdrop = "color.surface.scrim",
+                   .role = "text",
+                   .font_size = "",
+                   .font_weight = ""}};
+  colours_["color.surface.overlay"] =
+      R"({"colorSpace":"srgb","components":[1,1,1],"alpha":0})";
+  const auto accepted = [&](std::string_view text, std::string_view shade,
+                            double alpha) {
+    colours_["color.text.primary"] = Quote(std::string(text));
+    colours_["color.surface.scrim"] =
+        absl::StrCat(R"({"colorSpace":"srgb","components":)", shade,
+                     R"(,"alpha":)", alpha, "}");
+    std::vector<Diagnostic> diagnostics;
+    const bool created = Create(diagnostics) != nullptr;
+    EXPECT_EQ(HasRule(diagnostics, "theme.contrast.error"), !created);
+    return created;
+  };
+  EXPECT_TRUE(accepted("#ffffff", "[0,0,0]", 0.55));
+  EXPECT_FALSE(accepted("#ffffff", "[0,0,0]", 0.5));
+  EXPECT_TRUE(accepted("#000000", "[1,1,1]", 0.55));
+  EXPECT_FALSE(accepted("#000000", "[1,1,1]", 0.4));
 }
 
 TEST_F(ResolverTest, ExemptPairsAreNeverChecked) {

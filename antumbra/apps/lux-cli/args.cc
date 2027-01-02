@@ -26,14 +26,51 @@ struct Setting {
   std::string default_value;
 };
 
+std::string ReadDefaultValue(const std::string& line) {
+  std::string value = line.substr(17);
+  if (!value.empty() && value.back() == ',') {
+    value.pop_back();
+  }
+  if (line.find(R"("default": ")") != std::string::npos) {
+    const std::size_t start = line.find('\"', 15) + 1;
+    const std::size_t end = line.rfind('\"');
+    value = line.substr(start, end - start);
+  }
+  return value;
+}
+
+bool AppendListItem(const std::string& line, std::string& items) {
+  const std::size_t first = line.find_first_not_of(' ');
+  std::string item =
+      first == std::string::npos ? std::string() : line.substr(first);
+  if (item.starts_with("]")) {
+    return true;
+  }
+  if (item.ends_with(",")) {
+    item.pop_back();
+  }
+  if (!items.empty()) {
+    items.append(", ");
+  }
+  items.append(item);
+  return false;
+}
+
 std::map<std::string, Setting> ReadSettings() {
   std::istringstream input{std::string(kSettingsIndex)};
   std::map<std::string, Setting> settings;
   std::string line;
   std::string key;
+  std::string list_items;
+  bool in_list = false;
   while (std::getline(input, line)) {
-    if (line.size() > 6 && line.starts_with("    \"") &&
-        line.find("\": {") != std::string::npos) {
+    if (in_list) {
+      if (AppendListItem(line, list_items)) {
+        settings[key].default_value = "[" + list_items + "]";
+        in_list = false;
+      }
+    } else if (line.size() > 6 && line.starts_with("    \"") &&
+               line.find("\": {") != std::string::npos) {
       const std::size_t start = line.find('\"') + 1;
       key = line.substr(start, line.find('\"', start) - start);
       settings[key] = {};
@@ -41,16 +78,9 @@ std::map<std::string, Setting> ReadSettings() {
       const std::size_t start = line.find('\"', 12) + 1;
       settings[key].type = line.substr(start, line.find('\"', start) - start);
     } else if (!key.empty() && line.starts_with("      \"default\": ")) {
-      settings[key].default_value = line.substr(17);
-      if (!settings[key].default_value.empty() &&
-          settings[key].default_value.back() == ',') {
-        settings[key].default_value.pop_back();
-      }
-      if (line.find(R"("default": ")") != std::string::npos) {
-        const std::size_t start = line.find('\"', 15) + 1;
-        const std::size_t end = line.rfind('\"');
-        settings[key].default_value = line.substr(start, end - start);
-      }
+      settings[key].default_value = ReadDefaultValue(line);
+      in_list = settings[key].default_value == "[";
+      list_items.clear();
     } else if (line.starts_with("    },")) {
       key.clear();
     }
@@ -202,8 +232,14 @@ enum class OptionKind {
   kTrace,
   kCaBundle,
   kEvidence,
+  kCapturePcm,
+  kCaptureVideoDigests,
+  kWallClockOffset,
   kScenario,
   kDisplaySize,
+  kNext,
+  kNextTitle,
+  kCaptionStyle,
   kSource,
   kUnknown,
 };
@@ -235,11 +271,29 @@ OptionKind Classify(std::string_view argument) {
   if (argument == "--evidence") {
     return OptionKind::kEvidence;
   }
+  if (argument == "--capture-pcm") {
+    return OptionKind::kCapturePcm;
+  }
+  if (argument == "--capture-video-digests") {
+    return OptionKind::kCaptureVideoDigests;
+  }
+  if (argument == "--wall-clock-offset-ms") {
+    return OptionKind::kWallClockOffset;
+  }
   if (argument == "--scenario") {
     return OptionKind::kScenario;
   }
   if (argument == "--display-size") {
     return OptionKind::kDisplaySize;
+  }
+  if (argument == "--next") {
+    return OptionKind::kNext;
+  }
+  if (argument == "--next-title") {
+    return OptionKind::kNextTitle;
+  }
+  if (argument == "--caption-style") {
+    return OptionKind::kCaptionStyle;
   }
   if (argument.starts_with('-')) {
     return OptionKind::kUnknown;
@@ -251,7 +305,12 @@ bool RequiresValue(OptionKind kind) {
   return kind == OptionKind::kSet || kind == OptionKind::kStart ||
          kind == OptionKind::kLogLevel || kind == OptionKind::kTrace ||
          kind == OptionKind::kCaBundle || kind == OptionKind::kEvidence ||
-         kind == OptionKind::kScenario || kind == OptionKind::kDisplaySize;
+         kind == OptionKind::kCapturePcm ||
+         kind == OptionKind::kCaptureVideoDigests ||
+         kind == OptionKind::kWallClockOffset ||
+         kind == OptionKind::kScenario || kind == OptionKind::kDisplaySize ||
+         kind == OptionKind::kNext || kind == OptionKind::kNextTitle ||
+         kind == OptionKind::kCaptionStyle;
 }
 
 std::optional<std::string> NextValue(const std::vector<std::string>& args,
@@ -277,6 +336,20 @@ std::optional<std::int32_t> ParseDimension(std::string_view text) {
       std::next(begin, static_cast<std::ptrdiff_t>(text.size()));
   const auto [end, error] = std::from_chars(begin, limit, value);
   if (error != std::errc() || end != limit || value <= 0) {
+    return std::nullopt;
+  }
+  return value;
+}
+
+std::optional<std::int64_t> ParseClockOffset(std::string_view text) {
+  constexpr std::int64_t kLargestMs = 86'400'000;
+  std::int64_t value = 0;
+  const char* const begin = text.data();
+  const char* const limit =
+      std::next(begin, static_cast<std::ptrdiff_t>(text.size()));
+  const auto [end, error] = std::from_chars(begin, limit, value);
+  if (error != std::errc() || end != limit || value < -kLargestMs ||
+      value > kLargestMs) {
     return std::nullopt;
   }
   return value;
@@ -338,6 +411,19 @@ bool ApplyOption(OptionKind kind, std::string value, Options* options,
     case OptionKind::kTrace:
       options->trace_categories = std::move(value);
       break;
+    case OptionKind::kNext:
+      options->next_source = std::move(value);
+      break;
+    case OptionKind::kNextTitle:
+      options->next_title = std::move(value);
+      break;
+    case OptionKind::kCaptionStyle:
+      if (value.empty()) {
+        *error = "--caption-style requires a non-empty path";
+        return false;
+      }
+      options->caption_style_path = std::move(value);
+      break;
     case OptionKind::kCaBundle:
       if (value.empty()) {
         *error = "--ca-bundle requires a non-empty path";
@@ -351,6 +437,29 @@ bool ApplyOption(OptionKind kind, std::string value, Options* options,
         return false;
       }
       options->evidence_path = std::move(value);
+      break;
+    case OptionKind::kCapturePcm:
+      if (value.empty()) {
+        *error = "--capture-pcm requires a non-empty path";
+        return false;
+      }
+      options->pcm_capture_path = std::move(value);
+      break;
+    case OptionKind::kCaptureVideoDigests:
+      if (value.empty()) {
+        *error = "--capture-video-digests requires a non-empty path";
+        return false;
+      }
+      options->video_digest_capture_path = std::move(value);
+      break;
+    case OptionKind::kWallClockOffset:
+      options->wall_clock_offset_ms = ParseClockOffset(value);
+      if (!options->wall_clock_offset_ms.has_value()) {
+        *error =
+            "--wall-clock-offset-ms requires milliseconds between -86400000 "
+            "and 86400000";
+        return false;
+      }
       break;
     case OptionKind::kScenario:
       if (value.empty()) {
@@ -374,11 +483,29 @@ bool ApplyOption(OptionKind kind, std::string value, Options* options,
 }
 
 std::string CheckOptionCombinations(const Options& options) {
+  if (options.pcm_capture_path.has_value() && !options.headless) {
+    return "--capture-pcm requires --headless";
+  }
+  if (options.video_digest_capture_path.has_value() && !options.headless) {
+    return "--capture-video-digests requires --headless";
+  }
+  if (options.wall_clock_offset_ms.has_value() && !options.headless) {
+    return "--wall-clock-offset-ms requires --headless";
+  }
   if (options.fullscreen && options.headless) {
     return "--fullscreen cannot be combined with --headless";
   }
+  if (options.caption_style_path.has_value() && options.headless) {
+    return "--caption-style cannot be combined with --headless";
+  }
   if (options.display_size.has_value() && !options.headless) {
     return "--display-size requires --headless";
+  }
+  if (options.next_source.has_value() && options.headless) {
+    return "--next cannot be combined with --headless";
+  }
+  if (options.next_title.has_value() && !options.next_source.has_value()) {
+    return "--next-title requires --next";
   }
   if (options.scenario_path.has_value() && options.start_seconds.has_value()) {
     return "--start cannot be combined with --scenario";
@@ -442,9 +569,16 @@ std::string HelpText() {
          "  --start <seconds>    Start playback at a position\n"
          "  --headless            Play without a window\n"
          "  --fullscreen         Open the window in fullscreen\n"
+         "  --next <url-or-path>  Offer this video when the first one ends and "
+         "keep the window open\n"
+         "  --next-title <text>   Title shown for the next video\n"
          "  --display-size <WxH>  Display size in pixels that a headless run "
          "reports\n"
          "  --ca-bundle <path>    Use a PEM CA bundle for HTTPS\n"
+         "  --caption-style <path>  Register a caption style file with the "
+         "window\n"
+         "  --wall-clock-offset-ms <n>  Run a headless capture player's clock "
+         "this far ahead\n"
          "  --log-level <level>   verbose, debug, info, warning or error\n"
          "  --trace <categories>  Enable trace categories\n"
          "  --evidence <path>     Write the playback evidence log to a file\n"

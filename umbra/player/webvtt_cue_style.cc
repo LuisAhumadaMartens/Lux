@@ -399,6 +399,10 @@ void ApplyDeclaration(std::string_view property, std::string_view raw_value,
     if (const auto colour = ParseColour(value); colour.has_value()) {
       declarations->foreground_argb = colour;
     }
+  } else if (property == "background-color") {
+    if (const auto colour = ParseColour(value); colour.has_value()) {
+      declarations->background_argb = colour;
+    }
   } else if (property == "font-weight") {
     if (value == "bold" || value == "bolder") {
       declarations->bold = true;
@@ -440,7 +444,8 @@ Declarations ParseDeclarations(std::string_view text) {
 bool HasEffect(const Declarations& declarations) {
   return declarations.bold.has_value() || declarations.italic.has_value() ||
          declarations.underline.has_value() ||
-         declarations.foreground_argb.has_value();
+         declarations.foreground_argb.has_value() ||
+         declarations.background_argb.has_value();
 }
 
 void AddRules(std::string_view selectors, const Declarations& declarations,
@@ -474,7 +479,7 @@ void AddRules(std::string_view selectors, const Declarations& declarations,
   }
 }
 
-bool Matches(const Rule& rule, const StyledTextRun& run) {
+bool Matches(const Rule& rule, const StyledTextRun& run, bool in_class_span) {
   switch (rule.tag) {
     case Tag::kAny:
       break;
@@ -494,7 +499,7 @@ bool Matches(const Rule& rule, const StyledTextRun& run) {
       }
       break;
     case Tag::kClass:
-      if (run.classes.empty()) {
+      if (!in_class_span) {
         return false;
       }
       break;
@@ -534,6 +539,10 @@ void ApplyTo(const Declarations& declarations, StyledTextRun* run) {
     run->foreground_argb = *declarations.foreground_argb;
     run->has_foreground_color = true;
   }
+  if (declarations.background_argb.has_value()) {
+    run->background_argb = *declarations.background_argb;
+    run->has_background_color = true;
+  }
 }
 
 }
@@ -553,14 +562,17 @@ WebVttCueStyleSheet::WebVttCueStyleSheet(std::span<const WebVttStyle> styles) {
   });
 }
 
-void WebVttCueStyleSheet::Apply(std::vector<StyledTextRun>& runs) const {
+void WebVttCueStyleSheet::Apply(
+    std::vector<StyledTextRun>& runs,
+    std::span<const std::uint8_t> class_spans) const {
   if (rules_.empty()) {
     return;
   }
   const std::vector<StyledTextRun> original = runs;
   for (std::size_t i = 0; i < runs.size(); ++i) {
     for (const Rule& rule : rules_) {
-      if (Matches(rule, original[i])) {
+      if (Matches(rule, original[i],
+                  i < class_spans.size() && class_spans[i] != 0)) {
         ApplyTo(rule.declarations, &runs[i]);
       }
     }

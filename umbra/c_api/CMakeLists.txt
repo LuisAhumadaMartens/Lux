@@ -1,5 +1,5 @@
 add_library(umbra_c_api STATIC
-  c_api.cc host_http_transport.cc text_cue_c_api.cc)
+  c_api.cc host_http_transport.cc playback_report_c_api.cc text_cue_c_api.cc)
 add_library(umbra::c_api ALIAS umbra_c_api)
 set_target_properties(umbra_c_api PROPERTIES EXPORT_NAME "umbra::c_api")
 target_include_directories(umbra_c_api PUBLIC
@@ -8,6 +8,13 @@ target_include_directories(umbra_c_api PUBLIC
 target_include_directories(umbra_c_api PRIVATE
   "${CMAKE_CURRENT_SOURCE_DIR}/internal_include"
   "${CMAKE_CURRENT_SOURCE_DIR}/../settings/internal_include")
+target_include_directories(umbra_c_api PRIVATE
+  "${CMAKE_CURRENT_SOURCE_DIR}/../player/internal_include"
+  "${CMAKE_CURRENT_SOURCE_DIR}/../observability/internal_include"
+  "${CMAKE_CURRENT_SOURCE_DIR}/../pipeline/internal_include"
+  "${CMAKE_CURRENT_SOURCE_DIR}/../base/internal_include")
+target_compile_definitions(umbra_c_api PRIVATE
+  "LUX_VERSION=\"${PROJECT_VERSION}\"")
 target_link_libraries(umbra_c_api PRIVATE
   umbra::player umbra::settings penumbra::interface
   absl::base absl::status absl::statusor absl::strings absl::time absl::cord)
@@ -17,7 +24,10 @@ if(TARGET umbra::player_ui)
     umbra::ad_ui_translator umbra::observability umbra::player_ui
     umbra::theme_runtime umbra::embedded_themes umbra::ui)
   if(LUX_THEME_RUNTIME_LOADER)
+    target_sources(umbra_c_api PRIVATE runtime_default_theme_store.cc)
     target_link_libraries(umbra_c_api PRIVATE umbra::theme)
+  else()
+    target_sources(umbra_c_api PRIVATE default_theme_store.cc)
   endif()
 else()
   target_sources(umbra_c_api PRIVATE ui_c_api_unsupported.cc)

@@ -27,7 +27,7 @@ add_executable(umbra_drm_selection_unittests key_system_selection_test.cc)
 target_compile_definitions(umbra_drm_selection_unittests PRIVATE
   LUX_DRM_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
 target_link_libraries(umbra_drm_selection_unittests PRIVATE
-  umbra::drm_selection umbra::codec GTest::gtest_main)
+  umbra::drm_selection umbra::manifest umbra::codec GTest::gtest_main)
 lux_target_options(umbra_drm_selection_unittests)
 lux_disable_exceptions(umbra_drm_selection_unittests)
 gtest_discover_tests(umbra_drm_selection_unittests

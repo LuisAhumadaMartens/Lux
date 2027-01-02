@@ -1,4 +1,5 @@
 const REGIONS = Object.freeze(["top", "centre", "bottom", "edge"]);
+const MAIN_REGIONS = Object.freeze(["bottom", "edge"]);
 
 export function layoutKey(regions) {
   return JSON.stringify(regions.map((region) => [
@@ -12,9 +13,23 @@ export function growingItem(row) {
   return flagged >= 0 ? flagged : row.findIndex((item) => item.item === "progress");
 }
 
+function centreNames(section) {
+  return section.regions.filter((region) => region.region === "centre")
+    .flatMap((region) => region.rows.flat().flatMap((item) => item.controls ?? []));
+}
+
+function crowdsCentre({ height, band, centre, above }) {
+  return height > 0 && centre > 0 && (height / 2 + centre > height - band || (height - centre) / 2 < above);
+}
+
 function mainRegion(regions) {
   const holdsRows = (name) => regions.some((region) => region.region === name && region.rows.length > 0);
   return !holdsRows("bottom") && holdsRows("edge") ? "edge" : "bottom";
+}
+
+function standsAlone(row) {
+  const progress = row.querySelector(":scope > .progress:not(:only-child)");
+  return progress !== null && getComputedStyle(progress).flexBasis === "100%";
 }
 
 export class ThemeLayout {
@@ -27,6 +42,10 @@ export class ThemeLayout {
   #slots = [];
   #parked;
   #combinedTime = true;
+  #timeInSecondary = false;
+  #folded = false;
+  #section = null;
+  #nodes = null;
 
   constructor({ element, hosts, fixed }) {
     this.#element = element;
@@ -43,8 +62,22 @@ export class ThemeLayout {
     return this.#combinedTime;
   }
 
+  get timeInSecondary() {
+    return this.#timeInSecondary;
+  }
+
   region(name) {
     return this.#regions.get(name) ?? null;
+  }
+
+  get progress() {
+    return this.#slots.find(({ slot }) => slot === undefined)?.node ?? null;
+  }
+
+  holdsAdControls(section) {
+    return section.regions.some((region) => MAIN_REGIONS.includes(region.region) && region.rows.some((row) =>
+      row.some((item) => item.controls?.includes("play_pause"))
+      && row.some((item) => item.controls?.includes("skip_ad"))));
   }
 
   build(section) {
@@ -57,6 +90,7 @@ export class ThemeLayout {
     this.#key = key;
     const present = new Set(regions.flatMap((region) => region.rows.flat().map((item) => item.item)));
     this.#combinedTime = !present.has("time_primary") || !present.has("time_secondary");
+    this.#timeInSecondary = !present.has("time_primary") && present.has("time_secondary");
     for (const name of REGIONS) {
       const region = regions.find((candidate) => candidate.region === name);
       if (region === undefined) {
@@ -102,8 +136,24 @@ export class ThemeLayout {
   }
 
   place(section, nodes) {
+    this.#section = section;
+    this.#nodes = nodes;
     const placed = new Set();
+    const main = mainRegion(section.regions);
+    const last = this.#rows.filter((row) => row.region === main).at(-1) ?? this.#rows.at(-1);
+    const folded = this.#folded && last !== undefined
+      ? centreNames(section).map((name) => nodes.get(name)).filter((node) => node !== undefined)
+      : [];
+    folded.forEach((node, index) => {
+      placed.add(node);
+      if (last.node.children[index] !== node) {
+        last.node.insertBefore(node, last.node.children[index] ?? null);
+      }
+    });
     for (const slot of this.#slots) {
+      if (folded.length > 0 && slot.region === "centre") {
+        continue;
+      }
       const item = section.regions.find((region) => region.region === slot.region)?.rows[slot.row]?.[slot.position];
       const wanted = (item?.controls ?? []).map((name) => nodes.get(name)).filter((node) => node !== undefined);
       wanted.forEach((node, index) => {
@@ -113,16 +163,13 @@ export class ThemeLayout {
         }
       });
     }
-    const main = mainRegion(section.regions);
-    const last = this.#rows.filter((row) => row.region === main).at(-1) ?? this.#rows.at(-1);
     if (last !== undefined) {
-      this.#placeChrome(last.node);
       const [learnMore, skip] = ["ad_learn_more", "skip_ad"].map((name) =>
         section.ad_band.includes(name) ? nodes.get(name) : undefined);
       if (learnMore !== undefined && !placed.has(learnMore)) {
         placed.add(learnMore);
-        if (last.node.firstElementChild !== learnMore) {
-          last.node.prepend(learnMore);
+        if (last.node.children[folded.length] !== learnMore) {
+          last.node.insertBefore(learnMore, last.node.children[folded.length] ?? null);
         }
       }
       if (skip !== undefined && !placed.has(skip)) {
@@ -139,16 +186,53 @@ export class ThemeLayout {
     }
   }
 
-  #placeChrome(fallback) {
-    const chrome = this.#fixed.chrome;
-    const trailing = this.#slots.filter((slot) => slot.slot === "trailing").at(-1)?.node;
-    if (trailing !== undefined) {
-      if (chrome.nextElementSibling !== trailing) {
-        trailing.before(chrome);
-      }
-    } else if (chrome.parentNode !== fallback) {
-      fallback.append(chrome);
+  fit(root, controls, visibleHeight) {
+    root.removeAttribute("data-tight");
+    if (this.#folded) {
+      this.#folded = false;
+      this.place(this.#section, this.#nodes);
     }
+    this.#wrapRows(root);
+    const height = visibleHeight();
+    if (this.#crowded(height, controls)) {
+      this.#folded = true;
+      this.place(this.#section, this.#nodes);
+      this.#wrapRows(root);
+    }
+    const margin = Number.parseFloat(globalThis.getComputedStyle?.(controls)?.marginTop) || 0;
+    if (controls.offsetHeight + Math.max(margin, this.#heightAbove()) > height) {
+      root.setAttribute("data-tight", "");
+    }
+  }
+
+  #wrapRows(root) {
+    const spaced = root.hasAttribute("data-control-spacing");
+    for (const { node } of this.#rows) {
+      node.removeAttribute("data-wrapped");
+      if (node.scrollWidth > node.clientWidth || (spaced && standsAlone(node))) {
+        node.setAttribute("data-wrapped", "");
+      }
+    }
+  }
+
+  #crowded(height, controls) {
+    if (this.#section === null || centreNames(this.#section).length === 0) {
+      return false;
+    }
+    const rows = this.#rows.filter(({ region, node }) => region === "centre" && node.offsetHeight > 0);
+    const first = rows[0]?.node;
+    const last = rows.at(-1)?.node;
+    return crowdsCentre({
+      height,
+      band: controls.offsetHeight,
+      centre: first === undefined ? 0 : last.offsetTop + last.offsetHeight - first.offsetTop,
+      above: this.#heightAbove(),
+    });
+  }
+
+  #heightAbove() {
+    const top = this.#rows.filter((row) => row.region === "top").at(-1)?.node;
+    return top === undefined ? 0 : top.offsetTop + top.offsetHeight;
   }
 
   reset() {
@@ -164,6 +248,10 @@ export class ThemeLayout {
     this.#rows = [];
     this.#slots = [];
     this.#key = null;
+    this.#folded = false;
+    this.#section = null;
+    this.#nodes = null;
     this.#combinedTime = true;
+    this.#timeInSecondary = false;
   }
 }

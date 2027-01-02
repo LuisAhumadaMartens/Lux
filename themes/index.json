@@ -2,16 +2,72 @@
   "format": 1,
   "themes": [
     {
-      "id": "cat.lux.theme.classic",
-      "path": "classic"
+      "id": "cat.lux.theme.dawn",
+      "path": "dawn"
     },
     {
-      "id": "cat.lux.theme.inline",
-      "path": "inline"
+      "id": "cat.lux.theme.comet",
+      "path": "comet"
     },
     {
-      "id": "cat.lux.theme.edge",
-      "path": "edge"
+      "id": "cat.lux.theme.glimmer",
+      "path": "glimmer"
+    },
+    {
+      "id": "cat.lux.theme.lumen",
+      "path": "lumen"
+    },
+    {
+      "id": "cat.lux.theme.lantern",
+      "path": "lantern"
+    },
+    {
+      "id": "cat.lux.theme.eclipse",
+      "path": "eclipse"
+    },
+    {
+      "id": "cat.lux.theme.aurora",
+      "path": "aurora"
+    },
+    {
+      "id": "cat.lux.theme.daylight",
+      "path": "daylight"
+    },
+    {
+      "id": "cat.lux.theme.spectrum",
+      "path": "spectrum"
+    },
+    {
+      "id": "cat.lux.theme.laser",
+      "path": "laser"
+    },
+    {
+      "id": "cat.lux.theme.haze",
+      "path": "haze"
+    },
+    {
+      "id": "cat.lux.theme.beam",
+      "path": "beam"
+    },
+    {
+      "id": "cat.lux.theme.opal",
+      "path": "opal"
+    },
+    {
+      "id": "cat.lux.theme.meridian",
+      "path": "meridian"
+    },
+    {
+      "id": "cat.lux.theme.twilight",
+      "path": "twilight"
+    },
+    {
+      "id": "cat.lux.theme.horizon",
+      "path": "horizon"
+    },
+    {
+      "id": "cat.lux.theme.firefly",
+      "path": "firefly"
     }
   ]
 }

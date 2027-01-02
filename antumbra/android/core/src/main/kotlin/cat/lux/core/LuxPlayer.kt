@@ -1,13 +1,18 @@
 package cat.lux.core
 
 import android.os.Looper
+import android.view.Surface
 import cat.lux.ErrorCode
 import cat.lux.LuxAudioTrackKind
 import cat.lux.LuxBitmapCueFlag
 import cat.lux.LuxEvent
 import cat.lux.LuxEventType
+import cat.lux.LuxStatus
 import cat.lux.LuxTextTrackKind
 import cat.lux.LuxTextTrackMode
+import cat.lux.LuxThemeRegistrationFlag
+import cat.lux.LuxVideoCodecFamily
+import cat.lux.LuxVideoDynamicRange
 import cat.lux.LuxVideoTrackKind
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
@@ -31,13 +36,27 @@ public class LuxPlayer internal constructor(
     private val scheduler: LuxScheduler,
     headless: Boolean,
     private val pumpIntervalMillis: Long,
+    httpTransport: LuxHttpTransport? = null,
+    logSink: LuxLogSink? = null,
+    traceSink: LuxTraceSink? = null,
 ) : AutoCloseable {
     @JvmOverloads
     public constructor(
         looper: Looper = Looper.getMainLooper(),
         headless: Boolean = false,
         pumpIntervalMillis: Long = DEFAULT_PUMP_INTERVAL_MILLIS,
-    ) : this(NativeBindings, LooperScheduler(looper), headless, pumpIntervalMillis)
+        httpTransport: LuxHttpTransport? = null,
+        logSink: LuxLogSink? = null,
+        traceSink: LuxTraceSink? = null,
+    ) : this(
+        NativeBindings,
+        LooperScheduler(looper),
+        headless,
+        pumpIntervalMillis,
+        httpTransport,
+        logSink,
+        traceSink,
+    )
 
     private val wakeScheduled = AtomicBoolean(false)
     private val entryLongs = LongArray(ENTRY_LONG_COUNT)
@@ -61,6 +80,12 @@ public class LuxPlayer internal constructor(
         }
 
     public var listener: LuxPlayerListener? = null
+
+    public var pauseRequestCount: Long = 0
+        private set
+
+    public var loadGeneration: Long = 0
+        private set
 
     internal var ui: LuxUi? = null
 
@@ -87,17 +112,26 @@ public class LuxPlayer internal constructor(
     init {
         require(pumpIntervalMillis > 0) { "pumpIntervalMillis must be positive" }
         check(scheduler.isCurrent()) { "A LuxPlayer must be created on its looper thread" }
-        handle = bindings.create({ wake() }, headless)
+        val diagnostics =
+            if (logSink == null && traceSink == null) {
+                null
+            } else {
+                LuxDiagnosticsAdapter(scheduler, logSink, traceSink)
+            }
+        handle = bindings.create({ wake() }, headless, httpTransport?.let { LuxHttpTransportAdapter(it) }, diagnostics)
         scheduler.postDelayed(pumpRunnable, pumpIntervalMillis)
     }
 
     private val mutablePlaybackState = MutableStateFlow(readPlaybackState())
     private val mutableTimeline = MutableStateFlow(readTimeline())
+    private val mutableTracks = MutableStateFlow(readTracks())
     private val mutableEvents = MutableSharedFlow<LuxQueueEntry.Event>(extraBufferCapacity = Int.MAX_VALUE)
 
     public val playbackState: StateFlow<LuxPlaybackState> = mutablePlaybackState.asStateFlow()
 
     public val timeline: StateFlow<LuxTimeline> = mutableTimeline.asStateFlow()
+
+    public val tracks: StateFlow<LuxTrackList> = mutableTracks.asStateFlow()
 
     public val events: SharedFlow<LuxQueueEntry.Event> = mutableEvents.asSharedFlow()
 
@@ -108,8 +142,8 @@ public class LuxPlayer internal constructor(
         get() = bindings.getSource(live()).text()
         set(value) {
             bindings.setSource(live(), value.utf8())
-            supersedePreparation()
-            refresh()
+            onNewLoad()
+            refreshWithTracks()
         }
 
     public var autoplay: Boolean
@@ -202,10 +236,12 @@ public class LuxPlayer internal constructor(
             return LuxStatistics(longs, doubles)
         }
 
+    public fun setVideoSurface(surface: Surface?): Unit = bindings.setVideoSurface(live(), surface)
+
     public fun load() {
         bindings.load(live())
-        supersedePreparation()
-        refresh()
+        onNewLoad()
+        refreshWithTracks()
     }
 
     public fun play(): Unit = update { bindings.play(live()) }
@@ -215,7 +251,14 @@ public class LuxPlayer internal constructor(
         submitPlay(requestId)
     }
 
-    public fun pause(): Unit = update { bindings.pause(live()) }
+    public fun pause(): Unit = update {
+        bindings.pause(live())
+        countPauseRequest()
+    }
+
+    internal fun countPauseRequest() {
+        pauseRequestCount++
+    }
 
     public fun fastSeek(seconds: Double): Unit = update { bindings.fastSeek(live(), seconds) }
 
@@ -284,6 +327,32 @@ public class LuxPlayer internal constructor(
 
     public fun resetUserSetting(key: LuxSettingKey<*>): Unit = resetUserSetting(key.name)
 
+    @JvmOverloads
+    public fun registerTheme(
+        bundle: ByteArray,
+        digest: String? = null,
+        allowDowngrade: Boolean = false,
+        allowPublisherChange: Boolean = false,
+    ): LuxThemeReport {
+        var flags = 0U
+        if (allowDowngrade) {
+            flags = flags or LuxThemeRegistrationFlag.AllowDowngrade.value
+        }
+        if (allowPublisherChange) {
+            flags = flags or LuxThemeRegistrationFlag.AllowPublisherChange.value
+        }
+        bindings.registerTheme(live(), bundle, digest?.utf8(), flags.toInt())
+        val report = themeReport
+        ui?.update()
+        return report ?: throw LuxException(LuxStatus.Unsupported.value)
+    }
+
+    public val themeReport: LuxThemeReport?
+        get() =
+            bindings.themeReport(live())
+                ?.takeIf { it.isNotEmpty() }
+                ?.let { LuxThemeDecoder.report(LuxUiJson.parse(it.text())) }
+
     public val audioTracks: List<LuxAudioTrack>
         get() {
             val player = live()
@@ -303,19 +372,21 @@ public class LuxPlayer internal constructor(
         }
 
     public fun selectAudioTrack(id: String): Boolean =
-        bindings.selectAudioTrack(live(), id.utf8()).also { refresh() }
+        bindings.selectAudioTrack(live(), id.utf8()).also { refreshWithTracks() }
 
     public fun selectVideoTrack(id: String): Boolean =
-        bindings.selectVideoTrack(live(), id.utf8()).also { refresh() }
+        bindings.selectVideoTrack(live(), id.utf8()).also { refreshWithTracks() }
 
     public fun clearVideoTrackSelection(): Boolean =
-        bindings.clearVideoTrackSelection(live()).also { refresh() }
+        bindings.clearVideoTrackSelection(live()).also { refreshWithTracks() }
 
-    public fun setTextTrackMode(index: Int, mode: LuxTextTrackMode): Unit =
-        update { bindings.setTextTrackMode(live(), index, mode.value.toInt()) }
+    public fun setTextTrackMode(index: Int, mode: LuxTextTrackMode) {
+        bindings.setTextTrackMode(live(), index, mode.value.toInt())
+        refreshWithTracks()
+    }
 
     public fun addTextTrack(kind: LuxTextTrackKind, label: String = "", language: String = ""): Int =
-        bindings.addTextTrack(live(), kind.value.toInt(), label.utf8(), language.utf8()).also { refresh() }
+        bindings.addTextTrack(live(), kind.value.toInt(), label.utf8(), language.utf8()).also { refreshWithTracks() }
 
     public fun addTextTrackFromUrl(
         kind: LuxTextTrackKind,
@@ -325,7 +396,12 @@ public class LuxPlayer internal constructor(
     ): Int =
         bindings
             .addTextTrackFromUrl(live(), kind.value.toInt(), url.utf8(), label.utf8(), language.utf8())
-            .also { refresh() }
+            .also { refreshWithTracks() }
+
+    public fun removeTextTrack(index: Int) {
+        bindings.removeTextTrack(live(), index)
+        refreshWithTracks()
+    }
 
     public fun activeCues(trackIndex: Int): List<LuxActiveCue> {
         val player = live()
@@ -425,13 +501,36 @@ public class LuxPlayer internal constructor(
         return bindings.setClientSideAdBreaks(live(), ids.bytes, ids.sizes, values).also { refresh() }
     }
 
-    public fun setAdTimeMapping(mapping: LuxAdTimeMapping?): Unit =
-        update { bindings.setAdTimeMapping(live(), mapping?.let { LuxAdTimeMappingAdapter(it) }) }
+    public fun setAdTimeMapping(mapping: LuxAdTimeMapping?): Boolean =
+        bindings.setAdTimeMapping(live(), mapping?.let { LuxAdTimeMappingAdapter(it) }).also { refresh() }
 
     public fun reportClientSideAdBreak(id: String, time: Double): Boolean =
         bindings.reportClientSideAdBreak(live(), id.utf8(), time).also { refresh() }
 
     public fun endClientSideAdBreak(): Unit = update { bindings.endClientSideAdBreak(live()) }
+
+    public fun prepareLinearAd(url: String): Boolean = bindings.prepareLinearAd(live(), url.utf8())
+
+    public fun discardPreparedLinearAd() {
+        bindings.prepareLinearAd(live(), ByteArray(0))
+    }
+
+    public val preparedLinearAd: LuxLinearAd?
+        get() = readLinearAd(prepared = true)
+
+    public fun startLinearAd(url: String, breakId: String = ""): Boolean =
+        bindings.startLinearAd(live(), url.utf8(), breakId.utf8()).also { refresh() }
+
+    public val linearAd: LuxLinearAd?
+        get() = readLinearAd(prepared = false)
+
+    public fun setLinearAdPaused(paused: Boolean): Unit = update { bindings.setLinearAdPaused(live(), paused) }
+
+    public fun setLinearAdBreakTime(seconds: Double) {
+        bindings.setLinearAdBreakTime(live(), seconds)
+    }
+
+    public fun endLinearAd(): Unit = update { bindings.endLinearAd(live()) }
 
     public val adBreaks: List<LuxAdBreak>
         get() {
@@ -586,7 +685,25 @@ public class LuxPlayer internal constructor(
         val language = strings.take(longs[6].toInt())
         val codec = strings.take(longs[7].toInt())
         val kind = LuxVideoTrackKind.entries.first { it.value.toLong() == longs[0] }
-        return LuxVideoTrack(id, kind, label, language, longs[1] != 0L, longs[2].toInt(), longs[3], codec)
+        val family =
+            LuxVideoCodecFamily.entries.firstOrNull { it.value.toLong() == longs[9] } ?: LuxVideoCodecFamily.Unknown
+        val range =
+            LuxVideoDynamicRange.entries.firstOrNull { it.value.toLong() == longs[11] } ?: LuxVideoDynamicRange.Sdr
+        return LuxVideoTrack(
+            id = id,
+            kind = kind,
+            label = label,
+            language = language,
+            selected = longs[1] != 0L,
+            height = longs[2].toInt(),
+            bitrateBitsPerSecond = longs[3],
+            codec = codec,
+            width = longs[8].toInt(),
+            codecFamily = family,
+            frameRate = Double.fromBits(longs[10]),
+            dynamicRange = range,
+            playable = longs[12] != 0L,
+        )
     }
 
     private fun textTrack(player: Long, index: Int): LuxTextTrack {
@@ -624,6 +741,9 @@ public class LuxPlayer internal constructor(
     private fun deliver(entry: LuxQueueEntry) {
         val awaited = preparation
         refresh()
+        if (entry is LuxQueueEntry.Event && entry.event.type in TRACK_LIST_EVENTS) {
+            refreshTracks()
+        }
         when (entry) {
             is LuxQueueEntry.Event -> {
                 settlePreparation(awaited, entry.event)
@@ -649,7 +769,9 @@ public class LuxPlayer internal constructor(
         }
     }
 
-    private fun supersedePreparation() {
+    private fun onNewLoad() {
+        loadGeneration++
+        pauseRequestCount++
         val pending = preparation ?: return
         preparation = null
         pending.cancel(CancellationException("A new load replaced this one"))
@@ -669,6 +791,19 @@ public class LuxPlayer internal constructor(
             mutableTimeline.value = readTimeline()
         }
     }
+
+    private fun refreshWithTracks() {
+        refresh()
+        refreshTracks()
+    }
+
+    private fun refreshTracks() {
+        if (handle != 0L) {
+            mutableTracks.value = readTracks()
+        }
+    }
+
+    private fun readTracks(): LuxTrackList = LuxTrackList(audioTracks, videoTracks, textTracks)
 
     private fun readPlaybackState(): LuxPlaybackState =
         LuxPlaybackState(
@@ -693,6 +828,12 @@ public class LuxPlayer internal constructor(
         if (wakeScheduled.compareAndSet(false, true)) {
             scheduler.post(drainRunnable)
         }
+    }
+
+    private fun readLinearAd(prepared: Boolean): LuxLinearAd? {
+        val doubles = DoubleArray(LINEAR_AD_DOUBLE_COUNT)
+        val ints = IntArray(LINEAR_AD_INT_COUNT)
+        return if (bindings.linearAd(live(), prepared, doubles, ints)) linearAdFrom(doubles, ints) else null
     }
 
     private fun live(): Long {
@@ -731,20 +872,34 @@ public class LuxPlayer internal constructor(
         private const val DEFAULT_PUMP_INTERVAL_MILLIS = 16L
         private const val ENTRY_LONG_COUNT = 6
         private const val ENTRY_DOUBLE_COUNT = 2
-        private const val STATISTICS_LONG_COUNT = 11
+        private const val STATISTICS_LONG_COUNT = 12
         private const val STATISTICS_DOUBLE_COUNT = 7
         private const val TIME_RANGES_BUFFERED = 0
         private const val TIME_RANGES_SEEKABLE = 1
         private const val QUEUE_PLAY_RESULT = 1L
         private const val FIRST_INTERNAL_PLAY_REQUEST = 1L shl 62
         private const val AUDIO_TRACK_INT_COUNT = 5
-        private const val VIDEO_TRACK_LONG_COUNT = 8
+        private const val VIDEO_TRACK_LONG_COUNT = 13
         private const val METADATA_LONG_COUNT = 5
         private const val CAPTION_LONG_COUNT = 3
         private const val TEXT_TRACK_ID = 0
         private const val TEXT_TRACK_LABEL = 1
         private const val TEXT_TRACK_LANGUAGE = 2
         private const val FULL_PERCENT = 100.0
+        private val TRACK_LIST_EVENTS =
+            setOf(
+                LuxEventType.Emptied,
+                LuxEventType.LoadedMetadata,
+                LuxEventType.AudioTrackAdd,
+                LuxEventType.AudioTrackRemove,
+                LuxEventType.AudioTracksChange,
+                LuxEventType.VideoTrackAdd,
+                LuxEventType.VideoTrackRemove,
+                LuxEventType.VideoTracksChange,
+                LuxEventType.TextTrackAdd,
+                LuxEventType.TextTrackRemove,
+                LuxEventType.TextTracksChange,
+            )
     }
 }
 

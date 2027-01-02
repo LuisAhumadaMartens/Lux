@@ -8,6 +8,7 @@
 #include <string>
 
 #include "umbra/c_api/abi.h"
+#include "umbra/c_api/c_api.h"
 
 namespace antumbra::android {
 
@@ -68,6 +69,14 @@ bool RegisterAdTimeMappingBindings(JNIEnv* env);
 bool RegisterSignalBindings(JNIEnv* env);
 
 bool RegisterUiBindings(JNIEnv* env);
+
+bool RegisterThemeBindings(JNIEnv* env);
+
+bool RegisterHttpTransportBindings(JNIEnv* env);
+
+bool NewHostTransport(JNIEnv* env, jobject adapter, lux_http_transport* table);
+
+void DiscardHostTransport(const lux_http_transport& table);
 
 }
 

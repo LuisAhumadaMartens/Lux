@@ -2,7 +2,9 @@
 
 #import <AVFoundation/AVFoundation.h>
 #import <QuartzCore/QuartzCore.h>
+#import <TargetConditionals.h>
 
+#include <array>
 #include <cstdint>
 #include <deque>
 #include <fstream>
@@ -20,6 +22,7 @@
 #include "gtest/gtest.h"
 #include "penumbra/apple/apple_port.h"
 #include "penumbra/apple/avplayer_url_player.h"
+#include "penumbra/apple/sample_buffer_video_output.h"
 #include "penumbra/interface/player.h"
 #include "penumbra/interface/port.h"
 #include "penumbra/interface/port_types.h"
@@ -104,6 +107,46 @@ TEST(VideoOutputTest, ContentFollowsTheHostsBounds) {
   host.bounds = CGRectMake(0, 0, 640, 360);
 
   EXPECT_TRUE(CGRectEqualToRect(content.frame, CGRectMake(0, 0, 640, 360)));
+}
+
+TEST(VideoOutputTest, SampleBufferRotationKeepsTheUprightLayerCentredOnResize) {
+  VideoOutput output;
+  SampleBufferVideoOutput video;
+  auto* const layer = (__bridge AVSampleBufferDisplayLayer*)video.DisplayLayer();
+  CALayer* const host = MakeHost(320, 180);
+  ASSERT_TRUE(output.SetHost((__bridge void*)host).ok());
+  output.Show(video.DisplayLayer());
+  const CGFloat top = TARGET_OS_OSX ? 1 : -1;
+  const CGPoint top_right = CGPointMake(1, top);
+  const std::array cases = {std::pair{VideoRotation::kNone, top_right},
+                            std::pair{VideoRotation::k90, CGPointMake(1, -top)},
+                            std::pair{VideoRotation::k180, CGPointMake(-1, -top)},
+                            std::pair{VideoRotation::k270, CGPointMake(-1, top)}};
+  for (const auto& [rotation, expected_corner] : cases) {
+    video.SetRotation(rotation);
+    const CGPoint corner = CGPointApplyAffineTransform(top_right, [layer affineTransform]);
+    EXPECT_TRUE(CGPointEqualToPoint(corner, expected_corner));
+    EXPECT_EQ(layer.superlayer, host);
+    EXPECT_TRUE(CGPointEqualToPoint(layer.position, CGPointMake(160, 90)));
+    const CGSize expected = SwapsAxes(rotation) ? CGSizeMake(180, 320) : CGSizeMake(320, 180);
+    EXPECT_TRUE(CGSizeEqualToSize(layer.bounds.size, expected));
+  }
+
+  host.bounds = CGRectMake(12, 8, 640, 360);
+  EXPECT_TRUE(CGSizeEqualToSize(layer.bounds.size, CGSizeMake(360, 640)));
+  EXPECT_TRUE(CGPointEqualToPoint(layer.position, CGPointMake(332, 188)));
+  EXPECT_TRUE([layer.videoGravity isEqualToString:AVLayerVideoGravityResizeAspect]);
+  video.SetRotation(VideoRotation::kNone);
+  ExpectFills(layer, host);
+
+  CALayer* const flipped_host = MakeHost(360, 640);
+  flipped_host.geometryFlipped = YES;
+  video.SetRotation(VideoRotation::k90);
+  ASSERT_TRUE(output.SetHost((__bridge void*)flipped_host).ok());
+  const CGPoint flipped_top_right = CGPointMake(1, -top);
+  EXPECT_TRUE(CGPointEqualToPoint(
+      CGPointApplyAffineTransform(flipped_top_right, layer.affineTransform), top_right));
+  ExpectFills(layer, flipped_host);
 }
 
 TEST(VideoOutputTest, ANewHostTakesTheContentFromTheOldOne) {

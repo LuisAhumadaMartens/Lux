@@ -3,6 +3,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <memory>
 #include <span>
 #include <vector>
@@ -19,6 +20,7 @@
 
 struct AVCodec;
 struct AVCodecContext;
+struct AVFrame;
 struct AVPacket;
 
 namespace penumbra::desktop {
@@ -35,6 +37,13 @@ struct FfmpegDecoderOptions {
   int32_t video_threads = 0;
   int64_t max_video_pixels = kDefaultMaxVideoPixels;
   HardwareFrameWrapper hardware_frame_wrapper;
+};
+
+struct VideoPacketRecord {
+  int64_t serial = 0;
+  int64_t pts = 0;
+  int64_t duration = 0;
+  VideoInfo video;
 };
 
 class FfmpegDecoder final : public WorkerDecoder {
@@ -64,14 +73,15 @@ class FfmpegDecoder final : public WorkerDecoder {
  private:
   absl::Status Open(const AVCodec& codec, const StreamConfig& config,
                     const FfmpegDecoderOptions& options);
-  absl::Status ApplyConfigChange(AVPacket& packet,
-                                 std::vector<uint8_t>& new_extradata);
+  absl::Status ApplyConfigChange(std::vector<uint8_t>& parameter_sets);
   [[nodiscard]] absl::Status PreparePacketData(
-      const EncodedSample& sample, std::vector<uint8_t>& owned_data,
-      std::span<const uint8_t>& data) const;
+      const EncodedSample& sample, std::span<const uint8_t> parameter_sets,
+      std::vector<uint8_t>& owned_data, std::span<const uint8_t>& data) const;
   absl::Status AttachTrim(AVPacket& packet, const EncodedSample& sample);
   absl::Status ReceiveFrames();
   absl::Status Output(AvFramePtr frame);
+  absl::Status TagVideoPacket(AVPacket& packet, const VideoInfo& video);
+  absl::Status ResolveDisplayPacket(AVFrame& frame, VideoInfo& video);
   [[nodiscard]] int64_t ToStreamTicks(Timestamp timestamp) const;
   absl::Status OpenHardware(const AVCodec& codec);
   static int RequestBuffer(AVCodecContext* context, AVFrame* frame, int flags);
@@ -81,12 +91,14 @@ class FfmpegDecoder final : public WorkerDecoder {
   AvFramePtr scratch_;
   StreamType type_ = StreamType::kVideo;
   Rational time_base_;
-  Rational frame_rate_;
   std::vector<uint8_t> extradata_;
+  size_t nal_length_size_ = 0;
   StreamInfo info_;
   HardwareFrameWrapper hardware_frame_wrapper_;
   int64_t max_video_pixels_ = kDefaultMaxVideoPixels;
   bool config_pending_ = false;
+  int64_t next_packet_serial_ = 0;
+  std::deque<VideoPacketRecord> sent_packets_;
   MediaTime next_audio_time_ = MediaTime::Unknown();
 };
 

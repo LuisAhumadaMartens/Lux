@@ -1,9 +1,11 @@
 #include "lux/desktop_ui/desktop_window.h"
 
 #include <SDL3/SDL_events.h>
+#include <SDL3/SDL_iostream.h>
 #include <SDL3/SDL_locale.h>
 #include <SDL3/SDL_misc.h>
 #include <SDL3/SDL_stdinc.h>
+#include <SDL3/SDL_surface.h>
 #include <SDL3/SDL_timer.h>
 #include <SDL3/SDL_video.h>
 
@@ -17,6 +19,7 @@
 #include <limits>
 #include <memory>
 #include <optional>
+#include <set>
 #include <span>
 #include <string>
 #include <string_view>
@@ -33,11 +36,19 @@
 #include "lux/desktop_ui/desktop_theme.h"
 #include "lux/desktop_ui/desktop_ui.h"
 #include "lux/desktop_ui/desktop_window_access.h"
+#include "lux/desktop_ui/display_hdr.h"
+#include "lux/desktop_ui/geometry.h"
+#include "lux/desktop_ui/layout.h"
 #include "lux/desktop_ui/motion.h"
 #include "lux/desktop_ui/playback_pressure.h"
+#include "lux/desktop_ui/statistics_readings.h"
 #include "lux/desktop_ui/strings.h"
 #include "lux/desktop_ui/structure.h"
+#include "lux/desktop_ui/up_next.h"
+#include "lux/desktop_ui/up_next_style.h"
+#include "lux/desktop_ui/video_effects.h"
 #include "lux/desktop_ui/window_sizing.h"
+#include "lux/desktop_ui/window_theme_store.h"
 #include "penumbra/desktop/desktop_port.h"
 #include "penumbra/desktop/desktop_window_control.h"
 #include "penumbra/desktop/video/presenter.h"
@@ -46,11 +57,13 @@
 #include "penumbra/interface/media_time.h"
 #include "penumbra/interface/port.h"
 #include "penumbra/interface/port_types.h"
+#include "umbra/base/json.h"
 #include "umbra/base/tick_clock.h"
 #include "umbra/observability/log.h"
 #include "umbra/player/caption_fonts.h"
 #include "umbra/player/linear_ad_playback.h"
 #include "umbra/player/player.h"
+#include "umbra/player/player_access.h"
 #include "umbra/player/port_access.h"
 #include "umbra/player/settings_access.h"
 #include "umbra/player/text_track.h"
@@ -59,11 +72,21 @@
 #include "umbra/settings/settings_keys.h"
 #include "umbra/settings/store.h"
 #include "umbra/text/caption_preferences.h"
+#include "umbra/text/caption_style.h"
+#include "umbra/theme/colour.h"
+#include "umbra/theme/feed.h"
+#include "umbra/theme/store.h"
+#include "umbra/theme/theme_files.h"
 #include "umbra/ui/driver.h"
 #include "umbra/ui/effect.h"
+#include "umbra/ui/input.h"
 #include "umbra/ui/sizing.h"
 #include "umbra/ui/state.h"
 #include "umbra/ui/types.h"
+
+#ifdef __APPLE__
+#include "lux/desktop_ui/fullscreen_slide_mac.h"
+#endif
 
 #ifdef LUX_DESKTOP_ADS
 #include "lux/desktop_ui/desktop_ad_session.h"
@@ -72,6 +95,27 @@
 
 namespace lux::desktop_ui {
 namespace {
+
+constexpr double kLongestSeconds = 1e9;
+
+#include "brand_assets/generated/window_icon.inc"
+
+void SetWindowIcon(SDL_Window* window) {
+  const char* driver = SDL_GetCurrentVideoDriver();
+  if (driver == nullptr || std::string_view(driver) == "cocoa") {
+    return;
+  }
+  const std::span png(kWindowIconPng);
+  SDL_IOStream* stream = SDL_IOFromConstMem(png.data(), png.size_bytes());
+  if (stream == nullptr) {
+    return;
+  }
+  SDL_Surface* icon = SDL_LoadPNG_IO(stream, true);
+  if (icon != nullptr) {
+    SDL_SetWindowIcon(window, icon);
+    SDL_DestroySurface(icon);
+  }
+}
 
 bool SystemRightToLeft() {
   int count = 0;
@@ -147,9 +191,32 @@ struct WindowLifetime {
 
 }
 
+namespace {
+
+CaptionStyleReport PublicCaptionStyleReport(
+    const umbra::text::CaptionStyleReport& report) {
+  CaptionStyleReport result{
+      .registered = report.registered, .id = report.id, .diagnostics = {}};
+  for (const umbra::text::CaptionStyleDiagnostic& diagnostic :
+       report.diagnostics) {
+    result.diagnostics.push_back(CaptionStyleDiagnostic{
+        .severity =
+            diagnostic.severity == umbra::text::CaptionStyleSeverity::kWarning
+                ? CaptionStyleSeverity::kWarning
+                : CaptionStyleSeverity::kError,
+        .rule = diagnostic.rule,
+        .member = diagnostic.member,
+        .message = diagnostic.message});
+  }
+  return result;
+}
+
+}
+
 void RefreshCaptionFrame(umbra::player::Player& player, penumbra::Port& port,
                          DesktopUi& ui, double media_time,
-                         penumbra::CaptionPreferences& platform_preferences) {
+                         penumbra::CaptionPreferences& platform_preferences,
+                         const umbra::text::CaptionStyleStore& styles) {
   const auto platform = port.GetCaptionPreferences();
   if (platform.ok()) {
     platform_preferences = *platform;
@@ -169,6 +236,8 @@ void RefreshCaptionFrame(umbra::player::Player& player, penumbra::Port& port,
   ui.SetCaptionFonts(umbra::player::internal::GetCaptionFonts(player));
   ui.SetCaptionPreferences(
       umbra::text::ResolveCaptionPreferences(settings, platform_preferences));
+  ui.SetCaptionAppearance(umbra::text::ResolveCaptionAppearance(
+      settings, styles, platform_preferences.defaults));
   ui.SetCaptionLayout(CaptionLayoutOptions{
       .avoid_controls = settings.Get(umbra::settings::kTextLayoutAvoidControls),
       .safe_area_percent = static_cast<int>(
@@ -176,6 +245,7 @@ void RefreshCaptionFrame(umbra::player::Player& player, penumbra::Port& port,
   std::vector<umbra::player::TextCue> cues;
   std::vector<std::shared_ptr<const umbra::player::BitmapCue>> bitmaps;
   std::vector<std::string> languages;
+  std::vector<std::string> caption_tracks;
   auto& tracks = player.text_tracks();
   for (std::size_t index = 0; index < tracks.length(); ++index) {
     const auto track = tracks.item(index);
@@ -186,9 +256,15 @@ void RefreshCaptionFrame(umbra::player::Player& player, penumbra::Port& port,
       continue;
     }
     auto active = track->active_cues();
+    if (!settings.Get(umbra::settings::kTextAssEnabled)) {
+      std::erase_if(active, [](const umbra::player::TextCue& cue) {
+        return cue.ass_placement != umbra::player::AssCuePlacement::kNotAss;
+      });
+    }
     cues.insert(cues.end(), std::make_move_iterator(active.begin()),
                 std::make_move_iterator(active.end()));
     languages.resize(cues.size(), track->language());
+    caption_tracks.resize(cues.size(), track->id());
     for (auto& bitmap : track->ActiveBitmapCues(media_time)) {
       if (bitmaps.size() < kMaxCaptionBitmaps) {
         bitmaps.push_back(std::move(bitmap));
@@ -196,8 +272,59 @@ void RefreshCaptionFrame(umbra::player::Player& player, penumbra::Port& port,
     }
   }
   ui.SetCaptionBitmaps(std::move(bitmaps));
-  ui.SetCaptionCues(std::move(cues), ToMicros(media_time),
-                    std::move(languages));
+  ui.SetCaptionCues(std::move(cues), ToMicros(media_time), std::move(languages),
+                    std::move(caption_tracks));
+}
+
+namespace {
+
+constexpr std::size_t kMaxPanelItems = 128;
+constexpr int kMaxPanelDepth = 8;
+
+bool ReadPanelItem(const PanelItem& item, int depth, std::set<std::string>& ids,
+                   umbra::ui::MenuNode& node) {
+  const bool has_children = !item.children.empty();
+  if (item.id.empty() || item.label.empty() ||
+      !umbra::base::IsValidUtf8(item.id) ||
+      !umbra::base::IsValidUtf8(item.label) || ids.size() >= kMaxPanelItems ||
+      depth > kMaxPanelDepth || !ids.insert(item.id).second ||
+      has_children != (item.kind == PanelItemKind::kPage)) {
+    return false;
+  }
+  switch (item.kind) {
+    case PanelItemKind::kPage:
+      node.kind = umbra::ui::MenuItemKind::kSubmenu;
+      break;
+    case PanelItemKind::kChoice:
+      node.kind = umbra::ui::MenuItemKind::kChoice;
+      break;
+    case PanelItemKind::kToggle:
+      node.kind = umbra::ui::MenuItemKind::kToggle;
+      break;
+    default:
+      return false;
+  }
+  node.id = item.id;
+  node.label_key = "menu.literal";
+  node.label_args.push_back({.name = "text", .value = item.label});
+  node.selected = item.selected && item.kind != PanelItemKind::kPage;
+  for (const PanelItem& child : item.children) {
+    if (!ReadPanelItem(child, depth + 1, ids, node.children.emplace_back())) {
+      return false;
+    }
+  }
+  return true;
+}
+
+void KeepThemeMenu(const umbra::ui::UiConfig& current,
+                   umbra::ui::UiConfig& updated) {
+  updated.themed_menu = current.themed_menu;
+  updated.list_menu = current.list_menu;
+  updated.flat_menu = current.flat_menu;
+  updated.panel_menu = current.panel_menu;
+  updated.detailed_menu = current.detailed_menu;
+}
+
 }
 
 class DesktopWindow::Impl final
@@ -221,12 +348,14 @@ class DesktopWindow::Impl final
             })) {
     umbra::ui::UiDriver::Options options;
     const bool rtl = SystemRightToLeft();
+    themes_ =
+        MakeWindowThemeStore(umbra::player_ui::ThemeCryptoProvider(player));
     theme_request_ = ThemeRequestFrom(
         umbra::player::internal::SettingsAccess::Snapshot(player.settings()));
     OpenTheme();
     options.config = umbra::player_ui::UiConfigFromSettings(
         player, umbra::ui::Layout::kDesktop, rtl);
-    options.config.theme_layout = theme_.layout;
+    ApplyClockAndLayout(options.config);
     options.post_delayed_task = [this](std::function<void()> task,
                                        umbra::ui::Micros delay_us) {
       static_cast<void>(umbra::player::internal::PostControlTask(
@@ -234,10 +363,23 @@ class DesktopWindow::Impl final
     };
     driver_ = std::make_unique<umbra::ui::UiDriver>(clock, adapter_,
                                                     std::move(options));
+#ifdef __APPLE__
+    fullscreen_slide_ = CreateFullscreenSlideMac(
+        window_->window->get(), [this](Point point, bool fullscreen) {
+          return CanSlideFullscreen(point, fullscreen);
+        });
+#endif
     config_watch_ = umbra::player_ui::WatchUiConfig(
         player, umbra::ui::Layout::kDesktop, rtl,
         [this](umbra::ui::UiConfig updated) {
-          updated.theme_layout = theme_.layout;
+          ApplyClockAndLayout(updated);
+          updated.viewport_controls = driver_->Config().viewport_controls;
+          KeepThemeMenu(driver_->Config(), updated);
+          updated.statistics_in_menu = driver_->Config().statistics_in_menu;
+          updated.animated_slots = driver_->Config().animated_slots;
+          updated.reduced_animation_slots =
+              driver_->Config().reduced_animation_slots;
+          updated.tv_animation_slots = driver_->Config().tv_animation_slots;
           driver_->SetConfig(std::move(updated));
         });
     ShareTheme();
@@ -248,6 +390,9 @@ class DesktopWindow::Impl final
 
   ~Impl() override {
     alive_.reset();
+#ifdef __APPLE__
+    fullscreen_slide_.reset();
+#endif
     refresh_observer_->Detach();
 #ifdef LUX_DESKTOP_ADS
     ad_session_.reset();
@@ -288,6 +433,7 @@ class DesktopWindow::Impl final
                    penumbra::desktop::RefreshDrive::kDisplayLink;
     requested_continuous_ = false;
     drawn_ = std::nullopt;
+    presenter.SetAmbientEffects(video_effects_.Effects());
     InitialiseUi();
     if (link_driven_) {
       presenter.SetObserver(refresh_observer_);
@@ -296,6 +442,9 @@ class DesktopWindow::Impl final
 
   void PresenterReleased() noexcept override {
     ++ui_generation_;
+    if (ui_ != nullptr) {
+      palette_ = ui_->ThemePalette();
+    }
     ui_.reset();
     presenter_ = nullptr;
     link_driven_ = false;
@@ -308,6 +457,11 @@ class DesktopWindow::Impl final
 
   bool PumpEvents() {
     const HostLifetime alive = lifetime_;
+#ifdef __APPLE__
+    if (fullscreen_slide_ != nullptr && ui_ != nullptr) {
+      fullscreen_slide_->SetMotionEnabled(!ui_->Contexts().reduced_motion);
+    }
+#endif
     SDL_Event event;
     while (SDL_PollEvent(&event)) {
       if (alive.Expired() || !HandleWindowEvent(event)) {
@@ -321,6 +475,27 @@ class DesktopWindow::Impl final
     if (alive.Expired() || (received && !HandleWindowEvent(event))) {
       return false;
     }
+#ifdef __APPLE__
+    if (fullscreen_slide_ != nullptr) {
+      fullscreen_slide_->Tick();
+      if (presenter_ != nullptr) {
+        presenter_->SetPictureOffset(fullscreen_slide_->PictureOffset());
+      }
+      const auto completion = fullscreen_slide_->TakeCompletion();
+      if (completion &&
+          CanSlideFullscreen(completion->origin, completion->fullscreen)) {
+        fullscreen_slide_->Cancel();
+        if (presenter_ != nullptr) {
+          presenter_->SetPictureOffset(0);
+        }
+        driver_->Dispatch(umbra::ui::Intent{umbra::ui::ToggleFullscreen {}});
+        if (alive.Expired()) {
+          return false;
+        }
+        DrainHostEffects();
+      }
+    }
+#endif
 #ifdef LUX_DESKTOP_ADS
     if (!alive.Expired()) {
       TickAd();
@@ -343,7 +518,8 @@ class DesktopWindow::Impl final
     if (alive.Expired()) {
       return false;
     }
-    const std::optional<PreparedFrame> prepared = PrepareFrame();
+    const std::optional<PreparedFrame> prepared =
+        PrepareFrame(HostEffects::kApply);
     if (!prepared.has_value()) {
       return false;
     }
@@ -404,6 +580,17 @@ class DesktopWindow::Impl final
 #endif
   }
 
+  VideoEffectStatus RegisterVideoEffect(const VideoEffect& effect) {
+    const VideoEffectStatus status = video_effects_.Register(effect);
+    if (status == VideoEffectStatus::kRegistered && presenter_ != nullptr) {
+      presenter_->SetAmbientEffects(video_effects_.Effects());
+      if (!requested_continuous_) {
+        presenter_->RequestRefresh(penumbra::desktop::RefreshDemand::kSingle);
+      }
+    }
+    return status;
+  }
+
   void ResumeAd() {
 #ifdef LUX_DESKTOP_ADS
     if (!ad_call_active_ && OnControlSequence() && ad_session_) {
@@ -415,6 +602,7 @@ class DesktopWindow::Impl final
 
   [[nodiscard]] std::uint64_t RefreshCount() const { return refresh_count_; }
   [[nodiscard]] std::uint64_t EventCount() const { return event_count_; }
+  void RefreshDue() { OnRefreshDue({}); }
 
   [[nodiscard]] umbra::ui::UiDriver& Driver() { return *driver_; }
 
@@ -424,10 +612,105 @@ class DesktopWindow::Impl final
 
   [[nodiscard]] const DesktopUi* Ui() const { return ui_.get(); }
 
+  using PanelChoiceHandler =
+      std::function<void(std::string_view, std::string_view)>;
+
+  using PlayNextHandler = std::function<bool(const NextVideo&)>;
+
+  void SetNextVideo(std::optional<NextVideo> next) {
+    if (!OnControlSequence()) {
+      return;
+    }
+    if (next && next->title.empty()) {
+      next.reset();
+    }
+    next_video_ = std::move(next);
+    ShowNextVideo();
+    driver_->Dispatch(umbra::ui::Intent{
+        umbra::ui::ReportUpNext{.available = next_video_.has_value()}});
+  }
+
+  void SetPlayNextHandler(PlayNextHandler handler) {
+    if (!OnControlSequence()) {
+      return;
+    }
+    on_play_next_ =
+        handler ? std::make_shared<const PlayNextHandler>(std::move(handler))
+                : nullptr;
+  }
+
+  void SetPanelChoiceHandler(PanelChoiceHandler handler) {
+    if (!OnControlSequence()) {
+      return;
+    }
+    on_panel_choice_ =
+        handler ? std::make_shared<const PanelChoiceHandler>(std::move(handler))
+                : nullptr;
+  }
+
+  bool ShowPanel(const PanelItem& page) {
+    if (!OnControlSequence() || page.kind != PanelItemKind::kPage ||
+        umbra::ui::InAdBreak(driver_->State()) ||
+        umbra::ui::InPip(driver_->State())) {
+      return false;
+    }
+    auto root = std::make_shared<umbra::ui::MenuNode>();
+    std::set<std::string> ids;
+    if (!ReadPanelItem(page, 1, ids, *root)) {
+      return false;
+    }
+    driver_->Dispatch(umbra::ui::CatalogChange{
+        umbra::ui::OpenPluginPanel{.root = std::move(root)}});
+    return true;
+  }
+
+  CaptionStyleReport RegisterCaptionStyle(std::string_view json) {
+    return PublicCaptionStyleReport(caption_styles_.Register(json));
+  }
+
+  ThemeReport RegisterTheme(const ThemeRegistration& registration) {
+    FollowThemeSettings();
+    const std::string bundle(registration.bundle.begin(),
+                             registration.bundle.end());
+    umbra::theme::RegisteredTheme registered;
+    std::vector<umbra::theme::Diagnostic> diagnostics;
+    const bool accepted = themes_->Register(
+        umbra::theme::RegistrationRequest{
+            .bundle = bundle,
+            .expected_digest = registration.expected_digest,
+            .require_signature = theme_request_.require_signature,
+            .allow_downgrade = registration.allow_downgrade,
+            .allow_publisher_change = registration.allow_publisher_change},
+        registered, diagnostics);
+    bool applied = false;
+    if (accepted && !lifetime_.Expired() &&
+        themes_->Resolve(DesktopSelection(theme_request_)) == registered.id) {
+      std::string selected;
+      applied = SelectTheme(selected, diagnostics);
+    }
+    theme_report_ = MakeThemeReport(ThemeOperation::kRegistration, applied,
+                                    std::move(registered.id), diagnostics);
+    theme_report_.registered = accepted;
+    theme_report_.version = std::move(registered.version);
+    return theme_report_;
+  }
+
+  ThemeReport LatestThemeReport() {
+    FollowThemeSettings();
+    return theme_report_;
+  }
+
+  void InstallThemeStore(std::unique_ptr<umbra::theme::ThemeStore> store) {
+    themes_ = std::move(store);
+    draws_unverified_theme_ = false;
+  }
+
   [[nodiscard]] internal::ActiveTheme Theme() const {
     return {.theme = theme_.id,
             .layout =
-                theme_.layout == nullptr ? std::string() : theme_.layout->name};
+                theme_.layout == nullptr ? std::string() : theme_.layout->name,
+            .palette = std::string(umbra::theme::PaletteIdentifier(
+                ui_ != nullptr ? ui_->ThemePalette() : palette_))};
   }
 
   [[nodiscard]] const DrawList* DrawCommands() const {
@@ -435,6 +718,8 @@ class DesktopWindow::Impl final
   }
 
  private:
+  enum class HostEffects { kApply, kKeep };
+
   struct PreparedFrame {
     bool animated = false;
     bool presentable = false;
@@ -504,7 +789,7 @@ class DesktopWindow::Impl final
   }
 #endif
 
-  std::optional<PreparedFrame> PrepareFrame() {
+  std::optional<PreparedFrame> PrepareFrame(HostEffects effects) {
     const HostLifetime alive = lifetime_;
     if (alive.Expired() || ui_ == nullptr) {
       return std::nullopt;
@@ -520,6 +805,9 @@ class DesktopWindow::Impl final
       return std::nullopt;
     }
     const auto generation = ui_generation_;
+    const auto gone = [this, &alive, generation] {
+      return alive.Expired() || ui_generation_ != generation || ui_ == nullptr;
+    };
     PreparedFrame frame;
     bool presenting_ad = false;
 #ifdef LUX_DESKTOP_ADS
@@ -527,19 +815,19 @@ class DesktopWindow::Impl final
       return std::nullopt;
     }
     presenting_ad = ReadAdClock(frame);
-    if (alive.Expired() || ui_generation_ != generation || ui_ == nullptr) {
+    if (gone()) {
       return std::nullopt;
     }
 #endif
     if (!presenting_ad) {
       frame.media_time = player_.current_time();
-      if (alive.Expired() || ui_generation_ != generation || ui_ == nullptr) {
+      if (gone()) {
         return std::nullopt;
       }
       frame.playing = !player_.paused() && !player_.ended();
       frame.playback_rate = player_.playback_rate();
     }
-    if (alive.Expired() || ui_generation_ != generation || ui_ == nullptr) {
+    if (gone()) {
       return std::nullopt;
     }
     if (presenting_ad) {
@@ -547,14 +835,28 @@ class DesktopWindow::Impl final
       ui_->SetCaptionCues({}, ToMicros(frame.media_time));
     } else {
       RefreshCaptionFrame(player_, *port_, *ui_, frame.media_time,
-                          platform_preferences_);
+                          platform_preferences_, caption_styles_);
     }
     RefreshAppearance();
+#ifdef __APPLE__
+    if (fullscreen_slide_ != nullptr) {
+      ui_->SetSlideChromeOpacity(fullscreen_slide_->ChromeOpacity());
+    }
+#endif
+    const std::string density = ui_->Contexts().density;
     frame.animated = ui_->Frame();
-    if (alive.Expired()) {
+    if (gone()) {
       return std::nullopt;
     }
-    DrainHostEffects();
+    if (ui_->Contexts().density != density) {
+      ShareTheme();
+      if (alive.Expired()) {
+        return std::nullopt;
+      }
+    }
+    if (effects == HostEffects::kApply) {
+      DrainHostEffects();
+    }
     if (alive.Expired()) {
       return std::nullopt;
     }
@@ -577,27 +879,75 @@ class DesktopWindow::Impl final
                   .latched = preferred.latched});
   }
 
+  void FollowThemeSettings() {
+    if (lifetime_.Expired()) {
+      return;
+    }
+    RefreshTheme(
+        umbra::player::internal::SettingsAccess::Snapshot(player_.settings()));
+  }
+
+  static ThemeReport MakeThemeReport(
+      ThemeOperation operation, bool applied, std::string id,
+      const std::vector<umbra::theme::Diagnostic>& diagnostics) {
+    ThemeReport report{.operation = operation,
+                       .registered = false,
+                       .applied = applied,
+                       .id = std::move(id),
+                       .version = {},
+                       .diagnostics = {}};
+    report.diagnostics.reserve(diagnostics.size());
+    for (const umbra::theme::Diagnostic& diagnostic : diagnostics) {
+      report.diagnostics.push_back(ThemeDiagnostic{
+          .severity = diagnostic.severity == umbra::theme::Severity::kError
+                          ? ThemeSeverity::kError
+                          : ThemeSeverity::kWarning,
+          .rule = diagnostic.rule,
+          .file = diagnostic.file,
+          .member = diagnostic.member,
+          .message = diagnostic.message});
+    }
+    return report;
+  }
+
+  static void LogThemeProblems(
+      const std::vector<umbra::theme::Diagnostic>& diagnostics) {
+    for (const umbra::theme::Diagnostic& diagnostic : diagnostics) {
+      if (diagnostic.severity == umbra::theme::Severity::kError) {
+        LUX_LOG(kRender, kWarning) << "Theme: " << diagnostic.message;
+      }
+    }
+  }
+
   static ThemeRequest ThemeRequestFrom(
       const umbra::settings::Snapshot& snapshot) {
     return ThemeRequest{
         .id = snapshot.Get(umbra::settings::kUiThemeId),
         .options = snapshot.Get(umbra::settings::kUiThemeOptions),
-        .layout = snapshot.Get(umbra::settings::kUiLayoutDesktop)};
+        .layout = snapshot.Get(umbra::settings::kUiLayoutDesktop),
+        .require_signature = snapshot.Get(umbra::settings::kUiThemeSignature) ==
+                             umbra::settings::UiThemeSignature::kRequired};
   }
 
   void OpenTheme() {
-    absl::StatusOr<DesktopTheme> opened = OpenDesktopTheme(theme_request_);
+    absl::StatusOr<DesktopTheme> opened =
+        OpenStartupTheme(*themes_, theme_request_);
+    const std::string wanted =
+        themes_->Resolve(DesktopSelection(theme_request_));
     if (!opened.ok()) {
       LUX_LOG(kRender, kError)
           << "Cannot open a theme: " << opened.status().message();
       theme_ = {};
+      theme_report_ =
+          MakeThemeReport(ThemeOperation::kSelection, false, wanted, {});
       ApplyThemeSettings();
       return;
     }
     theme_ = *std::move(opened);
-    for (const std::string& problem : theme_.problems) {
-      LUX_LOG(kRender, kWarning) << "Theme: " << problem;
-    }
+    LogThemeProblems(theme_.diagnostics);
+    theme_report_ =
+        MakeThemeReport(ThemeOperation::kSelection, !theme_.fell_back, wanted,
+                        theme_.diagnostics);
     ApplyThemeSettings();
   }
 
@@ -619,20 +969,57 @@ class DesktopWindow::Impl final
     }
   }
 
-  void ApplyTheme() {
+  bool SelectTheme(std::string& id,
+                   std::vector<umbra::theme::Diagnostic>& diagnostics) {
+    return umbra::theme::SelectUnderSignaturePolicy(
+        *themes_, DesktopSelection(theme_request_), draws_unverified_theme_, id,
+        [this, &diagnostics](const umbra::theme::ThemeSelection& selection) {
+          return AdoptTheme(selection, diagnostics);
+        });
+  }
+
+  bool AdoptTheme(const umbra::theme::ThemeSelection& selection,
+                  std::vector<umbra::theme::Diagnostic>& diagnostics) {
+    DesktopTheme next;
+    next.id = themes_->Resolve(selection);
+    next.feed = themes_->Open(selection, diagnostics);
+    if (next.feed == nullptr) {
+      return false;
+    }
+    next.layout =
+        SelectDesktopLayout(*next.feed, theme_request_.layout, diagnostics);
+    if (ui_ != nullptr) {
+      if (const absl::Status applied =
+              ui_->SetTheme(next.feed, ui_->Contexts());
+          !applied.ok()) {
+        umbra::theme::ReportRenderFailure(diagnostics,
+                                          std::string(applied.message()));
+        return false;
+      }
+    }
+    theme_ = std::move(next);
+    ++clock_theme_generation_;
+    ApplyThemeSettings();
+    ReloadConfig();
+    ShareTheme();
+    return true;
+  }
+
+  void ApplyLayout() {
     if (theme_.feed == nullptr) {
       return;
     }
-    if (const absl::Status applied =
-            ui_->SetTheme(theme_.feed, ui_->Contexts());
-        !applied.ok()) {
-      LUX_LOG(kRender, kWarning)
-          << "Cannot apply the theme: " << applied.message();
-    }
-    ShareTheme();
+    std::vector<umbra::theme::Diagnostic> diagnostics;
+    theme_.layout =
+        SelectDesktopLayout(*theme_.feed, theme_request_.layout, diagnostics);
+    LogThemeProblems(diagnostics);
+    ReloadConfig();
   }
 
   void ShareTheme() {
+    if (ui_ != nullptr) {
+      palette_ = ui_->ThemePalette();
+    }
     if (theme_.feed == nullptr) {
       return;
     }
@@ -646,17 +1033,42 @@ class DesktopWindow::Impl final
     if (request == theme_request_) {
       return;
     }
+    ThemeRequest moved = theme_request_;
+    moved.layout = request.layout;
+    const bool layout_changed = request.layout != theme_request_.layout;
+    const bool only_layout_changed = request == moved;
     theme_request_ = std::move(request);
-    OpenTheme();
-    ReloadConfig();
-    ApplyTheme();
+    if (only_layout_changed) {
+      ApplyLayout();
+      return;
+    }
+    std::string id;
+    std::vector<umbra::theme::Diagnostic> diagnostics;
+    const bool applied = SelectTheme(id, diagnostics);
+    LogThemeProblems(diagnostics);
+    theme_report_ = MakeThemeReport(ThemeOperation::kSelection, applied,
+                                    std::move(id), diagnostics);
+    if (!applied && layout_changed) {
+      ApplyLayout();
+    }
   }
 
   void ReloadConfig() {
     umbra::ui::UiConfig config = umbra::player_ui::UiConfigFromSettings(
         player_, umbra::ui::Layout::kDesktop, driver_->Config().rtl);
-    config.theme_layout = theme_.layout;
+    ApplyClockAndLayout(config);
+    config.viewport_controls = driver_->Config().viewport_controls;
+    KeepThemeMenu(driver_->Config(), config);
+    config.statistics_in_menu = driver_->Config().statistics_in_menu;
     driver_->SetConfig(std::move(config));
+  }
+
+  void ApplyClockAndLayout(umbra::ui::UiConfig& config) const {
+    config.theme_layout = theme_.layout;
+    if (theme_.feed != nullptr) {
+      umbra::player_ui::ApplyThemeClock(config, theme_.feed->Settings(),
+                                        clock_theme_generation_);
+    }
   }
 
   void RefreshAppearance() {
@@ -669,19 +1081,44 @@ class DesktopWindow::Impl final
         system_motion_.Reduced(driver_->NowMicros());
     const bool was_reduced = ui_->Contexts().reduced_motion;
     ui_->SetReducedMotion(ReducesMotion(preference, system_reduced));
-    if (ui_->Contexts().reduced_motion != was_reduced) {
+    if (ui_->Contexts().reduced_motion != was_reduced ||
+        ui_->ThemePalette() != palette_) {
       ShareTheme();
     }
     ReportSystemMotion(*driver_, preference, system_reduced);
+    if (presenter_ != nullptr) {
+      driver_->SetDisplayHdr(DisplayShowsHdr(presenter_->Capabilities()));
+    }
     pressure_.Report(*driver_,
                      umbra::player::internal::ReadPlaybackPressure(player_));
+    ui_->SetGlassSurfaces(
+        snapshot.Get(umbra::settings::kUiSurfaceGlassEnabled) &&
+        !driver_->State().environment.low_memory);
+    RefreshStatistics();
+  }
+
+  void RefreshStatistics() {
+    constexpr umbra::ui::Micros kReadIntervalUs = 1'000'000;
+    umbra::player::internal::PlayerAccess::EnablePlaybackHistory(
+        player_, driver_->Config().statistics);
+    if (!ui_->WantsStatistics()) {
+      statistics_read_us_.reset();
+      return;
+    }
+    const umbra::ui::Micros now = driver_->NowMicros();
+    if (statistics_read_us_ && now - *statistics_read_us_ < kReadIntervalUs) {
+      return;
+    }
+    statistics_read_us_ = now;
+    ui_->SetStatistics(ReadStatisticsReadings(player_));
   }
 
   void PresentFrame(std::int64_t lead_us) {
     const auto time = umbra::player::internal::PresentationTime(player_);
     const auto status = penumbra::desktop::PresentDesktopWindowFrame(
         *port_, window_->window->get(),
-        time + penumbra::TimeDelta::FromMicroseconds(lead_us));
+        time + penumbra::TimeDelta::FromMicroseconds(lead_us),
+        umbra::player::internal::ShowsProtectedContent(player_));
     if (!status.ok() && !absl::IsFailedPrecondition(status)) {
       LUX_LOG_EVERY_MS(kRender, kWarning, kCaptionDiagnosticIntervalMs)
           << "Cannot present desktop frame: " << status.message();
@@ -711,7 +1148,8 @@ class DesktopWindow::Impl final
       return;
     }
     const HostLifetime alive = lifetime_;
-    const std::optional<PreparedFrame> prepared = PrepareFrame();
+    const std::optional<PreparedFrame> prepared =
+        PrepareFrame(HostEffects::kKeep);
     if (!prepared.has_value() || alive.Expired() || !prepared->presentable) {
       return;
     }
@@ -734,10 +1172,17 @@ class DesktopWindow::Impl final
       return;
     }
     const bool on_screen = OnScreen();
+#ifdef __APPLE__
+    const bool slide_animating =
+        fullscreen_slide_ != nullptr && fullscreen_slide_->IsAnimating();
+#else
+    constexpr bool slide_animating = false;
+#endif
     if (!on_screen) {
       drawn_.reset();
     }
-    if (on_screen && (prepared.animated || prepared.playing)) {
+    if (on_screen &&
+        (prepared.animated || prepared.playing || slide_animating)) {
       if (!requested_continuous_) {
         requested_continuous_ = true;
         presenter_->RequestRefresh(
@@ -755,8 +1200,33 @@ class DesktopWindow::Impl final
     }
   }
 
+#ifdef __APPLE__
+  void CancelFullscreenSlideForEvent(const SDL_Event& event) {
+    if (fullscreen_slide_ != nullptr &&
+        (event.type == SDL_EVENT_WINDOW_ENTER_FULLSCREEN ||
+         event.type == SDL_EVENT_WINDOW_LEAVE_FULLSCREEN ||
+         event.type == SDL_EVENT_WINDOW_FOCUS_LOST ||
+         event.type == SDL_EVENT_WINDOW_HIDDEN ||
+         event.type == SDL_EVENT_WINDOW_MINIMIZED ||
+         event.type == SDL_EVENT_WINDOW_MOVED ||
+         event.type == SDL_EVENT_WINDOW_RESIZED ||
+         event.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED ||
+         event.type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
+         event.type == SDL_EVENT_FINGER_DOWN ||
+         event.type == SDL_EVENT_KEY_DOWN)) {
+      fullscreen_slide_->Cancel();
+      if (presenter_ != nullptr) {
+        presenter_->SetPictureOffset(0);
+      }
+    }
+  }
+#endif
+
   bool HandleWindowEvent(const SDL_Event& event) {
     const HostLifetime alive = lifetime_;
+#ifdef __APPLE__
+    CancelFullscreenSlideForEvent(event);
+#endif
     ++event_count_;
     if (event.type == SDL_EVENT_QUIT ||
         event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) {
@@ -788,9 +1258,24 @@ class DesktopWindow::Impl final
       ResizeAd();
     }
     if (ui_ != nullptr) {
-      static_cast<void>(ui_->HandleEvent(event));
+      std::vector<std::string> seek_devices;
+      if (event.type == SDL_EVENT_MOUSE_BUTTON_UP ||
+          event.type == SDL_EVENT_FINGER_UP) {
+        seek_devices = umbra::player::internal::SettingsAccess::Snapshot(
+                           player_.settings())
+                           .Get(umbra::settings::kUiDoubleTapSeekDevices);
+      }
+      const auto [seek_scroll_allowed, volume_scroll_allowed] =
+          event.type == SDL_EVENT_MOUSE_WHEEL ? WheelScrollPermissions()
+                                              : std::pair<bool, bool>{};
+      const std::string density = ui_->Contexts().density;
+      static_cast<void>(ui_->HandleEvent(
+          event, seek_devices, seek_scroll_allowed, volume_scroll_allowed));
       if (alive.Expired()) {
         return false;
+      }
+      if (ui_->Contexts().density != density) {
+        ShareTheme();
       }
       DrainHostEffects();
       if (alive.Expired()) {
@@ -800,15 +1285,100 @@ class DesktopWindow::Impl final
     return true;
   }
 
+  std::pair<bool, bool> WheelScrollPermissions() {
+    const auto registry = umbra::settings::GetRegistry();
+    const auto index = umbra::settings::kUiScrollOnLine.Index();
+    const auto scroll_setting =
+        player_.settings().Get(registry.settings[index].name);
+    const auto* mode = scroll_setting.has_value()
+                           ? std::get_if<std::string>(&*scroll_setting)
+                           : nullptr;
+    if (mode == nullptr) {
+      return {};
+    }
+    return {*mode == "both" || *mode == "seek",
+            *mode == "both" || *mode == "volume"};
+  }
+
+#ifdef __APPLE__
+  bool CanSlideFullscreen(Point point, bool fullscreen) const {
+    if (ui_ == nullptr || presenter_ == nullptr || fullscreen_ != fullscreen ||
+        !umbra::player::internal::SettingsAccess::Snapshot(player_.settings())
+             .Get(umbra::settings::kUiFullscreenSwipeGesture)) {
+      return false;
+    }
+    const auto& state = driver_->State();
+    if (fullscreen != umbra::ui::Is<umbra::ui::presentation::Fullscreen>(
+                          state.presentation)) {
+      return false;
+    }
+    const bool playback_allows_slide =
+        umbra::ui::Is<umbra::ui::playback::Playing>(state.playback) ||
+        umbra::ui::Is<umbra::ui::playback::Paused>(state.playback) ||
+        (umbra::ui::Is<umbra::ui::playback::Buffering>(state.playback) &&
+         !std::get<umbra::ui::playback::Buffering>(state.playback).spinner);
+    if (umbra::ui::InAdBreak(state) || umbra::ui::InPip(state) ||
+        umbra::ui::MenuIsOpen(state) || state.notice || state.warning ||
+        state.connection || state.skip || umbra::ui::UpNextShown(state) ||
+        !playback_allows_slide) {
+      return false;
+    }
+    const Layout& layout = ui_->GetLayout();
+    if (layout.menu || layout.error || layout.notice || layout.reconnecting ||
+        layout.live_ended || layout.statistics_code ||
+        layout.statistics_panel || layout.up_next || layout.spinner ||
+        layout.provider_reserved.Contains(point) ||
+        layout.HitTest(point).has_value() ||
+        (layout.centre_play && layout.centre_play->shown &&
+         layout.centre_play->box.Contains(point)) ||
+        (layout.volume_body && layout.volume_body->Contains(point))) {
+      return false;
+    }
+    if (fullscreen && (point.y < 24 || point.y > layout.viewport.height - 24)) {
+      return false;
+    }
+    const float density = presenter_->PixelDensity();
+    const auto video = presenter_->VideoRect();
+    return density > 0 && Rect{static_cast<float>(video.x) / density,
+                               static_cast<float>(video.y) / density,
+                               static_cast<float>(video.width) / density,
+                               static_cast<float>(video.height) / density}
+                              .Contains(point);
+  }
+#endif
+
+  void RetryPlayback() {
+    const HostLifetime alive = lifetime_;
+    const std::string source = player_.src();
+    const bool can_resume =
+        player_.seekable().length() != 0 &&
+        (std::isfinite(player_.duration()) ||
+         umbra::player::internal::SettingsAccess::Snapshot(player_.settings())
+             .Get(umbra::settings::kLiveDvrEnabled));
+    const double position = can_resume ? player_.current_time() : 0.0;
+    player_.Load();
+    if (!alive.Expired() && player_.src() == source &&
+        std::isfinite(position) && position > 0.0) {
+      player_.set_current_time(position);
+    }
+    if (!alive.Expired() && player_.src() == source) {
+      player_.Play({});
+    }
+  }
+
   void InitialiseUi() {
     absl::StatusOr<std::unique_ptr<DesktopUi>> created = DesktopUi::Create(
         *presenter_, *driver_,
-        DesktopUiOptions{
-            .theme = theme_.feed, .contexts = {}, .locale = Locale::kEnglish});
+        DesktopUiOptions{.theme = theme_.feed,
+                         .contexts = {},
+                         .locale = Locale::kEnglish,
+                         .retry_playback = [this] { RetryPlayback(); },
+                         .copy_text = {}});
     if (!created.ok()) {
       return;
     }
     ui_ = std::move(*created);
+    ShowNextVideo();
     ShareTheme();
     DesktopUi* const ui = ui_.get();
     ui_->SetAccessibilityBridge(CreatePlatformAccessibilityBridge(
@@ -836,7 +1406,63 @@ class DesktopWindow::Impl final
     }
   }
 
+  void ShowNextVideo() {
+    if (ui_ == nullptr) {
+      return;
+    }
+    if (!next_video_) {
+      ui_->SetNextVideo(std::nullopt);
+      return;
+    }
+    const double seconds = next_video_->duration_seconds;
+    ui_->SetNextVideo(NextVideoCard{
+        .title = next_video_->title,
+        .duration_us =
+            std::isfinite(seconds) && seconds > 0 && seconds < kLongestSeconds
+                ? static_cast<std::int64_t>(seconds * 1'000'000)
+                : 0,
+        .poster =
+            UpNextPoster(next_video_->poster_rgba, next_video_->poster_width,
+                         next_video_->poster_height),
+        .drawer_poster = UpNextPoster(
+            next_video_->poster_rgba, next_video_->poster_width,
+            next_video_->poster_height,
+            kUpNextDrawerWidth - (2 * kUpNextDrawerPaddingInline))});
+  }
+
+  void PlayNext() {
+    if (!next_video_) {
+      return;
+    }
+    const NextVideo next = std::move(*next_video_);
+    const HostLifetime alive = lifetime_;
+    SetNextVideo(std::nullopt);
+    if (const auto notify = on_play_next_) {
+      const bool handled = (*notify)(next);
+      if (handled || alive.Expired()) {
+        return;
+      }
+    }
+    if (next.source.empty()) {
+      return;
+    }
+    player_.set_src(next.source);
+    if (!alive.Expired() && player_.src() == next.source) {
+      player_.Play({});
+    }
+  }
+
   void ApplyHostEffect(const umbra::ui::Effect& effect) {
+    if (std::holds_alternative<umbra::ui::PlayNextRequested>(effect)) {
+      PlayNext();
+      return;
+    }
+    if (const auto* choice = std::get_if<umbra::ui::PluginChoice>(&effect)) {
+      if (const auto notify = on_panel_choice_) {
+        (*notify)(choice->panel_id, choice->item_id);
+      }
+      return;
+    }
 #ifdef LUX_DESKTOP_ADS
     const HostLifetime alive = lifetime_;
     if (ad_session_) {
@@ -915,16 +1541,26 @@ class DesktopWindow::Impl final
   std::shared_ptr<WindowLifetime> window_;
   std::shared_ptr<penumbra::Port> port_;
   penumbra::CaptionPreferences platform_preferences_;
+  umbra::text::CaptionStyleStore caption_styles_;
   SystemMotionPreference system_motion_;
   PlaybackPressureReporter pressure_;
   penumbra::desktop::DesktopWindowControl* control_ = nullptr;
   penumbra::desktop::WindowPresenter* presenter_ = nullptr;
+  std::shared_ptr<const PanelChoiceHandler> on_panel_choice_;
+  std::shared_ptr<const PlayNextHandler> on_play_next_;
+  std::optional<NextVideo> next_video_;
+  VideoEffectRegistry video_effects_;
   umbra::player_ui::PlayerUiAdapter adapter_;
   WindowAspectKeeper aspect_;
   bool fullscreen_ = false;
   std::unique_ptr<umbra::ui::UiDriver> driver_;
+  std::unique_ptr<umbra::theme::ThemeStore> themes_;
   ThemeRequest theme_request_;
   DesktopTheme theme_;
+  std::uint64_t clock_theme_generation_ = 1;
+  ThemeReport theme_report_;
+  bool draws_unverified_theme_ = false;
+  umbra::theme::Palette palette_ = umbra::theme::Palette::kSrgb;
 #ifdef LUX_DESKTOP_ADS
   std::shared_ptr<umbra::ads::BeaconDispatcher> ad_beacons_;
   std::unique_ptr<DesktopAdSession> ad_session_;
@@ -933,6 +1569,10 @@ class DesktopWindow::Impl final
   umbra::player::Subscription config_watch_;
   std::shared_ptr<RefreshObserver> refresh_observer_;
   std::unique_ptr<DesktopUi> ui_;
+#ifdef __APPLE__
+  std::unique_ptr<FullscreenSlideMac> fullscreen_slide_;
+#endif
+  std::optional<umbra::ui::Micros> statistics_read_us_;
   std::uint64_t ui_generation_ = 0;
   bool link_driven_ = false;
   bool requested_continuous_ = false;
@@ -965,6 +1605,7 @@ std::unique_ptr<DesktopWindow> DesktopWindow::CreateWithClock(
   if (!window.ok()) {
     return nullptr;
   }
+  SetWindowIcon((*window)->get());
   if (options.fullscreen && !SDL_SetWindowFullscreen((*window)->get(), true)) {
     return nullptr;
   }
@@ -999,7 +1640,50 @@ bool DesktopWindow::PlayVast(std::string_view response,
                          });
 }
 
+void DesktopWindow::SetNextVideo(std::optional<NextVideo> next) {
+  const std::shared_ptr<Impl> impl = impl_;
+  impl->SetNextVideo(std::move(next));
+}
+
+void DesktopWindow::SetPlayNextHandler(
+    std::function<bool(const NextVideo&)> handler) {
+  const std::shared_ptr<Impl> impl = impl_;
+  impl->SetPlayNextHandler(std::move(handler));
+}
+
+void DesktopWindow::SetPanelChoiceHandler(
+    std::function<void(std::string_view, std::string_view)> handler) {
+  const std::shared_ptr<Impl> impl = impl_;
+  impl->SetPanelChoiceHandler(std::move(handler));
+}
+
+bool DesktopWindow::ShowPanel(const PanelItem& page) {
+  const std::shared_ptr<Impl> impl = impl_;
+  return impl->ShowPanel(page);
+}
+
 void DesktopWindow::ResumeAd() { impl_->ResumeAd(); }
+
+ThemeReport DesktopWindow::RegisterTheme(
+    const ThemeRegistration& registration) {
+  const std::shared_ptr<Impl> impl = impl_;
+  return impl->RegisterTheme(registration);
+}
+
+CaptionStyleReport DesktopWindow::RegisterCaptionStyle(std::string_view json) {
+  const std::shared_ptr<Impl> impl = impl_;
+  return impl->RegisterCaptionStyle(json);
+}
+
+ThemeReport DesktopWindow::LatestThemeReport() {
+  const std::shared_ptr<Impl> impl = impl_;
+  return impl->LatestThemeReport();
+}
+
+VideoEffectStatus DesktopWindow::RegisterVideoEffect(
+    const VideoEffect& effect) {
+  return impl_->RegisterVideoEffect(effect);
+}
 
 bool internal::DesktopWindowAccess::PlayVast(
     DesktopWindow& window, std::string_view response,
@@ -1017,9 +1701,18 @@ std::uint64_t internal::DesktopWindowAccess::EventCount(
   return window.impl_->EventCount();
 }
 
+void internal::DesktopWindowAccess::InstallThemeStore(
+    DesktopWindow& window, std::unique_ptr<umbra::theme::ThemeStore> store) {
+  window.impl_->InstallThemeStore(std::move(store));
+}
+
 internal::ActiveTheme internal::DesktopWindowAccess::Theme(
     const DesktopWindow& window) {
   return window.impl_->Theme();
+}
+
+void internal::DesktopWindowAccess::RefreshDue(DesktopWindow& window) {
+  window.impl_->RefreshDue();
 }
 
 const DesktopUi* internal::DesktopWindowAccess::Ui(

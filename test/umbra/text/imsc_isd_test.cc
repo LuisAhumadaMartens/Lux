@@ -1,6 +1,8 @@
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <fstream>
 #include <iomanip>
 #include <ios>
@@ -29,6 +31,59 @@ std::string ReadFixture(const std::string& name,
           std::istreambuf_iterator<char>()};
 }
 
+TEST(ImscCorpusTest, InventoryMatchesTheCheckedInFixtures) {
+  std::istringstream inventory(ReadFixture("inventory.tsv"));
+  std::set<std::string> sources;
+  std::set<std::string> fixtures;
+  std::size_t upstream_count = 0;
+  std::string line;
+  while (std::getline(inventory, line)) {
+    SCOPED_TRACE(line);
+    std::istringstream row(line);
+    std::string source;
+    std::string coverage;
+    std::string evidence;
+    std::string reason;
+    ASSERT_TRUE(std::getline(row, source, '\t'));
+    ASSERT_TRUE(std::getline(row, coverage, '\t'));
+    ASSERT_TRUE(std::getline(row, evidence, '\t'));
+    std::getline(row, reason);
+    EXPECT_TRUE(sources.insert(source).second);
+    const std::filesystem::path path(source);
+    EXPECT_EQ(path.extension(), ".ttml");
+    if (coverage != "local") {
+      EXPECT_TRUE(source.starts_with("imsc1"));
+      EXPECT_NE(source.find("/ttml/"), std::string::npos);
+      ++upstream_count;
+    }
+    if (coverage == "excluded") {
+      EXPECT_FALSE(reason.empty());
+      EXPECT_TRUE(evidence == "retained" || evidence == "none");
+    } else {
+      EXPECT_TRUE(coverage == "compared" || coverage == "local");
+      EXPECT_EQ(evidence, "projection");
+      EXPECT_TRUE(reason.empty());
+    }
+    if (evidence != "none") {
+      EXPECT_TRUE(fixtures.insert(path.stem().string()).second);
+    }
+  }
+  EXPECT_EQ(upstream_count, 321U);
+  std::set<std::string> inputs;
+  std::set<std::string> snapshots;
+  for (const auto& entry :
+       std::filesystem::directory_iterator(LUX_IMSC_FIXTURE_DIR)) {
+    const auto& path = entry.path();
+    if (path.extension() == ".ttml") {
+      inputs.insert(path.stem().string());
+    } else if (path.extension() == ".isd") {
+      snapshots.insert(path.stem().string());
+    }
+  }
+  EXPECT_EQ(inputs, fixtures);
+  EXPECT_EQ(snapshots, fixtures);
+}
+
 struct ProjectedRun {
   std::string flags;
   std::uint32_t colour;
@@ -37,6 +92,7 @@ struct ProjectedRun {
   std::string size;
   std::string text;
   bool line_break;
+  std::string emphasis;
 };
 
 std::string FormatPercent(double value) {
@@ -95,6 +151,27 @@ void WriteHex(std::uint32_t value, std::ostream& output) {
          << std::setfill(' ');
 }
 
+std::string ProjectedEmphasis(const player::TextEmphasis& emphasis) {
+  constexpr std::array<std::string_view, 4> kStyles = {"none", "auto", "filled",
+                                                       "open"};
+  constexpr std::array<std::string_view, 3> kSymbols = {"circle", "dot",
+                                                        "sesame"};
+  constexpr std::array<std::string_view, 3> kPositions = {"outside", "before",
+                                                          "after"};
+  if (emphasis.style == player::TextEmphasisStyle::kNone) {
+    return {};
+  }
+  std::ostringstream projected;
+  projected << kStyles.at(static_cast<std::size_t>(emphasis.style)) << ' '
+            << kSymbols.at(static_cast<std::size_t>(emphasis.symbol)) << ' '
+            << kPositions.at(static_cast<std::size_t>(emphasis.position));
+  if (emphasis.has_color) {
+    projected << ' ';
+    WriteHex(emphasis.color_argb, projected);
+  }
+  return projected.str();
+}
+
 void WriteProjectedRun(const ProjectedRun& run, std::ostream& output) {
   constexpr std::uint32_t kOpaqueWhite = 0xFFFFFFFFU;
   if (run.line_break) {
@@ -116,6 +193,9 @@ void WriteProjectedRun(const ProjectedRun& run, std::ostream& output) {
   if (!run.font.empty()) {
     output << " font " << std::quoted(run.font);
   }
+  if (!run.emphasis.empty()) {
+    output << " emphasis " << run.emphasis;
+  }
   output << ' ' << std::quoted(run.text) << '\n';
 }
 
@@ -128,7 +208,7 @@ void WriteRuns(const std::vector<player::StyledTextRun>& runs,
   for (const auto& run : runs) {
     if (run.text == "\n") {
       TrimLineEnd(&projected);
-      projected.push_back({"", kOpaqueWhite, 0U, "", "", "", true});
+      projected.push_back({"", kOpaqueWhite, 0U, "", "", "", true, ""});
       continue;
     }
     const std::string flags{run.bold ? 'b' : '-', run.italic ? 'i' : '-',
@@ -139,14 +219,16 @@ void WriteRuns(const std::vector<player::StyledTextRun>& runs,
     const std::string font =
         run.font_family == kDefaultFont ? std::string() : run.font_family;
     const std::string size = ProjectedSize(run, default_size);
+    const std::string emphasis = ProjectedEmphasis(run.emphasis);
     if (!projected.empty() && !projected.back().line_break &&
         projected.back().flags == flags && projected.back().colour == colour &&
         projected.back().background == background &&
-        projected.back().font == font && projected.back().size == size) {
+        projected.back().font == font && projected.back().size == size &&
+        projected.back().emphasis == emphasis) {
       projected.back().text += run.text;
     } else {
       projected.push_back(
-          {flags, colour, background, font, size, run.text, false});
+          {flags, colour, background, font, size, run.text, false, emphasis});
     }
   }
   TrimLineEnd(&projected);
@@ -164,6 +246,10 @@ void WriteParagraph(const player::TextCue& cue, const std::string& default_size,
   if (cue.line_height > 0.0) {
     output << "line-height " << std::fixed << std::setprecision(6)
            << cue.line_height << '\n';
+  }
+  if (cue.shear_percent != 0.0) {
+    output << "shear " << std::fixed << std::setprecision(6)
+           << cue.shear_percent << '\n';
   }
   if (cue.has_region_background) {
     output << "region-background ";
@@ -264,40 +350,60 @@ std::string ProjectImages(const std::vector<player::BitmapCue>& cues,
   return timeline.str();
 }
 
-class ImscImageIsdTest : public testing::TestWithParam<std::string> {};
+struct ImageVector {
+  std::string name;
+  std::map<std::string, std::string> external;
+};
+
+class ImscImageIsdTest : public testing::TestWithParam<ImageVector> {};
 
 TEST_P(ImscImageIsdTest, MatchesReferenceImageStructure) {
-  const std::string source = ReadFixture(GetParam() + ".ttml");
-  ASSERT_FALSE(source.empty()) << GetParam();
-  const std::string reference = ReadFixture(GetParam() + ".isd");
-  ASSERT_FALSE(reference.empty()) << GetParam();
-  const std::string external =
-      ReadFixture("w3c_altText1.png", LUX_PNG_FIXTURE_DIR);
-  const std::string external_pixels =
-      ReadFixture("w3c_altText1.rgba", LUX_PNG_FIXTURE_DIR);
+  const ImageVector& vector = GetParam();
+  const std::string source = ReadFixture(vector.name + ".ttml");
+  ASSERT_FALSE(source.empty()) << vector.name;
+  const std::string reference = ReadFixture(vector.name + ".isd");
+  ASSERT_FALSE(reference.empty()) << vector.name;
   const std::string embedded_pixels =
       ReadFixture("palette1.rgba", LUX_PNG_FIXTURE_DIR);
-  ASSERT_FALSE(external.empty());
-  ASSERT_FALSE(external_pixels.empty());
   ASSERT_FALSE(embedded_pixels.empty());
   TtmlParserOptions options;
-  options.images["altText1-img.png"] = external;
+  std::map<std::string, std::string> pixels{{"#embedded", embedded_pixels}};
+  for (const auto& [reference_name, fixture] : vector.external) {
+    const std::string png = ReadFixture(fixture + ".png", LUX_PNG_FIXTURE_DIR);
+    const std::string rgba =
+        ReadFixture(fixture + ".rgba", LUX_PNG_FIXTURE_DIR);
+    ASSERT_FALSE(png.empty()) << fixture;
+    ASSERT_FALSE(rgba.empty()) << fixture;
+    options.images[reference_name] = png;
+    pixels[reference_name] = rgba;
+  }
   const auto parsed = ParseTtml(source, options);
   ASSERT_TRUE(parsed.ok()) << parsed.status();
   EXPECT_TRUE(parsed->text_cues.empty());
-  EXPECT_EQ(
-      ProjectImages(parsed->bitmap_cues, {{"altText1-img.png", external_pixels},
-                                          {"#embedded", embedded_pixels}}),
-      reference);
+  EXPECT_EQ(ProjectImages(parsed->bitmap_cues, pixels), reference);
 }
 
-INSTANTIATE_TEST_SUITE_P(Imsc1, ImscImageIsdTest,
-                         testing::Values("altText1", "image-overlap"),
-                         [](const testing::TestParamInfo<std::string>& info) {
-                           std::string name = info.param;
-                           std::ranges::replace(name, '-', '_');
-                           return name;
-                         });
+INSTANTIATE_TEST_SUITE_P(
+    Imsc1, ImscImageIsdTest,
+    testing::Values(
+        ImageVector{"altText1", {{"altText1-img.png", "w3c_altText1"}}},
+        ImageVector{"image-overlap", {{"altText1-img.png", "w3c_altText1"}}},
+        ImageVector{"aspectRatio3",
+                    {{"aspectRatio3-img.png", "w3c_aspectRatio3"}}},
+        ImageVector{"aspectRatio4",
+                    {{"aspectRatio4-img.png", "w3c_aspectRatio4"}}},
+        ImageVector{"aspectRatio6",
+                    {{"aspectRatio6-img.png", "w3c_aspectRatio6"}}},
+        ImageVector{"displayAspectRatio003",
+                    {{"displayAspectRatio003-img.png", "w3c_aspectRatio3"}}},
+        ImageVector{"displayAspectRatio004",
+                    {{"displayAspectRatio004-img.png", "w3c_aspectRatio4"}}},
+        ImageVector{"image001", {{"image001-img.png", "w3c_image001"}}}),
+    [](const testing::TestParamInfo<ImageVector>& info) {
+      std::string name = info.param.name;
+      std::ranges::replace(name, '-', '_');
+      return name;
+    });
 
 class ImscIsdTest : public testing::TestWithParam<std::string> {};
 
@@ -310,6 +416,26 @@ TEST_P(ImscIsdTest, MatchesReferenceTextStructure) {
   ASSERT_TRUE(parsed.ok()) << parsed.status();
 
   EXPECT_EQ(ProjectCues(parsed->text_cues, source), reference);
+}
+
+TEST(ImscCorpusTest, CellResolutionDeterminesTheEffectiveFontSize) {
+  const std::map<std::string, double> cases = {
+      {"cellresolution-001.ttml", 100.0 / 10.0},
+      {"initial-value-cellresolution-001.ttml", 100.0 / 15.0},
+  };
+  for (const auto& [fixture, expected] : cases) {
+    SCOPED_TRACE(fixture);
+    const std::string source = ReadFixture(fixture);
+    ASSERT_FALSE(source.empty());
+    const auto parsed = ParseTtml(source);
+    ASSERT_TRUE(parsed.ok()) << parsed.status();
+    ASSERT_EQ(parsed->text_cues.size(), 1U);
+    EXPECT_DOUBLE_EQ(parsed->text_cues.front().font_size_basis_height, 100.0);
+    ASSERT_FALSE(parsed->text_cues.front().runs.empty());
+    for (const auto& run : parsed->text_cues.front().runs) {
+      EXPECT_NEAR(run.font_size, expected, 0.000001);
+    }
+  }
 }
 
 INSTANTIATE_TEST_SUITE_P(
@@ -370,12 +496,53 @@ INSTANTIATE_TEST_SUITE_P(
         "WritingMode005", "WritingMode006", "WritingMode007", "WritingMode008",
         "WritingMode009", "WritingMode010", "ShowBackground002",
         "LineHeight001", "LineHeight002", "LineHeight003", "LineHeight006",
-        "lineheight-001"),
+        "lineheight-001", "aspectRatio1", "aspectRatio2", "aspectRatio5",
+        "cellresolution-001", "initial-value-cellresolution-001",
+        "foreign-namespace-in-header-001", "region-extent", "Foreign001",
+        "foreign-namespace-in-p-001", "initial001", "initial002",
+        "lengthRootContainerRelative001", "lengthRootContainerRelative002",
+        "lengthRootContainerRelative003", "lengthRootContainerRelative004",
+        "position001", "position002", "shear001", "shear002", "shear003",
+        "textEmphasis001", "textEmphasis002", "textEmphasis003",
+        "textEmphasis004"),
     [](const testing::TestParamInfo<std::string>& info) {
       std::string name = info.param;
       std::ranges::replace(name, '-', '_');
       return name;
     });
+
+TEST(ImscCorpusTest, CrossAxisPositionOffsetsKeepTheResolvableAxis) {
+  const std::string source = ReadFixture("position003.ttml");
+  ASSERT_FALSE(source.empty());
+  std::string expected = ReadFixture("position003.isd");
+  const auto replace_region = [&expected](const std::string& region,
+                                          const std::string& imscjs,
+                                          const std::string& resolved) {
+    const std::string head =
+        "paragraph \"" + region + "\" h ltr\nalign center\n";
+    const std::size_t found = expected.find(head + imscjs);
+    ASSERT_NE(found, std::string::npos) << region;
+    expected.replace(found + head.size(), imscjs.size(), resolved);
+  };
+  replace_region("r6",
+                 "region-background ff000000 25.000000 40.000000 60.000000 "
+                 "20.000000\norigin 25.000000 50.000000\n",
+                 "region-background ff000000 0.000000 40.000000 60.000000 "
+                 "20.000000\norigin 0.000000 50.000000\n");
+  replace_region("r19",
+                 "region-background ff000000 0.000000 25.000000 60.000000 "
+                 "20.000000\norigin 0.000000 35.000000\n",
+                 "region-background ff000000 0.000000 0.000000 60.000000 "
+                 "20.000000\norigin 0.000000 10.000000\n");
+  replace_region("r23",
+                 "region-background ff000000 40.000000 25.000000 60.000000 "
+                 "20.000000\norigin 40.000000 35.000000\n",
+                 "region-background ff000000 40.000000 0.000000 60.000000 "
+                 "20.000000\norigin 40.000000 10.000000\n");
+  const auto parsed = ParseTtml(source);
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  EXPECT_EQ(ProjectCues(parsed->text_cues, source), expected);
+}
 
 constexpr double kOpenEnd = 3600.0;
 
@@ -407,7 +574,7 @@ TEST_P(ImscOpenEndIsdTest, IsRejectedWithoutAnImplicitEnd) {
 INSTANTIATE_TEST_SUITE_P(W3cImsc1OpenEnd, ImscOpenEndIsdTest,
                          testing::Values("BasicTiming011", "BasicTiming012",
                                          "BeginEnd002", "FixedBeginEnd002",
-                                         "Paragraph002",
+                                         "Paragraph002", "nested-region-001",
                                          "unicode-non-bmp-character"),
                          [](const testing::TestParamInfo<std::string>& info) {
                            std::string name = info.param;

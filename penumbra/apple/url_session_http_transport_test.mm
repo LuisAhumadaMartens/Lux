@@ -309,7 +309,25 @@ TEST(UrlSessionHttpTransportTest, CancellationSuppressesLaterChunks) {
   EXPECT_EQ((*transport)->Stop(), absl::OkStatus());
 }
 
-TEST(UrlSessionHttpTransportTest, ConnectTimeoutWithoutAResponseMapsToDeadlineExceeded) {
+TEST(UrlSessionHttpTransportTest, AResponseSlowerThanTheConnectTimeoutStillArrives) {
+  LocalServer server;
+  auto transport = UrlSessionHttpTransport::Create();
+  ASSERT_TRUE(transport.ok());
+  auto collector = std::make_shared<Collector>();
+  HttpRequest request;
+  request.url = server.Url("/late");
+  request.connect_timeout = absl::Seconds(1);
+  auto handle = (*transport)->Start(std::move(request), collector);
+  ASSERT_TRUE(handle.ok());
+  EXPECT_FALSE(collector->WaitTerminal(std::chrono::milliseconds(2500)));
+  server.AllowCompletion();
+  ASSERT_TRUE(collector->WaitTerminal());
+  const std::scoped_lock lock(collector->mutex_);
+  EXPECT_FALSE(collector->error.has_value());
+  EXPECT_EQ(collector->body, "abcdefgh");
+}
+
+TEST(UrlSessionHttpTransportTest, LeavesASilentServerToTheCallersIdleTimer) {
   LocalServer server;
   auto transport = UrlSessionHttpTransport::Create();
   ASSERT_TRUE(transport.ok());
@@ -319,16 +337,14 @@ TEST(UrlSessionHttpTransportTest, ConnectTimeoutWithoutAResponseMapsToDeadlineEx
   request.connect_timeout = absl::Seconds(1);
   auto handle = (*transport)->Start(std::move(request), collector);
   ASSERT_TRUE(handle.ok());
-  ASSERT_TRUE(collector->WaitTerminal());
-  {
-    const std::scoped_lock lock(collector->mutex_);
-    ASSERT_TRUE(collector->error.has_value());
-    EXPECT_EQ(collector->error->code(), absl::StatusCode::kDeadlineExceeded);
-    EXPECT_FALSE(collector->response.has_value());
-  }
+  EXPECT_FALSE(collector->WaitTerminal(std::chrono::milliseconds(2500)));
+  (*handle)->Cancel();
   server.AllowCompletion();
   server.Stop();
   EXPECT_EQ((*transport)->Stop(), absl::OkStatus());
+  const std::scoped_lock lock(collector->mutex_);
+  EXPECT_FALSE(collector->response.has_value());
+  EXPECT_FALSE(collector->error.has_value());
 }
 
 TEST(UrlSessionHttpTransportTest, LeavesAStalledBodyToTheCallersIdleTimer) {
@@ -371,7 +387,7 @@ TEST(UrlSessionHttpTransportTest, APausedTransferOutlivesTheConnectTimeout) {
   EXPECT_EQ(collector->body.size(), 131072);
 }
 
-TEST(UrlSessionHttpTransportTest, PausingBeforeTheResponseHoldsTheConnectTimeout) {
+TEST(UrlSessionHttpTransportTest, PausingBeforeTheResponseDoesNotFailTheRequest) {
   LocalServer server;
   auto transport = UrlSessionHttpTransport::Create();
   ASSERT_TRUE(transport.ok());

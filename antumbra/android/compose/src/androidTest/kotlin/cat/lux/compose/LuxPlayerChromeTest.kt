@@ -341,6 +341,16 @@ class LuxPlayerChromeTest {
     }
 
     @Test
+    fun titleFontWeightStaysInTheComposeRange() {
+        val overrides = Overrides().apply { lux_token_typography_sfont_uweight_sbold = 1200.0 }
+        val tokens = luxTokens(LuxUiLayout.Mobile, overrides)
+        val theme = LuxUiThemeTokens(1, emptyMap(), mapOf(ThemeTokenId.TypographyFont_weightBold.id to 0.0))
+
+        assertEquals(1000, LuxStyle(tokens).title.fontWeight?.weight)
+        assertEquals(1, LuxStyle(tokens, theme).title.fontWeight?.weight)
+    }
+
+    @Test
     fun aThemeColourRepaintsTheControls() {
         assumeFalse("Automated test devices do not render frames", Build.PRODUCT.contains("atd"))
         val green = LuxUiThemeColor(LuxUiGamut.Srgb, 0.0, 1.0, 0.0, 1.0)

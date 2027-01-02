@@ -9,8 +9,8 @@ draw their own artwork.
 
 ## Try the examples
 
-The files in this guide go on top of a copy of the official [classic theme](../../themes/classic/theme.json), which
-already lists an icon file for every replaceable icon. Copy `themes/classic`, give the theme your own `id`, replace
+The files in this guide go on top of a copy of the official [Daylight theme](../../themes/daylight/theme.json), which
+already lists an icon file for every replaceable icon. Copy `themes/daylight`, give the theme your own `id`, replace
 the files and check the folder with [`lux-theme`](../../antumbra/apps/lux-theme/README.md):
 
 ```sh
@@ -18,7 +18,7 @@ lux-theme check --strict my-theme
 lux-theme pack --strict -o my-theme.luxtheme my-theme
 ```
 
-The classic theme reports some contrast warnings. A warning does not reject a theme.
+The Daylight theme reports some contrast warnings. A warning does not reject a theme.
 
 ## Which icons you can replace
 
@@ -44,12 +44,14 @@ If your theme leaves one out, the player uses the Lux artwork for it, and `lux-t
 `theme.icon.omitted`. With `--strict`, which official themes must pass, the warning is an error. A name that is not in
 the table is `theme.icon.unknown`.
 
+The statistics button that the web element adds has no name in the table and always shows the Lux drawing.
+
 ## The SVG you can use
 
 An icon is one SVG file with a `viewBox`. Draw it on a 24 by 24 grid so that it lines up with the icons you do not
 replace.
 
-| Allowed | |
+| Allowed | Names |
 |---------|---|
 | Elements | `svg`, `g`, `path`, `rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon`, `defs`, `linearGradient`, `radialGradient`, `stop`, `clipPath` |
 | Fill | `fill`, `fill-rule`, `fill-opacity`, `opacity` |

@@ -1,9 +1,11 @@
 #include "penumbra/apple/core_media_convert.h"
 
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <limits>
 #include <memory>
 #include <optional>
@@ -15,6 +17,7 @@
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "absl/strings/str_cat.h"
+#include "umbra/codec/alac.h"
 
 namespace penumbra::apple {
 namespace {
@@ -256,6 +259,10 @@ absl::StatusOr<AudioRecord> AudioRecordFor(CodecId codec) {
       return AudioRecord{.format_id = kAudioFormatAC3, .frames_per_packet = 1536};
     case CodecId::kEac3:
       return AudioRecord{.format_id = kAudioFormatEnhancedAC3, .frames_per_packet = 1536};
+    case CodecId::kPcm:
+      return AudioRecord{.format_id = kAudioFormatLinearPCM, .frames_per_packet = 1};
+    case CodecId::kAlac:
+      return AudioRecord{.format_id = kAudioFormatAppleLossless, .frames_per_packet = 0};
     default:
       return absl::UnimplementedError(absl::StrCat(
           "The sample-buffer audio path has no format description for ", CodecName(codec)));
@@ -291,6 +298,67 @@ AudioChannelLayoutTag ChannelLayoutTagFor(int32_t channels) {
     default:
       return kAudioChannelLayoutTag_DiscreteInOrder | static_cast<UInt32>(channels);
   }
+}
+
+absl::Status ConfigurePcm(SampleFormat format, AudioStreamBasicDescription& description) {
+  description.mFormatFlags = kAudioFormatFlagIsPacked;
+  switch (format) {
+    case SampleFormat::kU8:
+      description.mBitsPerChannel = 8;
+      break;
+    case SampleFormat::kS16:
+      description.mBitsPerChannel = 16;
+      description.mFormatFlags |= kAudioFormatFlagIsSignedInteger;
+      break;
+    case SampleFormat::kS32:
+      description.mBitsPerChannel = 32;
+      description.mFormatFlags |= kAudioFormatFlagIsSignedInteger;
+      break;
+    case SampleFormat::kF32:
+      description.mBitsPerChannel = 32;
+      description.mFormatFlags |= kAudioFormatFlagIsFloat;
+      break;
+    default:
+      return absl::UnimplementedError("The PCM sample format is not interleaved PCM");
+  }
+  description.mBytesPerFrame = (description.mBitsPerChannel / 8) * description.mChannelsPerFrame;
+  description.mBytesPerPacket = description.mBytesPerFrame;
+  return absl::OkStatus();
+}
+
+constexpr std::array<AudioChannelLayoutTag, 8> kAlacChannelLayouts{
+    kAudioChannelLayoutTag_Mono,    kAudioChannelLayoutTag_Stereo,  kAudioChannelLayoutTag_AAC_3_0,
+    kAudioChannelLayoutTag_AAC_4_0, kAudioChannelLayoutTag_AAC_5_0, kAudioChannelLayoutTag_AAC_5_1,
+    kAudioChannelLayoutTag_AAC_6_1, kAudioChannelLayoutTag_AAC_7_1,
+};
+
+AudioFormatFlags AlacSourceFlags(uint8_t bit_depth) {
+  switch (bit_depth) {
+    case 16:
+      return kAppleLosslessFormatFlag_16BitSourceData;
+    case 20:
+      return kAppleLosslessFormatFlag_20BitSourceData;
+    case 24:
+      return kAppleLosslessFormatFlag_24BitSourceData;
+    case 32:
+      return kAppleLosslessFormatFlag_32BitSourceData;
+    default:
+      return 0;
+  }
+}
+
+CMTime ShortAlacPacketDuration(Timestamp duration, const StreamInfo& info,
+                               UInt32 frames_per_packet) {
+  const auto* audio = std::get_if<AudioInfo>(&info.format);
+  if (audio == nullptr || audio->sample_rate <= 0) {
+    return kCMTimeInvalid;
+  }
+  const CMTime frames = CMTimeConvertScale(ToCoreMediaTime(duration), audio->sample_rate,
+                                           kCMTimeRoundingMethod_RoundHalfAwayFromZero);
+  return CMTIME_IS_NUMERIC(frames) && frames.value > 0 &&
+                 std::cmp_less(frames.value, frames_per_packet)
+             ? frames
+             : kCMTimeInvalid;
 }
 
 void AppendDescriptor(std::vector<uint8_t>& out, uint8_t tag, const std::vector<uint8_t>& body) {
@@ -347,6 +415,20 @@ absl::StatusOr<CoreFoundationOwned<CMBlockBufferRef>> WrapBytes(const SharedByte
   }
   [[maybe_unused]] const SharedBytes* released = owner.release();
   return CoreFoundationOwned<CMBlockBufferRef>(block);
+}
+
+absl::StatusOr<SampleBuffer> CreateTimedAudioPacket(CMBlockBufferRef block,
+                                                    CMAudioFormatDescriptionRef format, size_t size,
+                                                    CMTime pts, CMTime duration) {
+  const CMSampleTimingInfo timing = {
+      .duration = duration, .presentationTimeStamp = pts, .decodeTimeStamp = kCMTimeInvalid};
+  CMSampleBufferRef buffer = nullptr;
+  const OSStatus status = CMSampleBufferCreateReady(kCFAllocatorDefault, block, format, 1, 1,
+                                                    &timing, 1, &size, &buffer);
+  if (status != noErr) {
+    return StatusFromOs("CMSampleBufferCreateReady", status);
+  }
+  return SampleBuffer(buffer);
 }
 
 }
@@ -492,6 +574,289 @@ absl::StatusOr<SampleBuffer> CreateVideoSampleBuffer(const EncodedSample& sample
   return result;
 }
 
+namespace {
+
+constexpr int32_t kMaxDecodedDimension = 16384;
+
+struct DecodedLayout {
+  OSType format = 0;
+  size_t sample_bytes = 1;
+  bool planar_chroma = false;
+  int shift = 0;
+};
+
+std::optional<DecodedLayout> LayoutOf(const DecodedVideoFrame& frame) {
+  const bool full = frame.color.range_specified && frame.color.full_range;
+  const OSType eight = full ? kCVPixelFormatType_420YpCbCr8BiPlanarFullRange
+                            : kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange;
+  const OSType ten = full ? kCVPixelFormatType_420YpCbCr10BiPlanarFullRange
+                          : kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange;
+  switch (frame.format) {
+    case PixelFormat::kI420:
+      return DecodedLayout{.format = eight, .sample_bytes = 1, .planar_chroma = true, .shift = 0};
+    case PixelFormat::kNv12:
+      return DecodedLayout{.format = eight, .sample_bytes = 1, .planar_chroma = false, .shift = 0};
+    case PixelFormat::kI010:
+      return DecodedLayout{.format = ten, .sample_bytes = 2, .planar_chroma = true, .shift = 6};
+    case PixelFormat::kP010:
+      return DecodedLayout{.format = ten, .sample_bytes = 2, .planar_chroma = false, .shift = 0};
+    case PixelFormat::kUnknown:
+    case PixelFormat::kOpaque:
+      return std::nullopt;
+  }
+  return std::nullopt;
+}
+
+struct PlaneBytes {
+  std::span<const uint8_t> bytes;
+  size_t stride = 0;
+
+  [[nodiscard]] std::span<const uint8_t> Row(size_t row, size_t length) const {
+    return bytes.subspan(row * stride, length);
+  }
+};
+
+std::optional<PlaneBytes> ViewOf(const VideoPlane& plane, size_t rows, size_t row_bytes) {
+  if (plane.data == nullptr || plane.stride <= 0 || rows == 0 ||
+      std::cmp_less(plane.stride, row_bytes)) {
+    return std::nullopt;
+  }
+  const auto stride = static_cast<size_t>(plane.stride);
+  return PlaneBytes{
+      .bytes = std::span<const uint8_t>(plane.data, (stride * (rows - 1)) + row_bytes),
+      .stride = stride};
+}
+
+struct PlaneTarget {
+  std::span<uint8_t> bytes;
+  size_t stride = 0;
+
+  [[nodiscard]] std::span<uint8_t> Row(size_t row, size_t length) const {
+    return bytes.subspan(row * stride, length);
+  }
+};
+
+std::optional<PlaneTarget> TargetOf(CVPixelBufferRef buffer, size_t plane, size_t rows,
+                                    size_t row_bytes) {
+  auto* base = static_cast<uint8_t*>(CVPixelBufferGetBaseAddressOfPlane(buffer, plane));
+  const size_t stride = CVPixelBufferGetBytesPerRowOfPlane(buffer, plane);
+  if (base == nullptr || stride < row_bytes ||
+      CVPixelBufferGetHeightOfPlane(buffer, plane) < rows) {
+    return std::nullopt;
+  }
+  return PlaneTarget{.bytes = std::span<uint8_t>(base, stride * rows), .stride = stride};
+}
+
+void LoadSamples(std::span<const uint8_t> bytes, std::span<uint16_t> samples) {
+  std::memcpy(samples.data(), bytes.data(), samples.size_bytes());
+}
+
+void StoreSamples(std::span<const uint16_t> samples, std::span<uint8_t> bytes) {
+  std::memcpy(bytes.data(), samples.data(), samples.size_bytes());
+}
+
+void CopyPlane(const PlaneBytes& source, const PlaneTarget& target, size_t rows, size_t samples,
+               const DecodedLayout& layout, std::vector<uint16_t>& scratch) {
+  const size_t row_bytes = samples * layout.sample_bytes;
+  for (size_t row = 0; row < rows; ++row) {
+    const std::span<const uint8_t> from = source.Row(row, row_bytes);
+    const std::span<uint8_t> into = target.Row(row, row_bytes);
+    if (layout.shift == 0) {
+      std::ranges::copy(from, into.begin());
+      continue;
+    }
+    scratch.resize(samples);
+    LoadSamples(from, scratch);
+    for (uint16_t& sample : scratch) {
+      sample = static_cast<uint16_t>(sample << layout.shift);
+    }
+    StoreSamples(scratch, into);
+  }
+}
+
+void InterleaveChroma(const PlaneBytes& first, const PlaneBytes& second, const PlaneTarget& target,
+                      size_t rows, size_t samples, const DecodedLayout& layout,
+                      std::vector<uint16_t>& scratch) {
+  const size_t row_bytes = samples * layout.sample_bytes;
+  for (size_t row = 0; row < rows; ++row) {
+    const std::span<const uint8_t> blue = first.Row(row, row_bytes);
+    const std::span<const uint8_t> red = second.Row(row, row_bytes);
+    const std::span<uint8_t> into = target.Row(row, row_bytes * 2);
+    if (layout.sample_bytes == 1) {
+      for (size_t index = 0; index < samples; ++index) {
+        into[index * 2] = blue[index];
+        into[(index * 2) + 1] = red[index];
+      }
+      continue;
+    }
+    scratch.resize(samples * 4);
+    const std::span<uint16_t> all(scratch);
+    const std::span<uint16_t> blue_samples = all.subspan(0, samples);
+    const std::span<uint16_t> red_samples = all.subspan(samples, samples);
+    const std::span<uint16_t> mixed = all.subspan(samples * 2, samples * 2);
+    LoadSamples(blue, blue_samples);
+    LoadSamples(red, red_samples);
+    for (size_t index = 0; index < samples; ++index) {
+      mixed[index * 2] = static_cast<uint16_t>(blue_samples[index] << layout.shift);
+      mixed[(index * 2) + 1] = static_cast<uint16_t>(red_samples[index] << layout.shift);
+    }
+    StoreSamples(mixed, into);
+  }
+}
+
+absl::Status CopyPixels(const DecodedVideoFrame& frame, const DecodedLayout& layout,
+                        CVPixelBufferRef buffer) {
+  const auto width = static_cast<size_t>(frame.width);
+  const auto height = static_cast<size_t>(frame.height);
+  const size_t chroma_width = (width + 1) / 2;
+  const size_t chroma_height = (height + 1) / 2;
+  const size_t luma_bytes = width * layout.sample_bytes;
+  const size_t chroma_bytes = chroma_width * layout.sample_bytes;
+  const std::optional<PlaneBytes> luma = ViewOf(frame.planes[0], height, luma_bytes);
+  const std::optional<PlaneBytes> first = ViewOf(
+      frame.planes[1], chroma_height, layout.planar_chroma ? chroma_bytes : chroma_bytes * 2);
+  const std::optional<PlaneBytes> second =
+      layout.planar_chroma ? ViewOf(frame.planes[2], chroma_height, chroma_bytes) : first;
+  if (!luma.has_value() || !first.has_value() || !second.has_value()) {
+    return absl::InvalidArgumentError("The decoded frame has a missing or short plane");
+  }
+  const std::optional<PlaneTarget> luma_target = TargetOf(buffer, 0, height, luma_bytes);
+  const std::optional<PlaneTarget> chroma_target =
+      TargetOf(buffer, 1, chroma_height, chroma_bytes * 2);
+  if (!luma_target.has_value() || !chroma_target.has_value()) {
+    return absl::InternalError("The pixel buffer does not match the decoded frame");
+  }
+  std::vector<uint16_t> scratch;
+  CopyPlane(*luma, *luma_target, height, width, layout, scratch);
+  if (layout.planar_chroma) {
+    InterleaveChroma(*first, *second, *chroma_target, chroma_height, chroma_width, layout, scratch);
+  } else {
+    CopyPlane(*first, *chroma_target, chroma_height, chroma_width * 2, layout, scratch);
+  }
+  return absl::OkStatus();
+}
+
+void AttachColour(CVPixelBufferRef buffer, const ColorSpace& colour) {
+  if (CFStringRef name = PrimariesName(colour.primaries)) {
+    CVBufferSetAttachment(buffer, kCVImageBufferColorPrimariesKey, name,
+                          kCVAttachmentMode_ShouldPropagate);
+  }
+  if (CFStringRef name = TransferName(colour.transfer)) {
+    CVBufferSetAttachment(buffer, kCVImageBufferTransferFunctionKey, name,
+                          kCVAttachmentMode_ShouldPropagate);
+  }
+  if (CFStringRef name = MatrixName(colour.matrix)) {
+    CVBufferSetAttachment(buffer, kCVImageBufferYCbCrMatrixKey, name,
+                          kCVAttachmentMode_ShouldPropagate);
+  }
+}
+
+void AttachPixelAspectRatio(CVPixelBufferRef buffer, Rational ratio) {
+  if (!ratio.is_positive() || ratio == Rational::Of(1, 1)) {
+    return;
+  }
+  const auto horizontal = MakeNumber(ratio.numerator());
+  const auto vertical = MakeNumber(ratio.denominator());
+  auto aspect = MakeDictionary();
+  CFDictionarySetValue(aspect.get(), kCVImageBufferPixelAspectRatioHorizontalSpacingKey,
+                       horizontal.get());
+  CFDictionarySetValue(aspect.get(), kCVImageBufferPixelAspectRatioVerticalSpacingKey,
+                       vertical.get());
+  CVBufferSetAttachment(buffer, kCVImageBufferPixelAspectRatioKey, aspect.get(),
+                        kCVAttachmentMode_ShouldPropagate);
+}
+
+absl::StatusOr<CoreFoundationOwned<CVPixelBufferPoolRef>> CreatePool(OSType format, int32_t width,
+                                                                     int32_t height) {
+  const auto format_number = MakeNumber(format);
+  const auto width_number = MakeNumber(width);
+  const auto height_number = MakeNumber(height);
+  const auto surface = MakeDictionary();
+  auto attributes = MakeDictionary();
+  CFDictionarySetValue(attributes.get(), kCVPixelBufferPixelFormatTypeKey, format_number.get());
+  CFDictionarySetValue(attributes.get(), kCVPixelBufferWidthKey, width_number.get());
+  CFDictionarySetValue(attributes.get(), kCVPixelBufferHeightKey, height_number.get());
+  CFDictionarySetValue(attributes.get(), kCVPixelBufferIOSurfacePropertiesKey, surface.get());
+  CVPixelBufferPoolRef pool = nullptr;
+  const CVReturn created =
+      CVPixelBufferPoolCreate(kCFAllocatorDefault, nullptr, attributes.get(), &pool);
+  if (created != kCVReturnSuccess || pool == nullptr) {
+    return StatusFromOs("CVPixelBufferPoolCreate", created);
+  }
+  return CoreFoundationOwned<CVPixelBufferPoolRef>(pool);
+}
+
+}
+
+absl::StatusOr<SampleBuffer> DecodedVideoSampleFactory::Create(const DecodedVideoFrame& frame,
+                                                               Rational pixel_aspect_ratio) {
+  const std::optional<DecodedLayout> layout = LayoutOf(frame);
+  if (!layout.has_value()) {
+    return absl::UnimplementedError("The decoded pixel format has no sample buffer layout");
+  }
+  if (frame.width <= 0 || frame.height <= 0 || frame.width > kMaxDecodedDimension ||
+      frame.height > kMaxDecodedDimension) {
+    return absl::InvalidArgumentError("The decoded frame has no usable size");
+  }
+  if (!frame.presentation_time.is_finite()) {
+    return absl::InvalidArgumentError("The decoded frame has no presentation time");
+  }
+  if (pool_ == nullptr || pool_format_ != layout->format || pool_width_ != frame.width ||
+      pool_height_ != frame.height) {
+    absl::StatusOr<CoreFoundationOwned<CVPixelBufferPoolRef>> pool =
+        CreatePool(layout->format, frame.width, frame.height);
+    if (!pool.ok()) {
+      return pool.status();
+    }
+    pool_ = *std::move(pool);
+    pool_format_ = layout->format;
+    pool_width_ = frame.width;
+    pool_height_ = frame.height;
+  }
+  CVPixelBufferRef raw = nullptr;
+  const CVReturn allocated =
+      CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, pool_.get(), &raw);
+  if (allocated != kCVReturnSuccess || raw == nullptr) {
+    return StatusFromOs("CVPixelBufferPoolCreatePixelBuffer", allocated);
+  }
+  const CoreFoundationOwned<CVPixelBufferRef> pixels(raw);
+  const CVReturn locked = CVPixelBufferLockBaseAddress(pixels.get(), 0);
+  if (locked != kCVReturnSuccess) {
+    return StatusFromOs("CVPixelBufferLockBaseAddress", locked);
+  }
+  absl::Status copied = CopyPixels(frame, *layout, pixels.get());
+  CVPixelBufferUnlockBaseAddress(pixels.get(), 0);
+  if (!copied.ok()) {
+    return copied;
+  }
+  AttachColour(pixels.get(), frame.color);
+  AttachPixelAspectRatio(pixels.get(), pixel_aspect_ratio);
+  if (format_ == nullptr ||
+      CMVideoFormatDescriptionMatchesImageBuffer(format_.get(), pixels.get()) == 0) {
+    CMVideoFormatDescriptionRef format = nullptr;
+    const OSStatus described =
+        CMVideoFormatDescriptionCreateForImageBuffer(kCFAllocatorDefault, pixels.get(), &format);
+    if (described != noErr || format == nullptr) {
+      return StatusFromOs("CMVideoFormatDescriptionCreateForImageBuffer", described);
+    }
+    format_.reset(format);
+  }
+  const CMSampleTimingInfo timing = {
+      .duration = frame.duration.is_finite() && frame.duration > TimeDelta::Zero()
+                      ? CMTimeMake(frame.duration.InMicroseconds(), kCoreMediaMicrosecondTimescale)
+                      : kCMTimeInvalid,
+      .presentationTimeStamp = ToCoreMediaTime(frame.presentation_time),
+      .decodeTimeStamp = kCMTimeInvalid,
+  };
+  CMSampleBufferRef buffer = nullptr;
+  const OSStatus status = CMSampleBufferCreateReadyWithImageBuffer(
+      kCFAllocatorDefault, pixels.get(), format_.get(), &timing, &buffer);
+  if (status != noErr || buffer == nullptr) {
+    return StatusFromOs("CMSampleBufferCreateReadyWithImageBuffer", status);
+  }
+  return SampleBuffer(buffer);
+}
+
 absl::StatusOr<AudioFormatDescription> CreateAudioFormatDescription(const StreamInfo& info) {
   const absl::StatusOr<AudioRecord> record = AudioRecordFor(info.codec);
   if (!record.ok()) {
@@ -504,15 +869,7 @@ absl::StatusOr<AudioFormatDescription> CreateAudioFormatDescription(const Stream
   if (audio->sample_rate <= 0 || audio->channel_count <= 0 || audio->channel_count > 255) {
     return absl::InvalidArgumentError("The audio stream has no sample rate or channel count");
   }
-  std::vector<uint8_t> cookie;
-  if (info.codec == CodecId::kAac) {
-    const std::span<const uint8_t> config = info.codec_config.span();
-    if (config.size() < 2 || config.size() > kMaxAudioSpecificConfigSize) {
-      return absl::InvalidArgumentError("Malformed AudioSpecificConfig");
-    }
-    cookie = EsDescriptorFor(config);
-  }
-  const AudioStreamBasicDescription description = {
+  AudioStreamBasicDescription description = {
       .mSampleRate = static_cast<Float64>(audio->sample_rate),
       .mFormatID = record->format_id,
       .mFormatFlags = 0,
@@ -523,12 +880,50 @@ absl::StatusOr<AudioFormatDescription> CreateAudioFormatDescription(const Stream
       .mBitsPerChannel = 0,
       .mReserved = 0,
   };
-  const AudioChannelLayout layout = {
+  AudioChannelLayout layout = {
       .mChannelLayoutTag = ChannelLayoutTagFor(audio->channel_count),
       .mChannelBitmap = 0,
       .mNumberChannelDescriptions = 0,
       .mChannelDescriptions = {},
   };
+  std::vector<uint8_t> aac_cookie;
+  std::span<const uint8_t> cookie;
+  if (info.codec == CodecId::kAac) {
+    const std::span<const uint8_t> config = info.codec_config.span();
+    if (config.size() < 2 || config.size() > kMaxAudioSpecificConfigSize) {
+      return absl::InvalidArgumentError("Malformed AudioSpecificConfig");
+    }
+    aac_cookie = EsDescriptorFor(config);
+    cookie = aac_cookie;
+  } else if (info.codec == CodecId::kPcm) {
+    absl::Status status = ConfigurePcm(audio->sample_format, description);
+    if (!status.ok()) {
+      return status;
+    }
+    constexpr uint64_t kCoreAudioSpeakerBits = (uint64_t{1} << 18) - 1;
+    if ((audio->channel_mask & ~kCoreAudioSpeakerBits) == 0 &&
+        std::popcount(audio->channel_mask) == audio->channel_count) {
+      layout.mChannelLayoutTag = kAudioChannelLayoutTag_UseChannelBitmap;
+      layout.mChannelBitmap = static_cast<AudioChannelBitmap>(audio->channel_mask);
+    }
+  } else if (info.codec == CodecId::kAlac) {
+    const auto record_bytes = umbra::codec::FindAlacSpecificConfig(info.codec_config.span());
+    if (!record_bytes.ok()) {
+      return record_bytes.status();
+    }
+    const auto config = umbra::codec::ParseAlacSpecificConfig(*record_bytes);
+    if (!config.ok()) {
+      return config.status();
+    }
+    if (config->sample_rate != description.mSampleRate ||
+        config->channel_count != description.mChannelsPerFrame) {
+      return absl::InvalidArgumentError("The ALAC configuration does not match the stream format");
+    }
+    description.mFramesPerPacket = config->frame_length;
+    description.mFormatFlags = AlacSourceFlags(config->bit_depth);
+    layout.mChannelLayoutTag = kAlacChannelLayouts.at(config->channel_count - 1U);
+    cookie = *record_bytes;
+  }
   CMAudioFormatDescriptionRef format = nullptr;
   const OSStatus status = CMAudioFormatDescriptionCreate(
       kCFAllocatorDefault, &description, sizeof(layout), &layout, cookie.size(),
@@ -567,6 +962,21 @@ absl::StatusOr<SampleBuffer> CreateAudioSampleBuffer(const EncodedSample& sample
     offset = sample.data.size() - raw->size();
   }
   const size_t size = sample.data.size() - offset;
+  const auto* description = CMAudioFormatDescriptionGetStreamBasicDescription(format);
+  if (description == nullptr || description->mFormatID != record->format_id) {
+    return absl::InvalidArgumentError("The sample does not match the audio format description");
+  }
+  CMItemCount packet_count = 1;
+  if (info.codec == CodecId::kPcm) {
+    const UInt32 frame_size = description->mBytesPerFrame;
+    if (frame_size == 0 || size % frame_size != 0 ||
+        size / frame_size > static_cast<size_t>(std::numeric_limits<CMItemCount>::max())) {
+      return absl::InvalidArgumentError("The PCM sample must hold whole frames");
+    }
+    packet_count = static_cast<CMItemCount>(size / frame_size);
+  } else if (size > std::numeric_limits<UInt32>::max()) {
+    return absl::InvalidArgumentError("The compressed audio packet is too large");
+  }
   absl::StatusOr<CoreFoundationOwned<CMBlockBufferRef>> block = WrapBytes(sample.data);
   if (!block.ok()) {
     return block.status();
@@ -580,15 +990,20 @@ absl::StatusOr<SampleBuffer> CreateAudioSampleBuffer(const EncodedSample& sample
     }
     block->reset(window);
   }
-  const AudioStreamPacketDescription packet = {
-      .mStartOffset = 0,
-      .mVariableFramesInPacket = 0,
-      .mDataByteSize = static_cast<UInt32>(size),
-  };
   const CMTime pts = ToCoreMediaTime(sample.pts);
+  const CMTime duration =
+      info.codec == CodecId::kAlac
+          ? ShortAlacPacketDuration(sample.duration, info, description->mFramesPerPacket)
+          : kCMTimeInvalid;
+  if (CMTIME_IS_VALID(duration)) {
+    return CreateTimedAudioPacket(block->get(), format, size, pts, duration);
+  }
+  const AudioStreamPacketDescription packet = {
+      .mStartOffset = 0, .mVariableFramesInPacket = 0, .mDataByteSize = static_cast<UInt32>(size)};
   CMSampleBufferRef buffer = nullptr;
   const OSStatus status = CMAudioSampleBufferCreateReadyWithPacketDescriptions(
-      kCFAllocatorDefault, block->get(), format, 1, pts, &packet, &buffer);
+      kCFAllocatorDefault, block->get(), format, packet_count, pts,
+      info.codec == CodecId::kPcm ? nullptr : &packet, &buffer);
   if (status != noErr) {
     return StatusFromOs("CMAudioSampleBufferCreateReadyWithPacketDescriptions", status);
   }

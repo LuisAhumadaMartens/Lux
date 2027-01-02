@@ -508,6 +508,9 @@ void DesktopAdSession::OnProviderEvent(const ads::AdProviderEvent& event) {
     media::SetLinearAdPaused(player_, provider_paused_);
   }
   bridge_.OnProviderEvent(event);
+  if (event.type == Event::kAdProgress) {
+    driver_.RefreshPicture();
+  }
 }
 
 ads::ContentSnapshot DesktopAdSession::Snapshot() const {

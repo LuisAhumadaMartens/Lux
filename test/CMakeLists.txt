@@ -25,6 +25,11 @@ add_test(NAME swift_ad_timeline_cases
 add_test(NAME swift_ad_timeline_cases_generator
   COMMAND "${Python3_EXECUTABLE}" -m unittest discover
     -s "${PROJECT_SOURCE_DIR}/tools/apple" -p "test_ad_timeline_cases.py")
+add_test(NAME caption_placement_cases
+  COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/captions/placement_cases.py" --check)
+add_test(NAME caption_placement_cases_generator
+  COMMAND "${Python3_EXECUTABLE}" -m unittest discover
+    -s "${PROJECT_SOURCE_DIR}/tools/captions" -p "test_placement_cases.py")
 add_test(NAME swift_event_trace_cases
   COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/apple/event_trace_cases.py" --check)
 add_test(NAME swift_event_trace_cases_generator
@@ -36,6 +41,10 @@ if(LUX_NODE_EXECUTABLE)
   lux_add_test(NAME web_output_selection_test
     COMMAND "${LUX_NODE_EXECUTABLE}" --test
       "${PROJECT_SOURCE_DIR}/web/output_selection.test.mjs"
+    LABELS unit)
+  lux_add_test(NAME web_capability_probes_test
+    COMMAND "${LUX_NODE_EXECUTABLE}" --test
+      "${PROJECT_SOURCE_DIR}/web/capability_probes.test.mjs"
     LABELS unit)
   lux_add_test(NAME web_bindings_test
     COMMAND "${LUX_NODE_EXECUTABLE}" --test
@@ -77,13 +86,25 @@ if(LUX_NODE_EXECUTABLE)
     COMMAND "${LUX_NODE_EXECUTABLE}" --test
       "${PROJECT_SOURCE_DIR}/web/ui_format.test.mjs"
     LABELS unit)
+  lux_add_test(NAME web_theme_fonts_test
+    COMMAND "${LUX_NODE_EXECUTABLE}" --test
+      "${PROJECT_SOURCE_DIR}/web/theme_fonts.test.mjs"
+    LABELS unit)
   lux_add_test(NAME web_theme_values_test
     COMMAND "${LUX_NODE_EXECUTABLE}" --test
       "${PROJECT_SOURCE_DIR}/web/theme_values.test.mjs"
     LABELS unit)
+  lux_add_test(NAME web_theme_motion_test
+    COMMAND "${LUX_NODE_EXECUTABLE}" --test
+      "${PROJECT_SOURCE_DIR}/web/theme_motion.test.mjs"
+    LABELS unit)
   lux_add_test(NAME web_player_element_test
     COMMAND "${LUX_NODE_EXECUTABLE}" --test
       "${PROJECT_SOURCE_DIR}/web/lux_player_element.test.mjs"
+    LABELS unit)
+  lux_add_test(NAME web_error_details_test
+    COMMAND "${LUX_NODE_EXECUTABLE}" --test
+      "${PROJECT_SOURCE_DIR}/web/error_details.test.mjs"
     LABELS unit)
   lux_add_test(NAME web_presentation_test
     COMMAND "${LUX_NODE_EXECUTABLE}" --test
@@ -92,6 +113,18 @@ if(LUX_NODE_EXECUTABLE)
   lux_add_test(NAME web_ambient_fill_test
     COMMAND "${LUX_NODE_EXECUTABLE}" --test
       "${PROJECT_SOURCE_DIR}/web/ambient_fill.test.mjs"
+    LABELS unit)
+  lux_add_test(NAME web_glass_surface_test
+    COMMAND "${LUX_NODE_EXECUTABLE}" --test
+      "${PROJECT_SOURCE_DIR}/web/glass_surface.test.mjs"
+    LABELS unit)
+  lux_add_test(NAME web_statistics_entry_test
+    COMMAND "${LUX_NODE_EXECUTABLE}" --test
+      "${PROJECT_SOURCE_DIR}/web/statistics_entry.test.mjs"
+    LABELS unit)
+  lux_add_test(NAME web_statistics_panel_test
+    COMMAND "${LUX_NODE_EXECUTABLE}" --test
+      "${PROJECT_SOURCE_DIR}/web/statistics_panel.test.mjs"
     LABELS unit)
   lux_add_test(NAME web_swipe_gesture_test
     COMMAND "${LUX_NODE_EXECUTABLE}" --test
@@ -134,6 +167,11 @@ if(LUX_NODE_EXECUTABLE)
     LABELS benchmark)
 endif()
 
+lux_add_test(NAME caption_style_contract
+  COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tools/design/check_caption_styles.py"
+  LABELS unit)
+
 lux_add_test(NAME web_bindings_codegen_test
   COMMAND "${Python3_EXECUTABLE}"
     "${PROJECT_SOURCE_DIR}/tools/web/generate_bindings.py" --check
@@ -142,6 +180,11 @@ lux_add_test(NAME web_bindings_codegen_test
 lux_add_test(NAME kotlin_bindings_coverage_test
   COMMAND "${Python3_EXECUTABLE}"
     "${PROJECT_SOURCE_DIR}/tools/android/kotlin_coverage.py" --check
+  LABELS unit)
+
+lux_add_test(NAME kotlin_reference_test
+  COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tools/android/kotlin_reference.py" --check
   LABELS unit)
 
 lux_add_test(NAME web_bindings_coverage_test
@@ -240,6 +283,7 @@ add_test(NAME lux_installed_consumer
   COMMAND ${_installed_consumer_command}
     "-DLUX_TEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/installed-consumer"
     "-DLUX_INCLUDEDIR=${CMAKE_INSTALL_INCLUDEDIR}"
+    "-DLUX_PYTHON=${Python3_EXECUTABLE}"
     "-DLUX_SOURCE_DIR=${PROJECT_SOURCE_DIR}"
     "-DLUX_REFERENCE_DOXYFILE=${PROJECT_SOURCE_DIR}/tools/cpp-reference/Doxyfile"
     -P "${CMAKE_CURRENT_SOURCE_DIR}/installed_consumer.cmake")
@@ -322,10 +366,20 @@ set_tests_properties(
   PROPERTIES LABELS cxx_probe)
 
 add_subdirectory(build/layering)
+if(NOT CMAKE_CROSSCOMPILING)
+  add_subdirectory(media)
+endif()
 add_subdirectory(penumbra_android_audio)
 add_subdirectory(penumbra_android_video)
+add_subdirectory(penumbra_android_port)
 add_subdirectory(penumbra_conformance)
 add_subdirectory(penumbra_interface)
+if(WIN32 OR (CMAKE_SYSTEM_NAME STREQUAL "Linux" AND LUX_PORT STREQUAL "desktop"))
+  add_subdirectory(desktop_pressure)
+endif()
+if(WIN32 OR LUX_PORT STREQUAL "desktop")
+  add_subdirectory(desktop_gamut)
+endif()
 if(LUX_PORT STREQUAL "desktop")
   add_subdirectory(penumbra_desktop)
 
@@ -348,7 +402,7 @@ if(LUX_PORT STREQUAL "desktop")
       "${CMAKE_CURRENT_SOURCE_DIR}/av_sync/capture_integration.py"
       "$<TARGET_FILE:av_sync_capture_runner>"
       "${PROJECT_SOURCE_DIR}/tools/av_sync/av_sync.py"
-    LABELS integration
+    LABELS integration realtime
     PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60)
   lux_add_test(NAME av_sync_capture_integration_ts
     COMMAND "${Python3_EXECUTABLE}"
@@ -356,7 +410,7 @@ if(LUX_PORT STREQUAL "desktop")
       --container ts
       "$<TARGET_FILE:av_sync_capture_runner>"
       "${PROJECT_SOURCE_DIR}/tools/av_sync/av_sync.py"
-    LABELS integration
+    LABELS integration realtime
     PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60)
   lux_add_test(NAME av_sync_capture_integration_captions
     COMMAND "${Python3_EXECUTABLE}"
@@ -364,8 +418,30 @@ if(LUX_PORT STREQUAL "desktop")
       --captions
       "$<TARGET_FILE:av_sync_capture_runner>"
       "${PROJECT_SOURCE_DIR}/tools/av_sync/av_sync.py"
-    LABELS integration
+    LABELS integration realtime
     PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60)
+  lux_add_test(NAME av_sync_capture_integration_sample_rates
+    COMMAND "${Python3_EXECUTABLE}"
+      "${CMAKE_CURRENT_SOURCE_DIR}/av_sync/capture_integration.py"
+      --compare-sample-rates
+      "$<TARGET_FILE:av_sync_capture_runner>"
+      "${PROJECT_SOURCE_DIR}/tools/av_sync/av_sync.py"
+    LABELS integration realtime
+    PROPERTIES RUN_SERIAL TRUE SKIP_RETURN_CODE 77 TIMEOUT 90)
+  lux_add_test(NAME av_sync_capture_integration_rate_changes
+    COMMAND "${Python3_EXECUTABLE}"
+      "${CMAKE_CURRENT_SOURCE_DIR}/av_sync/capture_integration.py"
+      --rate-changes
+      "$<TARGET_FILE:av_sync_capture_runner>"
+      "${PROJECT_SOURCE_DIR}/tools/av_sync/av_sync.py"
+    LABELS integration realtime
+    PROPERTIES RUN_SERIAL TRUE SKIP_RETURN_CODE 77 TIMEOUT 60)
+  set(_av_sync_capture_tests
+    av_sync_capture_integration
+    av_sync_capture_integration_ts
+    av_sync_capture_integration_captions
+    av_sync_capture_integration_sample_rates
+    av_sync_capture_integration_rate_changes)
   foreach(av_sync_rate 0.5 1.5 2.0)
     lux_add_test(NAME av_sync_capture_integration_rate_${av_sync_rate}
       COMMAND "${Python3_EXECUTABLE}"
@@ -373,9 +449,15 @@ if(LUX_PORT STREQUAL "desktop")
         "$<TARGET_FILE:av_sync_capture_runner>"
         "${PROJECT_SOURCE_DIR}/tools/av_sync/av_sync.py"
         ${av_sync_rate}
-      LABELS integration
+      LABELS integration realtime
       PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
+    list(APPEND _av_sync_capture_tests av_sync_capture_integration_rate_${av_sync_rate})
   endforeach()
+  if(LUX_SANITIZER STREQUAL "address" AND
+      CMAKE_SYSTEM_NAME STREQUAL "Linux" AND DEFINED ENV{LUX_LAVAPIPE_LIBRARY})
+    set_tests_properties(${_av_sync_capture_tests} PROPERTIES
+      ENVIRONMENT_MODIFICATION "LD_PRELOAD=path_list_prepend:$ENV{LUX_LAVAPIPE_LIBRARY}")
+  endif()
 endif()
 add_subdirectory(penumbra_protocol)
 add_subdirectory(penumbra_reference_player)
@@ -453,6 +535,10 @@ if(LUX_SANITIZER_CANARIES)
     PROPERTIES LABELS sanitizer_canary)
 endif()
 if(Python3_VERSION VERSION_GREATER_EQUAL 3.11)
+  lux_add_test(NAME wasm_test_exclusions_unit
+    COMMAND "${Python3_EXECUTABLE}" -B -m unittest discover
+      -s "${PROJECT_SOURCE_DIR}/tools/wasm" -p "test_*.py"
+    LABELS unit)
   add_test(NAME error_catalogue_drift
     COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/errors/generate.py"
       --check)

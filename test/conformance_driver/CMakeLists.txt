@@ -29,7 +29,7 @@ else()
 endif()
 lux_target_options(lux_conformance_driver)
 
-if(LUX_BUILD_TESTS)
+if(LUX_BUILD_TESTS AND NOT EMSCRIPTEN)
   add_executable(lux_conformance_driver_test driver_test.cc)
   target_compile_definitions(lux_conformance_driver_test PRIVATE
     "LUX_TRACE_DIRECTORY=\"${PROJECT_SOURCE_DIR}/test/api_conformance/traces\"")

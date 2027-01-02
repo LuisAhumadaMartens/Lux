@@ -60,9 +60,10 @@ struct Evaluation {
 Trace ReadTrace(const std::filesystem::path& path);
 Trace ReadTraceText(const std::string& name, const std::string& contents,
                     bool mahimahi);
+double SustainableBitrate(const Trace& trace);
 Result Run(const Trace& trace,
            const std::string& configuration_name = "default");
-std::string RenderJson(const Result& result);
+std::string RenderJson(const Result& result, int precision = 3);
 std::string RenderMarkdown(const Result& result);
 std::vector<Baseline> ReadBaseline(const std::filesystem::path& path);
 Evaluation Evaluate(const Result& result, const Baseline& baseline);

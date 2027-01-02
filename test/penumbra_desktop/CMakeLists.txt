@@ -29,7 +29,8 @@ gtest_discover_tests(penumbra_desktop_video_sink_test
 
 add_executable(penumbra_desktop_headless_sink_test headless_video_sink_test.cc)
 target_link_libraries(penumbra_desktop_headless_sink_test PRIVATE
-  penumbra::desktop absl::status absl::time GTest::gtest_main)
+  penumbra::desktop penumbra::reference_player
+  absl::status absl::time GTest::gtest_main)
 lux_target_options(penumbra_desktop_headless_sink_test)
 gtest_discover_tests(penumbra_desktop_headless_sink_test
   TEST_PREFIX "penumbra_desktop_headless_sink_test.")
@@ -84,6 +85,14 @@ if(TARGET penumbra_desktop_decode_testing)
   lux_target_options(penumbra_desktop_reconfiguration_test)
   gtest_discover_tests(penumbra_desktop_reconfiguration_test
     TEST_PREFIX "penumbra_desktop_reconfiguration_test.")
+
+  add_executable(penumbra_desktop_decoded_video_capture_test
+    decoded_video_capture_test.cc)
+  target_link_libraries(penumbra_desktop_decoded_video_capture_test PRIVATE
+    penumbra::desktop_port penumbra_desktop_decode_testing GTest::gtest_main)
+  lux_target_options(penumbra_desktop_decoded_video_capture_test)
+  gtest_discover_tests(penumbra_desktop_decoded_video_capture_test
+    TEST_PREFIX "penumbra_desktop_decoded_video_capture_test.")
 endif()
 
 find_package(OpenSSL REQUIRED)
@@ -160,18 +169,30 @@ endif()
 add_executable(penumbra_desktop_ambient_fill_test
   ambient_fill_test.cc ambient_filter_test.cc)
 target_link_libraries(penumbra_desktop_ambient_fill_test PRIVATE
-  penumbra::desktop GTest::gtest_main)
+  penumbra::desktop umbra::base GTest::gtest_main)
+target_compile_definitions(penumbra_desktop_ambient_fill_test PRIVATE
+  LUX_AMBIENT_VECTORS="${PROJECT_SOURCE_DIR}/test/fixtures/ambient_fill_vectors.json")
 lux_target_options(penumbra_desktop_ambient_fill_test)
 gtest_discover_tests(penumbra_desktop_ambient_fill_test
   TEST_PREFIX "penumbra_desktop_ambient_fill_test.")
 
+include("${PROJECT_SOURCE_DIR}/cmake/LuxShaderBlobs.cmake")
+set(_sample_effect_source "${CMAKE_CURRENT_BINARY_DIR}/sample_effect_blobs.cc")
+lux_generate_shader_blobs("${_sample_effect_source}"
+  "${PROJECT_SOURCE_DIR}/penumbra/desktop/video/shaders/generated"
+  sample_effect.frag:SampleEffectFragmentShader
+  video_effect_coordinates.frag:VideoEffectCoordinatesFragmentShader)
+
 add_executable(penumbra_desktop_golden_test
+  ambient_effect_golden_test.cc
   ambient_filter_golden_test.cc
   ambient_golden_test.cc
+  glass_golden_test.cc
   gpu_presenter_conformance_test.cc
   offscreen_presenter.cc
   presenter_conformance.cc
-  video_golden_test.cc)
+  video_golden_test.cc
+  "${_sample_effect_source}")
 if(APPLE)
   target_sources(penumbra_desktop_golden_test PRIVATE
     metal_core_video_test.cc
@@ -191,7 +212,7 @@ endif()
 lux_target_options(penumbra_desktop_golden_test)
 add_executable(penumbra_desktop_file_test file_byte_stream_provider_test.cc)
 target_link_libraries(penumbra_desktop_file_test PRIVATE
-  penumbra::desktop_file umbra::source GTest::gtest_main)
+  penumbra::file_stream umbra::source GTest::gtest_main)
 target_compile_definitions(penumbra_desktop_file_test PRIVATE
   LUX_FILE_TEST_DIRECTORY="${CMAKE_CURRENT_BINARY_DIR}/file_provider")
 lux_target_options(penumbra_desktop_file_test)
@@ -278,7 +299,27 @@ gtest_discover_tests(penumbra_desktop_license_test
   DISCOVERY_TIMEOUT 60
   PROPERTIES TIMEOUT 120)
 
-set(_golden_properties LABELS golden)
+if(LUX_FFMPEG_PATENT_DECODERS)
+  add_executable(penumbra_desktop_clear_key_redaction_test
+    clear_key_redaction_test.cc
+    http_test_server.cc)
+  target_include_directories(penumbra_desktop_clear_key_redaction_test PRIVATE
+    "${PROJECT_SOURCE_DIR}"
+    "${PROJECT_SOURCE_DIR}/antumbra/apps/lux-cli/include")
+  target_compile_definitions(penumbra_desktop_clear_key_redaction_test PRIVATE
+    "LUX_DEMUX_FIXTURE_DIR=\"${PROJECT_SOURCE_DIR}/test/umbra/demux/fixtures\"")
+  target_link_libraries(penumbra_desktop_clear_key_redaction_test PRIVATE
+    umbra::player umbra::pipeline umbra::observability penumbra::desktop_port
+    penumbra::desktop_http penumbra_desktop_decode_testing
+    OpenSSL::SSL OpenSSL::Crypto Threads::Threads GTest::gtest_main)
+  lux_target_options(penumbra_desktop_clear_key_redaction_test)
+  gtest_discover_tests(penumbra_desktop_clear_key_redaction_test
+    TEST_PREFIX "penumbra_desktop_clear_key_redaction_test."
+    DISCOVERY_TIMEOUT 60
+    PROPERTIES TIMEOUT 300)
+endif()
+
+set(_golden_properties LABELS golden TIMEOUT 300)
 if(LUX_SANITIZER STREQUAL "thread")
   list(APPEND _golden_properties ENVIRONMENT_MODIFICATION
     "TSAN_OPTIONS=string_append::suppressions=${PROJECT_SOURCE_DIR}/test/sanitizers/tsan.supp")
@@ -330,6 +371,7 @@ if(APPLE)
   lux_target_options(penumbra_desktop_videotoolbox_session_observer)
 
   add_executable(penumbra_desktop_videotoolbox_test
+    sdl_gpu_interop_probe_test.cc
     videotoolbox_decoder_test.cc
     videotoolbox_window_test.cc
     "${PROJECT_SOURCE_DIR}/test/umbra/demux/mp4_builder.cc"
@@ -345,7 +387,7 @@ if(APPLE)
     penumbra_desktop_decode_testing umbra::demux GTest::gmock GTest::gtest_main
     penumbra_desktop_videotoolbox_session_observer
     "-framework CoreFoundation" "-framework CoreVideo" "-framework CoreMedia"
-    "-framework VideoToolbox")
+    "-framework IOSurface" "-framework VideoToolbox")
   lux_target_options(penumbra_desktop_videotoolbox_test)
   gtest_discover_tests(penumbra_desktop_videotoolbox_test
     TEST_PREFIX "penumbra_desktop_videotoolbox_test."

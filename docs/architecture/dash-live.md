@@ -85,7 +85,39 @@ update would replace a pending refresh; the next tick retries. An MPD with
 plays past the segments known at the start, and the published edge never passes
 the end of the last segment in the index.
 
+The tick normally runs once per segment duration, counted from the load. A track
+with a positive `availabilityTimeOffset` would then learn of each segment up to
+one segment duration late, often after it is complete. For such a track the
+source also wakes 50 ms after the next segment becomes available, as
+`NextDashEarlyAvailability` computes it, so the request reaches a segment that is
+still being written. Tracks without an offset keep the once-per-segment tick.
+
+The early wake also publishes the live timeline, so the published edge and the
+end of `seekable` follow the segment that has just become requestable.
+
+### The edge and the clock
+
+The edge answers what may be requested, so it counts `availabilityTimeOffset`.
+It does not answer how far behind the encoder playback is: with an offset the
+edge leads the synchronised clock by up to the offset. For a track with a
+positive or unbounded offset, `DashAvailableWindow` therefore also reports the
+position of the corrected clock on the presentation timeline, which is the
+corrected time minus `availabilityStartTime`, and the source publishes it as the
+clock position of the [live timeline](live-timeline.md#the-value). The live
+position and the latency are then measured from the clock position, as
+[ADR-0084](../adr/0084-measure-dash-latency-from-the-clock-when-segments-are-available-early.md) decides, and the edge keeps bounding requests and `seekable`.
+
+| Stream | Edge | Latency and live position measured from |
+|---|---|---|
+| No offset, or `dash.ll.enabled` false | End of the last complete segment | The edge |
+| Positive or unbounded offset | End of the last segment that may be requested | The clock position |
+
+The clock position is published whether the time came from `UTCTiming` or from
+the device clock, because the edge comes from the same clock.
+
 `DashLiveStartPosition` uses `dash.live.start_delay_ms` when it is non-negative.
+That delay is a distance behind the edge, so with an offset it starts playback
+up to the offset closer to the clock than the same value given as a target.
 Otherwise the source starts at the live position of the
 [live timeline](live-timeline.md), which also reads `ServiceDescription` and
 `live.target_latency_ms`. Without a timeline it falls back to
@@ -96,7 +128,8 @@ segment duration.
 
 ## Regular latency
 
-`dash.ll.enabled` (default on) switches the low-latency signals of an MPD off for one load. When it is false,
+`live.low_latency.enabled` and `dash.ll.enabled` (both default on) switch the low-latency signals of an MPD off for one
+load. When either is false,
 `ParseDashMpd` takes a `DashParseOptions` with `low_latency` set to false, and the parser removes every
 `availabilityTimeOffset` and `availabilityTimeComplete` attribute and every `ServiceDescription` element before it reads
 the manifest. The refresher gets the same option, so a refreshed MPD is read the same way. Segments then become
@@ -117,6 +150,12 @@ source runs the usual segment set-up, resets the demuxer for the track and
 declares the size unknown. Later chunks are appended and stepped, so the samples
 of a CMAF chunk are queued before the request completes. The end of the segment
 marks the end of the demuxer input.
+
+The live acceptance workflow checks this end to end on the desktop: against
+livesim2 with 500 ms chunks, the first presented frame reaches the desktop
+player's presentation sink before the
+request for that segment ends, as
+[the testing guide](../testing.md#live-acceptance) describes.
 
 A chunk is accounted when its samples are queued. The delivery report for it
 carries the bytes of every chunk since the previous report and the summed
@@ -190,10 +229,15 @@ position:
   means that the declaration did not hold for this segment. The source queues
   the held samples in order and carries on, so a wrong `Resync` costs nothing.
 
-Only the first video segment after a start or a seek is affected, and only when
-the track declares a usable point before the position. The setting
-`dash.ll.resync.enabled` (default on) turns the behaviour off for one load.
-The held samples never exceed the part of the segment before the position.
+The source only holds samples in the first video segment after a start or
+seek. On excessive live drift, the player checks the segment that contains
+the live target for the latest signalled point with a usable buffered key
+frame. It limits the search to declarations at or before the latest
+buffered key frame from which all tracks can restart. It then decodes from
+the first usable key frame at or after the chosen point and reuses the
+existing fetch. Presentation starts at the live target. If there is no
+usable point, the player uses the normal seek path.
+The setting `dash.ll.resync.enabled` (default on) controls both uses.
 
 ## Producer reference times
 
@@ -210,8 +254,8 @@ same producer clock.
 The playback state machine keeps the latest reference in a `ProducerClock`. For
 a live presentation, `ProducerLatency(now)` returns the wall-clock time now
 minus the producer wall-clock time of the current position. This is the latency
-as the producer sees it and does not depend on the edge that the manifest
-declares. The caller supplies a synchronised wall clock; the clock itself is not
+as the producer sees it and does not depend on the edge or the
+`availabilityStartTime` that the manifest declares. The caller supplies a synchronised wall clock; the clock itself is not
 read here. A new load clears the reference. The latency controller does not
 consume this value yet.
 
@@ -252,3 +296,11 @@ Cues in `wvtt` and `stpp` samples are placed by the period start and
 `presentationTimeOffset`, the same mapping as audio and video. A plain WebVTT
 or TTML segment starts where its media segment starts. A cue repeated in a
 later segment is stored once.
+
+Every `vttc` box of a `wvtt` sample becomes its own cue, in box order. This
+holds for DASH and fragmented MP4 alike. Boxes with the same text stay separate
+cues, and reading a sample again, after a seek for instance, adds no duplicate.
+Boxes in adjoining samples can join across segments when they share the same
+`vsid` source ID, identifier, settings, and payload. Their sample entries must
+also have the same `vlab` source label and `vttC` header. Each sample takes its
+`STYLE` and `REGION` blocks from that header.

@@ -1,0 +1,15 @@
+at 0.000000
+paragraph "r1" h ltr
+align start
+region-background ff000000 16.700000 60.000000 66.700000 20.000000
+origin 16.700000 80.000000
+block end
+inline-size 66.700000
+text --- "Bottom Region"
+paragraph "r2" h ltr
+align start
+region-background ff0000ff 16.700000 20.000000 66.700000 20.000000
+origin 16.700000 40.000000
+block end
+inline-size 66.700000
+text --- "Top Region"

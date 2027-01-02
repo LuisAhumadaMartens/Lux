@@ -13,9 +13,11 @@ on:
       - CI
       - CodeQL
       - Continuous fuzzing
+      - DASH-IF validation
       - Daily report
       - Demo smoke
       - Dependency security scan
+      - IAB VAST corpus
       - Live acceptance
       - Pages
       - Release themes

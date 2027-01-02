@@ -701,6 +701,29 @@ def command_check(arguments):
     return 0
 
 
+def command_check_benchmark(arguments):
+    document = load_budgets(arguments.budgets)
+    problems = validate(document)
+    if problems:
+        raise BudgetError("; ".join(problems))
+    gates = ("ci", "device")
+    matches = [entry for entry in gated(document, gates)
+               if entry["id"] == arguments.budget_id
+               and split_source(entry["source"])[0] == "benchmark"]
+    if not matches:
+        raise BudgetError(f"{arguments.budget_id}: no measured benchmark budget with a limit")
+    selected = {"budgets": matches}
+    values = collect_benchmarks(selected, arguments.build_dir)
+    write_values(arguments.output, values)
+    failures = compare(selected, values, gates)
+    if failures:
+        print(f"over budget: {failures[0]}", file=sys.stderr)
+        return 1
+    value = values[arguments.budget_id]
+    print(f"{arguments.budget_id}: {value} ns (limit {matches[0]['limit']})")
+    return 0
+
+
 def command_check_artifact_size(arguments):
     document = load_budgets(arguments.budgets)
     problems = validate(document)
@@ -768,6 +791,11 @@ def build_parser():
     check.add_argument("--allow-missing", action="store_true")
     check.add_argument("--source", choices=sorted(SOURCE_KINDS))
     check.set_defaults(handler=command_check)
+    benchmark = commands.add_parser("check-benchmark")
+    benchmark.add_argument("budget_id")
+    benchmark.add_argument("--build-dir", required=True)
+    benchmark.add_argument("--output", required=True)
+    benchmark.set_defaults(handler=command_check_benchmark)
     artifact = commands.add_parser("check-artifact-size")
     artifact.add_argument("budget_id")
     artifact.add_argument("path")

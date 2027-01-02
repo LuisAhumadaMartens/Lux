@@ -1,0 +1,14 @@
+at 0.000000
+paragraph "r1" v ltr
+align center
+region-background ff000000 40.000000 30.000000 20.000000 40.000000
+origin 40.000000 30.000000
+inline-size 40.000000
+text --- emphasis filled circle outside "花"
+text --- emphasis filled dot outside "よ"
+text --- emphasis filled sesame outside "り"
+break
+text --- emphasis filled circle outside "花"
+text --- emphasis filled dot outside "よ"
+text --- emphasis filled sesame outside "り"
+at 1.000000

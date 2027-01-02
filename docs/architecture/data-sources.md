@@ -172,14 +172,16 @@ error, once.
 | Seeks | A seekable source reopens the stream at the new offset when the offset is behind the queue or more than `skip_forward_bytes` (64 KiB) ahead of it. A smaller forward gap is read and discarded instead, so a short seek does not cost a new connection. A source that is not seekable accepts only the next sequential offset. |
 | Size | `DataSourceInfo::size` is the size that the most recent stream reported. When a reopened stream reports another size than the stream before it, the new size replaces the old one, because the bytes that follow come from the new response. A reopened stream that reports no size leaves the size as it was. A first response that declares a `Content-Length` shorter than its body therefore stops limiting the source as soon as a later request reports the real size. The seekability, the content type and the final URL stay those of the first stream. |
 | Flow control | When the queue holds `pause_threshold_bytes` (256 KiB) and no read waits, the source calls `Pause` on the stream. It calls `Resume` when a read waits or the queue drops below half the threshold. Because the buffered reader stops reading once its window is full, a progressive download pauses at the read-ahead limit. |
-| Errors | A stream error fails the waiting read once. The next read that needs data beyond the queue reopens the stream at that offset on a seekable source. An error without an ErrorDetail is mapped by its canonical code: `kNotFound` to `SourceNotFound` (1006), `kPermissionDenied` to `SourceAccessDenied` (1007), `kInvalidArgument` and `kFailedPrecondition` to `SourceNotReadable` (1008), `kDeadlineExceeded` to `NetworkTimeout` (1001) and anything else to `SourceReadFailed` (1009). An error that already carries an ErrorDetail passes through unchanged. |
+| Errors | A stream error fails the waiting read once. The next read that needs data beyond the queue reopens the stream at that offset on a seekable source. An error without an ErrorDetail is mapped by its canonical code: `kNotFound` to `SourceNotFound` (1006), `kPermissionDenied` to `SourceAccessDenied` (1007), `kInvalidArgument` and `kFailedPrecondition` to `SourceNotReadable` (1008), `kDeadlineExceeded` to `NetworkTimeout` (1001) and anything else to `SourceReadFailed` (1009). An error that already carries an ErrorDetail passes through unchanged. A port error with the HTTP status payload adds `http_status` to the context. |
 | Reconnect | A source that is not seekable can reconnect instead of failing. `ByteStreamDataSourceOptions::reconnect` sets the number of attempts, which is 0 by default, and the first backoff, which doubles after every attempt up to 60 seconds. When the stream fails with `kUnavailable`, `kDeadlineExceeded`, `kDataLoss` or `kAborted` after it opened, the source opens the provider again at offset 0 after the backoff and appends what the new stream sends to the queue, so a waiting read carries on. An open that fails during a reconnect counts as an attempt, and the first data from a new stream resets the count. Once the attempts are used up, the error fails the waiting read as above. `SourceRouter` turns reconnect on for `srt`, `udp` and `rtp` addresses from `network.protocol.reconnect.max_attempts` and `network.protocol.reconnect.backoff_ms`. MPEG-TS lets the demuxer pick up the new stream at the next packet; RTMP is left out because a new connection starts a new FLV header. |
 
 ## File sources
 
-`file` URLs follow RFC 8089. The desktop port serves them with `FileByteStreamProvider`, the port's `file`
-`ByteStreamProvider`, in `penumbra/desktop` (target `penumbra::desktop_file`), so Umbra includes no platform
-header and other ports can serve content URIs or sandboxed URLs behind the same interface. Registration is
+`file` URLs follow RFC 8089. The desktop and Android ports serve them with `FileByteStreamProvider`, the port's
+`file` `ByteStreamProvider`, in `penumbra/file_stream` (target `penumbra::file_stream`), so Umbra includes no
+platform header and other ports can serve content URIs or sandboxed URLs behind the same interface. Android has no
+`content` URI provider, so an application copies a document from the system picker into its own storage and passes the
+`file` URL of the copy. Registration is
 `SchemeRegistry::RegisterByteStream`, like any other provider.
 
 - The provider accepts `file:///path`, `file://localhost/path` and `file:/path`. It fails any other host, a malformed
@@ -200,6 +202,30 @@ header and other ports can serve content URIs or sandboxed URLs behind the same 
 byte outside the RFC 3986 unreserved set and `/`. The CLI makes a plain path absolute, passes it through this
 function and hands the URL to the resolver, so `lux-cli movie.mkv` and `lux-cli file:///…/movie.mkv`
 take the same route.
+
+### HLS and DASH from local files
+
+Adaptive loading asks an `HttpTransport` for playlists, keys and segments. When the source itself is a `file` URL,
+the source router gives that load a `LocalFileTransport` (`umbra/source/local_file_transport.h`). It serves `GET`
+requests for `file` URLs through the port's `file` `ByteStreamProvider` and passes every other request to the
+network transport, so a local playlist can still name `http` segments.
+
+| File result | Response |
+|-------------|----------|
+| Whole file | `200` with `Content-Length` |
+| Byte range | `206` with `Content-Range`, cut at the end of the file |
+| Range that starts at or past the end | `416` |
+| Missing file, or not a regular file | `404` |
+| File that the user cannot read | `403` |
+| Read failure after the response started | Transport error with the provider's status |
+
+Callbacks arrive on the sequence that runs the load, never on the provider's worker thread. Destroying a request
+joins that thread, so a consumer must not be able to do it from the thread itself. A cancelled or destroyed request
+delivers nothing further.
+
+A source that is not a `file` URL never gets this transport. A local source can also lead to network playlists, so
+the parsers refuse an `http` or `https` HLS playlist that names a `file` URL, and an `http` or `https` MPD that holds
+one in any element or attribute.
 
 ## HTTP sources
 
@@ -321,7 +347,14 @@ asking once the window is full, which is where #75 pauses the transport (ADR-002
 - One read can be outstanding. A second returns `kFailedPrecondition`; a cancelled one is replaced silently.
 - A read behind the buffered window restarts the source at that offset for a seekable source and fails with
   `kOutOfRange` for a live one. A read far ahead of the window restarts a seekable source and otherwise reads
-  forward, discarding.
+  forward in chunks, discarding.
+- `HoldForRewind` keeps what a source that cannot seek would discard, so that a later read can return to it. The
+  hold ends at the first read behind the one before it, or once more than the given bound is buffered. It has no
+  effect on a seekable source. Until it ends, the reader keeps bytes that it has already delivered.
+- `ProgressiveSource` asks for a 64 MiB hold for ISO-BMFF, because a `moov` box after `mdat` is read before the
+  samples in front of it. Such a file therefore plays from a server without byte ranges when the whole file fits in
+  64 MiB. A larger one fails with `SourceReadFailed` (1009); a seekable source or a `moov` box before `mdat` has no
+  such limit.
 - The end of the source is the place where a short read ended, or else the size that the data source reports at
   that moment. The reader does not keep a copy of the size from the time it was created, so it follows a size
   that a reopened stream corrects.
@@ -379,10 +412,15 @@ options above still win over it.
   a restart.
 - **Statistics.** `UdpByteStream::Statistics` reports received, filtered and malformed datagrams, delivered bytes,
   lost, reordered and late packets, resynchronisations and source changes.
-- **Tests.** `lux_cli_udp_playback` plays a paced MPEG-TS stream through `lux-cli` over unicast UDP, RTP with
-  reordered and missing packets, and loopback multicast. A fourth run drops five datagrams of a plain UDP stream once
-  playback has started, and passes only when playback carries on for 12 s of media past the start, with no `waiting`
-  after `playing`, no error and at least 200 presented frames.
+- **Tests.** `lux_cli_udp_playback` plays a paced MPEG-TS stream through `lux-cli` over unicast UDP, RTP with reordered
+  and missing packets, and loopback multicast. A fourth run drops five datagrams of a plain UDP stream once playback has
+  started, and passes only when playback carries on for 12 s of media past the start, with no `waiting` after `playing`,
+  no error and at least 200 presented frames. `lux_cli_udp_ffmpeg_multicast` has FFmpeg remux the fixture in a loop and
+  send it at its natural rate to a multicast group, with a time to live of 0, and joins on the interface that the system
+  routes the group to. CI first routes the group to the loopback interface. The test passes when playback advances 6 s,
+  three times the length of the clip. The scheduled and manually started CI runs on Linux and macOS set
+  `LUX_RUN_FFMPEG_MULTICAST=1` and require the test to pass. For a local run, set the same variable and put
+  `ffmpeg` on the path.
 
 Not covered yet: the Android `WifiManager.MulticastLock` and the Apple multicast entitlement (the provider only
 runs in the desktop port), RTCP, FEC, and the Windows desktop port (Windows builds the engine only). iOS and tvOS

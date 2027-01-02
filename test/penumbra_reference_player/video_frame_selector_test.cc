@@ -54,6 +54,18 @@ TEST(VideoFrameSelectorTest, LatenessThresholdIsConfigurable) {
             0U);
 }
 
+TEST(VideoFrameSelectorTest, CountsEverySupersededFrameAsDropped) {
+  VideoFrameSelector selector(300);
+  const std::array frames{Frame(0, 40'000), Frame(40'000, 40'000),
+                          Frame(80'000, 40'000)};
+  const VideoFrameSelection selection =
+      selector.Select(frames, MediaTime::FromMicroseconds(90'000));
+  ASSERT_TRUE(selection.frame_index.has_value());
+  EXPECT_EQ(*selection.frame_index, 2U);
+  EXPECT_EQ(selection.dropped_frames, 2U);
+  EXPECT_EQ(selector.DroppedFrames(), 2U);
+}
+
 TEST(VideoFrameSelectorTest, CountersResetForANewPlaybackGeneration) {
   VideoFrameSelector selector;
   const std::array frames{Frame(0, 40'000)};
@@ -91,7 +103,7 @@ TEST(VideoFrameSelectorTest, FindsDueFrameAfterAnEarlyFrame) {
       selector.Select(frames, MediaTime::FromMilliseconds(100));
   ASSERT_TRUE(selection.frame_index.has_value());
   EXPECT_EQ(*selection.frame_index, 1U);
-  EXPECT_EQ(selection.dropped_frames, 0U);
+  EXPECT_EQ(selection.dropped_frames, 1U);
 }
 
 }

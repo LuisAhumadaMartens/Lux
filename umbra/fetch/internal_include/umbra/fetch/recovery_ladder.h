@@ -7,6 +7,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "absl/status/status.h"
@@ -43,6 +44,7 @@ struct RedundantSource {
   std::shared_ptr<const manifest::Track> track;
   std::string base_url;
   bool cloned = false;
+  std::string copy_id;
 };
 
 class RedundancyProvider {
@@ -182,6 +184,7 @@ class RecoveryLadder final
       bool dynamic,
       std::optional<penumbra::MediaTime> period_end = std::nullopt,
       bool period_closed = false);
+  void OnSourcesChanged();
   void ClearTrack(StreamKind kind);
   void OnSeek();
   bool OnPlaylistFailover(StreamKind kind);
@@ -206,6 +209,7 @@ class RecoveryLadder final
   [[nodiscard]] bool IsPathwayExcluded(const std::string& pathway_id) const;
   [[nodiscard]] std::string CurrentPathway(StreamKind kind) const;
   [[nodiscard]] int Attempts(StreamKind kind) const;
+  [[nodiscard]] static std::string OriginOf(const std::string& url);
 
  private:
   struct StreamState {
@@ -246,9 +250,18 @@ class RecoveryLadder final
       const StreamState& state, const std::optional<size_t>& skip) const;
   [[nodiscard]] bool SourceExcluded(const StreamState& state,
                                     const RedundantSource& source) const;
-  [[nodiscard]] static std::string PairKey(const std::string& pathway,
+  [[nodiscard]] bool HasUsableSibling(const StreamState& state,
+                                      const RedundantSource& source) const;
+  [[nodiscard]] std::string ExclusionKey(
+      const StreamState& state, const RedundantSource& source,
+      const Classification& classification) const;
+  [[nodiscard]] static std::string PairKey(const RedundantSource& source,
                                            const manifest::TrackId& track);
-  [[nodiscard]] static std::string OriginOf(const std::string& url);
+  [[nodiscard]] static std::string_view PlaylistOf(
+      const RedundantSource& source);
+  [[nodiscard]] static std::optional<size_t> FindSource(
+      const std::vector<RedundantSource>& sources,
+      const RedundantSource& wanted);
   [[nodiscard]] static StreamSelection SelectionFor(
       const StreamState& state, const RedundantSource& source);
   [[nodiscard]] base::TimeTicks Now() const;

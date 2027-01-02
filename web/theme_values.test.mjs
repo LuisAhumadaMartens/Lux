@@ -4,7 +4,8 @@ import { test } from "node:test";
 import { themeIcon } from "./theme_icons.mjs";
 import { growingItem, layoutKey } from "./theme_layout.mjs";
 import {
-  clockTexts, cssColor, preferredGamut, propertyName, surfaceColor, themeContexts, tokenProperties,
+  clockTexts, cssColor, preferredGamut, propertyName, surfaceColor, SYSTEM_FONTS, themeContexts,
+  tokenProperties,
 } from "./theme_values.mjs";
 
 const blue = { space: "srgb", red: 0, green: 0.5, blue: 1, alpha: 1 };
@@ -22,7 +23,7 @@ test("turns tokens into custom properties and drops what it cannot write safely"
     "spacing.small": { type: "dimension", value: 8 },
     "motion.duration.short": { type: "duration", value: 120 },
     "opacity.disabled": { type: "number", value: 0.4 },
-    "typography.font_family.ui": { type: "fontFamily", value: ["system", "Example Sans", "inherit"] },
+    "typography.font_family.ui": { type: "fontFamily", value: ["absent", "inherit", "system"] },
     "motion.easing.standard": { type: "cubicBezier", value: [0.2, 0, 0, 1] },
     "elevation.raised": { type: "shadow", value: [] },
     "elevation.panel": {
@@ -35,13 +36,23 @@ test("turns tokens into custom properties and drops what it cannot write safely"
     ["--lux-spacing-small", "8px"],
     ["--lux-motion-duration-short", "120ms"],
     ["--lux-opacity-disabled", "0.4"],
-    ["--lux-typography-font_family-ui", "system-ui, \"Example Sans\""],
+    ["--lux-typography-font_family-ui", 'inter, -apple-system, blinkmacsystemfont, "Segoe UI", sans-serif'],
     ["--lux-motion-easing-standard", "cubic-bezier(0.2, 0, 0, 1)"],
     ["--lux-elevation-raised", "none"],
     ["--lux-elevation-panel", "inset 0px 2px 4px 0px rgb(0% 50% 100%)"],
     ["--lux-color-accent", "rgb(0% 50% 100%)"],
   ]);
   assert.deepEqual(tokenProperties(undefined), []);
+});
+
+test("names a bundled font, then the page font, and never a font the theme could not bundle", () => {
+  const families = new Map([["hebrew", "lux-theme-font-1-0"]]);
+  const write = (value, fonts) => tokenProperties({ "font.ui": { type: "fontFamily", value } }, fonts)[0][1];
+  const fonts = { families, inherited: "Georgia, serif" };
+  assert.equal(write(["hebrew", "inherit", "system"], fonts),
+    `"lux-theme-font-1-0", Georgia, serif, ${SYSTEM_FONTS}`);
+  assert.equal(write(["skipped", "hebrew", "system"], fonts), `"lux-theme-font-1-0", ${SYSTEM_FONTS}`);
+  assert.equal(write(["Arial"], fonts), "inherit");
 });
 
 test("paints a surface with its colour, or the fallback of glass", () => {
@@ -146,7 +157,7 @@ test("builds an icon from allowed elements and attributes only", () => {
   assert.deepEqual(line.attributes, {});
   const prefix = gradient.attributes.id.slice(0, -"shade".length);
   assert.match(prefix, /^lux-icon-\d+-$/);
-  assert.deepEqual(path.attributes, { fill: `url(#${prefix}shade)`, d: ["M1 2", "L3 4", "Z"].join("") });
+  assert.deepEqual(path.attributes, { fill: `url(#${prefix}shade)`, d: ["M1 2", "L3 4", "Z"].join(""), "data-part": "#0" });
   assert.deepEqual(gradient.children[0].styles, { "stop-color": "var(--lux-color-accent)" });
   assert.deepEqual(rect.styles, { stroke: "var(--lux-color-accent)" });
 });

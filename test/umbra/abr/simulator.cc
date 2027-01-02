@@ -59,26 +59,6 @@ double ParseNumber(std::string_view value) {
   return result;
 }
 
-double SustainableBitrate(const Trace& trace) {
-  if (trace.points.size() == 1) {
-    return static_cast<double>(trace.points.front().throughput_bps);
-  }
-  long double weighted_bitrate = 0;
-  std::int64_t duration_ms = 0;
-  for (std::size_t index = 0; index < trace.points.size(); ++index) {
-    const std::int64_t interval_ms =
-        index + 1 < trace.points.size()
-            ? trace.points[index + 1].time_ms - trace.points[index].time_ms
-            : trace.points[index].time_ms - trace.points[index - 1].time_ms;
-    weighted_bitrate +=
-        static_cast<long double>(trace.points[index].throughput_bps) *
-        static_cast<long double>(interval_ms);
-    duration_ms += interval_ms;
-  }
-  return static_cast<double>(weighted_bitrate /
-                             static_cast<long double>(duration_ms));
-}
-
 std::int64_t ThroughputAt(const Trace& trace, std::int64_t time_ms) {
   const auto found =
       std::ranges::upper_bound(trace.points, time_ms, {}, &TracePoint::time_ms);
@@ -146,6 +126,26 @@ NetworkState ResumeAfterOutage(const Trace& trace, base::FakeTickClock& clock,
                       .stalled = stalled};
 }
 
+}
+
+double SustainableBitrate(const Trace& trace) {
+  if (trace.points.size() == 1) {
+    return static_cast<double>(trace.points.front().throughput_bps);
+  }
+  long double weighted_bitrate = 0;
+  std::int64_t duration_ms = 0;
+  for (std::size_t index = 0; index < trace.points.size(); ++index) {
+    const std::int64_t interval_ms =
+        index + 1 < trace.points.size()
+            ? trace.points[index + 1].time_ms - trace.points[index].time_ms
+            : trace.points[index].time_ms - trace.points[index - 1].time_ms;
+    weighted_bitrate +=
+        static_cast<long double>(trace.points[index].throughput_bps) *
+        static_cast<long double>(interval_ms);
+    duration_ms += interval_ms;
+  }
+  return static_cast<double>(weighted_bitrate /
+                             static_cast<long double>(duration_ms));
 }
 
 Trace ReadTrace(const std::filesystem::path& path) {
@@ -487,10 +487,10 @@ std::string RenderEvaluationMarkdown(const Evaluation& evaluation) {
   return output.str();
 }
 
-std::string RenderJson(const Result& result) {
+std::string RenderJson(const Result& result, int precision) {
   std::ostringstream output;
   output.imbue(std::locale::classic());
-  output << std::fixed << std::setprecision(3)
+  output << std::fixed << std::setprecision(precision)
          << "{\"trace\":" << JsonString(result.trace_name)
          << ",\"configuration\":" << JsonString(result.configuration_name)
          << ",\"rebuffer_count\":" << result.metrics.rebuffer_count

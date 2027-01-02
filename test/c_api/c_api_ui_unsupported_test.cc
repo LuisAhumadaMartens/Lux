@@ -26,6 +26,9 @@ TEST(CApiUiUnsupportedTest, EveryFunctionReportsUnsupported) {
   EXPECT_EQ(lux_ui_dispatch_key(1, "m", 1, nullptr), LUX_STATUS_UNSUPPORTED);
   EXPECT_EQ(lux_ui_notify_presentation(1, LUX_UI_PRESENTATION_FULLSCREEN),
             LUX_STATUS_UNSUPPORTED);
+  EXPECT_EQ(lux_ui_report_presentation_available(
+                1, LUX_UI_PRESENTATION_PICTURE_IN_PICTURE, 1U),
+            LUX_STATUS_UNSUPPORTED);
   EXPECT_EQ(lux_ui_report_gamut(1, LUX_UI_GAMUT_DISPLAY_P3),
             LUX_STATUS_UNSUPPORTED);
   const lux_ui_contexts contexts{};
@@ -93,6 +96,29 @@ TEST(CApiUiUnsupportedTest, CaptionFramesReportUnsupported) {
   EXPECT_EQ(size, 0U);
   EXPECT_EQ(lux_player_read_caption_frame(1, nullptr, nullptr),
             LUX_STATUS_UNSUPPORTED);
+  size = 9;
+  EXPECT_EQ(lux_player_read_caption_bitmap(1, 0, 1, nullptr, &size),
+            LUX_STATUS_UNSUPPORTED);
+  EXPECT_EQ(size, 0U);
+  EXPECT_EQ(lux_player_read_caption_bitmap(1, 0, 1, nullptr, nullptr),
+            LUX_STATUS_UNSUPPORTED);
+}
+
+TEST(CApiUiUnsupportedTest, ThemeRegistrationReportsUnsupported) {
+  const uint8_t bundle = 0;
+  lux_theme_registration registration{};
+  registration.struct_size = sizeof(registration);
+  registration.bundle = &bundle;
+  registration.bundle_size = 1;
+  uint8_t registered = 7;
+  EXPECT_EQ(lux_theme_register(1, &registration, &registered),
+            LUX_STATUS_UNSUPPORTED);
+  EXPECT_EQ(registered, 0);
+  EXPECT_EQ(lux_theme_register(1, nullptr, nullptr), LUX_STATUS_UNSUPPORTED);
+  size_t size = 9;
+  EXPECT_EQ(lux_theme_read_report(1, nullptr, &size), LUX_STATUS_UNSUPPORTED);
+  EXPECT_EQ(size, 0U);
+  EXPECT_EQ(lux_theme_read_report(1, nullptr, nullptr), LUX_STATUS_UNSUPPORTED);
 }
 
 TEST(CApiUiUnsupportedTest, ReleasingAPlayerUiDoesNothing) {

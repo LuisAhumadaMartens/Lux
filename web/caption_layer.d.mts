@@ -1,6 +1,16 @@
 import type { LuxCaptionDocument, LuxCaptionSource } from "./lux_captions.d.mts";
 
+export interface CaptionOccupiedRect {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
 export interface CaptionLayerOptions {
+  readonly occupiedRects?: () => readonly CaptionOccupiedRect[];
+  readonly now?: () => number;
+  readonly reduceMotion?: () => boolean;
   readonly document?: Document;
   readonly source?: LuxCaptionSource;
   readonly measure?: (node: HTMLElement) => { readonly width: number; readonly height: number };
@@ -9,6 +19,9 @@ export interface CaptionLayerOptions {
   readonly cancelFrame?: ((token: number) => void) | null;
   readonly lineHeight?: () => number;
   readonly observeResize?: boolean;
+  readonly pictureRect?: () => CaptionOccupiedRect;
+  readonly pixelDensity?: () => number;
+  readonly paintPixels?: (canvas: HTMLCanvasElement, pixels: Uint8ClampedArray, width: number, height: number) => boolean;
 }
 
 export declare class CaptionLayer {
@@ -17,6 +30,7 @@ export declare class CaptionLayer {
   readonly showing: boolean;
   setSource(source: LuxCaptionSource | null): void;
   setShowing(showing: boolean): void;
+  setOccupiedRects(rectangles: readonly CaptionOccupiedRect[]): void;
   setControlsTop(top: number | null): void;
   refresh(): void;
   paint(document: LuxCaptionDocument): void;

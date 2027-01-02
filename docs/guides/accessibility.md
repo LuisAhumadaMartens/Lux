@@ -59,8 +59,11 @@ choice when the page has shortcuts of its own; Space and Enter still activate th
 Control, Alt or Meta stay with the browser. A control that has focus shows a visible focus ring.
 
 For television remotes that deliver arrow and Enter keys, `ui.spatial_navigation` (`auto` by default) moves focus
-between controls by direction, and the `tv` layout always does. `ui.controls.auto_hide_ms` (3000 by default) sets how
-long the controls stay after the last input; a longer time helps viewers who need more of it.
+between controls by direction, and the `tv` layout always does.
+
+The theme decides how long the controls stay after the last input. A viewer who needs more time can have them stay on
+screen: every official theme offers the `controls` option, and an app turns it on with `controls=always` in
+`ui.theme.options`. They then never hide on their own, and a tap, Back or Escape still dismisses them.
 
 ## Screen readers
 

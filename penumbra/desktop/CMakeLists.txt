@@ -30,6 +30,8 @@ add_library(penumbra_desktop STATIC
   video/ambient_fill.cc
   video/ambient_filter.cc
   video/color_conversion.cc
+  video/display_gamut.cc
+  video/glass_backdrop.cc
   video/headless_video_sink.cc
   video/overlay_frame.cc
   video/plane_layout.cc
@@ -55,6 +57,10 @@ target_link_libraries(penumbra_desktop
     absl::strings)
 target_include_directories(penumbra_desktop SYSTEM PRIVATE ${FFMPEG_INCLUDE_DIRS})
 target_link_directories(penumbra_desktop PRIVATE ${FFMPEG_LIBRARY_DIRS})
+if(WIN32)
+  target_sources(penumbra_desktop PRIVATE video/display_gamut_windows.cc)
+  target_link_libraries(penumbra_desktop PRIVATE dxgi dxguid)
+endif()
 lux_target_options(penumbra_desktop)
 
 add_library(penumbra_desktop_crypto STATIC openssl_crypto_provider.cc)
@@ -125,6 +131,8 @@ target_link_libraries(penumbra_desktop_fallback
     absl::statusor
     Threads::Threads
   PRIVATE
+    umbra::codec
+    umbra::observability
     absl::strings)
 lux_target_options(penumbra_desktop_fallback)
 install(TARGETS penumbra_desktop_fallback EXPORT LuxTargets
@@ -166,23 +174,6 @@ target_link_libraries(penumbra_desktop_srt
     Threads::Threads)
 lux_target_options(penumbra_desktop_srt)
 install(TARGETS penumbra_desktop_srt EXPORT LuxTargets
-  ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
-
-add_library(penumbra_desktop_file STATIC file_byte_stream_provider.cc)
-add_library(penumbra::desktop_file ALIAS penumbra_desktop_file)
-target_include_directories(penumbra_desktop_file PUBLIC
-  "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/internal_include>")
-target_link_libraries(penumbra_desktop_file
-  PUBLIC
-    penumbra::interface
-    absl::status
-    absl::statusor
-  PRIVATE
-    absl::strings
-    absl::time
-    Threads::Threads)
-lux_target_options(penumbra_desktop_file)
-install(TARGETS penumbra_desktop_file EXPORT LuxTargets
   ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
 
 add_library(penumbra_desktop_http_range STATIC http_content_range.cc)
@@ -326,7 +317,7 @@ target_link_libraries(penumbra_desktop_port
     penumbra::desktop_crypto
     penumbra::desktop_decode
     penumbra::desktop_fallback
-    penumbra::desktop_file
+    penumbra::file_stream
     penumbra::desktop_fonts
     penumbra::desktop_http
     penumbra::desktop_http_range
@@ -410,6 +401,18 @@ if(LUX_BUILD_TESTS)
   lux_target_options(ffmpeg_decoder_test)
   gtest_discover_tests(ffmpeg_decoder_test TEST_PREFIX "ffmpeg_decoder_test.")
 
+  add_executable(ffmpeg_decoder_memory_test ffmpeg_decoder_memory_test.cc)
+  target_include_directories(ffmpeg_decoder_memory_test PRIVATE
+    "${PROJECT_SOURCE_DIR}/test/umbra/codec")
+  target_compile_definitions(ffmpeg_decoder_memory_test PRIVATE
+    "LUX_DECODER_REGRESSION_DIR=\"${PROJECT_SOURCE_DIR}/test/fuzz/ffmpeg_decoder_fuzzer/regressions\"")
+  target_link_libraries(ffmpeg_decoder_memory_test PRIVATE
+    penumbra_desktop_decode_testing absl::strings
+    GTest::gmock GTest::gtest_main)
+  lux_target_options(ffmpeg_decoder_memory_test)
+  gtest_discover_tests(ffmpeg_decoder_memory_test
+    TEST_PREFIX "ffmpeg_decoder_memory_test.")
+
   add_executable(ffmpeg_decoder_conformance_test
     ffmpeg_decoder_conformance_test.cc)
   target_link_libraries(ffmpeg_decoder_conformance_test PRIVATE
@@ -421,8 +424,9 @@ if(LUX_BUILD_TESTS)
     "LUX_FALLBACK_FIXTURE_DIR=\"${PROJECT_SOURCE_DIR}/test/fixtures/fallback_demux\""
     "LUX_DEMUX_FIXTURE_DIR=\"${PROJECT_SOURCE_DIR}/test/umbra/demux/fixtures\"")
   target_link_libraries(ffmpeg_fallback_demuxer_test PRIVATE
-    penumbra::desktop_fallback umbra::demux umbra::settings absl::strings
+    penumbra::desktop_fallback umbra::demux umbra::observability umbra::settings absl::strings
     GTest::gmock GTest::gtest_main)
+  target_include_directories(ffmpeg_fallback_demuxer_test PRIVATE "${PROJECT_SOURCE_DIR}/test")
   lux_target_options(ffmpeg_fallback_demuxer_test)
   gtest_discover_tests(ffmpeg_fallback_demuxer_test
     TEST_PREFIX "ffmpeg_fallback_demuxer_test."
@@ -456,6 +460,16 @@ if(LUX_BUILD_TESTS)
   lux_target_options(capability_provider_test)
   gtest_discover_tests(capability_provider_test
     TEST_PREFIX "capability_provider_test.")
+
+  add_executable(desktop_decode_capability_test desktop_decode_capability_test.cc)
+  target_compile_definitions(desktop_decode_capability_test PRIVATE
+    "LUX_FFMPEG_PATENT_DECODERS=$<BOOL:${LUX_FFMPEG_PATENT_DECODERS}>")
+  target_link_libraries(desktop_decode_capability_test PRIVATE
+    penumbra_desktop_decode_testing penumbra::desktop_capability
+    penumbra::reference_player GTest::gtest_main)
+  lux_target_options(desktop_decode_capability_test)
+  gtest_discover_tests(desktop_decode_capability_test
+    TEST_PREFIX "desktop_decode_capability_test.")
 
   add_executable(capability_provider_benchmark
     capability_provider_benchmark.cc)

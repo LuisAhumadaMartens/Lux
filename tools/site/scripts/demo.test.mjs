@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { createServer } from "node:http";
 import { after, before, test } from "node:test";
+import { promisify } from "node:util";
 
-import { buildDemo, collectSdkFiles, demoFiles, demoMedia, engineFiles, importSpecifiers, repositoryRoot } from "../demo/build.mjs";
+import { buildDemo, collectSdkFiles, demoFiles, demoMedia, engineFiles, importSpecifiers, repositoryRoot, themeCatalogue } from "../demo/build.mjs";
 import { checkPreset, checkPresets, probeAddress } from "../demo/check-presets.mjs";
 import { contextOptions, profiles } from "../demo/profiles.mjs";
 import { findPreset, presetKinds, presetOutputPaths, validatePresets } from "../demo/presets.mjs";
@@ -14,7 +16,9 @@ import {
   parseSourceUrl,
   parseSubtitleUrl,
   permalinkFor,
+  readAdChoices,
   readSelection,
+  sampleAdDefaults,
   sourceKind,
   subtitleLabel,
 } from "../demo/state.mjs";
@@ -94,6 +98,18 @@ test("subtitle addresses are optional but follow the same rules as stream addres
   assert.equal(parseSubtitleUrl("a.example/en.srt").reason, "invalid");
   assert.equal(parseSubtitleUrl("https://user:secret@a.example/en.srt").reason, "credentials");
   assert.equal(parseSubtitleUrl(`https://a.example/${"x".repeat(maximumSourceLength)}`).reason, "too_long");
+});
+
+test("the sample ad choices round-trip through the permalink and leave the defaults out", () => {
+  const selection = { preset: "big-buck-bunny-dash", src: null, sub: null };
+  const base = "https://lux.cat/demo/?ad-count=2#set.ui.theme.id=cat.lux.theme.comet";
+  assert.deepEqual(readAdChoices(""), sampleAdDefaults);
+  assert.deepEqual(readAdChoices("?ad-muted=1&ad-count=7&ad-skip=yes"), sampleAdDefaults);
+  assert.equal(permalinkFor(base, selection), "https://lux.cat/demo/?preset=big-buck-bunny-dash");
+  const choices = { muted: false, count: 2, skip: true, link: true };
+  const href = permalinkFor(base, selection, choices);
+  assert.equal(new URL(href).search, "?preset=big-buck-bunny-dash&ad-muted=0&ad-count=2&ad-skip=1&ad-link=1");
+  assert.deepEqual(readAdChoices(new URL(href).search), choices);
 });
 
 test("a subtitle track is labelled with its file name", () => {
@@ -194,6 +210,8 @@ test("the build copies the demo, the SDK and the tokens, and every relative impo
     for (const file of demoFiles) {
       assert.ok(existsSync(join(target, file)), file);
     }
+    const html = readFileSync(join(target, "index.html"), "utf8");
+    assert.doesNotMatch(html, /<link\b[^>]*\srel\s*=\s*(?:"manifest"|'manifest'|manifest(?=[\s>]))/i);
     assert.ok(existsSync(join(target, "design-tokens.css")));
     for (const { source, name } of demoMedia) {
       assert.deepEqual(readFileSync(join(target, "media", name)), readFileSync(join(repositoryRoot, source)), name);
@@ -228,6 +246,7 @@ function fixtureRoot(files) {
 
 const fixtureEntries = {
   "lux.mjs": "export const lux = 1;\n",
+  "lux_ui.mjs": "export const ui = 1;\n",
   "fetch_transport.mjs": "export const a = 1;\n",
   "output_selection.mjs": "export const b = 1;\n",
   "settings_panel.mjs": "export const c = 1;\n",
@@ -266,6 +285,7 @@ test("collectSdkFiles follows imports, re-exports and module-relative assets", (
       "lazy.mjs",
       "lux.mjs",
       "lux_player_element.mjs",
+      "lux_ui.mjs",
       "nested/shared.mjs",
       "nested/two.mjs",
       "one.mjs",
@@ -306,6 +326,13 @@ test("collectSdkFiles refuses an import that leaves web/", () => {
   }
 });
 
+test("the theme switcher offers every official theme in index order", () => {
+  const index = JSON.parse(readFileSync(join(repositoryRoot, "themes/index.json"), "utf8"));
+  const catalogue = themeCatalogue();
+  assert.deepEqual(catalogue.map(({ id }) => id), index.themes.map(({ id }) => id));
+  assert.ok(catalogue.every(({ name }) => typeof name === "string" && name !== ""));
+});
+
 test("the build copies every module a new SDK import reaches", () => {
   const root = fixtureRoot({
     ...fixtureEntries,
@@ -324,7 +351,16 @@ test("the build copies every module a new SDK import reaches", () => {
       mkdirSync(join(root, source, ".."), { recursive: true });
       writeFileSync(join(root, source), "media");
     }
+    mkdirSync(join(root, "themes/plain"), { recursive: true });
+    writeFileSync(join(root, "themes/index.json"), JSON.stringify({ themes: [{ id: "example.plain", path: "plain" }] }));
+    writeFileSync(join(root, "themes/plain/theme.json"), JSON.stringify({
+      name: "Plain",
+      options: { accent: { values: ["red", "blue"], default: "blue", tokens: { red: ["tokens/red.json"] } } },
+    }));
     buildDemo({ output: join(output, "demo"), root });
+    assert.deepEqual(JSON.parse(readFileSync(join(output, "demo/themes.json"), "utf8")), [
+      { id: "example.plain", name: "Plain", options: [{ key: "accent", values: ["red", "blue"], default: "blue" }] },
+    ]);
     assert.ok(existsSync(join(output, "demo/lux/fresh.mjs")));
     assert.ok(!existsSync(join(output, "demo/lux/unrelated.mjs")));
   } finally {
@@ -423,6 +459,31 @@ after(async () => {
 
 const preset = (path, kind) => ({ id: "probe", title: "Probe", kind, url: `${probeOrigin}${path}`, source: "https://example.com/", terms: "test" });
 
+test("scheduled smoke probes the deployed list and fails if that list is unavailable", async () => {
+  const mediaPath = "/live/demo/media/ok.m3u8";
+  routes.set(mediaPath, routes.get("/ok.m3u8"));
+  routes.set("/live/demo/presets.json", {
+    type: "application/json",
+    body: JSON.stringify([{ ...preset("/ok.m3u8", "hls"), url: "./media/ok.m3u8" }]),
+    status: 200,
+  });
+  const run = promisify(execFile);
+  const args = [join(demoRoot, "check-presets.mjs")];
+  const env = { ...process.env, DEMO_USE_DEPLOYED_PRESETS: "1" };
+  try {
+    const { stdout } = await run(process.execPath, args, {
+      env: { ...env, DEMO_URL: `${probeOrigin}/live/demo/` },
+    });
+    assert.equal(stdout.trim(), "ok probe");
+    await assert.rejects(run(process.execPath, args, {
+      env: { ...env, DEMO_URL: `${probeOrigin}/missing/demo/` },
+    }), /Could not fetch the deployed preset list: HTTP 404/);
+  } finally {
+    routes.delete("/live/demo/presets.json");
+    routes.delete(mediaPath);
+  }
+});
+
 test("checkPreset accepts a reachable stream of each kind and sends a range and an origin", async () => {
   for (const [path, kind] of [["/ok.m3u8", "hls"], ["/bom.m3u8", "hls"], ["/ok.mpd", "dash"], ["/ok.mp4", "progressive"], ["/ok.webm", "progressive"], ["/exact.m3u8", "hls"], ["/redirect.m3u8", "hls"]]) {
     const result = await checkPreset(preset(path, kind));
@@ -491,8 +552,11 @@ test("checkPresets validates the list before it touches the network", async () =
 
 test("bundled calibration presets resolve beside the demo and need no same-origin CORS header", async () => {
   const demo = new URL("https://preview.example/subtree/demo/");
-  for (const [id, name] of [["av-markers", "index"], ["av-markers-switch", "switch"]]) {
+  for (const [id, name] of [
+    ["av-markers", "index"], ["av-markers-ts", "ts/index"], ["av-markers-switch", "switch"],
+  ]) {
     const preset = findPreset(presets, id);
+    assert.equal(preset.outputPath, "mse");
     const result = await checkPreset(preset, {
       demo, origin: demo.origin, fetchFunction: async (href) => {
         assert.equal(href, `${demo.href}media/av-markers/${name}.m3u8`);
@@ -514,4 +578,15 @@ test("the emulation profiles describe a desktop, an iPhone and an Android phone"
   const copy = contextOptions("android");
   copy.viewport.width = 1;
   assert.equal(profiles.android.viewport.width, 412);
+});
+
+test("the published page has every element the demo looks up", () => {
+  const script = readFileSync(join(demoRoot, "demo.mjs"), "utf8");
+  const page = ["Demo", "ThemeList"].map((name) => readFileSync(join(demoRoot, `../src/website/${name}.astro`), "utf8")).join("");
+  const ids = [...new Set([...script.matchAll(/\bpart\("([^"]+)"\)/g)].map(([, id]) => id))];
+  assert.ok(ids.includes("ad-play"));
+  const onlyInPlainDemo = ["copy-link", "permalink", "theme-select", "theme-previous", "theme-next", "theme-announcement"];
+  const missing = (html) => ids.filter((id) => !html.includes(` id="${id}"`)).toSorted();
+  assert.deepEqual(missing(page), onlyInPlainDemo.toSorted());
+  assert.deepEqual(missing(indexHtml), ["theme-list"]);
 });

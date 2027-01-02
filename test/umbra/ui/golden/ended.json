@@ -55,6 +55,20 @@
           }
         },
         {
+          "control_id": 11,
+          "name": "replay_centre",
+          "kind": "button",
+          "role": "button",
+          "slot": "leading",
+          "visible": true,
+          "enabled": true,
+          "focusable": true,
+          "pressed": null,
+          "expanded": null,
+          "label_key": "control.replay",
+          "icon_token": "icon.replay"
+        },
+        {
           "control_id": 1,
           "name": "play_pause",
           "kind": "button",
@@ -65,8 +79,8 @@
           "focusable": true,
           "pressed": null,
           "expanded": null,
-          "label_key": "control.play",
-          "icon_token": "icon.play"
+          "label_key": "control.replay",
+          "icon_token": "icon.replay"
         },
         {
           "control_id": 3,
@@ -148,6 +162,20 @@
           "icon_token": "icon.settings"
         },
         {
+          "control_id": 10,
+          "name": "pip",
+          "kind": "toggle_button",
+          "role": "button",
+          "slot": "trailing",
+          "visible": false,
+          "enabled": false,
+          "focusable": false,
+          "pressed": false,
+          "expanded": null,
+          "label_key": "control.pip",
+          "icon_token": "icon.pip"
+        },
+        {
           "control_id": 6,
           "name": "fullscreen",
           "kind": "toggle_button",
@@ -204,13 +232,20 @@
       "scrub": null
     },
     "focus": {
-      "version": 3,
+      "version": 4,
       "target": null,
       "restore": "play_pause",
       "edges": [
         {
-          "id": "seek_bar",
+          "id": "replay_centre",
           "up": null,
+          "down": "seek_bar",
+          "left": null,
+          "right": null
+        },
+        {
+          "id": "seek_bar",
+          "up": "replay_centre",
           "down": "play_pause",
           "left": null,
           "right": null
@@ -267,6 +302,8 @@
       "phase": "ended",
       "spinner": false,
       "error": null,
+      "warning": null,
+      "notice": null,
       "chrome_visible": true,
       "ad": {
         "active": false,
@@ -292,7 +329,8 @@
       "control_bar_rtl": false,
       "video_fit": "contain",
       "video_fill_mode": "solid",
-      "video_fill_color": ""
+      "video_fill_color": "",
+      "picture_aspect_ratio": null
     }
   }
 }

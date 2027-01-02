@@ -28,10 +28,23 @@ function cssShadow(layer) {
   return `${inset}${layer.offsetX}px ${layer.offsetY}px ${layer.blur}px ${layer.spread}px ${cssColor(layer.color)}`;
 }
 
-function cssFontFamily(families) {
-  const names = families
-    .filter((family) => family !== "inherit")
-    .map((family) => (family === "system" ? "system-ui" : family === "system-ui" ? family : JSON.stringify(family)));
+export const SYSTEM_FONTS = 'inter, -apple-system, blinkmacsystemfont, "Segoe UI", sans-serif';
+
+export function drawsThemeFont(tokens, families = new Map()) {
+  const order = tokens?.["typography.font_family.ui"]?.value;
+  return families.size > 0 || (Array.isArray(order) && order.length > 0 && order[0] !== "inherit");
+}
+
+function cssFontFamily(entries, { families = new Map(), inherited = "" } = {}) {
+  const names = entries.map((entry) => {
+    if (entry === "system") {
+      return SYSTEM_FONTS;
+    }
+    if (entry === "inherit") {
+      return inherited;
+    }
+    return families.has(entry) ? JSON.stringify(families.get(entry)) : "";
+  }).filter((name) => name !== "");
   return names.length === 0 ? "inherit" : names.join(", ");
 }
 
@@ -50,10 +63,14 @@ export function propertyName(token) {
   return `--lux-${token.replaceAll(".", "-")}`;
 }
 
-export function tokenProperties(tokens) {
-  return Object.entries(tokens ?? {})
-    .filter(([name, token]) => TOKEN_NAME.test(name) && Object.hasOwn(VALUE_WRITERS, token.type))
-    .map(([name, token]) => [propertyName(name), VALUE_WRITERS[token.type](token.value)]);
+export function tokenProperties(tokens, fonts) {
+  const properties = [];
+  for (const [name, token] of Object.entries(tokens ?? {})) {
+    if (TOKEN_NAME.test(name) && Object.hasOwn(VALUE_WRITERS, token.type)) {
+      properties.push([propertyName(name), VALUE_WRITERS[token.type](token.value, fonts)]);
+    }
+  }
+  return properties;
 }
 
 export function surfaceColor(surface) {
@@ -91,22 +108,22 @@ export function themeContexts({ attribute, matches, motion = null }) {
   };
 }
 
-export function clockTexts({ mode, position, duration, combined, format }) {
+export function clockTexts({ mode, position, duration, combined, format, separator = " / " }) {
   const elapsed = format(position);
   const total = format(duration);
   const remaining = `-${format(Math.max(duration - position, 0))}`;
   const farEnd = mode === "split_remaining" ? remaining : total;
   switch (mode) {
     case "elapsed_remaining":
-      return { primary: `${elapsed} / ${remaining}`, secondary: "" };
+      return { primary: `${elapsed}${separator}${remaining}`, secondary: "" };
     case "split_total":
     case "split_remaining":
       return combined
-        ? { primary: `${elapsed} / ${farEnd}`, secondary: "" }
+        ? { primary: `${elapsed}${separator}${farEnd}`, secondary: "" }
         : { primary: elapsed, secondary: farEnd };
     case "remaining":
       return { primary: remaining, secondary: "" };
     default:
-      return { primary: `${elapsed} / ${total}`, secondary: "" };
+      return { primary: `${elapsed}${separator}${total}`, secondary: "" };
   }
 }

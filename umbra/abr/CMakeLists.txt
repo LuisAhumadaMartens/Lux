@@ -12,7 +12,7 @@ target_link_libraries(umbra_abr
   PUBLIC
     absl::span
     absl::time
-    umbra::manifest
+    umbra::manifest_model
     umbra::observability
     umbra::settings
     penumbra::interface

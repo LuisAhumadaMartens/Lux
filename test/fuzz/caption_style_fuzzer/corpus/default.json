@@ -1,0 +1,18 @@
+{
+  "$schema": "https://lux.cat/schemas/caption-style/1/caption-style.schema.json",
+  "format": 1,
+  "id": "cat.lux.captions.default",
+  "name": "Default",
+  "text": {
+    "colour": "#f8fafc"
+  },
+  "outline": {
+    "colour": "#000000",
+    "width": 0
+  },
+  "background": {
+    "colour": "#000000b8",
+    "padding": 0.667,
+    "radius": 0.333
+  }
+}

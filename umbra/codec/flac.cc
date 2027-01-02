@@ -18,6 +18,7 @@ constexpr std::uint16_t kMinBlockSize = 16;
 constexpr std::uint8_t kMinBitsPerSample = 4;
 constexpr std::uint32_t kMaxSampleRate = 655350;
 constexpr std::uint8_t kStreamInfoType = 0;
+constexpr std::uint32_t kStreamMarker = 0x664c6143U;
 
 constexpr std::array<std::uint64_t, 9> kChannelMasks{
     0, 0x4, 0x3, 0x7, 0x33, 0x37, 0x3f, 0x70f, 0x63f,
@@ -31,6 +32,18 @@ absl::Status Validate(const FlacStreamInfo& info) {
     return Corrupt("FLAC STREAMINFO field is out of range");
   }
   return absl::OkStatus();
+}
+
+absl::StatusOr<Bytes> ReadStreamInfoBlock(RecordReader& reader) {
+  LUX_ASSIGN_OR_RETURN(const std::uint8_t block_header, reader.U8());
+  if ((block_header & 0x7fU) != kStreamInfoType) {
+    return Corrupt("FLAC metadata does not begin with STREAMINFO");
+  }
+  LUX_ASSIGN_OR_RETURN(const std::uint32_t length, reader.U24());
+  if (length != kFlacStreamInfoSize) {
+    return Corrupt("FLAC STREAMINFO has the wrong length");
+  }
+  return reader.Take(length);
 }
 
 penumbra::SampleFormat FormatFor(std::uint8_t bits) {
@@ -67,16 +80,22 @@ absl::StatusOr<FlacStreamInfo> ParseDfLa(Bytes full_box_payload) {
   if ((header >> 24U) != 0) {
     return Unsupported("dfLa version");
   }
-  LUX_ASSIGN_OR_RETURN(const std::uint8_t block_header, reader.U8());
-  if ((block_header & 0x7fU) != kStreamInfoType) {
-    return Corrupt("dfLa does not begin with STREAMINFO");
-  }
-  LUX_ASSIGN_OR_RETURN(const std::uint32_t length, reader.U24());
-  if (length != kFlacStreamInfoSize) {
-    return Corrupt("dfLa STREAMINFO has the wrong length");
-  }
-  LUX_ASSIGN_OR_RETURN(const Bytes block, reader.Take(length));
+  LUX_ASSIGN_OR_RETURN(const Bytes block, ReadStreamInfoBlock(reader));
   return ParseFlacStreamInfo(block);
+}
+
+absl::StatusOr<Bytes> FindFlacStreamInfo(Bytes config) {
+  Bytes block = config;
+  if (config.size() != kFlacStreamInfoSize) {
+    RecordReader reader(config, "FLAC configuration");
+    LUX_ASSIGN_OR_RETURN(const std::uint32_t header, reader.U32());
+    if (header != kStreamMarker && (header >> 24U) != 0) {
+      return Unsupported("dfLa version");
+    }
+    LUX_ASSIGN_OR_RETURN(block, ReadStreamInfoBlock(reader));
+  }
+  LUX_RETURN_IF_ERROR(ParseFlacStreamInfo(block).status());
+  return block;
 }
 
 FlacCodec ToCodec([[maybe_unused]] const FlacStreamInfo& info) { return {}; }

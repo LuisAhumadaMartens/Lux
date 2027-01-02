@@ -167,6 +167,27 @@ TEST(WebCodecsCodecStringTest, HasNoStringForCodecsTheBrowserDoesNotDecode) {
             std::nullopt);
 }
 
+TEST(WebCodecsCodecStringTest, CanonicalPcmUsesTheSampleFormat) {
+  StreamInfo info = Audio(CodecId::kPcm, "pcm-s16", {});
+  std::get<AudioInfo>(info.format).sample_format = SampleFormat::kS32;
+  EXPECT_EQ(WebCodecsCodecString(info), "pcm-s32");
+  std::get<AudioInfo>(info.format).sample_format = SampleFormat::kF32Planar;
+  EXPECT_EQ(WebCodecsCodecString(info), std::nullopt);
+}
+
+TEST(WebCodecsCodecStringTest, RefusesCanonicalPcmWithAnUnusableLayout) {
+  StreamInfo info = Audio(CodecId::kPcm, "pcm-s16", {1});
+  auto& audio = std::get<AudioInfo>(info.format);
+  audio.sample_format = SampleFormat::kS16;
+  EXPECT_EQ(WebCodecsCodecString(info), std::nullopt);
+  info.codec_config = {};
+  audio.channel_count = 9;
+  EXPECT_EQ(WebCodecsCodecString(info), std::nullopt);
+  audio.channel_count = 2;
+  audio.sample_rate = 0;
+  EXPECT_EQ(WebCodecsCodecString(info), std::nullopt);
+}
+
 TEST(MakeCodecConfigurationTest, CarriesTheVideoSizesAndAcceleration) {
   auto configuration =
       MakeCodecConfiguration(Video(CodecId::kH264, "avc1.640028", kAvcC),
@@ -411,6 +432,49 @@ TEST(MakeCodecConfigurationTest, RefusesWhatTheBrowserCannotDecode) {
                 .status()
                 .code(),
             absl::StatusCode::kInvalidArgument);
+}
+
+TEST(DescribeCodecShapeTest, TakesTheDisplaySizeWhenNoCodedSizeIsKnown) {
+  StreamInfo info = Video(CodecId::kH264, "avc1.640028", kAvcC);
+  EXPECT_EQ(DescribeCodecShape(info, "avc1.640028").coded_height, 1088);
+  std::get<VideoInfo>(info.format).coded_width = 0;
+  std::get<VideoInfo>(info.format).coded_height = 0;
+  const CodecConfiguration shape = DescribeCodecShape(info, "avc1.640028");
+  EXPECT_EQ(shape.coded_width, 1920);
+  EXPECT_EQ(shape.coded_height, 1080);
+}
+
+TEST(DescribeCodecQueryTest, CarriesTheDescriptionTheDecoderWouldGet) {
+  const CodecConfiguration query = DescribeCodecQuery(
+      Video(CodecId::kH264, "avc1.640028", kAvcC), "avc1.640028");
+  EXPECT_TRUE(query.description_known);
+  EXPECT_EQ(query.description, kAvcC);
+}
+
+TEST(DescribeCodecQueryTest, KnowsWhenTheStreamTakesNoDescription) {
+  StreamInfo annex_b = Video(CodecId::kH264, "avc1.640028", {});
+  annex_b.nal_unit_framing = NalUnitFraming::kAnnexB;
+  const CodecConfiguration h264 = DescribeCodecQuery(annex_b, "avc1.640028");
+  EXPECT_TRUE(h264.description_known);
+  EXPECT_TRUE(h264.description.empty());
+
+  StreamInfo adts = Audio(CodecId::kAac, "mp4a.40.2", {});
+  adts.aac_framing = AacFraming::kAdts;
+  EXPECT_TRUE(DescribeCodecQuery(adts, "mp4a.40.2").description_known);
+
+  EXPECT_TRUE(DescribeCodecQuery(Video(CodecId::kVp9, "vp09.00.10.08", {}),
+                                 "vp09.00.10.08")
+                  .description_known);
+}
+
+TEST(DescribeCodecQueryTest, LeavesAMissingDescriptionUnknown) {
+  StreamInfo manifest = Video(CodecId::kH264, "avc1.640028", {});
+  manifest.nal_unit_framing = NalUnitFraming::kUnspecified;
+  EXPECT_FALSE(DescribeCodecQuery(manifest, "avc1.640028").description_known);
+  EXPECT_FALSE(DescribeCodecQuery(Audio(CodecId::kFlac, "flac", {}), "flac")
+                   .description_known);
+  EXPECT_FALSE(DescribeCodecQuery(Audio(CodecId::kOpus, "opus", {}), "opus")
+                   .description_known);
 }
 
 TEST(MakeCodecConfigurationTest, AudioNeedsARateAndAChannelCount) {

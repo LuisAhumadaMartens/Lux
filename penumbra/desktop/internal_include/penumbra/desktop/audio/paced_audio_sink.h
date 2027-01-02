@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <span>
 #include <thread>
 #include <vector>
 
@@ -25,6 +26,8 @@ struct PacedAudioSinkOptions {
   std::shared_ptr<LogSink> log;
   const MonotonicClock* clock = nullptr;
   std::function<void(std::chrono::nanoseconds)> wait;
+  int64_t period_frames = 0;
+  std::function<void(const AudioInfo&, std::span<const float>)> capture;
 };
 
 class PacedAudioSink final : public AudioSink {
@@ -40,7 +43,7 @@ class PacedAudioSink final : public AudioSink {
   absl::Status Stop() override;
 
  private:
-  void Run();
+  void Run(const AudioInfo& format);
 
   PacedAudioSinkOptions options_;
   const MonotonicClock* clock_;

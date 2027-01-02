@@ -1,15 +1,18 @@
 import unittest
 
-from classify_android import is_android_input, touches_android
+from classify_android import is_android_input, touches_android, touches_sample
 
 
 class ClassifyAndroidTest(unittest.TestCase):
     def test_android_and_engine_paths_select_the_android_jobs(self):
         for path in (".github/workflows/android.yml", "antumbra/android/core/build.gradle.kts",
-                     "antumbra/apps/android-sample/build.gradle.kts",
+                     "antumbra/apps/android-sample/build.gradle.kts", "tools/site/demo/presets.json",
                      "antumbra/generated/Abi.kt",
                      "tools/android/check_elf_alignment.py", "tools/android/emulator_tests.py",
                      "test/android/CMakeLists.txt", "test/umbra/base/json_test.cc",
+                     "test/conformance/generators/frame_numbered.sh",
+                     "test/conformance/manifest.yaml", "tools/conformance/assets.py",
+                     "tools/conformance/manifest.py", "tools/conformance/yaml_subset.py",
                      "test/umbra/ui/golden/idle.json",
                      "test/umbra/settings/parser_test.cc", "test/umbra_base_smoke_test.cc",
                      "tools/ci/classify_android.py",
@@ -30,6 +33,8 @@ class ClassifyAndroidTest(unittest.TestCase):
                      "test/penumbra_interface/fake_port.cc",
                      "test/penumbra_desktop/http_test_server.cc",
                      "perf/budgets.yaml", "tools/perf/budgets.py",
+                     "test/fixtures/media_error_codes.txt",
+                     "test/fixtures/web/mse_conformance/audio-aac.mp4",
                      "docs/architecture/android-packaging.md"):
             with self.subTest(path=path):
                 self.assertTrue(is_android_input(path))
@@ -49,6 +54,12 @@ class ClassifyAndroidTest(unittest.TestCase):
         self.assertFalse(touches_android(["docs/process.md", "web/player.mjs"]))
         self.assertTrue(touches_android(None))
         self.assertTrue(touches_android([]))
+
+    def test_sample_changes_select_the_sample_emulator(self):
+        self.assertTrue(touches_sample(["antumbra/apps/android-sample/src/main/MainActivity.kt"]))
+        self.assertFalse(touches_sample(["antumbra/android/core/src/main/Lux.kt"]))
+        self.assertTrue(touches_sample(None))
+        self.assertTrue(touches_sample([]))
 
 
 if __name__ == "__main__":

@@ -2,7 +2,7 @@
 
 > **Generated file. Do not edit.** This page is generated from `settings/schema/*.toml` by `tools/settings/generate.py`. Change the schema and run `python3 tools/settings/generate.py`; hand edits are overwritten and fail the drift check.
 
-10 settings in the `audio` namespace. See the [settings reference index](README.md).
+13 settings in the `audio` namespace. See the [settings reference index](README.md).
 
 <a id="audio.downmix.mode"></a>
 
@@ -25,6 +25,22 @@ Audio channel conversion policy. Automatic downmix uses ITU-R BS.775 coefficient
 | `auto` | Downmix to the output channel count when needed. |
 | `stereo` | Downmix to stereo. |
 | `none` | Preserve the input channel count. |
+
+<a id="audio.focus.enabled"></a>
+
+## `audio.focus.enabled`
+
+Requests Android audio focus while audible media plays, pauses when another application takes it and lets the system duck for short sounds. When false, the host application owns audio focus.
+
+| Field | Value |
+|-------|-------|
+| Type | `boolean` |
+| Default | `true` |
+| Platforms | Android, Google TV |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
 
 <a id="audio.output.channels"></a>
 
@@ -59,6 +75,46 @@ Name of the audio output device that the desktop audio sink opens, as SDL report
 | Stability | Experimental |
 | Since | 0.1.0 |
 
+<a id="audio.output.latency_hint"></a>
+
+## `audio.output.latency_hint`
+
+Latency category that the audio output asks the platform for. On the web it is the `latencyHint` of the `AudioContext` that plays audio on the WebCodecs path; the MediaSource path leaves audio to the media element, where the key has no effect. Lux measures the output delay it gets and keeps audio and video in step whatever the value. The default is playback.
+
+| Field | Value |
+|-------|-------|
+| Type | `enum` |
+| Default | `"playback"` |
+| Platforms | Web |
+| Mutability | Next load |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+
+| Value | Meaning |
+|-------|---------|
+| `interactive` | Ask for the lowest output latency the device offers, at the cost of more wake-ups. |
+| `balanced` | Balance output latency against power use. |
+| `playback` | Prefer uninterrupted playback and low power use over output latency. |
+
+<a id="audio.output.queue_ms"></a>
+
+## `audio.output.queue_ms`
+
+Length of the queue of decoded audio that the output keeps ahead of the device. On the web it sizes the queue of the `AudioWorklet` on the WebCodecs path: the worklet fills the queue to this length and asks for more while half of it and one device buffer are still queued. The queue never holds less than two device buffers, whose size the latency hint decides. A longer queue rides out a busier main thread; a shorter one makes volume and rate changes audible sooner. The default is 200.
+
+| Field | Value |
+|-------|-------|
+| Type | `integer` |
+| Default | `200` |
+| Range | `50` to `2000` |
+| Unit | `ms` |
+| Platforms | Web |
+| Mutability | Next load |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+
 <a id="audio.pause_on_route_loss"></a>
 
 ## `audio.pause_on_route_loss`
@@ -69,7 +125,7 @@ Pauses playback when the audio route loses its previous output device, for examp
 |-------|-------|
 | Type | `boolean` |
 | Default | `true` |
-| Platforms | iOS, iPadOS, tvOS |
+| Platforms | Android, Google TV, iOS, iPadOS, tvOS |
 | Mutability | Live |
 | Audience | End user |
 | Stability | Experimental |
@@ -101,13 +157,13 @@ Quality preset used when converting audio sample rates. The default is high.
 
 ## `audio.resume_after_interruption`
 
-Resumes playback when an audio session interruption ends and the system passes `shouldResume`. Playback that the user paused during the interruption stays paused. The default is true.
+Resumes playback when an interruption ends: an Apple audio session interruption for which the system passes `shouldResume`, or a transient loss of Android audio focus. Playback that the user paused during the interruption stays paused. The default is true.
 
 | Field | Value |
 |-------|-------|
 | Type | `boolean` |
 | Default | `true` |
-| Platforms | iOS, iPadOS, tvOS |
+| Platforms | Android, Google TV, iOS, iPadOS, tvOS |
 | Mutability | Live |
 | Audience | End user |
 | Stability | Experimental |

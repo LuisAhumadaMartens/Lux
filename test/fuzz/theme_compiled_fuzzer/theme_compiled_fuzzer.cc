@@ -21,6 +21,8 @@ void DecodeSection(std::string_view body) {
   static_cast<void>(umbra::theme::DecodeThemeId(body));
   static_cast<void>(umbra::theme::DecodeTokensSection(body));
   static_cast<void>(umbra::theme::DecodeIconsSection(body));
+  static_cast<void>(umbra::theme::DecodeDecorationsSection(body));
+  static_cast<void>(umbra::theme::DecodeAnimationsSection(body));
 }
 
 }

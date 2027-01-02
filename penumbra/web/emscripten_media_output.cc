@@ -10,6 +10,7 @@
 #include <limits>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -18,6 +19,7 @@
 #include "penumbra/interface/media_time.h"
 #include "penumbra/interface/port_types.h"
 #include "penumbra/interface/shared_bytes.h"
+#include "penumbra/interface/stream_info.h"
 #include "penumbra/web/mse/media_source_driver.h"
 #include "penumbra/web/port/web_port.h"
 #include "penumbra/web/webcodecs/output_path.h"
@@ -48,6 +50,23 @@ EM_JS(int, MediaOutputPreferredPath, (int output),
 EM_JS(int, MediaOutputDeviceRequiresMse, (int output),
       { return Module.LuxMediaOutputs.deviceRequiresMse(output) ? 1 : 0; });
 
+EM_JS(void, ReportMediaOutputPath,
+      (int output, const char* path, const char* reason), {
+        Module.LuxMediaOutputs.reportSelection(output, UTF8ToString(path),
+                                               UTF8ToString(reason));
+      });
+
+EM_JS(void, ProbeMediaOutputDecoding,
+      (int output, const char* track, int video, const char* mime_type,
+       const char* codec, int width, int height, double bitrate,
+       double frame_rate, int channels, int sample_rate),
+      {
+        Module.LuxMediaOutputs.probe(
+            output, UTF8ToString(track), video != 0, UTF8ToString(mime_type),
+            UTF8ToString(codec), width, height, bitrate, frame_rate, channels,
+            sample_rate);
+      });
+
 EM_JS(void, CreateMediaSourceController, (int output, uintptr_t core),
       { Module.LuxMediaOutputs.createController(output, core); });
 
@@ -71,10 +90,12 @@ EM_JS(void, SetMediaSourceTimeline,
 
 EM_JS(void, AppendMediaSource,
       (uintptr_t core, double operation, uint32_t track_id, const uint8_t* data,
-       size_t size),
+       size_t size, int rotation, int width, int height, double start,
+       double end),
       {
-        Module.LuxMediaOutputs.append(core, operation, track_id,
-                                      HEAPU8.slice(data, data + size));
+        Module.LuxMediaOutputs.append(
+            core, operation, track_id, HEAPU8.slice(data, data + size),
+            rotation < 0 ? null : {rotation, width, height, start, end});
       });
 
 EM_JS(void, RemoveMediaSource,
@@ -169,11 +190,16 @@ class Driver final : public MediaSourceDriver {
                            range.has_value() ? ToSeconds(range->end) : 0.0);
   }
 
-  void Append(uint64_t operation, uint32_t track_id,
-              SharedBytes bytes) override {
+  void Append(uint64_t operation, uint32_t track_id, SharedBytes bytes,
+              std::optional<VideoFragmentGeometry> geometry) override {
     const auto span = bytes.span();
-    AppendMediaSource(Core(), static_cast<double>(operation), track_id,
-                      span.data(), span.size());
+    const auto video = geometry.value_or(VideoFragmentGeometry{});
+    AppendMediaSource(
+        Core(), static_cast<double>(operation), track_id, span.data(),
+        span.size(),
+        geometry.has_value() ? VideoRotationDegrees(video.rotation) : -1,
+        video.width, video.height, ToSeconds(video.start),
+        ToSeconds(video.end));
   }
 
   void Remove(uint64_t operation, uint32_t track_id, MediaTime start,
@@ -221,7 +247,7 @@ class Driver final : public MediaSourceDriver {
     DestroyMediaSourceController(Core());
   }
 
-  [[nodiscard]] MediaSourceClient* client() const { return client_; }
+  [[nodiscard]] MediaSourceClient* Client() const { return client_; }
 
  private:
   [[nodiscard]] uintptr_t Core() const {
@@ -269,18 +295,34 @@ class Output final : public MediaOutput {
     return std::make_unique<Driver>(output_, SupportsChangeType());
   }
 
+  void ReportOutputPath(OutputPath path, OutputPathReason reason) override {
+    ReportMediaOutputPath(output_, std::string(OutputPathName(path)).c_str(),
+                          std::string(OutputPathReasonName(reason)).c_str());
+  }
+
+  void ProbeDecoding(const DecodingProbe& probe) override {
+    ProbeMediaOutputDecoding(
+        output_, probe.track_id.c_str(),
+        probe.type == StreamType::kVideo ? 1 : 0, probe.mime_type.c_str(),
+        probe.codec.c_str(), probe.width, probe.height,
+        static_cast<double>(probe.bitrate), probe.frame_rate, probe.channels,
+        probe.sample_rate);
+  }
+
  private:
   int output_;
 };
 
-Driver* DriverFor(uintptr_t core) { return reinterpret_cast<Driver*>(core); }
-
 std::vector<BufferedRange> Ranges(const double* pairs, size_t count) {
   std::vector<BufferedRange> ranges;
+  if (pairs == nullptr || count > std::numeric_limits<size_t>::max() / 2) {
+    return ranges;
+  }
+  const std::span values(pairs, count * 2);
   ranges.reserve(count);
   for (size_t index = 0; index < count; ++index) {
-    const auto start = FromSeconds(pairs[index * 2]);
-    const auto end = FromSeconds(pairs[(index * 2) + 1]);
+    const auto start = FromSeconds(values[index * 2]);
+    const auto end = FromSeconds(values[(index * 2) + 1]);
     if (start.has_value() && end.has_value() && *start < *end) {
       ranges.push_back({.start = *start, .end = *end});
     }
@@ -300,17 +342,16 @@ std::shared_ptr<MediaOutput> ClaimEmscriptenMediaOutput() {
 
 extern "C" {
 
-EMSCRIPTEN_KEEPALIVE void lux_web_mse_operation(uintptr_t core,
+EMSCRIPTEN_KEEPALIVE void lux_web_mse_operation(const Driver* driver,
                                                 double operation,
                                                 uint32_t track_id, int outcome,
                                                 const double* ranges,
                                                 size_t count) {
-  Driver* driver = DriverFor(core);
-  if (driver == nullptr || driver->client() == nullptr || outcome < 0 ||
+  if (driver == nullptr || driver->Client() == nullptr || outcome < 0 ||
       outcome > static_cast<int>(OperationOutcome::kAborted)) {
     return;
   }
-  driver->client()->OnOperation(
+  driver->Client()->OnOperation(
       {.operation = static_cast<uint64_t>(operation),
        .track_id = track_id,
        .outcome = static_cast<OperationOutcome>(outcome),
@@ -318,24 +359,24 @@ EMSCRIPTEN_KEEPALIVE void lux_web_mse_operation(uintptr_t core,
 }
 
 EMSCRIPTEN_KEEPALIVE void lux_web_mse_element(
-    uintptr_t core, double epoch, double observed_at, double current_time,
+    const Driver* driver, double epoch, double observed_at, double current_time,
     int ready_state, int advancing, int seeking, int ended, double total_frames,
     double dropped_frames, double corrupted_frames, int display_width,
-    int display_height, int video_height) {
-  Driver* driver = DriverFor(core);
+    int display_height, int video_height, int seek_pending) {
   const auto position = FromSeconds(current_time);
-  if (driver == nullptr || driver->client() == nullptr ||
+  if (driver == nullptr || driver->Client() == nullptr ||
       !position.has_value() || ready_state < 0 ||
       ready_state > static_cast<int>(ElementReadyState::kHaveEnoughData)) {
     return;
   }
-  driver->client()->OnElement(
+  driver->Client()->OnElement(
       {.epoch = static_cast<SeekTicket>(epoch),
        .observed_at = absl::Seconds(observed_at),
        .current_time = *position,
        .ready_state = static_cast<ElementReadyState>(ready_state),
        .advancing = advancing != 0,
        .seeking = seeking != 0,
+       .seek_pending = seek_pending != 0,
        .ended = ended != 0,
        .total_video_frames = static_cast<uint64_t>(total_frames),
        .dropped_video_frames = static_cast<uint64_t>(dropped_frames),
@@ -345,35 +386,33 @@ EMSCRIPTEN_KEEPALIVE void lux_web_mse_element(
        .video_height = video_height});
 }
 
-EMSCRIPTEN_KEEPALIVE void lux_web_mse_buffered(uintptr_t core,
+EMSCRIPTEN_KEEPALIVE void lux_web_mse_buffered(const Driver* driver,
                                                uint32_t track_id,
                                                const double* ranges,
                                                size_t count,
                                                double trimmed_end) {
-  Driver* driver = DriverFor(core);
-  if (driver == nullptr || driver->client() == nullptr) {
+  if (driver == nullptr || driver->Client() == nullptr) {
     return;
   }
-  driver->client()->OnBufferedChanged(
+  driver->Client()->OnBufferedChanged(
       track_id, Ranges(ranges, count),
       FromSeconds(trimmed_end).value_or(MediaTime::Unknown()));
 }
 
-EMSCRIPTEN_KEEPALIVE void lux_web_mse_streaming(uintptr_t core, int streaming) {
-  Driver* driver = DriverFor(core);
-  if (driver != nullptr && driver->client() != nullptr) {
-    driver->client()->OnStreamingChanged(streaming != 0);
+EMSCRIPTEN_KEEPALIVE void lux_web_mse_streaming(const Driver* driver,
+                                                int streaming) {
+  if (driver != nullptr && driver->Client() != nullptr) {
+    driver->Client()->OnStreamingChanged(streaming != 0);
   }
 }
 
-EMSCRIPTEN_KEEPALIVE void lux_web_mse_error(uintptr_t core, int kind,
+EMSCRIPTEN_KEEPALIVE void lux_web_mse_error(const Driver* driver, int kind,
                                             const char* message) {
-  Driver* driver = DriverFor(core);
-  if (driver == nullptr || driver->client() == nullptr || kind < 0 ||
+  if (driver == nullptr || driver->Client() == nullptr || kind < 0 ||
       kind > static_cast<int>(ElementErrorKind::kSourceClosed)) {
     return;
   }
-  driver->client()->OnElementError(
+  driver->Client()->OnElementError(
       {.kind = static_cast<ElementErrorKind>(kind),
        .message = message == nullptr ? std::string() : std::string(message)});
 }

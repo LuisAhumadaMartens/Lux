@@ -4,10 +4,12 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <string_view>
 
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "penumbra/desktop/video/video_geometry.h"
+#include "penumbra/interface/port_types.h"
 
 namespace penumbra::desktop {
 
@@ -62,17 +64,61 @@ struct OverlayImageUpdate {
   std::span<const uint8_t> rgba;
 };
 
+inline constexpr size_t kMaxOverlayGlass = 8;
+
+struct OverlayVertexRange {
+  uint32_t first_vertex = 0;
+  uint32_t vertex_count = 0;
+
+  [[nodiscard]] bool Empty() const { return vertex_count == 0; }
+};
+
+struct OverlayGlass {
+  PixelRect box;
+  PixelRect scissor;
+  VideoFilterStack filter = {};
+  OverlayVertexRange backdrop;
+  OverlayVertexRange tint;
+  OverlayVertexRange fallback;
+  float opacity = 1.0F;
+};
+
 struct OverlayFrame {
   std::span<const OverlayVertex> vertices;
   std::span<const OverlayBatch> batches;
   std::span<const OverlayAtlasUpdate> atlas_updates;
   std::span<const OverlayImageUpdate> image_updates;
   std::span<const uint64_t> released_images;
+  std::span<const OverlayGlass> glass;
 };
+
+enum class OverlayGamut : uint8_t {
+  kSrgb,
+  kDisplayP3,
+  kRec2020,
+};
+
+[[nodiscard]] constexpr OverlayGamut NarrowerOverlayGamut(OverlayGamut first,
+                                                          OverlayGamut second) {
+  return first < second ? first : second;
+}
+
+[[nodiscard]] constexpr std::string_view OverlayGamutName(OverlayGamut gamut) {
+  switch (gamut) {
+    case OverlayGamut::kSrgb:
+      return "srgb";
+    case OverlayGamut::kDisplayP3:
+      return "display-p3";
+    case OverlayGamut::kRec2020:
+      return "rec2020";
+  }
+  return "unknown";
+}
 
 struct OverlayTargetInfo {
   PixelSize pixels;
   float pixel_density = 1.0F;
+  OverlayGamut gamut = OverlayGamut::kSrgb;
 };
 
 class OverlaySource {

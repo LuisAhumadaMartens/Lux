@@ -60,7 +60,8 @@ comments, and CI fails when a public symbol lacks documentation or an entry no l
 | `umbra::api` | `HTMLMediaElement`-shaped public API: attributes, methods, events, `MediaError` *(open: D-03)* |
 | `umbra::pipeline` | Playback state machine ([state machine](playback-state-machine.md)), adaptive source ([adaptive source](adaptive-source.md), [live DASH](dash-live.md), [live timeline](live-timeline.md)); master clock, A/V sync, seeking modes, rate control *(open: D-02)* |
 | `umbra::source` | URL parsing and resolution, the scheme registry, source-type detection, the data-source abstraction and buffered reader ([data sources](data-sources.md), [ADR-0027](../adr/0027-protocol-scope-and-url-resolution.md)); the HTTP and `file` byte streams (#74, #75), HLS, DASH, low-latency variants and `rtmp`/`rtsp`/`srt`/`udp` providers follow |
-| `umbra::manifest` | Unified presentation model shared by HLS and DASH: periods, switching sets, tracks, lazy segment indexes, validation and live refresh snapshots ([presentation model](presentation-model.md), [live DASH](dash-live.md), [HLS delivery directives](hls-delivery-directives.md), [ADR-0032](../adr/0032-unified-presentation-model.md)); the HLS and DASH parsers (#106, #113) follow |
+| `umbra::manifest_model` | Unified presentation model shared by HLS and DASH: periods, switching sets, tracks, lazy segment indexes, validation and live refresh snapshots ([presentation model](presentation-model.md), [live DASH](dash-live.md), [HLS delivery directives](hls-delivery-directives.md), [ADR-0032](../adr/0032-unified-presentation-model.md)) |
+| `umbra::manifest` | HLS and DASH parsers, parser-backed manifest reloads and HLS playlist index parsing. Source routing supplies these implementations to the pipeline through internal interfaces. |
 | `umbra::fetch` | Segment fetcher and scheduler: per-stream loaders, request classes and per-class, per-host and overall concurrency caps, cancel-on-supersede, the initialisation-segment cache and per-chunk timing samples for the bandwidth estimator ([segment fetching](segment-fetching.md), [ADR-0026](../adr/0026-network-stack-and-http-transport.md)) |
 | `umbra::abr` | Bandwidth estimation and rendition selection *(open: D-11)* |
 | `umbra::buffer` | Forward/back buffer management and memory budgets *(open: D-12)* |
@@ -105,7 +106,7 @@ The [decoder chain](decoder-chain.md) describes how the shared reference player 
   *(open: D-18)*.
 - **UI renderers:** thin, platform-native views (Web Components, Jetpack Compose, SwiftUI, a desktop renderer
   *(open: D-19)*) that draw what `umbra::ui` tells them to, styled exclusively by design tokens.
-- **Design tokens:** W3C Design Tokens (DTCG) JSON in [`themes/classic/tokens`](../../themes/classic/tokens/), generated into CSS,
+- **Design tokens:** W3C Design Tokens (DTCG) JSON in [`tools/design/tokens`](../../tools/design/tokens/), generated into CSS,
   TypeScript, Swift, Kotlin and C++ ([generated outputs](../../design/README.md#generated-outputs)), and
   previewed live in the design playground ([ADR-0019](../adr/0019-design-tokens.md)).
 - **Demo apps:** `lux` desktop CLI/GUI, the web demo (GitHub Pages), Android/Google TV and iOS/tvOS apps.
@@ -175,7 +176,7 @@ preferences → per-source overrides. The schema format and generation contract 
 
 ```mermaid
 flowchart LR
-  Tokens["themes/classic/tokens/*.json (DTCG)"] --> CSS["CSS custom properties"]
+  Tokens["tools/design/tokens/*.json (DTCG)"] --> CSS["CSS custom properties"]
   Tokens --> TS["TypeScript"]
   Tokens --> Swift["Swift"]
   Tokens --> Kotlin["Kotlin"]

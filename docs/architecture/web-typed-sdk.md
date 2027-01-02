@@ -57,8 +57,9 @@ Use `Partial<LuxSettingValues>` for an application's own overrides so it can sup
 ### Layered settings
 
 A setting resolves from layers ([ADR-0017](../adr/0017-settings-schema-and-configuration.md)): the compiled default, the port
-default, the active theme, the app (integrator) value, the user preference and the per-source override. The SDK exposes the two layers an
-app writes:
+default, the active theme, the app (integrator) value, the user preference and the per-source override. A
+[setting that the theme owns](settings-ownership.md#what-the-registry-enforces) takes neither app value while a theme
+is attached. The SDK exposes the two layers an app writes:
 
 - `setSetting(key, value)` writes the user layer, as it always has.
 - `setAppSetting(key, value)` writes the app layer. It takes effect while the key has no user value.
@@ -90,8 +91,10 @@ as `if (player.canPlayType(type))`, behaves as before.
 
 `tools/web/types` holds a consumer that must compile and one fixture per misuse that must not compile. The test
 `check.test.mjs` runs the pinned TypeScript compiler on each fixture and requires exactly one diagnostic of the
-expected code in that fixture. Run `npm ci --ignore-scripts` in that directory first; without it the compiler tests
-are skipped. The CI web job runs them when `web/`, `tools/web/` or the settings schema change.
+expected code in that fixture. Run `npm ci --ignore-scripts` in that directory first to enable the compiler tests.
+The same test command rejects explicit `any` types in `web/lux.d.ts` and reports their file, line, and
+column. The CI web job runs these checks on staging and promotion pull requests when `web/`, `tools/web/` or the
+settings schema change.
 
 ## Installed package
 
@@ -106,9 +109,11 @@ CI installs the tarball in an empty npm project, compiles a strict TypeScript co
 progressive MP4 conformance fixture in Chromium with each engine.
 
 Each packaged engine has a neighbouring `lux_web_bindings.wasm.map`. The Wasm module stores the
-relative URL so developer tools can fetch the map on demand. The map includes Lux source text for
-offline inspection and uses virtual paths for external headers. The SDK's JavaScript modules ship
-as authored.
+relative URL so developer tools can fetch the map on demand. The map retains `sources`, `names` and
+`mappings`. It maps Wasm offsets to source files and lines, using `lux://source/` paths for Lux files and
+`lux://external/` paths for external headers. Both release variants currently emit an empty `names` array.
+The SDK's JavaScript modules ship as authored. Omitting `sourcesContent` keeps the package smaller
+([#2318](https://github.com/LuisAhumadaMartens/Lux/issues/2318)).
 
 After building `lux_web_bindings` with both `wasm-release` and `wasm-threaded`, create the tarball with
 `node tools/web/pack-sdk.mjs build <output directory>`. To rerun the smoke test, install the locked

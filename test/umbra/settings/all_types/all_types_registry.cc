@@ -22,6 +22,7 @@ constexpr std::array<SettingInfo, 8> kSettings{{
         .audience = Audience::kIntegrator,
         .stability = Stability::kExperimental,
         .themeable = Themeable::kNo,
+        .theme_owned = false,
         .platforms =
             PlatformSet{
                 Platform::kLinux,
@@ -50,6 +51,7 @@ constexpr std::array<SettingInfo, 8> kSettings{{
         .audience = Audience::kIntegrator,
         .stability = Stability::kStable,
         .themeable = Themeable::kNo,
+        .theme_owned = false,
         .platforms =
             PlatformSet{
                 Platform::kLinux,
@@ -78,6 +80,7 @@ constexpr std::array<SettingInfo, 8> kSettings{{
         .audience = Audience::kEndUser,
         .stability = Stability::kExperimental,
         .themeable = Themeable::kNo,
+        .theme_owned = false,
         .platforms =
             PlatformSet{
                 Platform::kLinux,
@@ -106,6 +109,7 @@ constexpr std::array<SettingInfo, 8> kSettings{{
         .audience = Audience::kIntegrator,
         .stability = Stability::kStable,
         .themeable = Themeable::kNo,
+        .theme_owned = false,
         .platforms =
             PlatformSet{
                 Platform::kLinux,
@@ -134,6 +138,7 @@ constexpr std::array<SettingInfo, 8> kSettings{{
         .audience = Audience::kIntegrator,
         .stability = Stability::kStable,
         .themeable = Themeable::kNo,
+        .theme_owned = false,
         .platforms =
             PlatformSet{
                 Platform::kLinux,
@@ -162,6 +167,7 @@ constexpr std::array<SettingInfo, 8> kSettings{{
         .audience = Audience::kEndUser,
         .stability = Stability::kStable,
         .themeable = Themeable::kNo,
+        .theme_owned = false,
         .platforms =
             PlatformSet{
                 Platform::kWeb,
@@ -190,6 +196,7 @@ constexpr std::array<SettingInfo, 8> kSettings{{
         .audience = Audience::kIntegrator,
         .stability = Stability::kExperimental,
         .themeable = Themeable::kNo,
+        .theme_owned = false,
         .platforms =
             PlatformSet{
                 Platform::kLinux,
@@ -218,6 +225,7 @@ constexpr std::array<SettingInfo, 8> kSettings{{
         .audience = Audience::kIntegrator,
         .stability = Stability::kStable,
         .themeable = Themeable::kNo,
+        .theme_owned = false,
         .platforms =
             PlatformSet{
                 Platform::kLinux,

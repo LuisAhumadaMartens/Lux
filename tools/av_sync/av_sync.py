@@ -185,7 +185,7 @@ def read_capture(path, flash_threshold=DEFAULT_FLASH_THRESHOLD,
     return capture, normalized, uncertainty
 
 
-def summarise(events, uncertainty, drift_threshold_ppm):
+def summarise(events, uncertainty, drift_threshold_ppm, transient_start_ms=None):
     groups = {}
     for event in events:
         groups.setdefault(event["phase"], []).append(event)
@@ -206,9 +206,13 @@ def summarise(events, uncertainty, drift_threshold_ppm):
             index for index in range(len(group))
             if all(abs(event["offset_ms"]) <= 20.0 for event in group[index:])
         ), None)
-        settle_time = None if settle_index is None or phase == "steady_state" else (
-            group[settle_index]["capture_time_ms"] - group[0]["capture_time_ms"]
-        )
+        settle_time = None
+        if settle_index is not None and phase != "steady_state":
+            settled = group[settle_index]
+            if transient_start_ms is None:
+                settle_time = settled["capture_time_ms"] - group[0]["capture_time_ms"]
+            else:
+                settle_time = settled["video_present_ms"] - transient_start_ms
         hard_failure = hard_failure or failed
         target_exceeded = target_exceeded or not target
         phase_summaries[phase] = {
@@ -293,6 +297,27 @@ def svg_plot(events, output):
     pathlib.Path(output).write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
+def rate_change_summaries(changes, events, uncertainty, drift_threshold_ppm):
+    results = []
+    for change in changes:
+        if not isinstance(change, dict):
+            raise CaptureError("metadata.rate_changes entries must be objects")
+        at = number(change.get("capture_ms"), "rate change capture_ms")
+        group = [
+            event for event in events
+            if event["phase"] == "after_rate_change"
+            and at <= event["video_present_ms"] < at + 5000
+        ]
+        summary = {
+            "count": 0, "settled_within_20ms": None, "settle_time_ms": None,
+        }
+        if group:
+            report = summarise(group, uncertainty, drift_threshold_ppm, at)
+            summary = report["phases"]["after_rate_change"]
+        results.append({**change, **summary})
+    return results
+
+
 def analyse(args):
     capture, events, uncertainty = read_capture(
         args.capture, args.flash_threshold, args.beep_threshold
@@ -316,6 +341,13 @@ def analyse(args):
         report["marker_count_mismatch"] = report["event_count"] != args.expected_markers
         report["gating_failure"] |= report["marker_count_mismatch"]
     report["metadata"] = metadata
+    if isinstance(metadata, dict) and "rate_changes" in metadata:
+        changes = metadata["rate_changes"]
+        if not isinstance(changes, list):
+            raise CaptureError("metadata.rate_changes must be an array")
+        report["rate_changes"] = rate_change_summaries(
+            changes, events, uncertainty, args.drift_threshold_ppm
+        )
     report["calibration"] = capture.get("calibration", {})
     destination = pathlib.Path(args.json)
     destination.parent.mkdir(parents=True, exist_ok=True)

@@ -1,3 +1,4 @@
+import { elementRect } from "./fullscreen_geometry.mjs";
 const fontFamilies = Object.freeze({
   monospace_serif: "\"Courier New\", Courier, monospace",
   proportional_serif: "Georgia, \"Times New Roman\", serif",
@@ -7,13 +8,16 @@ const fontFamilies = Object.freeze({
   cursive: "\"Apple Chancery\", \"Snell Roundhand\", cursive",
 });
 
-const edgeShadows = Object.freeze({
-  none: "none",
-  raised: "1px 1px 0 var(--lux-player-captions-window), -1px -1px 0 var(--lux-player-captions-text)",
-  depressed: "-1px -1px 0 var(--lux-player-captions-window), 1px 1px 0 var(--lux-player-captions-text)",
-  uniform: "0 0 3px var(--lux-player-captions-window), 0 0 3px var(--lux-player-captions-window), 0 0 3px var(--lux-player-captions-window)",
-  drop_shadow: "2px 2px 3px var(--lux-player-captions-window)",
-});
+function edgeShadows(edge, dark, light) {
+  switch (edge) {
+    case "none": return "none";
+    case "raised": return `1px 1px 0 ${dark}, -1px -1px 0 ${light}`;
+    case "depressed": return `-1px -1px 0 ${dark}, 1px 1px 0 ${light}`;
+    case "uniform": return Array(3).fill(`0 0 3px ${dark}`).join(", ");
+    case "drop_shadow": return `2px 2px 3px ${dark}`;
+    default: return "";
+  }
+}
 
 const maxAvoidanceSteps = 64;
 const regionScrollSeconds = 0.433;
@@ -23,6 +27,33 @@ const cssWritingModes = new Map([["vertical_rl", "vertical-rl"], ["vertical_lr",
 
 function isVertical(cue) {
   return cssWritingModes.has(cue.writing_mode);
+}
+
+const emphasisSides = Object.freeze({
+  horizontal: { before: "over left", after: "under left" },
+  vertical_rl: { before: "over right", after: "under left" },
+  vertical_lr: { before: "under left", after: "over right" },
+});
+
+function emphasisPosition(position, writingMode, lineIndex) {
+  const sides = emphasisSides[writingMode] ?? emphasisSides.horizontal;
+  if (position === "outside") {
+    return lineIndex === 0 ? sides.before : sides.after;
+  }
+  return sides[position] ?? sides.before;
+}
+
+function emphasisStyle(emphasis) {
+  return emphasis.style === "auto" ? "filled" : `${emphasis.style} ${emphasis.symbol}`;
+}
+
+function shearTransform(shear, writingMode) {
+  const angle = shear * -0.9;
+  return cssWritingModes.has(writingMode) ? `skewY(${angle}deg)` : `skewX(${angle}deg)`;
+}
+
+function hasOutsideEmphasis(parts) {
+  return parts.some((run) => run.emphasis?.position === "outside");
 }
 
 function colourText(hex, opacity) {
@@ -38,9 +69,9 @@ function runColour(hex) {
   return colourText(hex.slice(0, 7), alpha);
 }
 
-function resolveRegionColour(preferenceColour, preferenceOpacity, authored) {
-  const rgb = preferenceColour ?? authored.slice(0, 7);
-  const alpha = preferenceOpacity ?? Number.parseInt(authored.slice(7, 9), 16) / 255;
+function resolveFrameColour(preferenceColour, preferenceOpacity, base) {
+  const rgb = preferenceColour ?? base.slice(0, 7);
+  const alpha = preferenceOpacity ?? Number.parseInt(base.slice(7, 9), 16) / 255;
   return colourText(rgb, alpha);
 }
 
@@ -53,6 +84,62 @@ function resolveColour(preferenceColour, preferenceOpacity, authorColour, token)
     return base;
   }
   return `color-mix(in srgb, ${base} ${preferenceOpacity * 100}%, transparent)`;
+}
+
+export function frameShadows(appearance) {
+  if (Array.isArray(appearance?.shadows) && appearance.shadows.length > 0) return appearance.shadows;
+  const shadow = appearance?.shadow;
+  return shadow == null ? [] : [{ ...shadow, blur: 0 }];
+}
+
+function paintEdge(css, preferences, appearance) {
+  const edge = preferences.edge_style ?? appearance?.edge_style;
+  const outline = edge == null ? appearance?.outline : null;
+  const shadowList = edge == null ? frameShadows(appearance) : [];
+  if (outline != null) {
+    css.setProperty("-webkit-text-stroke", `${2 * outline.width}em ${runColour(outline.colour)}`);
+    css.setProperty("paint-order", "stroke fill");
+  } else {
+    css.removeProperty("-webkit-text-stroke");
+    css.removeProperty("paint-order");
+  }
+  let shadows = "";
+  if (edge != null) {
+    const dark = appearance != null
+      ? colourText(appearance.background.colour, 1) : "var(--lux-player-captions-window)";
+    const light = appearance != null
+      ? colourText(appearance.text, 1) : "var(--lux-player-captions-text)";
+    shadows = edgeShadows(edge, dark, light);
+  } else if (shadowList.length > 0) {
+    shadows = shadowList.map(({ colour, x, y, blur }) => `${x}em ${y}em ${blur > 0 ? `${blur}em` : 0} ${runColour(colour)}`).join(", ");
+  }
+  if (shadows === "") css.removeProperty("text-shadow");
+  else css.setProperty("text-shadow", shadows);
+}
+
+function paintCueBackground(css, preferences, appearance, flow, boxColour) {
+  if (appearance == null) {
+    css.removeProperty("background-image");
+    css.removeProperty("border-radius");
+    if (preferences.window_color != null || preferences.window_opacity != null) {
+      css.setProperty("background-color", resolveColour(
+        preferences.window_color, preferences.window_opacity, "transparent", "--lux-player-captions-window"));
+    } else {
+      css.removeProperty("background-color");
+    }
+    return;
+  }
+  if (flow === null) {
+    css.setProperty("padding", `${appearance.background.padding}em`);
+  }
+  css.setProperty("border-radius", `${appearance.background.radius}em`);
+  css.setProperty("background-color", resolveFrameColour(
+    preferences.window_color, preferences.window_opacity, appearance.window));
+  if (boxColour !== null) {
+    css.setProperty("background-image", `linear-gradient(${boxColour}, ${boxColour})`);
+  } else {
+    css.removeProperty("background-image");
+  }
 }
 
 function splitLines(runs) {
@@ -84,10 +171,195 @@ function intersects(a, b) {
     a.y < b.y + b.height && b.y < a.y + a.height;
 }
 
+const origin = Object.freeze({ x: 0, y: 0 });
+const avoidanceDuration = 135;
+const asideMotion = Object.freeze({ duration: 200, easing: "cubic-bezier(.2,.9,.25,1)", composite: "add" });
+const relaxDelay = 100;
+
+function clipped(rect, bounds) {
+  const x = Math.max(rect.x, bounds.x);
+  const y = Math.max(rect.y, bounds.y);
+  const width = Math.min(rect.x + rect.width, bounds.x + bounds.width) - x;
+  const height = Math.min(rect.y + rect.height, bounds.y + bounds.height) - y;
+  return width > 0 && height > 0 ? { x, y, width, height } : null;
+}
+
+function addBounds(group, rect) {
+  if (rect === null) return;
+  const home = group.home;
+  if (home === null) {
+    group.home = rect;
+    return;
+  }
+  const x = Math.min(home.x, rect.x);
+  const y = Math.min(home.y, rect.y);
+  group.home = { x, y, width: Math.max(home.x + home.width, rect.x + rect.width) - x,
+    height: Math.max(home.y + home.height, rect.y + rect.height) - y };
+}
+
+function translated(home, offset) {
+  return { ...home, x: home.x + offset.x, y: home.y + offset.y };
+}
+
+function clearOffset(home, area, obstacles, offset) {
+  const rect = translated(home, offset);
+  return rect.x >= 0 && rect.y >= 0 && rect.x + rect.width <= area.width &&
+    rect.y + rect.height <= area.height && !obstacles.some((other) => intersects(rect, other));
+}
+
+function coveredArea(rect, obstacles) {
+  return obstacles.reduce((sum, other) => {
+    const width = Math.min(rect.x + rect.width, other.x + other.width) - Math.max(rect.x, other.x);
+    const height = Math.min(rect.y + rect.height, other.y + other.height) - Math.max(rect.y, other.y);
+    return sum + Math.max(0, width) * Math.max(0, height);
+  }, 0);
+}
+
+function leastCoveringOffset(home, bottom, obstacles) {
+  const rows = [0, bottom];
+  for (const rect of obstacles) rows.push(rect.y - home.height, rect.y + rect.height);
+  let best = origin;
+  let covered = coveredArea(home, obstacles);
+  for (const row of rows) {
+    const y = Math.max(0, Math.min(bottom, row)) - home.y;
+    const area = coveredArea(translated(home, { x: 0, y }), obstacles);
+    const closer = Math.abs(y) - Math.abs(best.y);
+    if (area < covered || (area === covered && (closer < 0 || (closer === 0 && y < best.y)))) {
+      best = { x: 0, y };
+      covered = area;
+    }
+  }
+  return best;
+}
+
+function nearestOffset(home, area, obstacles, lane = { x: 0, width: area.width }) {
+  if (!obstacles.some((other) => intersects(home, other))) return origin;
+  const left = lane.x;
+  const right = lane.x + lane.width - home.width;
+  const bottom = area.height - home.height;
+  if (right < left || bottom < 0) return origin;
+  const columns = new Set([home.x, left, right]);
+  for (const rect of obstacles) {
+    columns.add(rect.x - home.width).add(rect.x + rect.width);
+  }
+  const byTop = [...obstacles].sort((a, b) => a.y - b.y);
+  let best = origin;
+  let distance = Infinity;
+  const consider = (x, y) => {
+    const dx = x - home.x;
+    const dy = y - home.y;
+    const squared = dx * dx + dy * dy;
+    if (squared < distance || (squared === distance && (dy < best.y || (dy === best.y && dx < best.x)))) {
+      best = { x: dx, y: dy };
+      distance = squared;
+    }
+  };
+  for (const x of columns) {
+    if (x < left || x > right) continue;
+    let low = 0;
+    for (const rect of byTop) {
+      if (x <= rect.x - home.width || x >= rect.x + rect.width) continue;
+      const high = Math.min(bottom, rect.y - home.height);
+      if (low <= high) consider(x, Math.max(low, Math.min(home.y, high)));
+      low = Math.max(low, rect.y + rect.height);
+      if (low > bottom) break;
+    }
+    if (low <= bottom) consider(x, Math.max(low, Math.min(home.y, bottom)));
+  }
+  return distance === Infinity ? leastCoveringOffset(home, bottom, obstacles) : best;
+}
+
+function middleOf(box) {
+  const { left, top, width, height } = box;
+  return { x: left + width / 2, y: top + height / 2 };
+}
+
+function displayedOffset(motion, now) {
+  const remaining = Math.max(0, 1 - (now - motion.start) / avoidanceDuration) ** 3;
+  return { x: motion.target.x + (motion.from.x - motion.target.x) * remaining,
+    y: motion.target.y + (motion.from.y - motion.target.y) * remaining };
+}
+
+function updateMotion(group, target, area, obstacles, now, instant) {
+  let motion = group.motion;
+  if (motion === null) {
+    motion = { from: target, target, start: now, relaxingSince: null };
+    group.motion = motion;
+  }
+  const old = motion.target;
+  let relaxing = false;
+  if ((target.x !== old.x || target.y !== old.y) && clearOffset(group.home, area, obstacles, old)) {
+    const home = target.x === 0 && target.y === 0;
+    if (!home && Math.hypot(target.x - old.x, target.y - old.y) <= 1) target = old;
+    else relaxing = true;
+  }
+  if (relaxing) {
+    motion.relaxingSince ??= now;
+    if (now - motion.relaxingSince < relaxDelay) target = old;
+  } else {
+    motion.relaxingSince = null;
+  }
+  if (target.x !== old.x || target.y !== old.y) {
+    motion.from = displayedOffset(motion, now);
+    motion.start = now;
+    motion.target = target;
+  }
+  if (instant) motion.from = motion.target;
+  return displayedOffset(motion, now);
+}
+
 const frameHeightVariable = "--lux-caption-frame-height";
+const fullPercent = 100;
+
+function bitmapKey(bitmap) {
+  return `${bitmap.track}:${bitmap.id}:${bitmap.start_us}:${bitmap.width}x${bitmap.height}`;
+}
+
+function defaultPaintPixels(canvas, pixels, width, height) {
+  const context = canvas.getContext("2d");
+  const Image = canvas.ownerDocument.defaultView?.ImageData ?? globalThis.ImageData;
+  if (context === null || Image === undefined) return false;
+  context.putImageData(new Image(pixels, width, height), 0, 0);
+  return true;
+}
+
+export function placeBitmap(bitmap, picture, safe, density) {
+  const aspect = bitmap.width / bitmap.height;
+  let rect;
+  if (bitmap.region !== null && bitmap.region !== undefined) {
+    const region = {
+      x: picture.x + picture.width * bitmap.region.x / fullPercent,
+      y: picture.y + picture.height * bitmap.region.y / fullPercent,
+      width: picture.width * bitmap.region.width / fullPercent,
+      height: picture.height * bitmap.region.height / fullPercent,
+    };
+    if (!(region.width > 0 && region.height > 0)) return null;
+    let width = region.width;
+    let height = width / aspect;
+    if (height > region.height) {
+      height = region.height;
+      width = height * aspect;
+    }
+    rect = { x: region.x + (region.width - width) / 2, y: region.y + (region.height - height) / 2, width, height };
+  } else {
+    const naturalWidth = bitmap.width / density;
+    const naturalHeight = bitmap.height / density;
+    const scale = Math.min(1, safe.width / naturalWidth, safe.height / naturalHeight);
+    const width = naturalWidth * scale;
+    const height = naturalHeight * scale;
+    rect = { x: safe.x + (safe.width - width) / 2, y: safe.y + safe.height - height, width, height };
+  }
+  rect.x = Math.min(Math.max(rect.x, safe.x), Math.max(safe.x, safe.x + safe.width - rect.width));
+  rect.y = Math.min(Math.max(rect.y, safe.y), Math.max(safe.y, safe.y + safe.height - rect.height));
+  return rect;
+}
 
 function defaultMeasure(node) {
-  return { width: node.offsetWidth, height: node.offsetHeight };
+  const style = node.ownerDocument.defaultView.getComputedStyle(node);
+  const width = Number.parseFloat(style.width);
+  const height = Number.parseFloat(style.height);
+  return { width: Number.isFinite(width) ? width : node.offsetWidth,
+    height: Number.isFinite(height) ? height : node.offsetHeight };
 }
 
 export class CaptionLayer {
@@ -95,11 +367,16 @@ export class CaptionLayer {
     this.container = container;
     this.document = options.document ?? container.ownerDocument;
     this.measure = options.measure ?? defaultMeasure;
+    this.rect = options.rect ?? elementRect;
     this.size = options.size ?? (() => ({
       width: container.clientWidth,
       height: container.clientHeight,
     }));
     this.lineHeightOverride = options.lineHeight ?? null;
+    this.pictureRect = options.pictureRect ?? null;
+    this.pixelDensity = options.pixelDensity ??
+      (() => this.document.defaultView?.devicePixelRatio ?? 1);
+    this.paintPixels = options.paintPixels ?? defaultPaintPixels;
     this.requestFrame = options.requestFrame ??
       (typeof globalThis.requestAnimationFrame === "function"
         ? (callback) => globalThis.requestAnimationFrame(callback)
@@ -119,13 +396,31 @@ export class CaptionLayer {
     this.regionLayer.style.setProperty("position", "absolute");
     this.regionLayer.style.setProperty("pointer-events", "none");
     this.regionLayer.style.setProperty("box-sizing", "border-box");
+    this.bitmapLayer = this.document.createElement("div");
+    this.bitmapLayer.setAttribute("data-caption-bitmaps", "");
+    this.bitmapLayer.style.setProperty("position", "absolute");
+    this.bitmapLayer.style.setProperty("inset", "0");
+    this.bitmapLayer.style.setProperty("overflow", "hidden");
+    this.bitmapLayer.style.setProperty("pointer-events", "none");
     container.appendChild(this.regionLayer);
+    container.appendChild(this.bitmapLayer);
     container.appendChild(this.safe);
+    this.bitmaps = new Map();
+    this.paintedPicture = null;
     this.cues = new Map();
     this.regions = new Map();
     this.painted = null;
     this.paintedVersion = null;
     this.controlsTop = null;
+    this.aside = null;
+    this.occupiedRects = options.occupiedRects ?? (() => []);
+    this.reduceMotion = options.reduceMotion ??
+      (() => this.document.defaultView?.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true);
+    this.now = options.now ?? (() => performance.now());
+    this.groups = new Map();
+    this.avoidanceArea = null;
+    this.obstacles = null;
+    this.moving = false;
     this.showing = false;
     this.frameToken = null;
     this.framePending = false;
@@ -133,13 +428,14 @@ export class CaptionLayer {
     this.runFrame = () => {
       this.framePending = false;
       this.frameToken = null;
-      if (!this.showing || this.disposed) {
+      if (this.disposed || (!this.showing && !this.moving)) {
         return;
       }
       try {
-        this.refresh();
+        if (this.showing) this.refresh();
+        else this.updateAvoidance();
       } finally {
-        this.scheduleFrame();
+        if (this.showing || this.moving) this.scheduleFrame();
       }
     };
     this.resizeObserver = null;
@@ -182,15 +478,47 @@ export class CaptionLayer {
   }
 
   refresh() {
-    if (this.source === null) {
+    if (this.source !== null) {
+      const frame = this.source.take();
+      if (frame.version !== this.paintedVersion) {
+        this.paint(this.source.read());
+        this.paintedVersion = frame.version;
+        return;
+      }
+    }
+    if (this.bitmaps.size > 0 && this.paintedPicture !== JSON.stringify(this.picture())) {
+      this.relayout();
       return;
     }
-    const frame = this.source.take();
-    if (frame.version === this.paintedVersion) {
-      return;
+    this.updateAvoidance();
+  }
+
+  setOccupiedRects(rectangles) {
+    const snapshot = rectangles.map(({ x, y, width, height }) => ({ x, y, width, height }));
+    this.occupiedRects = () => snapshot;
+    this.updateAvoidance();
+  }
+
+  setAside(aside) {
+    if (this.disposed || (this.aside?.left === aside?.left && this.aside?.right === aside?.right)) return;
+    this.aside = aside;
+    const moves = !this.reduceMotion() && this.painted?.avoid_controls === true;
+    const before = new Map();
+    for (const { node } of moves ? this.cues.values() : []) before.set(node, middleOf(this.rect(node)));
+    this.relayout();
+    for (const [node, from] of before) {
+      const to = middleOf(this.rect(node));
+      const x = from.x - to.x;
+      const y = from.y - to.y;
+      if (Math.abs(x) + Math.abs(y) > 1) node.animate?.([{ translate: `${x}px ${y}px` }, { translate: "0px 0px" }], asideMotion);
     }
-    this.paint(this.source.read());
-    this.paintedVersion = frame.version;
+  }
+
+  laneBeside(cue, start, fullWidth) {
+    if (this.aside === null || !this.painted.avoid_controls || cue.placement !== "flow" ||
+        cue.region !== null || isVertical(cue)) return null;
+    const { left, right } = this.aside;
+    return { x: left - start, width: Math.max(0, fullWidth - left - right) };
   }
 
   setControlsTop(top) {
@@ -211,6 +539,14 @@ export class CaptionLayer {
       node.remove();
     }
     this.regions.clear();
+    for (const entry of this.bitmaps.values()) {
+      entry.node.remove();
+    }
+    this.bitmaps.clear();
+    this.paintedPicture = null;
+    this.groups.clear();
+    this.moving = false;
+    this.obstacles = null;
     this.painted = null;
   }
 
@@ -220,6 +556,7 @@ export class CaptionLayer {
     }
     this.painted = document;
     const preferences = document.preferences ?? emptyPreferences;
+    const appearance = document.style;
     const cues = preferences.enabled === false ? [] : document.cues;
     const inset = document.safe_area.inset_percent;
     for (const edge of ["top", "right", "bottom", "left"]) {
@@ -245,14 +582,14 @@ export class CaptionLayer {
     const next = new Map();
     for (const cue of cues) {
       const flow = cue.region === null ? null : flows.get(`${cue.track}:${cue.region}`) ?? null;
-      const signature = JSON.stringify([cue, preferences, flow]);
+      const signature = JSON.stringify([cue, preferences, appearance, flow]);
       const key = cueKey(cue);
       const existing = this.cues.get(key);
       if (existing !== undefined && existing.signature === signature) {
         next.set(key, existing);
         continue;
       }
-      next.set(key, this.buildCue(cue, preferences, signature, existing, lineNodes, flow));
+      next.set(key, this.buildCue(cue, preferences, appearance, signature, existing, lineNodes, flow));
     }
     for (const [id, entry] of this.cues) {
       if (!next.has(id)) {
@@ -261,6 +598,7 @@ export class CaptionLayer {
     }
     this.cues = next;
     this.paintRegions(preferences.enabled === false ? [] : document.region_backgrounds ?? [], preferences);
+    this.paintBitmaps(preferences.enabled === false ? [] : document.bitmap_cues ?? []);
     let previous = null;
     for (const entry of next.values()) {
       if (previous === null) {
@@ -288,7 +626,7 @@ export class CaptionLayer {
       style.setProperty("top", `${background.y}%`);
       style.setProperty("width", `${background.width}%`);
       style.setProperty("height", `${background.height}%`);
-      style.setProperty("background-color", resolveRegionColour(
+      style.setProperty("background-color", resolveFrameColour(
         preferences.window_color, preferences.window_opacity, background.colour));
       next.set(key, node);
     }
@@ -308,7 +646,72 @@ export class CaptionLayer {
     this.regions = next;
   }
 
-  buildCue(cue, preferences, signature, existing, lineNodes, flow) {
+  paintBitmaps(bitmaps) {
+    const next = new Map();
+    for (const bitmap of bitmaps) {
+      const key = bitmapKey(bitmap);
+      const node = this.bitmaps.get(key)?.node ?? this.buildBitmap(bitmap);
+      if (node === null) continue;
+      next.set(key, { bitmap, node });
+    }
+    for (const [key, entry] of this.bitmaps) {
+      if (!next.has(key)) entry.node.remove();
+    }
+    this.bitmaps = next;
+  }
+
+  buildBitmap(bitmap) {
+    const pixels = this.source?.readBitmap?.(bitmap) ?? null;
+    if (pixels === null) return null;
+    const node = this.document.createElement("canvas");
+    node.width = bitmap.width;
+    node.height = bitmap.height;
+    node.setAttribute("data-caption-bitmap", bitmap.id);
+    node.style.setProperty("position", "absolute");
+    if (!this.paintPixels(node, pixels, bitmap.width, bitmap.height)) return null;
+    this.bitmapLayer.appendChild(node);
+    return node;
+  }
+
+  picture() {
+    const { width, height } = this.size();
+    return this.pictureRect?.() ?? { x: 0, y: 0, width, height };
+  }
+
+  layoutBitmaps(groupFor, base, inset) {
+    const picture = this.picture();
+    this.paintedPicture = JSON.stringify(picture);
+    if (this.bitmaps.size === 0) return;
+    const { width, height } = this.size();
+    const left = Math.max(picture.x, 0);
+    const top = Math.max(picture.y, 0);
+    const visible = {
+      width: Math.max(0, Math.min(picture.x + picture.width, width) - left),
+      height: Math.max(0, Math.min(picture.y + picture.height, height) - top),
+    };
+    const safe = {
+      x: left + visible.width * inset,
+      y: top + visible.height * inset,
+      width: visible.width * (1 - 2 * inset),
+      height: visible.height * (1 - 2 * inset),
+    };
+    for (const [key, { bitmap, node }] of this.bitmaps) {
+      const rect = safe.width > 0 && safe.height > 0
+        ? placeBitmap(bitmap, picture, safe, this.pixelDensity())
+        : null;
+      node.style.setProperty("visibility", rect === null ? "hidden" : "inherit");
+      if (rect === null) continue;
+      node.style.setProperty("left", `${rect.x}px`);
+      node.style.setProperty("top", `${rect.y}px`);
+      node.style.setProperty("width", `${rect.width}px`);
+      node.style.setProperty("height", `${rect.height}px`);
+      const group = groupFor(`bitmap:${key}`);
+      addBounds(group, { x: rect.x - base.x, y: rect.y - base.y, width: rect.width, height: rect.height });
+      group.nodes.push(node);
+    }
+  }
+
+  buildCue(cue, preferences, appearance, signature, existing, lineNodes, flow) {
     const node = existing?.node ?? this.document.createElement("div");
     const style = node.style;
     node.setAttribute("data-caption-cue", cue.id);
@@ -327,6 +730,11 @@ export class CaptionLayer {
     style.setProperty("white-space", "pre-wrap");
     style.setProperty("overflow-wrap", "anywhere");
     style.setProperty("visibility", "hidden");
+    if (cue.shear !== undefined && cue.shear !== 0) {
+      style.setProperty("transform", shearTransform(cue.shear, cue.writing_mode));
+    } else {
+      style.removeProperty("transform");
+    }
     if (flow === null) {
       style.setProperty("width", "max-content");
       style.removeProperty("transition");
@@ -348,7 +756,7 @@ export class CaptionLayer {
         style.removeProperty("transition");
       }
     }
-    const scale = preferences.font_size_scale ?? 1;
+    const scale = preferences.font_size_scale ?? appearance?.font_size_scale ?? 1;
     style.setProperty(
       "font-size",
       scale === 1
@@ -356,33 +764,30 @@ export class CaptionLayer {
         : `calc(var(--lux-player-captions-font_size) * ${scale})`,
     );
     style.setProperty("line-height", "1.3");
-    if (preferences.font_family !== null && preferences.font_family !== undefined) {
-      if (preferences.font_family === "small_caps") {
-        style.setProperty("font-variant", "small-caps");
-        style.removeProperty("font-family");
-      } else if (preferences.font_family === "default") {
-        style.removeProperty("font-family");
-        style.removeProperty("font-variant");
-      } else {
-        style.setProperty("font-family", fontFamilies[preferences.font_family]);
-        style.removeProperty("font-variant");
-      }
+    const family = preferences.font_family ?? appearance?.font_family;
+    if (family === "small_caps") {
+      style.setProperty("font-variant", "small-caps");
+      style.removeProperty("font-family");
+    } else if (Object.hasOwn(fontFamilies, family)) {
+      style.setProperty("font-family", fontFamilies[family]);
+      style.removeProperty("font-variant");
     } else {
       style.removeProperty("font-family");
       style.removeProperty("font-variant");
     }
-    if (preferences.window_color !== null && preferences.window_color !== undefined ||
-        preferences.window_opacity !== null && preferences.window_opacity !== undefined) {
-      style.setProperty("background-color", resolveColour(
-        preferences.window_color, preferences.window_opacity, "transparent", "--lux-player-captions-window"));
+    if (appearance != null) {
+      style.setProperty("color", resolveFrameColour(
+        preferences.text_color, preferences.text_opacity, appearance.text));
     } else {
-      style.removeProperty("background-color");
+      style.removeProperty("color");
     }
-    if (preferences.edge_style !== null && preferences.edge_style !== undefined) {
-      style.setProperty("text-shadow", edgeShadows[preferences.edge_style]);
-    } else {
-      style.removeProperty("text-shadow");
-    }
+    const runBackgrounds = appearance != null &&
+      (preferences.background_color == null || preferences.background_opacity == null) &&
+      cue.runs.some((run) => run.background != null && run.text !== "");
+    const background = appearance == null ? null : resolveFrameColour(
+      preferences.background_color, preferences.background_opacity, appearance.background.colour);
+    paintCueBackground(style, preferences, appearance, flow, runBackgrounds ? null : background);
+    paintEdge(style, preferences, appearance);
     const lines = [];
     const oldLines = existing?.lines ?? [];
     for (const old of oldLines) {
@@ -394,13 +799,16 @@ export class CaptionLayer {
       pool.push(old.node);
       reusable.set(old.signature, pool);
     }
-    for (const parts of splitLines(cue.runs)) {
+    for (const [index, parts] of splitLines(cue.runs).entries()) {
       const basis = cue.font_size_basis_height > 0 ? cue.font_size_basis_height : 0;
       const pitch = basis > 0 && cue.line_height > 0 ? cue.line_height : 0;
-      const signature = lineSignature([parts, preferences, cue.ruby, basis, pitch]);
+      const mode = cue.writing_mode;
+      const place = hasOutsideEmphasis(parts) ? Math.min(index, 1) : 0;
+      const signature = lineSignature([parts, preferences, appearance, runBackgrounds, cue.ruby, basis, pitch, mode, place]);
       let lineNode = reusable.get(signature)?.shift() ?? lineNodes.get(signature)?.shift();
       if (lineNode === undefined) {
-        lineNode = this.buildLine(parts, preferences, cue.ruby, basis, pitch);
+        lineNode = this.buildLine(parts, preferences, appearance, runBackgrounds ? background : null,
+          cue.ruby, basis, pitch, mode, place);
       }
       node.appendChild(lineNode);
       lines.push({ signature, node: lineNode });
@@ -408,14 +816,14 @@ export class CaptionLayer {
     if (existing === undefined && cue.fade_in_us > 0 && typeof node.animate === "function") {
       node.animate([{ opacity: 0 }, { opacity: 1 }], { duration: cue.fade_in_us / 1000 });
     }
-    return { node, signature, lines, cue, flow };
+    return { node, signature, lines, cue, flow, beside: false };
   }
 
-  buildLine(parts, preferences, ruby, basis, pitch) {
+  buildLine(parts, preferences, appearance, runBackground, ruby, basis, pitch, writingMode, lineIndex) {
     const line = this.document.createElement("div");
     line.style.setProperty("display", "block");
+    const scale = preferences.font_size_scale ?? appearance?.font_size_scale ?? 1;
     if (pitch > 0) {
-      const scale = preferences.font_size_scale ?? 1;
       line.style.setProperty(
         "line-height",
         `calc(var(${frameHeightVariable}, 0px) * ${(pitch * scale) / basis})`,
@@ -424,7 +832,6 @@ export class CaptionLayer {
     if (parts.length === 0) {
       line.style.setProperty("min-height", pitch > 0 ? line.style.getPropertyValue("line-height") : "1.3em");
     }
-    const scale = preferences.font_size_scale ?? 1;
     for (const run of parts) {
       const span = this.document.createElement("span");
       span.textContent = run.text;
@@ -437,6 +844,16 @@ export class CaptionLayer {
       }
       if (run.underline) {
         style.setProperty("text-decoration", "underline");
+      }
+      if (run.emphasis !== undefined && run.emphasis !== null) {
+        const mark = emphasisStyle(run.emphasis);
+        const side = emphasisPosition(run.emphasis.position, writingMode, lineIndex);
+        const colour = run.emphasis.colour === null ? "currentcolor" : runColour(run.emphasis.colour);
+        for (const prefix of ["", "-webkit-"]) {
+          style.setProperty(`${prefix}text-emphasis-style`, mark);
+          style.setProperty(`${prefix}text-emphasis-position`, side);
+          style.setProperty(`${prefix}text-emphasis-color`, colour);
+        }
       }
       if (run.voice !== "") {
         span.setAttribute("data-voice", run.voice);
@@ -455,18 +872,27 @@ export class CaptionLayer {
             : `${run.font_size * scale}px`,
         );
       }
-      if (preferences.font_family === null || preferences.font_family === undefined) {
-        if (run.font_family !== null) {
-          style.setProperty("font-family", run.font_family);
+      if (preferences.font_family == null && run.font_family != null) {
+        style.setProperty("font-family", run.font_family);
+        style.setProperty("font-variant", "normal");
+      }
+      if (appearance == null) {
+        style.setProperty("color", resolveColour(
+          preferences.text_color, preferences.text_opacity,
+          run.colour == null ? null : runColour(run.colour), "--lux-player-captions-text"));
+        style.setProperty("background-color", resolveColour(
+          preferences.background_color, preferences.background_opacity,
+          run.background == null ? null : runColour(run.background), "--lux-player-captions-window"));
+      } else {
+        if (run.colour != null) {
+          style.setProperty("color", resolveFrameColour(
+            preferences.text_color, preferences.text_opacity, run.colour));
+        }
+        if (runBackground !== null) {
+          style.setProperty("background-color", run.background == null ? runBackground : resolveFrameColour(
+            preferences.background_color, preferences.background_opacity, run.background));
         }
       }
-      style.setProperty("color", resolveColour(
-        preferences.text_color, preferences.text_opacity,
-        run.colour === null ? null : runColour(run.colour), "--lux-player-captions-text"));
-      style.setProperty("background-color", resolveColour(
-        preferences.background_color, preferences.background_opacity,
-        run.background === null || run.background === undefined ? null : runColour(run.background),
-        "--lux-player-captions-window"));
       line.appendChild(span);
     }
     if (ruby !== null && ruby !== undefined) {
@@ -503,6 +929,13 @@ export class CaptionLayer {
     const stacks = new Map();
     for (const entry of this.cues.values()) {
       const cue = entry.cue;
+      const beside = this.laneBeside(cue, fullWidth * inset, fullWidth);
+      const lane = beside ?? { x: 0, width: area.width };
+      if (beside !== null || entry.beside) {
+        const extent = cue.box.horizontal.extent ?? 100;
+        entry.node.style.setProperty("max-width", beside === null ? `${extent}%` : `${beside.width * extent / 100}px`);
+        entry.beside = beside !== null;
+      }
       const size = this.measure(entry.node);
       if (entry.flow !== null) {
         const item = {
@@ -520,14 +953,14 @@ export class CaptionLayer {
         continue;
       }
       const rect = {
-        x: this.axisStart(cue.box.horizontal, area.width, size.width, lineHeight),
+        x: lane.x + this.axisStart(cue.box.horizontal, lane.width, size.width, lineHeight),
         y: this.axisStart(cue.box.vertical, area.height, size.height, lineHeight),
         width: size.width,
         height: size.height,
       };
-      rect.x = Math.min(Math.max(rect.x, 0), Math.max(0, area.width - rect.width));
+      rect.x = Math.min(Math.max(rect.x, lane.x), lane.x + Math.max(0, lane.width - rect.width));
       rect.y = Math.min(Math.max(rect.y, 0), Math.max(0, area.height - rect.height));
-      const item = { entry, cue, rect, home: { x: rect.x, y: rect.y }, clip: null };
+      const item = { entry, cue, rect, home: { x: rect.x, y: rect.y }, clip: null, lane };
       if (cue.placement === "flow") {
         if (limit !== null && rect.y + rect.height > limit) {
           rect.y = Math.max(0, limit - rect.height);
@@ -542,13 +975,22 @@ export class CaptionLayer {
     }
     const offset = document.preferences?.position_offset_percent ?? 0;
     const delta = this.offsetDelta(items, offset, area, limit);
-    const shifted = new Set();
+    this.avoidanceArea = { x: fullWidth * inset, y: fullHeight * inset, ...area };
+    this.obstacles = null;
+    const groups = new Map();
+    const groupFor = (key) => {
+      if (!groups.has(key)) {
+        groups.set(key, { home: null, nodes: [], motion: this.groups.get(key)?.motion ?? null });
+      }
+      return groups.get(key);
+    };
+    const shifted = new Map();
     for (const item of items) {
       const { entry, rect, cue, home } = item;
       const y = cue.placement === "flow" ? rect.y + delta : rect.y;
       entry.node.style.setProperty("left", `${rect.x}px`);
       entry.node.style.setProperty("top", `${y}px`);
-      entry.node.style.setProperty("visibility", "visible");
+      entry.node.style.setProperty("visibility", "inherit");
       if (item.clip === null) {
         entry.node.style.removeProperty("clip-path");
       } else {
@@ -561,11 +1003,101 @@ export class CaptionLayer {
       }
       const key = `${cue.track}:${cue.region}`;
       const background = cue.region === null ? undefined : this.regions.get(key);
+      const axis = cue.box.vertical;
+      const stackAtEnd = cue.placement === "flow" && axis.from === "end" &&
+        axis.unit === "lines" && axis.offset === 0;
+      const identity = stackAtEnd
+        ? `flow:${cue.track}:${cue.writing_mode}:${JSON.stringify(cue.box.horizontal)}`
+        : `cue:${cueKey(cue)}`;
+      const group = groupFor(cue.region === null ? identity : `region:${key}`);
+      group.lane = item.lane;
+      const painted = { ...rect, y };
+      addBounds(group, item.clip === null ? painted : clipped(painted, { ...item.clip, y: item.clip.y + delta }));
+      group.nodes.push(entry.node);
       if (background !== undefined && !shifted.has(key)) {
-        shifted.add(key);
+        shifted.set(key, { x: rect.x - home.x, y: y - home.y });
         background.style.setProperty("transform", `translate(${rect.x - home.x}px, ${y - home.y}px)`);
       }
     }
+    for (const bg of document.region_backgrounds ?? []) {
+      const key = `${bg.track}:${bg.region}`;
+      const node = this.regions.get(key);
+      if (!node) continue;
+      const group = groupFor(`region:${key}`);
+      const shift = shifted.get(key) ?? origin;
+      addBounds(group, { x: area.width * bg.x / 100 + shift.x, y: area.height * bg.y / 100 + shift.y,
+        width: area.width * bg.width / 100, height: area.height * bg.height / 100 });
+      group.nodes.push(node);
+    }
+    this.layoutBitmaps(groupFor, this.avoidanceArea, inset);
+    for (const [key, group] of groups) {
+      const previous = this.groups.get(key);
+      if (key.startsWith("flow:") && previous && !group.nodes.some((node) => previous.nodes.includes(node))) {
+        group.motion = null;
+      }
+    }
+    this.groups = groups;
+    this.updateAvoidance();
+  }
+
+  updateAvoidance() {
+    const area = this.avoidanceArea;
+    if (this.disposed || this.painted === null || this.groups.size === 0 || area === null) {
+      this.moving = false;
+      return;
+    }
+    const obstacles = [];
+    if (this.painted.avoid_controls) {
+      for (const rect of this.occupiedRects()) {
+        const hit = clipped(rect, area);
+        if (hit !== null) obstacles.push({ ...hit, x: hit.x - area.x, y: hit.y - area.y });
+      }
+    }
+    const changed = this.obstacles === null || this.obstacles.length !== obstacles.length ||
+      obstacles.some((r, i) => {
+        const prev = this.obstacles[i];
+        return prev.x !== r.x || prev.y !== r.y || prev.width !== r.width || prev.height !== r.height;
+      });
+    this.obstacles = obstacles;
+    if (!changed && !this.moving) return;
+    const now = this.now();
+    const instant = this.reduceMotion() || this.requestFrame === null;
+    this.moving = false;
+    const placed = [];
+    const groups = [...this.groups.values()].filter((group) => group.home !== null);
+    const clearHomes = groups.filter((group) => !obstacles.some((r) => intersects(group.home, r)));
+    for (const group of groups) {
+      const blockers = [...obstacles];
+      for (const clear of clearHomes) {
+        if (!intersects(group.home, clear.home)) blockers.push(clear.home);
+      }
+      for (const earlier of placed) {
+        if (!intersects(earlier.home, group.home)) blockers.push(translated(earlier.home, earlier.motion.target));
+      }
+      if (!this.painted.avoid_controls) group.motion = null;
+      const target = this.painted.avoid_controls ? nearestOffset(group.home, area, blockers, group.lane) : origin;
+      const offset = updateMotion(group, target, area, blockers, now, instant);
+      placed.push(group);
+      const motion = group.motion;
+      this.moving ||= offset.x !== motion.target.x || offset.y !== motion.target.y ||
+        (motion.relaxingSince !== null && now - motion.relaxingSince < relaxDelay);
+      const { home, lane = { x: 0, width: area.width } } = group;
+      const x = offset.x === 0 ? 0 :
+        Math.max(lane.x - home.x, Math.min(offset.x, lane.x + Math.max(0, lane.width - home.width) - home.x));
+      const y = offset.y === 0 ? 0 :
+        Math.max(-home.y, Math.min(offset.y, Math.max(0, area.height - home.height) - home.y));
+      const value = x === 0 && y === 0 ? "" : `${x}px ${y}px`;
+      for (const node of group.nodes) {
+        if (node.style.getPropertyValue("translate") !== value) {
+          if (value) {
+            node.style.setProperty("translate", value);
+          } else {
+            node.style.removeProperty("translate");
+          }
+        }
+      }
+    }
+    if (this.moving && !this.showing) this.scheduleFrame();
   }
 
   stackRegion(stack, area) {
@@ -680,10 +1212,15 @@ export class CaptionLayer {
     if (this.disposed) {
       return;
     }
-    this.setShowing(false);
+    this.showing = false;
+    if (this.framePending) this.cancelFrame?.(this.frameToken);
+    this.framePending = false;
+    this.frameToken = null;
+    this.clear();
     this.disposed = true;
     this.resizeObserver?.disconnect();
     this.regionLayer.remove();
+    this.bitmapLayer.remove();
     this.safe.remove();
     this.source = null;
   }

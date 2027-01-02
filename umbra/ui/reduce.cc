@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <string>
@@ -12,16 +13,23 @@
 #include <variant>
 #include <vector>
 
+#include "umbra/base/error_catalogue.h"
 #include "umbra/ui/animation.h"
 #include "umbra/ui/effect.h"
+#include "umbra/ui/flat_menu.h"
 #include "umbra/ui/input.h"
 #include "umbra/ui/sizing.h"
 #include "umbra/ui/state.h"
+#include "umbra/ui/statistics.h"
+#include "umbra/ui/statistics_reduce.h"
 #include "umbra/ui/types.h"
 #include "umbra/ui/view_model.h"
 
 namespace umbra::ui {
 namespace {
+
+constexpr double kAudibleVolume = 0.05;
+constexpr double kRestoredVolume = 0.5;
 
 template <class... Fs>
 struct Overloaded : Fs... {
@@ -93,7 +101,12 @@ bool IsActivity(const Input& input) {
   }
   return !(std::holds_alternative<HideControls>(*intent) ||
            std::holds_alternative<PointerLeft>(*intent) ||
+           std::holds_alternative<PointerLeftPlayer>(*intent) ||
            std::holds_alternative<PointerTrackDistance>(*intent) ||
+           std::holds_alternative<ReportUpNext>(*intent) ||
+           std::holds_alternative<ReportAdVolume>(*intent) ||
+           std::holds_alternative<UseInput>(*intent) ||
+           std::holds_alternative<DismissNotice>(*intent) ||
            std::holds_alternative<PassBack>(*intent));
 }
 
@@ -104,13 +117,22 @@ bool Forward(bool rtl, Direction direction) {
 std::optional<Input> ActivateControl(const ControlView& control) {
   switch (control.id) {
     case ControlId::kPlayPause:
+    case ControlId::kReplayCentre:
       return Input{Intent{TogglePlay{}}};
+    case ControlId::kUpNextPlay:
+      return Input{Intent{PlayNext{}}};
+    case ControlId::kUpNextCancel:
+      return Input{Intent{CancelUpNext{}}};
     case ControlId::kMute:
       return Input{Intent{ToggleMute{}}};
     case ControlId::kFullscreen:
       return Input{Intent{ToggleFullscreen{}}};
     case ControlId::kSettings:
       return Input{Intent{OpenMenu{}}};
+    case ControlId::kCaptions:
+      return Input{Intent{ToggleCaptions{}}};
+    case ControlId::kPictureInPicture:
+      return Input{Intent{TogglePip{}}};
     case ControlId::kSkipAd:
       return Input{Intent{SkipAd{}}};
     case ControlId::kLive:
@@ -124,14 +146,6 @@ std::optional<Input> ActivateControl(const ControlView& control) {
       break;
   }
   return Input{Intent{ActivateCustom{.id = control.id}}};
-}
-
-std::optional<Input> ResolveActivate(const View& view, ControlId id) {
-  const ControlView* control = FindControl(*view.controls, id);
-  if (control == nullptr || !control->visible || !control->enabled) {
-    return std::nullopt;
-  }
-  return ActivateControl(*control);
 }
 
 std::optional<Input> ResolveFocused(const UiConfig& config, ControlId target,
@@ -181,8 +195,11 @@ bool AllowedWhileSuspended(const Intent& intent) {
          std::holds_alternative<VolumeSteps>(intent) ||
          std::holds_alternative<ToggleMute>(intent) ||
          std::holds_alternative<PointerActivity>(intent) ||
+         std::holds_alternative<UseInput>(intent) ||
          std::holds_alternative<PointerEntered>(intent) ||
          std::holds_alternative<PointerLeft>(intent) ||
+         std::holds_alternative<PointerLeftPlayer>(intent) ||
+         std::holds_alternative<PointerEnteredPlayer>(intent) ||
          std::holds_alternative<Back>(intent) ||
          std::holds_alternative<PassBack>(intent) ||
          std::holds_alternative<EnterPip>(intent) ||
@@ -190,7 +207,11 @@ bool AllowedWhileSuspended(const Intent& intent) {
          std::holds_alternative<TogglePip>(intent) ||
          std::holds_alternative<CancelPip>(intent) ||
          std::holds_alternative<AppBackgrounded>(intent) ||
-         std::holds_alternative<AppForegrounded>(intent);
+         std::holds_alternative<AppForegrounded>(intent) ||
+         std::holds_alternative<PlayNext>(intent) ||
+         std::holds_alternative<CancelUpNext>(intent) ||
+         std::holds_alternative<ReportUpNext>(intent) ||
+         std::holds_alternative<ReportAdVolume>(intent);
 }
 
 std::optional<Input> NormalizePip(const UiState& prev, const UiConfig& config,
@@ -233,6 +254,100 @@ std::optional<Input> NormalizePip(const UiState& prev, const UiConfig& config,
              : std::nullopt;
 }
 
+std::optional<Input> ResolveActivate(const View& view, ControlId id) {
+  const ControlView* control = FindControl(*view.controls, id);
+  if (control == nullptr || !control->visible || !control->enabled) {
+    return std::nullopt;
+  }
+  if (id == ControlId::kPictureInPicture) {
+    return NormalizePip(*view.prev, *view.config, Intent{TogglePip{}});
+  }
+  return ActivateControl(*control);
+}
+
+bool ErrorDetailsOffered(const PlaybackRegion& region, const UiConfig& config) {
+  const auto* error = std::get_if<playback::Error>(&region);
+  return error != nullptr && config.error_details && !error->facts.empty();
+}
+
+std::optional<Input> ResolveBack(const UiState& prev, const UiConfig& config) {
+  if (ErrorDetailsOffered(prev.playback, config) &&
+      std::get<playback::Error>(prev.playback).details_open) {
+    return Input{Intent{ToggleErrorDetails{}}};
+  }
+  if (MenuIsOpen(prev)) {
+    return Input{Intent{MenuBack{}}};
+  }
+  if ((prev.statistics.code || prev.statistics.panel) &&
+      StatisticsAllowed(prev, config)) {
+    return Input{Intent{CloseStatistics{}}};
+  }
+  if (UpNextShown(prev) && prev.up_next.remaining_seconds > 0) {
+    return Input{Intent{CancelUpNext{}}};
+  }
+  if (ChromeVisible(prev)) {
+    return Input{Intent{HideControls{}}};
+  }
+  return Input{Intent{PassBack{}}};
+}
+
+bool HoldCompleted(const UiState& state) {
+  return state.statistics.hold && state.statistics.hold->completed;
+}
+
+std::optional<Input> NormalizeCodeKey(const StatisticsCode& code,
+                                      const Intent& intent) {
+  if (const auto* navigate = std::get_if<Navigate>(&intent)) {
+    return Input{Intent{EnterStatisticsCode{.direction = navigate->direction,
+                                            .touch = code.touch}}};
+  }
+  if (std::holds_alternative<Back>(intent) ||
+      std::holds_alternative<FocusTraverse>(intent)) {
+    return Input{Intent{CloseStatistics{}}};
+  }
+  return std::nullopt;
+}
+
+bool ControlEnabled(const View& view, ControlId id) {
+  const ControlView* control = FindControl(*view.controls, id);
+  return control != nullptr && control->enabled;
+}
+
+std::optional<Input> ResolvePress(const View& view, ControlId id) {
+  if (id == ControlId::kSettings && HoldCompleted(*view.prev)) {
+    return std::nullopt;
+  }
+  return ResolveActivate(view, id);
+}
+
+std::optional<Input> ResolveStatisticsHold(const View& view,
+                                           const BeginStatisticsHold& begin) {
+  if (StatisticsAllowed(*view.prev, *view.config) &&
+      !view.prev->statistics.code &&
+      ControlEnabled(view, ControlId::kSettings)) {
+    return Input{Intent{begin}};
+  }
+  return begin.key ? ResolveActivate(view, ControlId::kSettings) : std::nullopt;
+}
+
+std::optional<Input> ResolveStatisticsRelease(const View& view) {
+  const auto& hold = view.prev->statistics.hold;
+  if (hold && hold->key && !hold->completed) {
+    return ResolveActivate(view, ControlId::kSettings);
+  }
+  return Input{Intent{EndStatisticsHold{}}};
+}
+
+bool AllowsStatisticsCode(const View& view) {
+  return StatisticsAllowed(*view.prev, *view.config) &&
+         ControlEnabled(view, ControlId::kSettings);
+}
+
+bool AllowsMenuToggle(const View& view) {
+  return !HoldCompleted(*view.prev) &&
+         (MenuIsOpen(*view.prev) || ControlEnabled(view, ControlId::kSettings));
+}
+
 std::optional<Input> NormalizeIntent(const View& view, const Intent& intent) {
   const UiState& prev = *view.prev;
   const Input same{intent};
@@ -240,10 +355,11 @@ std::optional<Input> NormalizeIntent(const View& view, const Intent& intent) {
     return allowed ? std::optional<Input>(same) : std::nullopt;
   };
   const auto control_enabled = [&view](ControlId id) {
-    const ControlView* control = FindControl(*view.controls, id);
-    return control != nullptr && control->enabled;
+    return ControlEnabled(view, id);
   };
-  const bool can_play_pause = InAdBreak(prev) || PlaybackAvailable(prev);
+  const bool can_play_pause =
+      InAdBreak(prev) ||
+      (PlaybackAvailable(prev) && (!LiveEnded(prev) || ReplayAvailable(prev)));
   return std::visit(
       Overloaded{
           [&](const TogglePlay&) { return allow(can_play_pause); },
@@ -261,6 +377,11 @@ std::optional<Input> NormalizeIntent(const View& view, const Intent& intent) {
           },
           [&](const CycleTimeMode&) {
             return allow(!view.config->time_toggle.empty());
+          },
+          [&](const PlayNext&) { return allow(UpNextShown(prev)); },
+          [&](const CancelUpNext&) {
+            return allow(UpNextShown(prev) &&
+                         prev.up_next.remaining_seconds > 0);
           },
           [&](const EnterPip&) {
             return NormalizePip(prev, *view.config, intent);
@@ -288,15 +409,7 @@ std::optional<Input> NormalizeIntent(const View& view, const Intent& intent) {
           [&](const Navigate& navigate) {
             return ResolveNavigate(view, navigate.direction);
           },
-          [&](const Back&) {
-            if (MenuIsOpen(prev)) {
-              return std::optional<Input>(Input{Intent{MenuBack{}}});
-            }
-            if (ChromeVisible(prev)) {
-              return std::optional<Input>(Input{Intent{HideControls{}}});
-            }
-            return std::optional<Input>(Input{Intent{PassBack{}}});
-          },
+          [&](const Back&) { return ResolveBack(prev, *view.config); },
           [&](const ActivateFocused&) {
             if (MenuIsOpen(prev)) {
               return std::optional<Input>(Input{Intent{MenuActivate{}}});
@@ -310,7 +423,19 @@ std::optional<Input> NormalizeIntent(const View& view, const Intent& intent) {
             return std::optional<Input>();
           },
           [&](const Activate& activate) {
-            return ResolveActivate(view, activate.id);
+            return ResolvePress(view, activate.id);
+          },
+          [&](const BeginStatisticsHold& begin) {
+            return ResolveStatisticsHold(view, begin);
+          },
+          [&](const ShowStatisticsCode&) {
+            return allow(AllowsStatisticsCode(view));
+          },
+          [&](const EnterStatisticsCode&) {
+            return allow(StatisticsAllowed(prev, *view.config));
+          },
+          [&](const EndStatisticsHold&) {
+            return ResolveStatisticsRelease(view);
           },
           [&](const FocusControl& focus_control) {
             const ControlView* control =
@@ -318,10 +443,11 @@ std::optional<Input> NormalizeIntent(const View& view, const Intent& intent) {
             return allow(control != nullptr && control->focusable);
           },
           [&](const FocusTraverse&) { return allow(!MenuIsOpen(prev)); },
-          [&](const OpenMenu&) {
-            return allow(control_enabled(ControlId::kSettings));
-          },
+          [&](const OpenMenu&) { return allow(AllowsMenuToggle(view)); },
           [&](const MenuNavigate&) { return allow(MenuIsOpen(prev)); },
+          [&](const ToggleErrorDetails&) {
+            return allow(ErrorDetailsOffered(prev.playback, *view.config));
+          },
           [&](const MenuBack&) { return allow(MenuIsOpen(prev)); },
           [&](const MenuActivate&) { return allow(MenuIsOpen(prev)); },
           [&](const MenuPick&) { return allow(MenuIsOpen(prev)); },
@@ -346,6 +472,9 @@ std::optional<Input> NormalizeIntent(const View& view, const Intent& intent) {
 
 std::optional<Input> Normalize(const View& view, const Input& input) {
   if (const auto* keyboard = std::get_if<KeyboardInput>(&input)) {
+    if (const auto& code = view.prev->statistics.code) {
+      return NormalizeCodeKey(*code, keyboard->intent);
+    }
     if (!InAdBreak(*view.prev)) {
       return NormalizeIntent(view, keyboard->intent);
     }
@@ -423,7 +552,8 @@ void ReduceCatalog(UiState& next, const Input& input) {
 void ReduceTrackPointer(UiState& next, const Input& input) {
   if (const auto* track = As<PointerTrackDistance>(input)) {
     next.track_distance_px = std::max(track->distance_px, 0.0);
-  } else if (As<PointerLeft>(input) != nullptr) {
+  } else if (As<PointerLeft>(input) != nullptr ||
+             As<PointerLeftPlayer>(input) != nullptr) {
     next.track_distance_px.reset();
   }
 }
@@ -456,11 +586,16 @@ void ReduceTimeChoice(UiState& next, const UiState& prev,
   }
 }
 
+void AnchorPlayhead(Media& media, Micros position_us, Micros at_us) {
+  media.playhead = Playhead{.position_us = ClampToWindow(media, position_us),
+                            .rate = NominalPlayheadRate(media),
+                            .anchor_us = at_us};
+  media.catch_up_nominal_rate.reset();
+}
+
 void JumpTo(Media& media, Micros position_us, Micros now_us) {
-  const Micros clamped = ClampToWindow(media, position_us);
-  media.playhead = Playhead{
-      .position_us = clamped, .rate = media.playhead.rate, .anchor_us = now_us};
-  media.value_position_us = clamped;
+  AnchorPlayhead(media, position_us, now_us);
+  media.value_position_us = media.playhead.position_us;
 }
 
 void ApplyVolume(Media& media, double volume, Fx& fx) {
@@ -473,6 +608,16 @@ void ApplyVolume(Media& media, double volume, Fx& fx) {
     media.muted = false;
     fx.Emit(PlayerSetMuted{.muted = false});
   }
+}
+
+void ToggleSound(Media& media, Fx& fx) {
+  const bool silent = media.muted || media.volume <= 0;
+  if (silent && media.volume < kAudibleVolume) {
+    ApplyVolume(media, kRestoredVolume, fx);
+    return;
+  }
+  media.muted = !silent;
+  fx.Emit(PlayerSetMuted{.muted = media.muted});
 }
 
 void SeekTo(Media& media, Micros target_us, Micros now_us, bool precise,
@@ -516,6 +661,19 @@ void ReducePlayIntent(Media& media, const View& view, const Input& input,
   }
 }
 
+void ResumeAfterSeek(Media& media, const View& view, const Input& input,
+                     Fx& fx) {
+  const bool sought = As<SeekSteps>(input) != nullptr ||
+                      As<SeekToFraction>(input) != nullptr ||
+                      As<ScrubEnd>(input) != nullptr;
+  if (sought && media.paused && Is<playback::Ended>(view.prev->playback) &&
+      !InAdBreak(*view.prev) &&
+      media.playhead.position_us < media.window_end_us) {
+    media.paused = false;
+    fx.Emit(PlayerPlay{});
+  }
+}
+
 void ReduceMediaIntent(Media& media, const View& view, const Input& input,
                        Fx& fx) {
   const Micros now = view.now_us;
@@ -543,18 +701,20 @@ void ReduceMediaIntent(Media& media, const View& view, const Input& input,
     ApplyVolume(media,
                 media.volume + (volume_steps->steps * config.volume_step), fx);
   } else if (As<ToggleMute>(input) != nullptr) {
-    media.muted = !media.muted;
-    fx.Emit(PlayerSetMuted{.muted = media.muted});
+    ToggleSound(media, fx);
   } else if (As<ToggleCaptions>(input) != nullptr) {
     fx.Emit(PlayerToggleCaptions{});
   } else if (As<SeekToLive>(input) != nullptr) {
     fx.Emit(PlayerSeekToLive{});
   }
+  ResumeAfterSeek(media, view, input, fx);
 }
 
-Media ResetMedia(const Media& previous, Micros now_us) {
+Media ResetMedia(const Media& previous, bool paused, bool has_source,
+                 Micros now_us) {
   Media media;
-  media.paused = previous.paused;
+  media.has_source = has_source;
+  media.paused = paused;
   media.volume = previous.volume;
   media.muted = previous.muted;
   media.rate = previous.rate;
@@ -563,22 +723,48 @@ Media ResetMedia(const Media& previous, Micros now_us) {
   return media;
 }
 
+void CatchUpPlayhead(Media& media, Micros gap_us, Micros now_us) {
+  const double nominal = NominalPlayheadRate(media);
+  const double slowed =
+      nominal * (1.0 - (static_cast<double>(gap_us) /
+                        static_cast<double>(kPlayheadCatchUpSpanUs)));
+  media.playhead = Playhead{.position_us = ExtrapolatePlayhead(media, now_us),
+                            .rate = slowed,
+                            .anchor_us = now_us};
+  media.catch_up_nominal_rate = nominal;
+}
+
 void ReduceTimeUpdate(Media& media, const View& view,
                       const TimeUpdate& update) {
   if (media.seeking || Is<scrub::Scrubbing>(view.prev->scrub)) {
     return;
   }
-  const Micros at = update.anchor_us > 0 ? update.anchor_us : view.now_us;
+  const Micros now = view.now_us;
+  const Micros at = update.anchor_us > 0 ? update.anchor_us : now;
+  const double nominal = NominalPlayheadRate(media);
+  const auto reported_now = ClampToWindow(
+      media, update.position_us +
+                 static_cast<Micros>(
+                     std::llround(nominal * static_cast<double>(now - at))));
+  const Micros ahead = ExtrapolatePlayhead(media, now) - reported_now;
+  const bool steady =
+      nominal > 0 && ahead > 0 && ahead <= kPlayheadCatchUpLimitUs;
+  if (media.catch_up_nominal_rate && steady) {
+    return;
+  }
   const Micros expected = ExtrapolatePlayhead(media, at);
   const Micros drift = update.position_us > expected
                            ? update.position_us - expected
                            : expected - update.position_us;
-  if (drift > kPlayheadToleranceUs) {
-    const Micros position = ClampToWindow(media, update.position_us);
-    media.playhead = Playhead{
-        .position_us = position, .rate = media.playhead.rate, .anchor_us = at};
-    media.value_position_us = position;
+  if (!media.catch_up_nominal_rate && drift <= kPlayheadToleranceUs) {
+    return;
   }
+  if (steady && update.position_us < expected) {
+    CatchUpPlayhead(media, ahead, now);
+    return;
+  }
+  AnchorPlayhead(media, update.position_us, at);
+  media.value_position_us = ExtrapolatePlayhead(media, now);
 }
 
 std::vector<AdTimelineMarker> NormaliseAdMarkers(
@@ -592,12 +778,48 @@ std::vector<AdTimelineMarker> NormaliseAdMarkers(
   return markers;
 }
 
+constexpr std::size_t kMaximumChapters = 256;
+
+std::vector<Chapter> NormaliseChapters(std::vector<Chapter> chapters) {
+  const auto empty = [](const Chapter& chapter) {
+    return chapter.start_us < 0 || chapter.end_us <= chapter.start_us;
+  };
+  std::erase_if(chapters, empty);
+  std::ranges::stable_sort(chapters, {}, &Chapter::start_us);
+  for (std::size_t index = 1; index < chapters.size(); ++index) {
+    chapters[index - 1].end_us =
+        std::min(chapters[index - 1].end_us, chapters[index].start_us);
+  }
+  std::erase_if(chapters, empty);
+  if (chapters.size() > kMaximumChapters) {
+    chapters.resize(kMaximumChapters);
+  }
+  return chapters;
+}
+
+Micros AdPosition(const ad::Break& adbreak, Micros now_us) {
+  const Playhead& head = adbreak.playhead;
+  const auto elapsed = static_cast<double>(now_us - head.anchor_us);
+  const Micros position =
+      head.position_us + static_cast<Micros>(std::llround(head.rate * elapsed));
+  return std::clamp<Micros>(
+      position, 0,
+      adbreak.duration_us.value_or(std::numeric_limits<Micros>::max()));
+}
+
+void AnchorAd(ad::Break& adbreak, Micros position_us, Micros now_us) {
+  adbreak.playhead = {.position_us = position_us,
+                      .rate = adbreak.phase == AdPhase::kPlaying ? 1.0 : 0.0,
+                      .anchor_us = now_us};
+}
+
 void ReduceDuration(Media& media, const DurationChanged& changed) {
   media.duration_us = std::max<Micros>(changed.duration_us, 0);
   media.duration_known = true;
   media.live = changed.live;
   if (!changed.live) {
     media.at_live_edge = false;
+    media.growing_live_window = false;
     media.window_start_us = 0;
     media.window_end_us = media.duration_us;
   }
@@ -605,10 +827,17 @@ void ReduceDuration(Media& media, const DurationChanged& changed) {
   media.value_position_us = ClampToWindow(media, media.value_position_us);
 }
 
+void EndCatchUp(Media& media, Micros now_us) {
+  if (media.catch_up_nominal_rate) {
+    AnchorPlayhead(media, ExtrapolatePlayhead(media, now_us), now_us);
+  }
+}
+
 void ReduceMediaEvent(Media& media, const View& view, const Input& input) {
-  if (As<LoadStarted>(input) != nullptr ||
-      As<SourceCleared>(input) != nullptr) {
-    media = ResetMedia(media, view.now_us);
+  if (const auto* load = As<LoadStarted>(input)) {
+    media = ResetMedia(media, load->paused, true, view.now_us);
+  } else if (const auto* cleared = As<SourceCleared>(input)) {
+    media = ResetMedia(media, cleared->paused, false, view.now_us);
   } else if (As<PlaybackStarted>(input) != nullptr) {
     media.paused = false;
   } else if (As<PlaybackPaused>(input) != nullptr ||
@@ -623,16 +852,22 @@ void ReduceMediaEvent(Media& media, const View& view, const Input& input) {
   } else if (const auto* update = As<TimeUpdate>(input)) {
     ReduceTimeUpdate(media, view, *update);
   } else if (const auto* duration = As<DurationChanged>(input)) {
+    EndCatchUp(media, view.now_us);
     ReduceDuration(media, *duration);
   } else if (const auto* edge = As<LiveEdgeChanged>(input)) {
     media.at_live_edge = edge->at_live_edge;
   } else if (const auto* seekable = As<SeekableChanged>(input)) {
+    EndCatchUp(media, view.now_us);
+    media.growing_live_window = seekable->growing_live_window;
+    media.dvr_enabled = seekable->dvr_enabled;
     media.window_start_us = seekable->start_us;
     media.window_end_us = std::max(seekable->start_us, seekable->end_us);
   } else if (const auto* buffered = As<BufferedChanged>(input)) {
     media.buffered = buffered->ranges;
   } else if (const auto* markers = As<AdMarkersChanged>(input)) {
     media.ad_markers = NormaliseAdMarkers(markers->markers);
+  } else if (const auto* chapters = As<ChaptersChanged>(input)) {
+    media.chapters = NormaliseChapters(chapters->chapters);
   } else if (const auto* volume = As<VolumeChanged>(input)) {
     media.volume = std::clamp(volume->volume, 0.0, 1.0);
     media.muted = volume->muted;
@@ -653,6 +888,10 @@ Media ReduceMedia(const Media& previous, const Input& input, const View& view,
   Media media = previous;
   ReduceMediaIntent(media, view, input, fx);
   ReduceMediaEvent(media, view, input);
+  if (media.live) {
+    media.was_live = true;
+    media.rewindable = HasLiveDvr(media);
+  }
   return media;
 }
 
@@ -670,48 +909,92 @@ PlaybackRegion EnterBuffering(const View& view, Fx& fx) {
                       MillisToMicros(view.config->spinner_delay_ms))};
 }
 
+PlaybackRegion WithSpinner(const PlaybackRegion& region,
+                           std::uint64_t generation) {
+  if (const auto* loading = std::get_if<playback::Loading>(&region);
+      loading != nullptr && loading->timer == generation) {
+    return playback::Loading{.spinner = true, .timer = loading->timer};
+  }
+  if (const auto* buffering = std::get_if<playback::Buffering>(&region);
+      buffering != nullptr && buffering->timer == generation) {
+    return playback::Buffering{.spinner = true, .timer = buffering->timer};
+  }
+  return region;
+}
+
+bool WaitingForData(const PlaybackRegion& region) {
+  return Is<playback::Loading>(region) || Is<playback::Buffering>(region);
+}
+
+bool IdleWithSource(const PlaybackRegion& region, const Media& media) {
+  return Is<playback::Idle>(region) && media.has_source;
+}
+
+bool CanPlayFrom(const PlaybackRegion& region, const Media& media) {
+  return WaitingForData(region) || IdleWithSource(region, media);
+}
+
+bool CanStartPlaybackFrom(const PlaybackRegion& region, const Media& media) {
+  return CanPlayFrom(region, media) || Is<playback::Paused>(region) ||
+         Is<playback::Ended>(region);
+}
+
+PlaybackRegion ReduceLoadStarted(const PlaybackRegion& region, const View& view,
+                                 const LoadStarted& load, Fx& fx) {
+  if (!load.loading) {
+    return playback::Idle{};
+  }
+  return Is<playback::Loading>(region) ? region : EnterLoading(view, fx);
+}
+
+PlaybackRegion ReduceWaiting(const PlaybackRegion& region, const View& view,
+                             Fx& fx) {
+  if (IdleWithSource(region, view.next->media)) {
+    return EnterLoading(view, fx);
+  }
+  if (Is<playback::Playing>(region) && !view.next->media.paused) {
+    return EnterBuffering(view, fx);
+  }
+  return region;
+}
+
 PlaybackRegion ReducePlaybackEvent(const PlaybackRegion& region,
                                    const View& view, const Input& input,
                                    Fx& fx) {
-  const bool waiting_for_data =
-      Is<playback::Loading>(region) || Is<playback::Buffering>(region);
   const bool paused = view.next->media.paused;
-  if (As<LoadStarted>(input) != nullptr) {
-    return Is<playback::Loading>(region) ? region : EnterLoading(view, fx);
+  if (const auto* load = As<LoadStarted>(input)) {
+    return ReduceLoadStarted(region, view, *load, fx);
   }
   if (As<SourceCleared>(input) != nullptr) {
     return playback::Idle{};
   }
+  if (As<ToggleErrorDetails>(input) != nullptr &&
+      ErrorDetailsOffered(region, *view.config)) {
+    playback::Error toggled = std::get<playback::Error>(region);
+    toggled.details_open = !toggled.details_open;
+    return toggled;
+  }
   if (const auto* failed = As<PlaybackFailed>(input)) {
-    return playback::Error{.code = failed->code};
+    return playback::Error{.code = failed->code, .facts = failed->facts};
   }
   if (As<PlaybackEnded>(input) != nullptr && !Is<playback::Idle>(region) &&
       !Is<playback::Error>(region)) {
     return playback::Ended{};
   }
-  if (As<CanPlay>(input) != nullptr && waiting_for_data) {
+  if (As<CanPlay>(input) != nullptr && CanPlayFrom(region, view.next->media)) {
     return paused ? PlaybackRegion{playback::Paused{}}
                   : PlaybackRegion{playback::Playing{}};
   }
   if (As<PlaybackStarted>(input) != nullptr &&
-      (waiting_for_data || Is<playback::Paused>(region) ||
-       Is<playback::Ended>(region))) {
+      CanStartPlaybackFrom(region, view.next->media)) {
     return playback::Playing{};
   }
-  if (As<Waiting>(input) != nullptr && Is<playback::Playing>(region) &&
-      !paused) {
-    return EnterBuffering(view, fx);
+  if (As<Waiting>(input) != nullptr) {
+    return ReduceWaiting(region, view, fx);
   }
   if (const auto* timer = As<TimerFired>(input);
       timer != nullptr && timer->kind == TimerKind::kSpinner) {
-    if (const auto* loading = std::get_if<playback::Loading>(&region);
-        loading != nullptr && loading->timer == timer->generation) {
-      return playback::Loading{.spinner = true, .timer = loading->timer};
-    }
-    if (const auto* buffering = std::get_if<playback::Buffering>(&region);
-        buffering != nullptr && buffering->timer == timer->generation) {
-      return playback::Buffering{.spinner = true, .timer = buffering->timer};
-    }
+    return WithSpinner(region, timer->generation);
   }
   return region;
 }
@@ -727,6 +1010,9 @@ PlaybackRegion ReducePlayback(const PlaybackRegion& region, const View& view,
   if (!paused && (Is<playback::Paused>(next) || Is<playback::Ended>(next))) {
     return playback::Playing{};
   }
+  if (!paused && Is<playback::Idle>(next) && view.next->media.has_source) {
+    return EnterLoading(view, fx);
+  }
   if (paused &&
       (Is<playback::Playing>(next) || Is<playback::Buffering>(next))) {
     return playback::Paused{};
@@ -734,7 +1020,7 @@ PlaybackRegion ReducePlayback(const PlaybackRegion& region, const View& view,
   return next;
 }
 
-AdRegion ReduceAd(const AdRegion& region, const Input& input) {
+AdRegion ReduceAd(const AdRegion& region, const Input& input, Micros now_us) {
   if (const auto* started = As<AdBreakStarted>(input)) {
     return ad::Break{
         .owner = started->owner,
@@ -744,7 +1030,9 @@ AdRegion ReduceAd(const AdRegion& region, const Input& input) {
         .countdown_seconds = started->countdown_seconds,
         .pod_index = started->pod_index,
         .pod_size = started->pod_size,
-        .click_through = started->click_through};
+        .click_through = started->click_through,
+        .playhead = {},
+        .duration_us = std::nullopt};
   }
   if (As<AdBreakEnded>(input) != nullptr) {
     return ad::Content{};
@@ -754,7 +1042,12 @@ AdRegion ReduceAd(const AdRegion& region, const Input& input) {
     return region;
   }
   ad::Break next = *adbreak;
-  if (As<AdSkipAvailable>(input) != nullptr) {
+  if (const auto* progress = As<AdProgressChanged>(input)) {
+    next.duration_us = progress->duration_us;
+    next.playhead.rate = 0;
+    next.playhead.position_us = progress->position_us;
+    AnchorAd(next, AdPosition(next, now_us), now_us);
+  } else if (As<AdSkipAvailable>(input) != nullptr) {
     if (next.skip == AdSkip::kWaiting) {
       next.skip = AdSkip::kAvailable;
     }
@@ -770,48 +1063,66 @@ AdRegion ReduceAd(const AdRegion& region, const Input& input) {
   } else if (As<AdBufferingStarted>(input) != nullptr) {
     next.phase = AdPhase::kBuffering;
   }
+  if (next.phase != adbreak->phase) {
+    AnchorAd(next, AdPosition(*adbreak, now_us), now_us);
+  }
   return next;
 }
 
-void SendFastSeek(scrub::Scrubbing& scrubbing, const Media& media, Fx& fx) {
+void SendDragSeek(scrub::Scrubbing& scrubbing, const Media& media, Fx& fx) {
   scrubbing.last_sent = scrubbing.fraction;
   scrubbing.outstanding = true;
   fx.Emit(
       PlayerSeek{.position_us = FractionToPosition(media, scrubbing.fraction),
-                 .precise = false});
+                 .precise = scrubbing.exact});
 }
 
 ScrubRegion ReduceScrub(const ScrubRegion& region, const View& view,
                         const Input& input, Fx& fx) {
   const Media& media = view.next->media;
   if (const auto* begin = As<ScrubBegin>(input)) {
-    scrub::Scrubbing scrubbing{.fraction =
-                                   std::clamp(begin->fraction, 0.0, 1.0)};
-    SendFastSeek(scrubbing, media, fx);
-    return scrubbing;
+    return scrub::Scrubbing{
+        .fraction = std::clamp(begin->fraction, 0.0, 1.0),
+        .exact = view.config->drag_seek_mode == DragSeekMode::kAccurate};
   }
   const auto* current = std::get_if<scrub::Scrubbing>(&region);
   if (current == nullptr) {
     return region;
   }
   scrub::Scrubbing scrubbing = *current;
-  if (As<ScrubEnd>(input) != nullptr || As<ScrubCancel>(input) != nullptr) {
+  if (As<ScrubEnd>(input) != nullptr || As<ScrubCancel>(input) != nullptr ||
+      As<LoadStarted>(input) != nullptr ||
+      As<SourceCleared>(input) != nullptr ||
+      As<PlaybackFailed>(input) != nullptr) {
     return scrub::Idle{};
   }
   if (const auto* move = As<ScrubMove>(input)) {
     const double fraction = std::clamp(move->fraction, 0.0, 1.0);
-    scrubbing.dragged = scrubbing.dragged || fraction != scrubbing.fraction;
-    scrubbing.fraction = fraction;
-    if (!scrubbing.outstanding) {
-      SendFastSeek(scrubbing, media, fx);
+    if (fraction == scrubbing.fraction) {
+      return region;
     }
-  } else if (As<Seeked>(input) != nullptr) {
+    scrubbing.dragged = true;
+    scrubbing.fraction = fraction;
+    if (!scrubbing.outstanding && scrubbing.frame_timer == 0) {
+      SendDragSeek(scrubbing, media, fx);
+    }
+  } else if (As<Seeked>(input) != nullptr && scrubbing.outstanding) {
     scrubbing.outstanding = false;
+    scrubbing.frame_timer = fx.Arm(TimerKind::kDragFrame, kDragFrameHoldUs);
+  } else if (const auto* timer = As<TimerFired>(input);
+             timer != nullptr && timer->kind == TimerKind::kDragFrame &&
+             timer->generation == scrubbing.frame_timer) {
+    scrubbing.frame_timer = 0;
     if (scrubbing.last_sent != scrubbing.fraction) {
-      SendFastSeek(scrubbing, media, fx);
+      SendDragSeek(scrubbing, media, fx);
     }
   }
   return scrubbing;
+}
+
+bool HoldsPlayback(const ScrubRegion& region) {
+  const auto* scrubbing = std::get_if<scrub::Scrubbing>(&region);
+  return scrubbing != nullptr && scrubbing->dragged && scrubbing->exact;
 }
 
 MenuRegion CloseOrPop(const menu::Open& open) {
@@ -834,27 +1145,132 @@ MenuRegion EnterSubmenu(const menu::Open& open, const MenuNode& item) {
   return entered;
 }
 
-MenuRegion ActivateMenuItem(const menu::Open& open, const MenuNode& item,
-                            Fx& fx) {
-  if (item.kind == MenuItemKind::kSubmenu) {
-    return EnterSubmenu(open, item);
+bool ShowsColumns(const UiConfig& config, const menu::Open& open) {
+  return config.list_menu && !open.plugin_root;
+}
+
+std::uint32_t SelectedChild(const MenuNode& node) {
+  const auto found =
+      std::ranges::find(node.children, true, &MenuNode::selected);
+  return found == node.children.end()
+             ? 0
+             : static_cast<std::uint32_t>(found - node.children.begin());
+}
+
+MenuRegion EnterCategory(const menu::Open& open,
+                         const std::vector<MenuNode>& categories) {
+  if (open.category >= categories.size()) {
+    return open;
   }
-  fx.Emit(MenuChoice{.item_id = item.id});
-  if (item.kind == MenuItemKind::kChoice) {
+  const MenuNode& category = categories[open.category];
+  if (category.kind != MenuItemKind::kSubmenu || category.children.empty()) {
+    return open;
+  }
+  menu::Open entered = open;
+  entered.path = {open.category};
+  entered.highlighted = SelectedChild(category);
+  return entered;
+}
+
+MenuRegion ActivateMenuItem(const menu::Open& open, const MenuNode& item,
+                            const UiConfig& config, Fx& fx) {
+  if (item.kind == MenuItemKind::kSubmenu) {
+    if (ShowsColumns(config, open) && open.path.empty()) {
+      menu::Open shown = open;
+      shown.category = open.highlighted;
+      return shown;
+    }
+    MenuRegion entered = EnterSubmenu(open, item);
+    if (ShowsFlat(config, open)) {
+      std::get<menu::Open>(entered).highlighted = SelectedChild(item);
+    }
+    return entered;
+  }
+  if (open.plugin_root) {
+    fx.Emit(PluginChoice{.panel_id = open.plugin_root->id, .item_id = item.id});
+  } else {
+    fx.Emit(MenuChoice{.item_id = item.id});
+  }
+  const bool stays =
+      config.themed_menu && !open.plugin_root && !open.path.empty();
+  if (item.kind == MenuItemKind::kChoice && !stays) {
     return menu::Closed{};
   }
   return open;
 }
 
+menu::Open ColumnHolding(const menu::Open& open, const MenuNode& root,
+                         const MenuPick& pick) {
+  menu::Open column = open;
+  const MenuNode* const item = pick.presented_item.get();
+  if (pick.index < root.children.size() && &root.children[pick.index] == item) {
+    column.path.clear();
+  } else if (open.category < root.children.size()) {
+    const std::vector<MenuNode>& choices =
+        root.children[open.category].children;
+    if (pick.index < choices.size() && &choices[pick.index] == item) {
+      column.path = {open.category};
+    }
+  }
+  return column;
+}
+
+bool SameSegment(const std::vector<MenuNode>& items, std::uint32_t first,
+                 std::uint32_t second) {
+  return !items[first].group.empty() &&
+         items[first].group == items[second].group;
+}
+
+std::uint32_t NextLine(const std::vector<MenuNode>& items, std::uint32_t from,
+                       bool down) {
+  const auto count = static_cast<std::uint32_t>(items.size());
+  const std::uint32_t step = down ? 1 : count - 1;
+  std::uint32_t found = from;
+  do {
+    found = (found + step) % count;
+  } while (found != from && SameSegment(items, from, found));
+  if (items[found].group.empty()) {
+    return found;
+  }
+  std::uint32_t first = found;
+  while (first > 0 && SameSegment(items, found, first - 1)) {
+    --first;
+  }
+  for (std::uint32_t index = first;
+       index < count && SameSegment(items, found, index); ++index) {
+    if (items[index].selected) {
+      return index;
+    }
+  }
+  return first;
+}
+
+bool OnFirstFlatPage(const View& view, const menu::Open& open) {
+  return ShowsFlat(*view.config, open) && view.next->menu_root != nullptr &&
+         OnFlatFirstPage(open, *view.next->menu_root);
+}
+
 MenuRegion NavigateMenu(const menu::Open& open, const View& view,
                         const std::vector<MenuNode>& items,
                         Direction direction) {
+  if (OnFirstFlatPage(view, open)) {
+    return FlatMoved(open, *view.next->menu_root, *view.config, direction);
+  }
   menu::Open moved = open;
-  const auto count = static_cast<std::uint32_t>(items.size());
-  if (direction == Direction::kDown) {
-    moved.highlighted = (open.highlighted + 1) % count;
-  } else if (direction == Direction::kUp) {
-    moved.highlighted = (open.highlighted + count - 1) % count;
+  const std::uint32_t at = open.highlighted;
+  const bool forward = Forward(view.config->rtl, direction);
+  if (direction == Direction::kDown || direction == Direction::kUp) {
+    moved.highlighted = NextLine(items, at, direction == Direction::kDown);
+  } else if (forward && at + 1 < items.size() &&
+             SameSegment(items, at, at + 1)) {
+    moved.highlighted = at + 1;
+  } else if (!forward && at > 0 && SameSegment(items, at, at - 1)) {
+    moved.highlighted = at - 1;
+  } else if (forward && !items[at].group.empty()) {
+    return open;
+  } else if (ShowsColumns(*view.config, open) && open.path.empty()) {
+    return Forward(view.config->rtl, direction) ? EnterCategory(open, items)
+                                                : MenuRegion{open};
   } else if (Forward(view.config->rtl, direction)) {
     return EnterSubmenu(open, items[open.highlighted]);
   } else {
@@ -872,19 +1288,12 @@ std::optional<std::uint32_t> IndexOfItem(const std::vector<MenuNode>& items,
   return static_cast<std::uint32_t>(found - items.begin());
 }
 
-MenuRegion FollowMenuItems(const MenuRegion& region, const UiState& previous,
-                           const UiState& next) {
-  const auto* open = std::get_if<menu::Open>(&region);
-  if (open == nullptr || previous.menu_root == next.menu_root ||
-      previous.menu_root == nullptr || next.menu_root == nullptr) {
-    return region;
-  }
-  const MenuNode* before = previous.menu_root.get();
-  const MenuNode* after = next.menu_root.get();
+MenuRegion FollowMenuItems(const menu::Open& open, const MenuNode* before,
+                           const MenuNode* after) {
   menu::Open followed;
-  for (const std::uint32_t index : open->path) {
+  for (const std::uint32_t index : open.path) {
     if (index >= before->children.size()) {
-      return region;
+      return open;
     }
     const MenuNode& entered = before->children[index];
     const std::optional<std::uint32_t> moved =
@@ -897,10 +1306,15 @@ MenuRegion FollowMenuItems(const MenuRegion& region, const UiState& previous,
     before = &entered;
     after = &after->children[*moved];
   }
-  followed.highlighted = open->highlighted;
-  if (open->highlighted < before->children.size()) {
+  if (after->children.empty()) {
+    return menu::Closed{};
+  }
+  followed.category = followed.path.empty() ? 0 : followed.path.front();
+  followed.highlighted = std::min(
+      open.highlighted, static_cast<std::uint32_t>(after->children.size() - 1));
+  if (open.highlighted < before->children.size()) {
     const std::optional<std::uint32_t> moved =
-        IndexOfItem(after->children, before->children[open->highlighted].id);
+        IndexOfItem(after->children, before->children[open.highlighted].id);
     if (moved.has_value()) {
       followed.highlighted = *moved;
     }
@@ -908,24 +1322,133 @@ MenuRegion FollowMenuItems(const MenuRegion& region, const UiState& previous,
   return followed;
 }
 
+MenuRegion FollowMenuItems(const MenuRegion& region, const UiState& previous,
+                           const UiState& next, const UiConfig& config) {
+  const auto* open = std::get_if<menu::Open>(&region);
+  if (open == nullptr || open->plugin_root ||
+      previous.menu_root == next.menu_root || previous.menu_root == nullptr ||
+      next.menu_root == nullptr) {
+    return region;
+  }
+  MenuRegion followed =
+      FollowMenuItems(*open, previous.menu_root.get(), next.menu_root.get());
+  auto* page = std::get_if<menu::Open>(&followed);
+  const std::vector<MenuNode>& before = previous.menu_root->children;
+  if (page != nullptr && page->path.empty() && open->category < before.size()) {
+    page->category =
+        IndexOfItem(next.menu_root->children, before[open->category].id)
+            .value_or(0);
+  }
+  if (page != nullptr && ShowsFlat(config, *page)) {
+    *page = FlatSettled(*page, *previous.menu_root, *next.menu_root);
+  }
+  return followed;
+}
+
+MenuRegion ShowPluginPanel(const MenuRegion& region, const UiState& state,
+                           const OpenPluginPanel& panel) {
+  const auto& root = panel.root;
+  if (InAdBreak(state) || InPip(state) || !root || root->id.empty() ||
+      root->label_key.empty() || root->children.empty()) {
+    return region;
+  }
+  menu::Open root_page{
+      .plugin_root = root, .path = {}, .highlighted = 0, .category = 0};
+  const auto* open = std::get_if<menu::Open>(&region);
+  if (open == nullptr || !open->plugin_root ||
+      open->plugin_root->id != root->id) {
+    return root_page;
+  }
+  MenuRegion followed =
+      FollowMenuItems(*open, open->plugin_root.get(), root.get());
+  auto* page = std::get_if<menu::Open>(&followed);
+  if (page == nullptr) {
+    return root_page;
+  }
+  page->plugin_root = root;
+  const auto* items = MenuItems(state, *page);
+  if (items == nullptr || items->empty()) {
+    return root_page;
+  }
+  if (page->highlighted >= items->size()) {
+    page->highlighted = 0;
+  }
+  return followed;
+}
+
+MenuRegion ToggledMenu(const MenuRegion& region, const menu::Open* open,
+                       const View& view, const std::vector<MenuNode>* items,
+                       const OpenMenu& toggle) {
+  const std::vector<MenuNode>* presented =
+      open != nullptr && OnFirstFlatPage(view, *open)
+          ? &view.next->menu_root->children
+          : items;
+  if (toggle.presented_page && &toggle.presented_page->children != presented) {
+    return region;
+  }
+  const bool has_items = view.next->menu_root != nullptr &&
+                         !view.next->menu_root->children.empty();
+  if (open != nullptr || !has_items) {
+    return menu::Closed{};
+  }
+  if (ShowsFlat(*view.config, menu::Open{})) {
+    return FlatLanded(menu::Open{}, *view.next->menu_root, 0);
+  }
+  return menu::Open{};
+}
+
+MenuRegion PickMenuItem(const MenuRegion& region, const menu::Open& open,
+                        const View& view, const std::vector<MenuNode>* items,
+                        const MenuPick& pick, Fx& fx) {
+  menu::Open picked = open;
+  if (OnFirstFlatPage(view, picked)) {
+    const std::optional<menu::Open> placed =
+        FlatPicked(picked, *view.next->menu_root, pick);
+    if (!placed.has_value()) {
+      return region;
+    }
+    picked = *placed;
+    items = MenuItems(*view.next, picked);
+  } else if (pick.section.has_value()) {
+    return region;
+  }
+  if (pick.presented_item && ShowsColumns(*view.config, picked) &&
+      view.next->menu_root) {
+    picked = ColumnHolding(picked, *view.next->menu_root, pick);
+    items = MenuItems(*view.next, picked);
+  }
+  if (items == nullptr || pick.index >= items->size() ||
+      (pick.presented_item &&
+       pick.presented_item.get() != &(*items)[pick.index])) {
+    return region;
+  }
+  picked.highlighted = pick.index;
+  return ActivateMenuItem(picked, (*items)[pick.index], *view.config, fx);
+}
+
 MenuRegion ReduceMenu(const MenuRegion& region, const View& view,
                       const Input& input, Fx& fx) {
+  if (const auto* panel = As<OpenPluginPanel>(input)) {
+    return ShowPluginPanel(region, *view.next, *panel);
+  }
   const auto* open = std::get_if<menu::Open>(&region);
-  if (As<OpenMenu>(input) != nullptr) {
-    const bool has_items = view.next->menu_root != nullptr &&
-                           !view.next->menu_root->children.empty();
-    if (open != nullptr || !has_items) {
-      return menu::Closed{};
-    }
-    return menu::Open{};
+  const std::vector<MenuNode>* items =
+      open == nullptr ? nullptr : MenuItems(*view.next, *open);
+  if (const auto* toggle = As<OpenMenu>(input)) {
+    return ToggledMenu(region, open, view, items, *toggle);
   }
   if (open == nullptr) {
     return region;
   }
-  if (As<MenuBack>(input) != nullptr) {
+  if (const auto* back = As<MenuBack>(input)) {
+    if (back->presented_page && &back->presented_page->children != items) {
+      return region;
+    }
+    if (ShowsColumns(*view.config, *open) || OnFirstFlatPage(view, *open)) {
+      return menu::Closed{};
+    }
     return CloseOrPop(*open);
   }
-  const std::vector<MenuNode>* items = MenuItems(*view.next, open->path);
   if (items == nullptr || open->highlighted >= items->size()) {
     return menu::Closed{};
   }
@@ -933,15 +1456,11 @@ MenuRegion ReduceMenu(const MenuRegion& region, const View& view,
     return NavigateMenu(*open, view, *items, navigate->direction);
   }
   if (As<MenuActivate>(input) != nullptr) {
-    return ActivateMenuItem(*open, (*items)[open->highlighted], fx);
+    return ActivateMenuItem(*open, (*items)[open->highlighted], *view.config,
+                            fx);
   }
   if (const auto* pick = As<MenuPick>(input)) {
-    if (pick->index >= items->size()) {
-      return region;
-    }
-    menu::Open picked = *open;
-    picked.highlighted = pick->index;
-    return ActivateMenuItem(picked, (*items)[pick->index], fx);
+    return PickMenuItem(region, *open, view, items, *pick, fx);
   }
   return region;
 }
@@ -958,7 +1477,7 @@ void ValidateMenu(UiState& next) {
   if (open == nullptr) {
     return;
   }
-  const std::vector<MenuNode>* items = MenuItems(next, open->path);
+  const std::vector<MenuNode>* items = MenuItems(next, *open);
   if (items == nullptr || open->highlighted >= items->size()) {
     next.menu = menu::Closed{};
   }
@@ -980,7 +1499,8 @@ PresentationRegion EnterPipMode(const View& view, Fx& fx) {
   presentation::PictureInPicture pip;
   pip.restore = ModeOf(prev.presentation);
   pip.captions_mirrored = view.config->pip_mirror_captions;
-  if (const auto* open = std::get_if<menu::Open>(&prev.menu)) {
+  if (const auto* open = std::get_if<menu::Open>(&prev.menu);
+      open != nullptr && !open->plugin_root) {
     pip.menu = *open;
   }
   if (const auto* on = std::get_if<focus::On>(&prev.focus)) {
@@ -1097,6 +1617,42 @@ std::optional<ChromeRegion> ReduceAutoHideTimer(const ChromeRegion& region,
   return region;
 }
 
+bool HoldsChrome(const StatisticsState& statistics) {
+  return statistics.code.has_value() ||
+         (statistics.hold.has_value() && !statistics.hold->completed);
+}
+
+bool PinsChanged(const chrome::Pinned& pins, const chrome::Pinned& before,
+                 const UiState& previous) {
+  return pins.menu != MenuIsOpen(previous) || pins.pointer != before.pointer ||
+         pins.scrub != Is<scrub::Scrubbing>(previous.scrub) ||
+         pins.statistics != before.statistics;
+}
+
+ChromeRegion AutoHideChrome(const ChromeRegion& region, const View& view,
+                            Fx& fx) {
+  const UiState& next = *view.next;
+  const std::int64_t hide_delay_ms = view.config->HideDelayMs(next.input);
+  if (hide_delay_ms == 0) {
+    return chrome::Shown{};
+  }
+  const bool pointer = !next.input || *next.input == InputKind::kPointer;
+  const Micros delay =
+      MillisToMicros(next.pointer_outside_player && pointer && !InAdBreak(next)
+                         ? 500
+                         : hide_delay_ms);
+  const Micros deadline = view.now_us + delay;
+  if (const auto* hiding = std::get_if<chrome::AutoHiding>(&region)) {
+    if (deadline < hiding->deadline_us) {
+      return chrome::AutoHiding{.deadline_us = deadline,
+                                .timer = fx.Arm(TimerKind::kAutoHide, delay)};
+    }
+    return chrome::AutoHiding{.deadline_us = deadline, .timer = hiding->timer};
+  }
+  return chrome::AutoHiding{.deadline_us = deadline,
+                            .timer = fx.Arm(TimerKind::kAutoHide, delay)};
+}
+
 ChromeRegion ReduceChrome(const ChromeRegion& region, const View& view,
                           const Input& input, Fx& fx) {
   if (InPip(*view.next)) {
@@ -1112,25 +1668,47 @@ ChromeRegion ReduceChrome(const ChromeRegion& region, const View& view,
   const chrome::Pinned before = PinsOf(region);
   chrome::Pinned pins{.menu = MenuIsOpen(next),
                       .pointer = before.pointer,
-                      .scrub = Is<scrub::Scrubbing>(next.scrub)};
+                      .scrub = Is<scrub::Scrubbing>(next.scrub),
+                      .statistics = HoldsChrome(next.statistics)};
   if (As<PointerEntered>(input) != nullptr) {
     pins.pointer = true;
-  } else if (As<PointerLeft>(input) != nullptr) {
+  } else if (As<PointerLeft>(input) != nullptr ||
+             As<PointerLeftPlayer>(input) != nullptr) {
     pins.pointer = false;
   }
-  if (As<HideControls>(input) != nullptr && !pins.menu && !pins.scrub) {
+  const auto* steps = As<SeekSteps>(input);
+  if ((As<HideControls>(input) != nullptr ||
+       (steps != nullptr && steps->chrome_visible == false)) &&
+      !pins.menu && !pins.scrub) {
     return chrome::Hidden{};
   }
   const bool activity = IsActivity(input) || InPip(prev);
-  const bool pins_changed = pins.menu != MenuIsOpen(prev) ||
-                            pins.pointer != before.pointer ||
-                            pins.scrub != Is<scrub::Scrubbing>(prev.scrub);
+  const bool pins_changed = PinsChanged(pins, before, prev);
   const bool playing = IsPlaying(next);
   const bool playing_changed = playing != IsPlaying(prev);
-  if (!activity && !pins_changed && !playing_changed) {
+  if (view.config->layout == Layout::kTv && next.tv_start_pending && playing &&
+      !Is<chrome::Hidden>(region) && !activity && !pins.menu && !pins.pointer &&
+      !pins.scrub && !pins.statistics &&
+      view.config->HideDelayMs(next.input) != 0) {
+    return As<PlaybackStarted>(input) != nullptr
+               ? ChromeRegion{chrome::WaitingForTvInput{}}
+               : ChromeRegion{chrome::Shown{}};
+  }
+  if (Is<chrome::WaitingForTvInput>(region) && !activity && !pins_changed &&
+      !next.media.paused && !next.tv_start_pending) {
     return region;
   }
-  if (pins.menu || pins.pointer || pins.scrub) {
+  const bool outside_changed =
+      next.pointer_outside_player != prev.pointer_outside_player;
+  const bool ad_changed =
+      next.pointer_outside_player && InAdBreak(next) != InAdBreak(prev);
+  const bool input_changed =
+      next.pointer_outside_player && next.input != prev.input;
+  if (!activity && !pins_changed && !playing_changed && !outside_changed &&
+      !Is<chrome::WaitingForTvInput>(region) && !ad_changed && !input_changed) {
+    return region;
+  }
+  if (pins.menu || pins.pointer || pins.scrub || pins.statistics) {
     return pins;
   }
   if (!playing) {
@@ -1139,15 +1717,7 @@ ChromeRegion ReduceChrome(const ChromeRegion& region, const View& view,
   if (Is<chrome::Hidden>(region) && !activity) {
     return region;
   }
-  const Micros deadline =
-      view.now_us + MillisToMicros(view.config->auto_hide_ms);
-  if (const auto* hiding = std::get_if<chrome::AutoHiding>(&region)) {
-    return chrome::AutoHiding{.deadline_us = deadline, .timer = hiding->timer};
-  }
-  return chrome::AutoHiding{
-      .deadline_us = deadline,
-      .timer = fx.Arm(TimerKind::kAutoHide,
-                      MillisToMicros(view.config->auto_hide_ms))};
+  return AutoHideChrome(region, view, fx);
 }
 
 std::optional<ControlId> TabTarget(const std::vector<ControlView>& controls,
@@ -1177,7 +1747,7 @@ std::optional<ControlId> TabTarget(const std::vector<ControlView>& controls,
 std::optional<ControlId> EdgeTarget(const View& view, ControlId from,
                                     Direction direction) {
   for (const FocusEdges& edges :
-       BuildFocusEdges(*view.controls, *view.config)) {
+       BuildFocusEdges(*view.controls, *view.next, *view.config)) {
     if (edges.id != from) {
       continue;
     }
@@ -1235,6 +1805,15 @@ std::optional<ControlId> FocusTargetFor(const View& view, const Input& input,
       Focusable(controls, ControlId::kSkipAd)) {
     return ControlId::kSkipAd;
   }
+  if (As<CancelUpNext>(input) != nullptr &&
+      (target == ControlId::kUpNextPlay ||
+       target == ControlId::kUpNextCancel)) {
+    return Primary(controls);
+  }
+  if (target && !UpNextShown(*view.prev) && UpNextShown(*view.next) &&
+      Focusable(controls, ControlId::kUpNextPlay)) {
+    return ControlId::kUpNextPlay;
+  }
   return target;
 }
 
@@ -1268,7 +1847,12 @@ FocusRegion ReduceFocus(const FocusRegion& region, const View& view,
     target = FocusTargetFor(view, *input, target, restore);
   }
   if (target && !Focusable(controls, *target)) {
-    target = NearestFocusable(controls, *target);
+    target = *target == ControlId::kReplayCentre ||
+                     *target == ControlId::kUpNextPlay ||
+                     *target == ControlId::kUpNextCancel ||
+                     (*target == ControlId::kMute && InAdBreak(*view.next))
+                 ? Primary(controls)
+                 : NearestFocusable(controls, *target);
   }
   if (!target) {
     return focus::None{.restore = restore};
@@ -1310,9 +1894,10 @@ std::optional<ControlId> ReduceAdFocusReturn(const UiState& previous,
 
 void SyncPlayhead(UiState& next, Micros now_us) {
   const double rate = EffectiveRate(next);
-  if (rate == next.media.playhead.rate) {
+  if (rate == NominalPlayheadRate(next.media)) {
     return;
   }
+  next.media.catch_up_nominal_rate.reset();
   next.media.playhead =
       Playhead{.position_us = ExtrapolatePlayhead(next.media, now_us),
                .rate = rate,
@@ -1336,6 +1921,22 @@ void Announce(UiState& next, std::string key, std::vector<TextArg> args,
                    .key = std::move(key),
                    .args = std::move(args),
                    .politeness = politeness});
+}
+
+void AnnounceCode(const UiState& prev, UiState& next) {
+  if (!next.statistics.code || next.statistics.code->entered.empty()) {
+    return;
+  }
+  const std::size_t entered = next.statistics.code->entered.size();
+  if (prev.statistics.code && prev.statistics.code->entered.size() == entered) {
+    return;
+  }
+  Announce(
+      next, "statistics.progress",
+      {TextArg{.name = "entered", .value = static_cast<std::int64_t>(entered)},
+       TextArg{.name = "total",
+               .value = static_cast<std::int64_t>(kStatisticsCode.size())}},
+      Politeness::kPolite);
 }
 
 void AnnounceChanges(const UiState& prev, UiState& next) {
@@ -1369,14 +1970,28 @@ void AnnounceChanges(const UiState& prev, UiState& next) {
   if (!InAdBreak(prev) && InAdBreak(next)) {
     Announce(next, "announce.ad_started", {}, Politeness::kPolite);
   }
+  AnnounceCode(prev, next);
+}
+
+void ReducePresentationAvailability(UiState& next, const Input& input) {
+  const auto* changed = As<PresentationAvailabilityChanged>(input);
+  if (changed == nullptr) {
+    return;
+  }
+  if (changed->mode == PresentationMode::kFullscreen) {
+    next.fullscreen_available = changed->available;
+  } else if (changed->mode == PresentationMode::kPictureInPicture) {
+    next.pip_available = changed->available;
+  }
 }
 
 void ReducePicture(UiState& next, const Input& input) {
   if (As<LoadStarted>(input) != nullptr ||
       As<SourceCleared>(input) != nullptr) {
     ClearPicture(next);
-  } else if (As<AdBreakStarted>(input) != nullptr ||
-             As<AdBreakEnded>(input) != nullptr) {
+  } else if (As<AdBreakStarted>(input) != nullptr) {
+    ExpireAdPicture(next);
+  } else if (As<AdBreakEnded>(input) != nullptr) {
     ClearAdPicture(next);
   } else if (const auto* changed = As<PictureChanged>(input)) {
     LatchPicture(next, changed->geometry, changed->new_period);
@@ -1401,10 +2016,182 @@ void ReduceAnimationState(UiState& next, const Input& input, Fx& fx) {
     }
   } else if (const auto* captions = As<CaptionsChanged>(input)) {
     next.captions = captions->showing;
+    next.captions_available = captions->available || captions->showing;
   } else if (As<LoadStarted>(input) != nullptr ||
              As<SourceCleared>(input) != nullptr) {
     next.captions = false;
+    next.captions_available = false;
   }
+}
+
+bool WarrantsNotice(const PlaybackWarned& warned) {
+  switch (warned.code) {
+    case base::ErrorCode::kLiveBehindWindow:
+    case base::ErrorCode::kCapabilityChanged:
+    case base::ErrorCode::kTextInvalid:
+      return true;
+    case base::ErrorCode::kMediaCorrupt:
+      return warned.severity == base::ErrorSeverity::kDegraded;
+    default:
+      return false;
+  }
+}
+
+void DropNotice(UiState& next) {
+  next.notice.reset();
+  next.notice_timer = 0;
+}
+
+void ShowNotice(UiState& next, const Notice& notice, Fx& fx) {
+  next.notice = notice;
+  next.notice_timer = fx.Arm(TimerKind::kNotice, kNoticeHoldUs);
+}
+
+bool ConnectionIsLost(const ConnectionLoss& loss) {
+  return loss.attempt >= std::clamp(loss.attempt_limit, 1, kLostAfterAttempts);
+}
+
+void ShowConnectionNotice(UiState& next, NoticeKind kind, Fx& fx) {
+  ShowNotice(
+      next,
+      Notice{.kind = kind, .code = {}, .sequence = ++next.connection_notices},
+      fx);
+}
+
+void ReduceConnection(UiState& next, const ConnectionChanged& changed, Fx& fx) {
+  if (Is<playback::Idle>(next.playback) || Is<playback::Error>(next.playback)) {
+    return;
+  }
+  next.connection = changed.loss;
+  if (!changed.loss) {
+    if (next.connection_announced) {
+      next.connection_announced = false;
+      ShowConnectionNotice(next, NoticeKind::kConnectionRestored, fx);
+    }
+    return;
+  }
+  if (next.connection_announced || !ConnectionIsLost(*changed.loss)) {
+    return;
+  }
+  next.connection_announced = true;
+  if (Is<playback::Playing>(next.playback) ||
+      Is<playback::Paused>(next.playback)) {
+    ShowConnectionNotice(next, NoticeKind::kConnectionLost, fx);
+  }
+}
+
+bool EndsNotice(const UiState& state, const Input& input) {
+  if (As<DismissNotice>(input) != nullptr) {
+    return true;
+  }
+  const auto* timer = As<TimerFired>(input);
+  return timer != nullptr && timer->kind == TimerKind::kNotice &&
+         timer->generation == state.notice_timer;
+}
+
+void ReduceWarning(UiState& next, const Input& input, Fx& fx) {
+  if (As<LoadStarted>(input) != nullptr ||
+      As<SourceCleared>(input) != nullptr ||
+      As<PlaybackFailed>(input) != nullptr) {
+    next.warning.reset();
+    next.connection.reset();
+    next.connection_announced = false;
+    DropNotice(next);
+  } else if (const auto* changed = As<ConnectionChanged>(input)) {
+    ReduceConnection(next, *changed, fx);
+  } else if (const auto* warned = As<PlaybackWarned>(input);
+             warned != nullptr && !Is<playback::Idle>(next.playback) &&
+             !Is<playback::Error>(next.playback)) {
+    const bool repeated =
+        next.warning && next.warning->sequence == warned->sequence;
+    next.warning = *warned;
+    if (!repeated && WarrantsNotice(*warned)) {
+      ShowNotice(next,
+                 Notice{.kind = NoticeKind::kWarning,
+                        .code = warned->code,
+                        .sequence = warned->sequence},
+                 fx);
+    }
+  } else if (EndsNotice(next, input)) {
+    DropNotice(next);
+  }
+}
+
+void ReduceUpNext(UiState& next, const UiState& prev, const Input& input,
+                  Fx& fx) {
+  UpNext& up_next = next.up_next;
+  if (const auto* report = As<ReportUpNext>(input)) {
+    up_next.available = report->available;
+  }
+  const bool reloaded =
+      As<LoadStarted>(input) != nullptr || As<SourceCleared>(input) != nullptr;
+  if (reloaded || !UpNextShown(next)) {
+    up_next.timer = 0;
+    up_next.remaining_seconds = 0;
+    if (reloaded || !Is<playback::Ended>(next.playback)) {
+      up_next.cancelled = false;
+    }
+    return;
+  }
+  const auto* timer = As<TimerFired>(input);
+  if (As<CancelUpNext>(input) != nullptr || As<PlayNext>(input) != nullptr) {
+    up_next.cancelled = true;
+    up_next.timer = 0;
+    up_next.remaining_seconds = 0;
+  } else if (!UpNextShown(prev) && !up_next.cancelled) {
+    up_next.remaining_seconds = kUpNextCountdownSeconds;
+    up_next.timer = fx.Arm(TimerKind::kUpNext, kUpNextStepUs);
+  } else if (timer != nullptr && timer->kind == TimerKind::kUpNext &&
+             timer->generation == up_next.timer) {
+    if (!MenuIsOpen(next) && !Is<scrub::Scrubbing>(next.scrub)) {
+      --up_next.remaining_seconds;
+    }
+    if (up_next.remaining_seconds > 0) {
+      up_next.timer = fx.Arm(TimerKind::kUpNext, kUpNextStepUs);
+    } else {
+      up_next.cancelled = true;
+      up_next.timer = 0;
+      fx.Emit(PlayNextRequested{});
+    }
+  }
+}
+
+bool SkipFeedbackFits(const UiState& state, const UiConfig& config) {
+  return config.skip_feedback != SkipFeedback::kIcon &&
+         config.layout != Layout::kTv && !MenuIsOpen(state) &&
+         !InAdBreak(state) && !Is<playback::Error>(state.playback);
+}
+
+void ReduceSkipFeedback(UiState& next, const UiState& prev,
+                        const UiConfig& config, Micros now_us,
+                        const Input& input, Fx& fx) {
+  const auto* timer = As<TimerFired>(input);
+  const bool expired = timer != nullptr && next.skip &&
+                       timer->kind == TimerKind::kSkipFeedback &&
+                       timer->generation == next.skip->timer;
+  if (expired || As<LoadStarted>(input) != nullptr ||
+      As<SourceCleared>(input) != nullptr || !SkipFeedbackFits(next, config)) {
+    next.skip.reset();
+    return;
+  }
+  const auto* steps = As<SeekSteps>(input);
+  if (steps == nullptr || steps->steps == 0 || !CanSeek(prev)) {
+    return;
+  }
+  const bool backwards = steps->steps < 0;
+  if (next.skip && next.skip->backwards != backwards) {
+    next.skip.reset();
+  }
+  const Micros moved = std::abs(next.media.playhead.position_us -
+                                ExtrapolatePlayhead(prev.media, now_us));
+  if (!next.skip && moved < kSkipSmallestMoveUs) {
+    return;
+  }
+  const Micros total = (next.skip ? next.skip->moved_us : 0) + moved;
+  next.skip =
+      SkipRun{.backwards = backwards,
+              .moved_us = total,
+              .timer = fx.Arm(TimerKind::kSkipFeedback, kSkipFeedbackHoldUs)};
 }
 
 void EmitActionEffects(const UiState& next, const Input& input, Fx& fx) {
@@ -1414,6 +2201,8 @@ void EmitActionEffects(const UiState& next, const Input& input, Fx& fx) {
     fx.Emit(SkipAdRequested{});
   } else if (As<OpenAdClickThrough>(input) != nullptr) {
     fx.Emit(AdClickThroughRequested{});
+  } else if (As<PlayNext>(input) != nullptr) {
+    fx.Emit(PlayNextRequested{});
   } else if (const auto* custom = As<ActivateCustom>(input)) {
     for (const CustomControl& control : next.custom) {
       if (control.id == custom->id) {
@@ -1465,20 +2254,49 @@ Step Reduce(const UiState& previous, const UiConfig& config, Micros now_us,
   Fx fx{.effects = {}, .next_timer = previous.next_timer};
   ReduceCatalog(next, in);
   ReduceTrackPointer(next, in);
+  if (As<PointerLeftPlayer>(in) != nullptr) {
+    next.pointer_outside_player = true;
+  } else if (As<PointerEnteredPlayer>(in) != nullptr) {
+    next.pointer_outside_player = false;
+  }
+  if (const auto* use = As<UseInput>(in)) {
+    next.input = use->kind;
+  }
+  if (const auto* report = As<ReportAdVolume>(in)) {
+    next.ad_volume_fits = report->fits;
+  }
   ReduceTimeChoice(next, previous, config, in);
   next.media = ReduceMedia(previous.media, in, view, fx);
   next.playback = ReducePlayback(previous.playback, view, in, fx);
-  next.ad = ReduceAd(previous.ad, in);
+  next.ad = ReduceAd(previous.ad, in, view.now_us);
   ReducePicture(next, in);
+  ReduceWarning(next, in, fx);
+  ReducePresentationAvailability(next, in);
+  if (const auto* placement = As<ReplayCentrePlacementChanged>(in)) {
+    next.replay_centre_placed = placement->placed;
+  }
   next.scrub = ReduceScrub(previous.scrub, view, in, fx);
   next.menu =
-      ReduceMenu(FollowMenuItems(previous.menu, previous, next), view, in, fx);
+      ReduceMenu(FollowMenuItems(previous.menu, previous, next, *view.config),
+                 view, in, fx);
   next.presentation = ReducePresentationMode(view, in, fx);
   next.pip_request = ReducePipRequest(view, in, fx);
   ApplyPipRules(next, previous);
   ApplyAdRules(next);
+  ReduceStatistics(next, config, now_us, in,
+                   [&fx](TimerKind kind, Micros delay_us) {
+                     return fx.Arm(kind, delay_us);
+                   });
   ValidateMenu(next);
+  if (As<LoadStarted>(in) != nullptr || As<SourceCleared>(in) != nullptr) {
+    next.tv_start_pending = true;
+  }
   next.chrome = ReduceChrome(previous.chrome, view, in, fx);
+  if (As<PlaybackStarted>(in) != nullptr || IsActivity(in)) {
+    next.tv_start_pending = false;
+  }
+  ReduceUpNext(next, previous, in, fx);
+  ReduceSkipFeedback(next, previous, config, now_us, in, fx);
   const std::vector<ControlView> after = DeriveControls(next, config);
   view.controls = &after;
   next.focus = ReduceFocus(previous.focus, view, &in);
@@ -1489,6 +2307,9 @@ Step Reduce(const UiState& previous, const UiConfig& config, Micros now_us,
   SyncPlayhead(next, now_us);
   SampleValue(next, now_us, fx);
   AnnounceChanges(previous, next);
+  if (HoldsPlayback(previous.scrub) != HoldsPlayback(next.scrub)) {
+    fx.Emit(PlayerScrubHold{.held = HoldsPlayback(next.scrub)});
+  }
   next.next_timer = fx.next_timer;
   step.effects = std::move(fx.effects);
   return step;

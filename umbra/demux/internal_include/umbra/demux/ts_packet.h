@@ -77,6 +77,7 @@ struct EsDescriptors {
   bool ac3 = false;
   bool eac3 = false;
   bool id3 = false;
+  bool video = false;
   std::string language;
 
   friend bool operator==(const EsDescriptors&, const EsDescriptors&) = default;

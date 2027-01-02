@@ -9,7 +9,7 @@ over in `PlayerConfig::audio_session`.
 
 | Piece | Target | Purpose |
 |-------|--------|---------|
-| `CreateAudioFormatDescription`, `CreateAudioSampleBuffer` | `penumbra::apple_core_media` | Turn compressed audio into `CMSampleBuffer` objects. |
+| `CreateAudioFormatDescription`, `CreateAudioSampleBuffer` | `penumbra::apple_core_media` | Wrap audio in `CMSampleBuffer` objects. |
 | `SampleBufferAudioOutput` | `penumbra::apple_audio` | Owns the renderer and the synchroniser; maps volume, mute, rate, and pitch. |
 | `AudioSessionController` | `penumbra::apple_audio` | Decides what interruptions and route changes do to playback. |
 | `AudioSessionNotificationBridge` | `penumbra::apple_audio` | Feeds `AVAudioSession` notifications to the controller. |
@@ -18,18 +18,22 @@ over in `PlayerConfig::audio_session`.
 
 ## Format descriptions and sample buffers
 
-AAC, AC-3 and E-AC-3 are supported; any other codec returns `Unimplemented`, and the port has to decode it to PCM
-before it reaches the renderer. Each description carries the sample rate, the channel count,
-a channel layout chosen from the channel count (mono to 7.1, otherwise discrete) and the packet size of the codec
-(1,024 frames for AAC, 1,536 for AC-3 and E-AC-3).
+The converter accepts AAC, MP3, AC-3, E-AC-3, interleaved PCM, and Apple Lossless (ALAC). Each description carries
+the sample rate, channel layout, and packet size. A compressed audio buffer holds one packet, with presentation
+time from `EncodedSample::pts` and duration from the packet's frame count at the stream sample rate.
 
 - **AAC** needs the `AudioSpecificConfig` as `StreamInfo::codec_config`. Core Audio expects it wrapped in an MPEG-4
   elementary stream descriptor, so the converter builds that wrapper and passes it as the magic cookie. A missing
   or oversized configuration is refused with `InvalidArgument`. When `aac_framing` is `kAdts`, the seven or nine
   byte ADTS header is dropped and a frame whose declared length differs from the sample is refused.
 - **AC-3 and E-AC-3** carry no cookie. Core Audio reads the stream parameters from the syncframe.
-- A sample buffer holds one packet. The presentation time comes from `EncodedSample::pts`; the duration is the
-  codec's frame count at the stream sample rate. Encrypted samples are refused with `Unimplemented`, as for video.
+- **PCM** follows [ADR-0085](../adr/0085-carry-pcm-across-the-port-boundary-in-one-layout.md).
+  The renderer receives the original interleaved bytes in a buffer that counts each PCM frame as one packet.
+  The format description preserves the channel bitmap when it maps to Core Audio speaker positions.
+- **ALAC** uses the 24-byte decoder configuration as its Core Audio magic cookie. The packet frame count comes
+  from that record. A shorter duration on an encoded sample supplies the actual frame count for that packet.
+
+Encrypted samples are refused with `Unimplemented`, as for video.
 
 Lux hands compressed AC-3 and E-AC-3 packets to the renderer and makes no passthrough choice of its own. Whether a
 route passes them through or the system decodes them to PCM is a system decision that still needs a manual check on
@@ -45,8 +49,9 @@ The video renderer of #204 attaches to the same synchroniser, which is what keep
   `Pause` sets it to zero. Rates are finite and not negative.
 - Pitch preservation selects `AVAudioTimePitchAlgorithmSpectral`; turning it off selects `Varispeed`, so the pitch
   follows the rate. Pitch preservation is on by default, as `HTMLMediaElement.preservesPitch` is.
-- `Rate()` and `CurrentTime()` read the synchroniser's timebase, which updates synchronously. The `rate` property
-  of the synchroniser itself lags behind a change and is not used.
+- `Rate()` and `CurrentTime()` read the synchroniser's timebase. Apple applies rate and time changes to that
+  timebase asynchronously. The clock tests wait for the requested rate in the timebase and allow the test
+  renderer to start without queued audio.
 - A renderer that fails reports its error through `Status()`, and `Enqueue` returns that status.
 
 ## Audio session
@@ -118,8 +123,10 @@ of key names and the schema validator enforces it, so they carry the `audio.` pr
 the requests and `IsPlaying` of the player, and `penumbra_apple_port_test` covers the factory and the live settings. The notification names and keys
 and the raw values of the interruption and route-change enumerations are literals on macOS, where `AVAudioSession`
 does not exist. On iOS and tvOS the same file uses the SDK constants and `static_assert`s that the literals match,
-so a drift fails the build of those slices. `penumbra_apple_core_media_test` adds the audio conversions, including
-a decode of an AAC packet through `AudioConverter` with the generated cookie.
+so a drift fails the build of those slices. `penumbra_apple_core_media_test` checks the audio conversions. It
+compares PCM frames with the demuxed QuickTime bytes and decodes AAC, MP3 and ALAC in `AudioConverter`.
+The stereo AC-3 and E-AC-3 cases demux the packed audio fixtures, decode them using the port's format
+descriptions, and check the decoded frame count and signal level.
 
 Build and run them on macOS with:
 
@@ -129,8 +136,10 @@ cmake --build build/apple --target penumbra_apple_audio_test penumbra_apple_core
 ctest --test-dir build/apple -R 'penumbra_apple_(audio|core_media)'
 ```
 
-`AvAudioSessionBackend` compiles only for iOS and tvOS. It has no automated test, because the simulator tests that
-would exercise it are the job of [#202](https://github.com/LuisAhumadaMartens/Lux/issues/202).
+The Swift package simulator tests play a local AAC clip with session management off. They post interruption
+and route-change notifications and check the public playback events and paused state. The backend spy tests verify
+that an unmanaged session makes no configuration or activation calls. Device A/V sync and HDMI passthrough
+measurement remain separate checks under [#205](https://github.com/LuisAhumadaMartens/Lux/issues/205).
 
 ## Not covered yet
 

@@ -36,39 +36,67 @@ is an absolutely positioned child of it:
 - The two axis placements of the document give the box's position. A placement in per cent is a fraction of the safe
   rectangle, and a placement in lines is a number of line heights, measured from the cue's font size. The anchor says
   which point of the box sits at the position.
-- The layer measures each box once per repaint, keeps it inside the safe rectangle, moves it above the controls, then
-  moves overlapping `flow` cues apart along the block axis. A vertical cue moves the way its lines progress first:
-  to the left for `vertical_rl` and to the right for `vertical_lr`. A cue whose placement is `fixed` is not moved by the
-  controls or by other cues. Boxes are written as pixel offsets, so a `ResizeObserver` on the container repeats the
-  step when the container changes size.
+- The layer measures each box once per layout, keeps it inside the safe rectangle and moves overlapping `flow` cues
+  apart along the block axis. A vertical cue tries the direction in which its lines progress first. A
+  `ResizeObserver` on the container repeats the step when the container changes size.
+- After applying the position offset, the layer checks for overlap with visible UI. A fixed cue moves when UI
+  intersects its painted box. Cues sharing a region move together with their painted background.
 
-Colours and sizes come from the design tokens (`--lux-player-captions-font_size`, `--lux-player-captions-text` and
-`--lux-player-captions-window`). The author's value for a run (bold, italic, underline, colour, size and family)
-replaces the token. A non-null member of `preferences` replaces the author's value for that member and nothing else:
+### Caption styles
+
+The caption frame's `style` carries the resolved base appearance. Umbra takes each field from the attached caption
+style, the device default or the bundled style, in that order. The layer applies a non-null `preferences` member first,
+then the authored value where the cue or run supplies one, then the resolved `style` field.
+[ADR-0093](../adr/0093-attach-caption-styles-apart-from-themes-and-resolve-them-beneath-author-styling.md)
+
+The base text colour comes from `style.text`. A uniform text background uses one rounded box around the cue's
+text, with colour, padding, and radius from `style.background`. When any run uses an authored background, the
+layer paints each run's resolved background separately, so a transparent authored background exposes the window.
+Rows stacked inside an authored WebVTT region keep the region's row size and paint their boxes without padding.
+The cue window has a separate fill from `style.window`. `style.outline` paints around the glyphs and `style.shadow`
+paints an offset copy without blur. The box and edge lengths use the caption font size as their `em` unit. A resolved
+device `edge_style` uses the same shadow presets as a required edge preference.
+
+The caption size token still sets the base size. `style.font_size_scale` scales it and `style.font_family` supplies the
+base family. Earlier caption documents without `style` use the legacy caption theme tokens when replayed.
+
+The layer applies each required preference independently.
 
 | Member | Effect |
 | --- | --- |
 | `enabled` false | No cue is painted |
 | `font_size_scale` | Scales the base size and every run's own size |
 | `font_family` | Replaces the family of the cue and of every run; `small_caps` sets `font-variant` |
-| `text_color`, `text_opacity` | Replace the run colour; an opacity alone keeps the author's colour and mixes it with transparent |
-| `background_color`, `background_opacity` | Replace the colour behind the text of each run |
-| `window_color`, `window_opacity` | Colour of the cue box itself |
-| `edge_style` | Sets `text-shadow` from the same tokens |
+| `text_color`, `text_opacity` | Replace the colour channels and opacity independently |
+| `background_color`, `background_opacity` | Override the corresponding box and run background values |
+| `window_color`, `window_opacity` | Override the window fill behind the background box and authored region fills |
+| `edge_style` | Selects a shadow preset in place of the base edge, outline, and shadow |
 | `position_offset_percent` | Moves the group of `flow` cues by that fraction of the safe height, within the safe rectangle and above the controls |
 
 ## Controls
 
-The element reports where the controls begin with `setControlsTop(px)` in the container's coordinates, and `null`
-when the chrome is hidden (`modes.chrome_visible` is false). While a number is set and the document's
-`avoid_controls` is true, no `flow` cue extends below it, and a cue returns to its own place when the value is `null`.
+The element reports the visible bounds of controls, menus, ad bands, theme decorations, status panels, and slotted
+overlays in caption-layer CSS pixels. The control bar, and each region of a theme layout, is one rectangle: its own
+box when it paints a surface, and otherwise the bounds of its visible controls and decorations. The element reads
+the bounds during the active caption frame loop, including while playback is paused. A caller using the standalone
+layer can provide an `occupiedRects` callback or submit a snapshot with `setOccupiedRects(rectangles)`. A snapshot
+replaces the callback. The existing `setControlsTop(px)` method reserves a full-width strip for flow captions and
+releases it when passed `null`.
+
+With `avoid_controls` enabled, the closest clear placement wins. Equally close positions resolve upward and then
+leftward. Moves ease out over 135 ms. A clear target tolerates one CSS pixel of drift. A collision moves a cue at
+once, and any other move, such as the return home, waits for 100 ms first. Reduced motion applies the target
+immediately. The rules and safe-area fallback are specified in
+[ADR-0087](../adr/0087-move-captions-around-visible-ui.md).
 
 ## Reconciling
 
-Cue elements are keyed by cue identifier. A cue with the same identifier and the same document keeps its element. A
-cue that changes under one identifier updates in place. Each line of a cue is its own block element, and a line whose
-runs and style did not change is moved to the new cue instead of being created again. A CEA-608 roll-up replaces its
-cue with each scroll and keeps the elements of the rows that stay.
+Cue elements use the track index and cue ID as their key. A cue with the same key and the same document keeps
+its element. A cue that changes under one key updates in place. Each line of a cue is its own block element. Lux
+moves lines with the same runs and style to the new cue. A CEA-608 roll-up replaces its cue with each scroll and
+keeps the elements of the rows that stay. Cue and line reuse also checks the resolved caption style. Registering a
+style or changing `text.caption_style.id` updates the caption frame version when the resolved style changes, and the
+existing frame loop repaints it.
 
 A fade-in starts through the Web Animations API when a cue first appears and not when it repaints.
 
@@ -80,7 +108,7 @@ A fade-in starts through the Web Animations API when a cue first appears and not
 | `web/caption_mirror.test.mjs` | The mirror against a fake video: cue times, alignment, escaping, in-place updates, track reuse, stop and dispose |
 | `web/lux_captions.test.mjs` | The binding against a fake module |
 | `tools/site/scripts/caption-layer.browser.test.mjs` and `player-element.browser.test.mjs` | Real layout in headless Chromium (the element's tests cover its wiring): placement within one CSS pixel of the document at three viewport sizes, wrapping, roll-up reuse, preference overrides, controls avoidance, resizing and the idle loop |
-| `CaptionFrameTest` (`test/umbra/player_ui/caption_frame_test.cc`) | The projector, with the golden documents in `test/umbra/player_ui/caption_golden/` made from the real WebVTT parser and CEA-608 decoder. A missing golden is recorded on the first run, so delete a file to record it again. |
+| `CaptionFrameTest` (`test/umbra/player_ui/caption_frame_test.cc`) | The projector, with golden documents in `test/umbra/player_ui/caption_golden/` made from the WebVTT and TTML parsers and the CEA-608 decoder. A missing golden is recorded on the first run, so delete a file to record it again. |
 | `CApiCaptionTest` (`test/c_api/c_api_caption_test.cc`) | Handles, arguments, the size protocol, versions and release |
 
 ## In the element

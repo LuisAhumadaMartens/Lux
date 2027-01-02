@@ -1,9 +1,10 @@
 # API conformance suite
 
 Proves that `umbra::player::Player` behaves like `HTMLMediaElement` for the v1 subset
-([ADR-0023](../../docs/adr/0023-public-api-surface-and-media-error.md), issue #100). It has two halves, both
-deterministic ([ADR-0021](../../docs/adr/0021-testing-strategy.md)): every test runs on the fake port with
-the fake clock, so no test sleeps or reads a real clock.
+([ADR-0023](../../docs/adr/0023-public-api-surface-and-media-error.md), issue #100).
+The WPT-derived cases and trace replays use deterministic fake-port fixtures
+([ADR-0021](../../docs/adr/0021-testing-strategy.md)). The desktop suite runs core media events
+against a local file on the headless desktop port.
 
 ## Layout
 
@@ -22,6 +23,7 @@ the fake clock, so no test sleeps or reads a real clock.
 | `ad_timelines/*.timeline` | Break layouts as data, with the break table and the content time after a seek that every platform reports for them (#248). |
 | `ad_timeline_fixture.h`, `ad_timeline_fixture.cc`, `ad_timeline_fixture.mjs` | The timeline parser in C++ and in JavaScript. |
 | `ad_timeline_conformance_test.cc` | `AdTimelineConformance`: replays every timeline on the C++ player. |
+| `live_timeline_conformance_test.cc` | Runs the same sliding window and seek-to-live assertions for HLS and DASH against the public player with scripted HTTP responses and virtual time. |
 
 `umbra_api_conformance` (alias `lux_test::api_conformance`) is the reusable library: the trace format, the comparator
 and the harness. The SDK suites (#153, #191, #209) read the same `traces/` files and the same `wpt-index.md`, and drive
@@ -35,8 +37,8 @@ cmake --workflow --preset debug
 ctest --preset debug -L api_conformance
 ```
 
-The label `api_conformance` selects the GoogleTest binary and the two index checks; `fake_port` marks the tests that run
-on the fake port. #65 is expected to define the shared label set, which will replace these two plain ctest labels.
+The label `api_conformance` selects both API conformance suites and the index checks. The `fake_port` label
+selects the existing portable suite.
 
 The table in [HTMLMediaElement conformance](../../docs/reference/html-media-element-conformance.md) is generated from
 `umbra/player/conformance.toml`. Its rows name these tests, so the coverage figures at the top of that page come from
@@ -152,11 +154,21 @@ events, and a suite leaves them out. A suite that reads the C ABI's entry queue 
 in the sequence. An SDK whose `play()` is an asynchronous result of the language compares the events and the play
 results of each step separately, for the reason given for EME promises above.
 
-Two suites exist. `lux_conformance_driver_test` replays every trace through the bare C ABI on every pull request, and
+`lux_conformance_driver_test` replays every trace through the bare C ABI on every pull request and
 tests the driver itself. The Swift wrapper's `testSharedEventTracesReplayThroughTheSwiftAPI` replays them on the iOS
 and tvOS simulators. The Swift cases are generated into `EventTraceCases.swift`, because the Apple test run has no
 checkout to read the files from: after changing a trace, run `python3 tools/apple/event_trace_cases.py`, and the
 `swift_event_trace_cases` test fails until you do.
+
+The web SDK suite discovers the same trace files at test time. It runs through `LuxPlayer` under Node.js
+and in the Playwright browsers and Android Chrome in Web MSE conformance. A single-threaded test
+module, `lux_web_conformance_bindings`, links the driver. Use the `wasm-release` preset for a local Node.js replay.
+
+```sh
+cmake --preset wasm-release
+cmake --build --preset wasm-release --target lux_web_conformance_bindings lux_web_bindings
+ctest --preset wasm-release -R '^web_api_conformance_wasm_test$'
+```
 
 ## Ad timelines
 
@@ -194,8 +206,20 @@ run `python3 tools/apple/ad_timeline_cases.py`, and the `swift_ad_timeline_cases
 
 ## Desktop port
 
-The issue asks for a headless desktop run as well. The public `Player::Create` builds a player on an unavailable port
-factory today, because the desktop port has no player factory yet, so a load fails with `MEDIA_ERR_SRC_NOT_SUPPORTED`.
-The `WptPublicPlayer` tests run the cases that need no media (initial values, the empty-`src` error, rejected setter
-values) against that public player. The full run on the desktop port, including the three `deferred` rows, follows when
-the desktop port can play media.
+The native Linux and macOS CI jobs run `desktop_api_conformance_tests` alongside the fake-port suite.
+The desktop cases use the public player API, the headless desktop port and the generated
+`vp9_profile0.webm` fixture. Its two seconds of video also play in patent-free desktop builds.
+A controlled playback clock lets the tests advance media time without wall-clock sleeps.
+
+| Desktop case | Related fake-port coverage |
+|--------------|----------------------------|
+| `LoadReportsDurationAndReadyStates` | `load-to-canplaythrough.trace` |
+| `PlayAdvancesTimeAndPauseHoldsIt` | `play-then-pause.trace` |
+| `PausedSeekUpdatesTimeBeforeSeeked` | `WptSeekingSeekToCurrentTime.FiresSeekingTimeupdateSeekedInOrder` |
+| `MissingLocalFileReportsPublicMediaError` | `open-failure-rejects-the-pending-play.trace` |
+
+Use the CTest name filter to run the desktop cases on their own.
+
+```sh
+ctest --preset debug -R '^desktop_api_conformance_tests\.' --no-tests=error
+```

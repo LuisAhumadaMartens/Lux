@@ -32,6 +32,7 @@ namespace penumbra::android {
 namespace {
 
 constexpr size_t kMaximumCachedQueries = 512;
+constexpr int32_t kMaxPcmChannels = 8;
 constexpr double kSoftwareSmoothLumaSamplesPerSecond = 1920.0 * 1080.0 * 60.0;
 constexpr double kAssumedFrameRate = 60.0;
 
@@ -65,10 +66,68 @@ bool KnownContainer(std::string_view mime_type) {
          std::ranges::find(kContainerTypes, container) != kContainerTypes.end();
 }
 
+bool DecodesSampleRate(const DecoderDescription& decoder, int32_t rate) {
+  return rate <= 0 || decoder.sample_rates.empty() ||
+         std::ranges::any_of(
+             decoder.sample_rates, [rate](const SampleRateRange& range) {
+               return rate >= range.minimum_hz && rate <= range.maximum_hz;
+             });
+}
+
+bool DecodesChannelCount(const DecoderDescription& decoder, int32_t count) {
+  return count <= 0 || decoder.input_channels.empty() ||
+         std::ranges::any_of(
+             decoder.input_channels, [count](const ChannelCountRange& range) {
+               return count >= range.minimum && count <= range.maximum;
+             });
+}
+
+bool DecodesAudio(const DecoderDescription& decoder,
+                  const reference_player::ParsedCodec& codec,
+                  const AudioInfo* audio) {
+  if (!DecoderListsCodec(decoder, codec)) {
+    return false;
+  }
+  if (audio == nullptr) {
+    return true;
+  }
+  return DecodesChannelCount(decoder, audio->channel_count) &&
+         DecodesSampleRate(decoder, audio->sample_rate);
+}
+
 bool Servable(const CapabilityRequest& request) {
   return KnownContainer(request.mime_type) && request.key_system.empty() &&
          !request.encryption_scheme.has_value() &&
          request.stream.type() != StreamType::kText;
+}
+
+std::optional<reference_player::ParsedCodec> CodecOf(const StreamInfo& stream) {
+  if (stream.codec_string.empty()) {
+    return reference_player::ParsedCodec{.codec = stream.codec,
+                                         .profile = -1,
+                                         .level = -1,
+                                         .bit_depth = 0,
+                                         .constraints = 0,
+                                         .high_tier = false};
+  }
+  std::optional<reference_player::ParsedCodec> parsed =
+      reference_player::ParseCodecString(stream.codec_string);
+  if (!parsed.has_value() ||
+      (stream.codec != CodecId::kUnknown && stream.codec != parsed->codec)) {
+    return std::nullopt;
+  }
+  return parsed;
+}
+
+bool PlaysPcm(const CapabilityRequest& request) {
+  const auto* audio = std::get_if<AudioInfo>(&request.stream.format);
+  if (audio == nullptr || !Servable(request) ||
+      audio->channel_count > kMaxPcmChannels) {
+    return false;
+  }
+  const std::optional<reference_player::ParsedCodec> codec =
+      CodecOf(request.stream);
+  return codec.has_value() && codec->codec == CodecId::kPcm;
 }
 
 absl::Status Validate(const CapabilityRequest& request) {
@@ -82,6 +141,14 @@ absl::Status Validate(const CapabilityRequest& request) {
     }
     if (video->frame_rate.numerator() < 0) {
       return absl::InvalidArgumentError("frame rate must not be negative");
+    }
+  }
+  if (const auto* audio = std::get_if<AudioInfo>(&request.stream.format)) {
+    if (audio->sample_rate < 0) {
+      return absl::InvalidArgumentError("sample rate must not be negative");
+    }
+    if (audio->channel_count < 0) {
+      return absl::InvalidArgumentError("channel count must not be negative");
     }
   }
   return absl::OkStatus();
@@ -104,29 +171,11 @@ std::string CacheKey(const CapabilityRequest& request) {
                     video->frame_rate.numerator(), "/",
                     video->frame_rate.denominator());
   } else if (const auto* audio = std::get_if<AudioInfo>(&stream.format)) {
-    absl::StrAppend(&key, "|a", audio->channel_count);
+    absl::StrAppend(&key, "|a", audio->channel_count, "@", audio->sample_rate);
   } else {
     absl::StrAppend(&key, "|t");
   }
   return key;
-}
-
-std::optional<reference_player::ParsedCodec> CodecOf(const StreamInfo& stream) {
-  if (stream.codec_string.empty()) {
-    return reference_player::ParsedCodec{.codec = stream.codec,
-                                         .profile = -1,
-                                         .level = -1,
-                                         .bit_depth = 0,
-                                         .constraints = 0,
-                                         .high_tier = false};
-  }
-  std::optional<reference_player::ParsedCodec> parsed =
-      reference_player::ParseCodecString(stream.codec_string);
-  if (!parsed.has_value() ||
-      (stream.codec != CodecId::kUnknown && stream.codec != parsed->codec)) {
-    return std::nullopt;
-  }
-  return parsed;
 }
 
 }
@@ -225,7 +274,8 @@ AndroidCapabilityProvider::MatchVideoLocked(
     const DecoderDescription& decoder,
     const reference_player::ParsedCodec& codec,
     const CapabilityRequest& request) const {
-  if (!DecoderListsCodec(decoder, codec)) {
+  std::optional<ListedProfiles> listed = ListedProfilesFor(decoder, codec);
+  if (!listed.has_value()) {
     return std::nullopt;
   }
   const auto* video = std::get_if<VideoInfo>(&request.stream.format);
@@ -249,7 +299,9 @@ AndroidCapabilityProvider::MatchVideoLocked(
                                  .mime_type = decoder.mime_type,
                                  .width = width,
                                  .height = height,
-                                 .frame_rate = frame_rate});
+                                 .frame_rate = frame_rate,
+                                 .profiles = std::move(listed->profiles),
+                                 .level = listed->level});
   if (!support.ok()) {
     return support.status();
   }
@@ -330,10 +382,8 @@ AndroidCapabilityProvider::MatchesLocked(
       continue;
     }
     if (!video) {
-      const auto* audio = std::get_if<AudioInfo>(&stream.format);
-      if (!DecoderListsCodec(decoder, *codec) ||
-          (audio != nullptr && decoder.maximum_input_channels > 0 &&
-           audio->channel_count > decoder.maximum_input_channels)) {
+      if (!DecodesAudio(decoder, *codec,
+                        std::get_if<AudioInfo>(&stream.format))) {
         continue;
       }
       matches.push_back({.decoder = &decoder, .smooth = true});
@@ -353,11 +403,18 @@ AndroidCapabilityProvider::MatchesLocked(
 
 absl::StatusOr<DecodingCapability> AndroidCapabilityProvider::EvaluateLocked(
     const CapabilityRequest& request) const {
+  DecodingCapability capability;
+  if (PlaysPcm(request)) {
+    capability.supported = true;
+    capability.smooth = true;
+    capability.power_efficient = true;
+    capability.output_modes.texture = true;
+    return capability;
+  }
   const absl::StatusOr<std::vector<Match>> matches = MatchesLocked(request);
   if (!matches.ok()) {
     return matches.status();
   }
-  DecodingCapability capability;
   if (matches->empty()) {
     return capability;
   }
@@ -369,12 +426,8 @@ absl::StatusOr<DecodingCapability> AndroidCapabilityProvider::EvaluateLocked(
   capability.smooth = best.smooth;
   capability.power_efficient = best.decoder->hardware_accelerated ||
                                request.stream.type() == StreamType::kAudio;
-  if (request.stream.type() == StreamType::kVideo) {
-    capability.output_modes.punch_out = true;
-    capability.preferred_output_mode = OutputMode::kPunchOut;
-  } else {
-    capability.output_modes.texture = true;
-  }
+  capability.output_modes.punch_out = true;
+  capability.preferred_output_mode = OutputMode::kPunchOut;
   capability.accepts_fragments = false;
   return capability;
 }

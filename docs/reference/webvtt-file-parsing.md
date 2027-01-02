@@ -41,15 +41,48 @@ The supported subset follows what `StyledTextRun` can express.
 - Selectors: `::cue`, and `::cue(...)` holding a comma-separated list of compound selectors. A compound selector is an
   optional type (`b`, `i`, `u`, `c`, `v` or `lang`) followed by any number of `.class`, `[voice="name"]` and
   `[lang="code"]` parts. Rules with other selectors, such as `#id`, pseudo-classes, descendant combinators, `ruby`,
-  `rt` and `::cue-region`, are skipped. A `c` type matches a run that carries at least one class, and `lang` matches a
-  run with a language.
-- Properties: `color` (names, `#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`, `rgb()` and `rgba()`), `font-weight`,
-  `font-style`, and `text-decoration` or `text-decoration-line` for underlining. Other properties are ignored.
+  `rt` and `::cue-region`, are skipped. A `c` type matches a run inside a `<c>` span, and `lang` matches a run with a
+  language.
+- Properties: `color` and `background-color` (names, `#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`, `rgb()` and `rgba()`),
+  `font-weight`, `font-style`, and `text-decoration` or `text-decoration-line` for underlining. Other properties are
+  ignored. `background-color` sets the box behind the matching runs.
 - Cascade: a rule with a more specific selector wins over a less specific one, and later rules win between equal ones.
   Author rules override the emphasis implied by `<b>`, `<i>` and `<u>`.
 - At most 4096 rules are compiled for one document.
 
-The viewer's caption preferences still override the author colour, as for every other format.
+The viewer's caption preferences still override the author colours, as for every other format.
+
+## Cue text
+
+The cue-text tokeniser follows the specification.
+
+- A tag runs from `<` to the next `>`, or to the end of the cue text when there is none, so a caption that needs a
+  literal `<` writes `&lt;`.
+- A tag name ends at the first full stop or white space. Every known tag keeps its classes, so `<v.loud Fred>` has the
+  voice `Fred` and the class `loud`.
+- Voice and language annotations lose leading and trailing white space, collapse inner runs to one space and decode
+  character references.
+- `<rt>` opens only directly inside `<ruby>`.
+- An end tag closes only the innermost open tag of the same name. `</ruby>` also closes an open `rt`.
+- A timestamp applies to all the text after it, including text outside the tag that held it.
+
+Character references cover numeric references that end with `;`, `&lrm;`, `&rlm;` and every name that HTML also accepts
+without a semicolon: `&amp;`, `&lt;`, `&gt;`, `&quot;` and the Latin-1 names such as `&nbsp;`, `&copy;` and `&eacute;`.
+A name ending with `;` that is not in this set stays as written. The rest of the HTML table is not carried, to keep the
+WebAssembly modules within their size budget.
+
+### Cue-text conformance
+
+`test/umbra/player/webvtt_cue_text/` holds the five data files of the web-platform-tests
+[`webvtt/parsing/cue-text-parsing`](https://github.com/web-platform-tests/wpt/tree/4ad746aa56904f76f7ae069c404c66de1e30564d/webvtt/parsing/cue-text-parsing/dat)
+corpus, unchanged, with their 3-clause BSD licence. `WebVttWptCueTextTest` parses every case, turns the upstream tree into
+styled runs and a ruby annotation, and compares the result with the parser's. The pinned commit and file hashes are in
+`test/umbra/player/webvtt_cue_text_expectations.toml`, which also gives a reason for each case in one of two lists:
+
+- `projected`: the comparison passes, but the cue model cannot hold the whole upstream tree. `StyledTextRun` has no
+  element for a span without text or attributes, `TextCue::ruby_annotation` joins all annotation text without its base
+  or styling, and a timestamp with no text after it has no run to carry it.
+- `excluded`: the result differs from the upstream tree. The test fails if an excluded case starts to match.
 
 ## Boundaries of the cue model
 

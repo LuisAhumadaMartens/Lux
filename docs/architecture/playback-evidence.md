@@ -237,7 +237,7 @@ not evaluated fails.
 | C0 | The log has a header with a known schema, no `lost` record, and `port_attached` when port records are required. A log whose producer is `web` writes no `port_attached` and is not held to it | | Every run |
 | C1 | In a generation, the stamps of presented frames increase, and presented and dropped frames together cover every frame from the first to the last exactly once. A refused frame counts once, as dropped | Stamps | #104, #99 |
 | C2 | The frame count from the first generation to `ended` equals the expectation, less the allowed drops | Stamps or `pts_us` | #99 |
-| C3 | After an accurate seek, the first presented frame of the new ticket is the frame whose interval contains `target_us`. After a fast seek it is the frame at `resolved_us`, which is a key frame at most one group of pictures from `target_us`. A seek that a later seek replaced before any frame may present none; the last seek of a run must present one. In a browser log, frames painted before `seeked` do not count, and every frame painted after it must be at or after the target | Stamps, `seek`, `media_event` | #91 |
+| C3 | After an accurate seek, the first presented frame of the new ticket is the frame whose interval contains `target_us`. After a fast seek it is the frame at `resolved_us`, which is a key frame at most one group of pictures from `target_us`. A seek that a later seek replaced before any frame may present none; the last seek of a run must present one. In a browser log, frames painted before `seeked` do not count, and every frame painted after it must be at or after the target, but for the old frames that `allow.old_frames_after_seeked` admits | Stamps, `seek`, `media_event` | #91 |
 | C4 | Among the records of one kind, of `video_presented` and of `audio_rendered`, the ticket never decreases. No frame or span of a ticket below `K` has a time after the first `player_state` record of ticket `K` | | #91 (no stale frame) |
 | C5 | The presentation time of a frame agrees with its stamp: `pts_us` is the frame index times the frame duration plus the stream's offset, within half a frame | Stamps | #110, #115 |
 | C6 | Each frame was taken while the clock was inside its interval, within the lateness that the expectation allows | `clock_us` | #90 |
@@ -250,7 +250,7 @@ not evaluated fails.
 | C13 | While presenting, the media clock advances at the rate of the last `clock` record against monotonic time, within a tolerance | `clock` | #99, #92 |
 | C14 | The stream number of each presented frame is the one that the `rendition` records of its ticket give for its media time (V3) | Stamps, `rendition` | #104 |
 | C15 | The first presented frame of a manually selected video rendition reaches the same ticket within the configured time | Stamps, `media_event`, `rendition` | #980 |
-| C16 | The first confirmed tone signature of a manually selected audio rendition reaches the sink on the same ticket within the configured time | SDL PCM capture, `audio_rendered`, `media_event`, `rendition` | #980 |
+| C16 | The first confirmed tone signature of a manually selected audio rendition reaches the sink on the same ticket within the configured time | Headless PCM capture, `audio_rendered`, `media_event`, `rendition` | #980 |
 
 C9 measures synchronisation at the last software hop. It does not replace the capture of real outputs that
 ADR-0021 requires for a claim about a route.
@@ -297,6 +297,15 @@ The video rules live in `tools/evidence/rules_video.py` and share the reader of 
   after the first `seeked` event between the seek and the next one, because WebKit keeps compositing the old frame
   while it seeks. The first of those frames is checked as above, and after an accurate seek every later one must also
   be at or after the frame at the target. A seek with no `seeked` before the next seek counts as replaced.
+  In an Umbra log, a paused seek can paint its target before emitting `seeked`. For an accurate seek with no
+  frames at or after `seeked`, C3 checks frames that the sink accepted before `seeked` when the first carries
+  the exact target stamp. For a completed fast seek, C3 checks the first accepted frame of that ticket from
+  the seek onwards. It must be the resolved key frame within one group of pictures.
+  The paced WebM and MPEG-TS fast-seek tests wait for each `seeked` and require a presented frame for all
+  100 targets, including the last.
+  `allow.old_frames_after_seeked` takes up to that many frames off the front of those frames when they continue,
+  frame by frame, the last frame presented under an earlier ticket: the frames an engine still held for the old
+  position. Every other frame is checked as before, and the message counts the frames that did not count.
 - **C4** reports an old ticket after a newer one among the records of one kind, and a `video_presented` or
   `audio_rendered` record that comes strictly after the first `player_state` record of a newer ticket.
 - **C5** compares `pts_us` with `first_pts_us` plus the frame index times the frame duration, with exact fractions.
@@ -321,7 +330,8 @@ The video rules live in `tools/evidence/rules_video.py` and share the reader of 
 ### How the audio and element rules read a log
 
 C16 uses the stereo tones encoded in the two-language DASH fixture to identify the language at the audio sink.
-The evidence harness runs SDL's disk driver for this scenario and saves `audio.f32le` with the log. The capture is
+The evidence harness records the paced headless audio sink for this scenario and saves `audio.f32le` with the log.
+The scenario also requires C13 at 1× with the default 2,000 ppm tolerance. The capture is
 48 kHz little-endian float stereo in blocks of 1,024 frames. The checker uses the first non-silent device block to
 align PCM with the first `audio_rendered` span. It checks both channels in 10 ms windows and fails if two consecutive
 PCM frames within the rendered audio are silent in both channels. The selected pair must
@@ -444,6 +454,7 @@ because an expectation that is misread could let a run pass.
 | `allow.silent_frames` | Audio frames of `audio_silence` that may occur (C7) | 0 |
 | `allow.skipped_audio_frames` | Audio frames of `audio_skipped` that may occur outside a seek (C7) | 0 |
 | `allow.replaced_seeks` | Seeks that a later seek may replace before they present a frame (C3) or, for accurate seeks, render audio (C8) | Any number |
+| `allow.old_frames_after_seeked` | Frames of the old position that a browser may paint after `seeked` before the first frame of a seek (C3) | 0 |
 | `allow.lateness_us` | How late a frame may be taken (C6) | One frame duration |
 | `allow.clock_rate_ppm` | Tolerance of the clock rate against monotonic time (C13) | 2000 |
 | `allow.av_offset_us` | The lowest and highest offset of audio against video (C9) | −60000 and 40000, the failure bounds of ADR-0024 |
@@ -471,7 +482,9 @@ seeks or rate changes is reproducible. `lux-cli --scenario <path>` and the brows
   `position_us` the first `timeupdate` at or beyond that `currentTime`.
 - **Actions.** `play`, `pause`, `seek` (`target_us`, `mode` of `accurate` or `fast`, and `from` of `zero` or
   `seekable_start`), `seek_to_live`, `rate` (`rate`), `select_audio` (`index`), `select_quality` (`index`, or
-  `"auto"`) and `quit`.
+  `"auto"`), `theme` (`id`) and `quit`.
+- In `lux-cli`, `wait` lets one step wait for an event and the next for a time after it, as the random seek
+  scenarios do: each seek waits 100 ms after the `seeked` of the seek before it.
 - A `seek` with `from` set to `seekable_start` adds `target_us` to the start of the first `seekable` range when the
   step runs, so a live scenario can seek into a window that moves; with no seekable range the step fails. `from`
   defaults to `zero`. `seek_to_live` calls `seekToLive()` and fails on a presentation that is not live.
@@ -479,6 +492,8 @@ seeks or rate changes is reproducible. `lux-cli --scenario <path>` and the brows
   scenario did not reach its last step fails. A reader of logs ignores what it does not know; a runner must not,
   because a skipped step would let a test pass.
 - The scenario needs no entry in the log: seeks, rate changes and rendition changes are records already.
+- `theme` writes `ui.theme.id`. A windowed `lux-cli` run writes a `theme` record when the window starts and again
+  each time the drawn theme or layout changes, so a theme that the window cannot open adds no record.
 - A step's condition counts from the moment the previous step ran. For the first step it counts from the call
   that loads the source, so `loadedmetadata` can be a first condition. An event that arrives while an earlier
   step is still waiting is not counted for a later one.
@@ -554,7 +569,9 @@ site, and the site holds what the record needs.
 - **A capture sink is a sink.** It takes frames and reads audio through the same queue and ring, so its run is
   recorded like any other.
 - **`skipped_to_keyframe`** is written by a port that skips ahead when video falls far behind the clock, as ADR-0024
-  describes. The reference player does not skip yet, so it never writes it.
+  describes. The reference player writes one for each encoded sample that its
+  [keyframe skip](media-clock.md#keyframe-skip) discards before the decoder, with the sample's own time and duration
+  and the clock at the write. The sample was never decoded, so the record has no frame stamp.
 - **`video_displayed`** needs a presenter with present feedback. The native Metal presenter of ADR-0050 is the first
   one; the SDL_GPU presenter reports none, and its runs have no such record.
 
@@ -600,6 +617,13 @@ without a recorder the element carries no listener and no callback, and `stop()`
   each `seeking` event. A callback that runs after a seek therefore still files the last frame of the old position
   under the old ticket. A missing or negative `presentationTime` uses the ticket current when the callback ran.
   A missing or negative `expectedDisplayTime` uses the callback time for `t`.
+- **An old frame after `seeked`.** WebKit's GStreamer ports sometimes dispatch `seeked` while the last frame of the
+  old position is still on screen, and then paint the next frame of the old position just before the frame at the
+  target. The recorder files that frame as it was painted: under the new ticket, after `seeked`. It cannot do
+  better. Those ports report the time a callback is serviced as `presentationTime`, and they refuse a `VideoFrame`
+  of the element while it seeks. A test for those ports allows the frame with `allow.old_frames_after_seeked`. On a
+  hosted Linux runner a backward seek from playback had `seeked` early in 19 of 150 runs and the old frame after it
+  in 2.
 - **Bound.** `lines()` returns what was written since the last call. The recorder keeps 4096 lines between calls,
   refuses the rest and reports the number in one `lost` line, so C0 fails for a run that read too late.
 - **No port records.** A browser cannot observe the port, so the recorder writes no `port_attached`,
@@ -678,9 +702,9 @@ counts a drop and returns OK (no swapchain texture) is treated as a refusal.
 | Checker rules C1 to C6 and C14 | Done |
 | Checker rules C7 to C13 | Done (#963) |
 | `lux-cli --scenario` and `tools/evidence/make_seek_scenario.py` | Done (#964) |
-| Seek evidence tests: 200 random accurate seeks while paused (C3), a storm of 100 seeks (C3, C4), and 200 random accurate seeks while playing to check audio onset (C8) on MP4, MPEG-TS and WebM. The three clips also exercise 100 random fast seeks (C3 with the key frame interval). MPEG-TS runs with both snap policies. | During playing seeks, the first presented frame can still follow the target (#1050). |
+| Seek evidence tests: 200 random accurate seeks while paused (C3), a storm of 100 seeks (C3, C4), and 200 random accurate seeks while playing to check audio onset (C8) on MP4, MPEG-TS and WebM. The three clips also exercise 100 random fast seeks (C3 with the key frame interval). MPEG-TS runs with both snap policies. | The paused cases check every target frame in [#2470](https://github.com/LuisAhumadaMartens/Lux/pull/2470). |
 | The evidence test harness (`test/conformance/evidence_playback.py`, `lux_add_evidence_test`) and the play-through tests of the MP4, MPEG-TS, WebM, 60 frames per second and B-frame clips, with three negative tests | Done (#965); [how to add one](../../test/conformance/README.md#evidence-tests) |
-| Accurate seek inside a stamped video frame and AAC packet (progressive MP4 and the two HLS ladders), requiring C3 and C8 | Tested; [scenario](../../test/conformance/scenarios/accurate-seek-mid-frame.json). Timing-dependent late drops remain open (#1050). |
+| Accurate seek inside a stamped video frame and AAC packet (progressive MP4 and the two HLS ladders), requiring C3 and C8 | Covered by the [mid-frame scenario](../../test/conformance/scenarios/accurate-seek-mid-frame.json). [#1129](https://github.com/LuisAhumadaMartens/Lux/pull/1129) gives the target frame priority at the first due sink poll. |
 | `rendition` records | Done (#966). Umbra records each rendition change under the active presentation ticket. Stamped DASH and HLS clips verify the displayed rendition at each switch. |
 | The browser producer, with C0, C1, C3 and C5 on a stamped clip in Chromium | Done (#967) |
 | Conformance suite for ports that record | Open (#968) |

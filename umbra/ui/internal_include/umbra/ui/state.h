@@ -9,6 +9,8 @@
 #include <vector>
 
 #include "umbra/base/error_catalogue.h"
+#include "umbra/ui/error_facts.h"
+#include "umbra/ui/statistics.h"
 #include "umbra/ui/types.h"
 
 namespace umbra::ui {
@@ -21,6 +23,7 @@ struct Playhead {
 };
 
 struct Media {
+  bool has_source = false;
   bool paused = true;
   double volume = 1;
   bool muted = false;
@@ -28,14 +31,20 @@ struct Media {
   bool duration_known = false;
   bool live = false;
   bool at_live_edge = false;
+  bool growing_live_window = false;
+  bool dvr_enabled = true;
+  bool was_live = false;
+  bool rewindable = false;
   Micros window_start_us = 0;
   Micros window_end_us = 0;
   std::vector<TimeRange> buffered;
   std::vector<AdTimelineMarker> ad_markers;
+  std::vector<Chapter> chapters;
   double rate = 1;
   double resample_ratio = 1;
   bool seeking = false;
   Playhead playhead;
+  std::optional<double> catch_up_nominal_rate;
   Micros value_position_us = 0;
   std::uint64_t value_timer = 0;
 };
@@ -55,6 +64,8 @@ struct Buffering {
 struct Ended {};
 struct Error {
   base::ErrorCode code = base::ErrorCode::kPlayerInternal;
+  ErrorFacts facts = {};
+  bool details_open = false;
 };
 }
 
@@ -68,15 +79,19 @@ struct Pinned {
   bool menu = false;
   bool pointer = false;
   bool scrub = false;
+  bool statistics = false;
 };
 struct Hidden {};
+struct WaitingForTvInput {};
 }
 
 namespace menu {
 struct Closed {};
 struct Open {
+  std::shared_ptr<const MenuNode> plugin_root;
   std::vector<std::uint32_t> path;
   std::uint32_t highlighted = 0;
+  std::uint32_t category = 0;
 };
 }
 
@@ -91,6 +106,8 @@ struct Break {
   std::uint32_t pod_index = 0;
   std::uint32_t pod_size = 0;
   bool click_through = false;
+  Playhead playhead;
+  std::optional<Micros> duration_us;
 };
 }
 
@@ -119,6 +136,8 @@ struct Scrubbing {
   double last_sent = -1;
   bool outstanding = false;
   bool dragged = false;
+  bool exact = true;
+  std::uint64_t frame_timer = 0;
 };
 }
 
@@ -136,8 +155,9 @@ using PlaybackRegion =
     std::variant<playback::Idle, playback::Loading, playback::Playing,
                  playback::Paused, playback::Buffering, playback::Ended,
                  playback::Error>;
-using ChromeRegion = std::variant<chrome::Shown, chrome::AutoHiding,
-                                  chrome::Pinned, chrome::Hidden>;
+using ChromeRegion =
+    std::variant<chrome::Shown, chrome::AutoHiding, chrome::Pinned,
+                 chrome::Hidden, chrome::WaitingForTvInput>;
 using MenuRegion = std::variant<menu::Closed, menu::Open>;
 using AdRegion = std::variant<ad::Content, ad::Break>;
 using PresentationRegion =
@@ -170,6 +190,8 @@ struct Announcement {
 struct Picture {
   std::optional<AspectRatio> content;
   std::optional<AspectRatio> ad;
+  std::optional<AspectRatio> shown;
+  bool ad_stale = false;
   friend bool operator==(const Picture&, const Picture&) = default;
 };
 
@@ -196,6 +218,7 @@ struct AnimationStart {
   bool mirrored = false;
   bool at_end = false;
   bool reduced = false;
+  bool tv = false;
   Micros at_us = 0;
   std::optional<ControlId> control;
   std::string from;
@@ -204,11 +227,27 @@ struct AnimationStart {
                          const AnimationStart&) = default;
 };
 
+struct UpNext {
+  bool available = false;
+  bool cancelled = false;
+  std::int64_t remaining_seconds = 0;
+  std::uint64_t timer = 0;
+  friend bool operator==(const UpNext&, const UpNext&) = default;
+};
+
+struct SkipRun {
+  bool backwards = false;
+  Micros moved_us = 0;
+  std::uint64_t timer = 0;
+  friend bool operator==(const SkipRun&, const SkipRun&) = default;
+};
+
 struct UiState {
   Media media;
   Picture picture;
   PlaybackRegion playback;
   ChromeRegion chrome;
+  bool tv_start_pending = true;
   MenuRegion menu;
   AdRegion ad;
   PresentationRegion presentation;
@@ -221,7 +260,23 @@ struct UiState {
   std::vector<CustomControl> custom;
   std::shared_ptr<const MenuNode> menu_root;
   std::vector<Announcement> announcements;
+  std::optional<PlaybackWarned> warning;
+  std::optional<Notice> notice;
+  std::uint64_t notice_timer = 0;
+  std::optional<ConnectionLoss> connection;
+  bool connection_announced = false;
+  std::uint64_t connection_notices = 0;
+  std::optional<InputKind> input;
+  bool pointer_outside_player = false;
   bool captions = false;
+  bool captions_available = false;
+  bool fullscreen_available = true;
+  bool pip_available = false;
+  bool replay_centre_placed = true;
+  bool ad_volume_fits = true;
+  UpNext up_next;
+  std::optional<SkipRun> skip;
+  StatisticsState statistics;
   AnimationEnvironment environment;
   bool system_reduced_motion = false;
   std::uint64_t late_frame_timer = 0;
@@ -242,7 +297,12 @@ template <class Alternative, class... Ts>
 [[nodiscard]] bool ChromeVisible(const UiState& state);
 [[nodiscard]] bool MenuIsOpen(const UiState& state);
 [[nodiscard]] bool InPip(const UiState& state);
+[[nodiscard]] bool HasLiveDvr(const Media& media);
 [[nodiscard]] bool CanSeek(const UiState& state);
+[[nodiscard]] bool LiveEnded(const UiState& state);
+[[nodiscard]] bool ReplayAvailable(const UiState& state);
+[[nodiscard]] bool LiveOver(const UiState& state);
+[[nodiscard]] bool UpNextShown(const UiState& state);
 [[nodiscard]] bool PlaybackAvailable(const UiState& state);
 [[nodiscard]] bool ProviderOwnsInput(const UiState& state);
 [[nodiscard]] TimeMode EffectiveTimeMode(const UiState& state,
@@ -251,10 +311,11 @@ template <class Alternative, class... Ts>
 [[nodiscard]] bool AnimationVisible(const UiState& state);
 [[nodiscard]] bool MotionReduced(const UiState& state, const UiConfig& config);
 [[nodiscard]] Micros ExtrapolatePlayhead(const Media& media, Micros at_us);
+[[nodiscard]] double NominalPlayheadRate(const Media& media);
 [[nodiscard]] Micros ClampToWindow(const Media& media, Micros position_us);
 [[nodiscard]] double EffectiveRate(const UiState& state);
-[[nodiscard]] const std::vector<MenuNode>* MenuItems(
-    const UiState& state, const std::vector<std::uint32_t>& path);
+[[nodiscard]] const std::vector<MenuNode>* MenuItems(const UiState& state,
+                                                     const menu::Open& open);
 
 }
 

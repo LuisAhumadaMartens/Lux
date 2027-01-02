@@ -23,6 +23,7 @@
 #include "umbra/base/task_runner.h"
 #include "umbra/base/url_redactor.h"
 #include "umbra/pipeline/cmcd_options.h"
+#include "umbra/pipeline/fallback_source.h"
 #include "umbra/player/default_player.h"
 #include "umbra/player/player.h"
 #include "umbra/player/player_access.h"
@@ -37,7 +38,7 @@ namespace umbra::player {
 namespace {
 
 #if !defined(LUX_DEFAULT_DESKTOP_PORT) && !defined(LUX_DEFAULT_APPLE_PORT) && \
-    !defined(LUX_DEFAULT_WEB_PORT)
+    !defined(LUX_DEFAULT_ANDROID_PORT) && !defined(LUX_DEFAULT_WEB_PORT)
 class UnavailableFactory final : public penumbra::PlayerFactory {
  public:
   [[nodiscard]] absl::StatusOr<penumbra::PortLimits> GetLimits()
@@ -148,7 +149,8 @@ SourceResolverCallback WithLoadTimeouts(
 }
 
 std::unique_ptr<Player> PlayerAccess::CreateWithPort(
-    PlayerOptions options, std::unique_ptr<penumbra::Port> created_port) {
+    PlayerOptions options, std::unique_ptr<penumbra::Port> created_port,
+    std::function<absl::Time()> wall_clock) {
   if (!options.post_task || created_port == nullptr) {
     return nullptr;
   }
@@ -185,8 +187,13 @@ std::unique_ptr<Player> PlayerAccess::CreateWithPort(
   std::shared_ptr<abr::BandwidthEstimator> bandwidth =
       abr::CreateBandwidthEstimator();
   dependencies.bandwidth_estimate = [bandwidth] {
-    const auto bps = bandwidth->GetEstimate().bandwidth_bps;
-    return bps > 0 ? static_cast<std::uint64_t>(bps) : std::uint64_t{0};
+    const auto estimate = bandwidth->GetEstimate();
+    return internal::PlayerBandwidthEstimate{
+        .bits_per_second =
+            estimate.bandwidth_bps > 0
+                ? static_cast<std::uint64_t>(estimate.bandwidth_bps)
+                : std::uint64_t{0},
+        .measured = estimate.has_samples};
   };
   dependencies.resolve_source = WithLoadTimeouts(
       *idle_read,
@@ -195,7 +202,12 @@ std::unique_ptr<Player> PlayerAccess::CreateWithPort(
           std::static_pointer_cast<base::SequencedTaskRunner>(control),
           (*idle_read)->Wrap(std::move(*http)), redactor, text_track_loader,
           dependencies.capabilities, std::move(bandwidth),
-          port->GetCryptoProvider()));
+          port->GetCryptoProvider(),
+          pipeline::CreateFallbackSlot(
+              port,
+              std::static_pointer_cast<base::SequencedTaskRunner>(control),
+              dependencies.capabilities),
+          std::move(wall_clock)));
   dependencies.load_text_track = std::move(text_track_loader);
   return PlayerAccess::Create(std::move(options), std::move(control),
                               std::move(dependencies));
@@ -208,7 +220,7 @@ std::unique_ptr<Player> CreateDefaultPlayer(PlayerOptions options,
     return nullptr;
   }
 #if defined(LUX_DEFAULT_DESKTOP_PORT) || defined(LUX_DEFAULT_APPLE_PORT) || \
-    defined(LUX_DEFAULT_WEB_PORT)
+    defined(LUX_DEFAULT_ANDROID_PORT) || defined(LUX_DEFAULT_WEB_PORT)
   auto created = penumbra::CreateDefaultPort(
       options.headless, options.ca_bundle_path,
       penumbra::DisplayBox{.width = options.headless_display_width,

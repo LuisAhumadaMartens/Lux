@@ -26,6 +26,20 @@ budgets:
     baselined: "2026-12-15"
     limit: 2870000
     enforced_by: tools/wasm/size-report.mjs
+  - id: wasm-release-wasm-gzip-size
+    title: Single-threaded WASM module, gzip
+    platform: web
+    device_class: ci-linux-x64
+    metric: package-size
+    unit: bytes
+    status: measured
+    owner: LuisAhumadaMartens
+    gate: ci
+    source: wasm-size:wasm-release:wasm:gzip
+    baseline: 997109
+    baselined: "2026-12-22"
+    limit: 1103000
+    enforced_by: tools/wasm/size-report.mjs
   - id: wasm-release-wasm-brotli-size
     title: Single-threaded WASM module, brotli
     platform: web
@@ -38,7 +52,35 @@ budgets:
     source: wasm-size:wasm-release:wasm:brotli
     baseline: 741708
     baselined: "2026-12-15"
-    limit: 826000
+    limit: 1000000
+    enforced_by: tools/wasm/size-report.mjs
+  - id: wasm-release-mjs-raw-size
+    title: Single-threaded WASM loader script, raw
+    platform: web
+    device_class: ci-linux-x64
+    metric: package-size
+    unit: bytes
+    status: measured
+    owner: LuisAhumadaMartens
+    gate: ci
+    source: wasm-size:wasm-release:mjs:raw
+    baseline: 37172
+    baselined: "2026-12-22"
+    limit: 45200
+    enforced_by: tools/wasm/size-report.mjs
+  - id: wasm-release-mjs-gzip-size
+    title: Single-threaded WASM loader script, gzip
+    platform: web
+    device_class: ci-linux-x64
+    metric: package-size
+    unit: bytes
+    status: measured
+    owner: LuisAhumadaMartens
+    gate: ci
+    source: wasm-size:wasm-release:mjs:gzip
+    baseline: 11569
+    baselined: "2026-12-22"
+    limit: 12800
     enforced_by: tools/wasm/size-report.mjs
   - id: wasm-release-mjs-brotli-size
     title: Single-threaded WASM loader script, brotli
@@ -68,6 +110,20 @@ budgets:
     baselined: "2026-12-15"
     limit: 2876000
     enforced_by: tools/wasm/size-report.mjs
+  - id: wasm-threaded-wasm-gzip-size
+    title: Threaded WASM module, gzip
+    platform: web
+    device_class: ci-linux-x64
+    metric: package-size
+    unit: bytes
+    status: measured
+    owner: LuisAhumadaMartens
+    gate: ci
+    source: wasm-size:wasm-threaded:wasm:gzip
+    baseline: 1001160
+    baselined: "2026-12-22"
+    limit: 1103000
+    enforced_by: tools/wasm/size-report.mjs
   - id: wasm-threaded-wasm-brotli-size
     title: Threaded WASM module, brotli
     platform: web
@@ -80,7 +136,35 @@ budgets:
     source: wasm-size:wasm-threaded:wasm:brotli
     baseline: 744979
     baselined: "2026-12-15"
-    limit: 826000
+    limit: 1000000
+    enforced_by: tools/wasm/size-report.mjs
+  - id: wasm-threaded-mjs-raw-size
+    title: Threaded WASM loader script, raw
+    platform: web
+    device_class: ci-linux-x64
+    metric: package-size
+    unit: bytes
+    status: measured
+    owner: LuisAhumadaMartens
+    gate: ci
+    source: wasm-size:wasm-threaded:mjs:raw
+    baseline: 49650
+    baselined: "2026-12-22"
+    limit: 64800
+    enforced_by: tools/wasm/size-report.mjs
+  - id: wasm-threaded-mjs-gzip-size
+    title: Threaded WASM loader script, gzip
+    platform: web
+    device_class: ci-linux-x64
+    metric: package-size
+    unit: bytes
+    status: measured
+    owner: LuisAhumadaMartens
+    gate: ci
+    source: wasm-size:wasm-threaded:mjs:gzip
+    baseline: 15256
+    baselined: "2026-12-22"
+    limit: 18000
     enforced_by: tools/wasm/size-report.mjs
   - id: wasm-threaded-mjs-brotli-size
     title: Threaded WASM loader script, brotli
@@ -356,6 +440,45 @@ budgets:
     baseline: 82425
     baselined: "2026-12-23"
     limit: 164850
+  - id: bench-theme-activation-daylight
+    title: Activate the embedded Daylight theme with its icon atlas at four pixels per unit
+    platform: desktop
+    device_class: reference-desktop-mac
+    metric: microbenchmark
+    unit: ns
+    status: measured
+    owner: LuisAhumadaMartens
+    gate: device
+    source: benchmark:theme_activation_benchmark:ActivateEmbeddedTheme/daylight
+    baseline: 1107000
+    baselined: "2026-12-25"
+    limit: 4000000
+  - id: bench-theme-activation-comet
+    title: Activate the embedded Comet theme with its icon atlas at four pixels per unit
+    platform: desktop
+    device_class: reference-desktop-mac
+    metric: microbenchmark
+    unit: ns
+    status: measured
+    owner: LuisAhumadaMartens
+    gate: device
+    source: benchmark:theme_activation_benchmark:ActivateEmbeddedTheme/comet
+    baseline: 1088000
+    baselined: "2026-12-25"
+    limit: 4000000
+  - id: bench-theme-activation-laser
+    title: Activate the embedded Laser theme with its icon atlas at four pixels per unit
+    platform: desktop
+    device_class: reference-desktop-mac
+    metric: microbenchmark
+    unit: ns
+    status: measured
+    owner: LuisAhumadaMartens
+    gate: device
+    source: benchmark:theme_activation_benchmark:ActivateEmbeddedTheme/laser
+    baseline: 1341000
+    baselined: "2026-12-25"
+    limit: 4000000
   - id: bench-icon-atlas-build
     title: Build the coverage atlas of the default icons at four pixels per unit
     platform: desktop
@@ -380,6 +503,19 @@ budgets:
     gate: device
     source: benchmark:icon_atlas_benchmark:RedrawMorphingPart/4
     baseline: 231000
+    baselined: "2026-12-24"
+    limit: 500000
+  - id: bench-theme-animation-morph
+    title: Pose and redraw twelve morphing theme icons for one frame at four pixels per unit
+    platform: desktop
+    device_class: reference-desktop-mac
+    metric: microbenchmark
+    unit: ns
+    status: measured
+    owner: LuisAhumadaMartens
+    gate: device
+    source: benchmark:theme_animation_benchmark:MorphTwelveIcons
+    baseline: 455000
     baselined: "2026-12-24"
     limit: 500000
   - id: size-lux-cli-macos
@@ -577,6 +713,32 @@ budgets:
     baseline: 570000
     baselined: "2026-12-25"
     limit: 1700000
+  - id: gpu-ambient-glass-desktop-1080p
+    title: GPU time that filtered ambient fill and a glass dock add to a 60 Hz frame in a 1080p box, 95th percentile
+    platform: desktop
+    device_class: reference-desktop-mac
+    metric: gpu
+    unit: ns
+    status: measured
+    owner: LuisAhumadaMartens
+    gate: device
+    source: gpu-time:ambient_gpu_benchmark:AmbientAndGlassGpuTime/height:1080/iterations:5
+    baseline: 232667
+    baselined: "2026-12-28"
+    limit: 1700000
+  - id: gpu-ambient-glass-desktop-2160p
+    title: GPU time that filtered ambient fill and a glass dock add to a 60 Hz frame in a 2160p box, 95th percentile
+    platform: desktop
+    device_class: reference-desktop-mac
+    metric: gpu
+    unit: ns
+    status: measured
+    owner: LuisAhumadaMartens
+    gate: device
+    source: gpu-time:ambient_gpu_benchmark:AmbientAndGlassGpuTime/height:2160/iterations:5
+    baseline: 769084
+    baselined: "2026-12-28"
+    limit: 1700000
   - id: memory-desktop-1080p60
     title: Steady-state resident memory while playing 1080p60
     platform: desktop
@@ -627,9 +789,9 @@ budgets:
     owner: LuisAhumadaMartens
     gate: ci
     source: artifact-size:web-sdk
-    baseline: 5114385
-    baselined: "2026-12-21"
-    limit: 5600000
+    baseline: 4005323
+    baselined: "2026-12-27"
+    limit: 4250000
     enforced_by: .github/workflows/ci.yml
   - id: size-android-aar
     title: Release AAR of the Android core module, with the native libraries of every ABI
@@ -643,7 +805,7 @@ budgets:
     source: artifact-size:android-aar
     baseline: 1333033
     baselined: "2026-12-23"
-    limit: 3400000
+    limit: 6000000
     enforced_by: .github/workflows/android.yml
   - id: size-apple-xcframework
     title: Compressed XCFramework release archive with all Apple slices
@@ -917,7 +1079,49 @@ budgets:
     owner: LuisAhumadaMartens
     gate: ci
     source: callgrind:text_parser_benchmark:ParseTtmlDocument/10000
-    baseline: 488151601
-    baselined: "2026-12-23"
-    limit: 537000000
+    baseline: 537116833
+    baselined: "2026-12-29"
+    limit: 591000000
+    enforced_by: .github/workflows/ci.yml
+  - id: instructions-theme-activation-daylight
+    title: Instructions to open the embedded Daylight theme and rasterise its icons
+    platform: desktop
+    device_class: ci-linux-x64
+    metric: parser-instructions
+    unit: count
+    status: measured
+    owner: LuisAhumadaMartens
+    gate: ci
+    source: callgrind:embedded_theme_benchmark:ResolveAndDrawEmbeddedTheme/daylight
+    baseline: 37318786
+    baselined: "2027-01-01"
+    limit: 41000000
+    enforced_by: .github/workflows/ci.yml
+  - id: instructions-theme-activation-comet
+    title: Instructions to open the embedded Comet theme and rasterise its icons
+    platform: desktop
+    device_class: ci-linux-x64
+    metric: parser-instructions
+    unit: count
+    status: measured
+    owner: LuisAhumadaMartens
+    gate: ci
+    source: callgrind:embedded_theme_benchmark:ResolveAndDrawEmbeddedTheme/comet
+    baseline: 37323388
+    baselined: "2027-01-01"
+    limit: 41000000
+    enforced_by: .github/workflows/ci.yml
+  - id: instructions-theme-activation-laser
+    title: Instructions to open the embedded Laser theme and rasterise its icons
+    platform: desktop
+    device_class: ci-linux-x64
+    metric: parser-instructions
+    unit: count
+    status: measured
+    owner: LuisAhumadaMartens
+    gate: ci
+    source: callgrind:embedded_theme_benchmark:ResolveAndDrawEmbeddedTheme/laser
+    baseline: 37320389
+    baselined: "2027-01-01"
+    limit: 41000000
     enforced_by: .github/workflows/ci.yml

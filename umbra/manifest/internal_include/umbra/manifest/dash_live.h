@@ -14,8 +14,9 @@
 #include "absl/time/time.h"
 #include "penumbra/interface/http_transport.h"
 #include "umbra/base/task_runner.h"
-#include "umbra/manifest/dash_mpd_parser.h"
+#include "umbra/manifest/dash_limits.h"
 #include "umbra/manifest/presentation.h"
+#include "umbra/manifest/refresh.h"
 
 namespace umbra::manifest {
 
@@ -44,6 +45,8 @@ struct DashAvailabilityWindow {
   penumbra::MediaTime start;
   penumbra::MediaTime end;
   penumbra::MediaTime available_end;
+  penumbra::MediaTime clock;
+  bool available_early = false;
 };
 
 struct DashRefreshPlan {
@@ -68,6 +71,9 @@ struct DashRefreshCmcd {
   std::string content_id;
 };
 
+inline constexpr std::string_view kDashRefreshCmcdErrorPayload =
+    "type.lux.dev/dash-refresh-cmcd-error";
+
 [[nodiscard]] bool IsDashRefreshCmcdError(const absl::Status& status);
 
 struct DashMpdRefresherConfig {
@@ -82,22 +88,8 @@ struct DashMpdRefresherConfig {
   std::function<void(absl::StatusOr<DashMpdRefreshUpdate>)> on_update;
 };
 
-class DashMpdRefresher {
- public:
-  static absl::StatusOr<std::unique_ptr<DashMpdRefresher>> Create(
-      DashMpdRefresherConfig config);
-  ~DashMpdRefresher();
-  DashMpdRefresher(const DashMpdRefresher&) = delete;
-  DashMpdRefresher& operator=(const DashMpdRefresher&) = delete;
-
-  void Start();
-  void Stop();
-
- private:
-  class Impl;
-  explicit DashMpdRefresher(std::shared_ptr<Impl> impl);
-  std::shared_ptr<Impl> impl_;
-};
+[[nodiscard]] absl::StatusOr<std::unique_ptr<PresentationRefresher>>
+CreateDashMpdRefresher(DashMpdRefresherConfig config);
 
 [[nodiscard]] absl::StatusOr<DashAvailabilityWindow> DashAvailableWindow(
     const Presentation& presentation, absl::Time utc_now,
@@ -107,6 +99,10 @@ class DashMpdRefresher {
 ExtendDashLiveIndexes(std::shared_ptr<const Presentation> presentation,
                       absl::Time utc_now,
                       absl::Duration utc_offset = absl::ZeroDuration());
+
+[[nodiscard]] std::optional<absl::Duration> NextDashEarlyAvailability(
+    const Presentation& presentation, absl::Time utc_now,
+    absl::Duration utc_offset = absl::ZeroDuration());
 
 [[nodiscard]] std::optional<penumbra::MediaTime> DashResyncPoint(
     const DashTrackExtension& extension, penumbra::MediaTime segment_start,

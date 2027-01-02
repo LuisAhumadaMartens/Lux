@@ -95,7 +95,7 @@ class Player {
   [[nodiscard]] double content_time() const;
   bool SeekToContentTime(double seconds);
   bool SetStitchedAdBreaks(const std::vector<StitchedAdBreak>& breaks);
-  bool SetServerGuidedAdBreaks(const std::vector<InterstitialAdBreak>& breaks);
+  bool SetServerGuidedAdBreaks(const std::vector<ServerGuidedAdBreak>& breaks);
   bool SetClientSideAdBreaks(const std::vector<ClientSideAdBreak>& breaks);
   bool ReportClientSideAdBreak(std::string_view id, double time);
   void EndClientSideAdBreak();
@@ -104,7 +104,7 @@ class Player {
   [[nodiscard]] double current_ad_break_time() const;
   [[nodiscard]] bool CanSkipAdBreak() const;
   bool SkipAdBreak();
-  void SetAdTimeMapping(std::shared_ptr<const AdTimeMapping> mapping);
+  bool SetAdTimeMapping(std::shared_ptr<const AdTimeMapping> mapping);
   [[nodiscard]] Subscription AddAdRestrictionListener(
       std::function<void(const AdRestriction&)> listener);
   [[nodiscard]] bool is_at_live_edge() const;
@@ -139,6 +139,7 @@ class Player {
   std::shared_ptr<TextTrack> AddTextTrackFromUrl(
       std::string url, std::string label, std::string language,
       TextTrackKind kind = TextTrackKind::kSubtitles);
+  bool RemoveTextTrack(const std::shared_ptr<TextTrack>& track);
   [[nodiscard]] Subscription AddTimedMetadataListener(
       std::function<void(const TimedMetadata&)> listener);
 

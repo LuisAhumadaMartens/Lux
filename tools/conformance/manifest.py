@@ -59,7 +59,10 @@ TEXT_STYLE_KEYS = {
     "text.layout.safe_area_percent", "text.webvtt.enable_style_blocks", "bidi",
 }
 TEXT_GOLDEN_DIRECTORY = "test/antumbra/desktop_ui"
-TEXT_GOLDEN_TEST_FILES = ("caption_golden_test.cc", "attachment_font_test.cc")
+TEXT_GOLDEN_TEST_FILES = ("caption_golden_test.cc", "attachment_font_test.cc",
+                          "caption_style_golden_test.cc")
+HLS_MASTER_GOLDEN_DIRECTORY = "test/umbra/manifest/fixtures/published"
+HLS_MASTER_GOLDEN_SUFFIXES = (".m3u8", ".golden")
 LICENCE_FIELDS = {"spdx", "url", "evidence", "attribution", "notes"}
 EXPECTED_FIELDS = {"outcome", "error", "duration", "tracks"}
 DRM_FIELDS = {"key_system", "scheme", "keys"}
@@ -364,7 +367,7 @@ def _decoder_vector(problems, where, entry):
             problems.add(where, f"decoder_vector.{field} must be a positive integer")
 
 
-def validate(document, platforms=None, errors=None, root=None):
+def validate(document, platforms=None, errors=None, root=None, fixture_root=None):
     problems = Problems()
     if not _fields(problems, "manifest", document, TOP_FIELDS,
                    {"text_golden_cases"}):
@@ -448,8 +451,37 @@ def validate(document, platforms=None, errors=None, root=None):
             problems.add("text_golden_cases", "must cover every text golden style key")
     if root is not None and cases:
         _text_golden_files(problems, cases, pathlib.Path(root))
+    if fixture_root is not None:
+        _hls_master_golden_files(problems, entries, pathlib.Path(fixture_root))
     problems.raise_if_any()
     return document
+
+
+def published_hls_masters(entries):
+    return sorted(
+        entry["id"] for entry in entries
+        if isinstance(entry, dict) and entry.get("kind") == "remote"
+        and entry.get("protocol") == "hls"
+        and isinstance(entry.get("tags"), list) and "master-playlist" in entry["tags"]
+        and isinstance(entry.get("id"), str) and ID.fullmatch(entry["id"]))
+
+
+def _hls_master_golden_files(problems, entries, root):
+    directory = root / HLS_MASTER_GOLDEN_DIRECTORY
+    listed = published_hls_masters(entries)
+    for identifier in listed:
+        for suffix in HLS_MASTER_GOLDEN_SUFFIXES:
+            name = f"{identifier}{suffix}"
+            try:
+                empty = not (directory / name).read_bytes().strip()
+            except OSError:
+                problems.add(identifier, f"HLS parser golden file {name} does not exist")
+                continue
+            if empty:
+                problems.add(identifier, f"HLS parser golden file {name} is empty")
+    for path in sorted(directory.glob("*.m3u8")):
+        if path.stem not in listed:
+            problems.add("entries", f"{path.name} matches no remote HLS master playlist entry")
 
 
 def _text_golden_files(problems, cases, root):
@@ -492,7 +524,8 @@ def load(path=DEFAULT_MANIFEST, root=ROOT):
     except yaml_subset.YamlSubsetError as error:
         raise ManifestError(f"{path}: {error}") from error
     platforms, errors = reference_vocabularies(root)
-    return validate(document, platforms, errors, root)
+    committed = path.resolve() == DEFAULT_MANIFEST.resolve()
+    return validate(document, platforms, errors, root, root if committed else None)
 
 
 def select(entries, tags=(), ids=(), kinds=()):

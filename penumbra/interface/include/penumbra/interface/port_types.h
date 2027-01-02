@@ -76,6 +76,18 @@ struct CaptionColor {
   std::uint8_t blue = 0;
 };
 
+struct CaptionDefaults {
+  std::optional<CaptionFontFamily> font_family;
+  std::optional<double> font_size_scale;
+  std::optional<CaptionColor> text_color;
+  std::optional<double> text_opacity;
+  std::optional<CaptionColor> background_color;
+  std::optional<double> background_opacity;
+  std::optional<CaptionColor> window_color;
+  std::optional<double> window_opacity;
+  std::optional<CaptionEdgeStyle> edge_style;
+};
+
 struct CaptionPreferences {
   std::optional<bool> enabled;
   std::optional<CaptionFontFamily> font_family;
@@ -88,6 +100,7 @@ struct CaptionPreferences {
   std::optional<double> window_opacity;
   std::optional<CaptionEdgeStyle> edge_style;
   std::optional<std::int32_t> position_offset_percent;
+  CaptionDefaults defaults;
 };
 
 struct AudioPreferences {
@@ -116,9 +129,37 @@ struct StreamConfig {
   OutputMode output_mode = OutputMode::kTexture;
 };
 
+enum class SyncMode : uint8_t {
+  kAudio,
+  kDisplayResample,
+};
+
+enum class SyncFallbackReason : uint8_t {
+  kNone,
+  kNoDisplayTiming,
+  kInvalidDisplayTiming,
+  kVariableFrameRate,
+  kNoCadenceWithinLimit,
+};
+
 struct SyncSettings {
   int32_t frame_drop_lateness_percent = 100;
   int32_t audio_offset_ms = 0;
+  int64_t keyframe_skip_lag_ms = 500;
+  SyncMode mode = SyncMode::kAudio;
+  double resample_max_change_percent = 1.0;
+};
+
+struct SyncStatus {
+  SyncMode requested = SyncMode::kAudio;
+  SyncMode active = SyncMode::kAudio;
+  SyncFallbackReason reason = SyncFallbackReason::kNone;
+  double resample_ratio = 1.0;
+  uint32_t cadence_frames = 0;
+  uint32_t cadence_refreshes = 0;
+
+  friend constexpr bool operator==(const SyncStatus&,
+                                   const SyncStatus&) = default;
 };
 
 enum class DisplayRateMatch : uint8_t {
@@ -178,11 +219,29 @@ struct VideoFilterOperation {
 };
 
 inline constexpr uint8_t kMaxVideoFilterOperations = 8;
+inline constexpr uint8_t kMaxVideoFilterEffectParameters = 16;
+
+struct VideoFilterEffectParameter {
+  std::string name;
+  float value = 0.0F;
+
+  friend constexpr bool operator==(const VideoFilterEffectParameter&,
+                                   const VideoFilterEffectParameter&) = default;
+};
+
+struct VideoFilterEffect {
+  std::string name;
+  std::vector<VideoFilterEffectParameter> parameters;
+
+  friend constexpr bool operator==(const VideoFilterEffect&,
+                                   const VideoFilterEffect&) = default;
+};
 
 struct VideoFilterStack {
   float blur_percent = 0.0F;
   uint8_t operation_count = 0;
   std::array<VideoFilterOperation, kMaxVideoFilterOperations> operations = {};
+  VideoFilterEffect effect = {};
 
   friend constexpr bool operator==(const VideoFilterStack&,
                                    const VideoFilterStack&) = default;
@@ -243,6 +302,20 @@ struct AudioSessionSettings {
                                    const AudioSessionSettings&) = default;
 };
 
+enum class AudioLatencyHint : uint8_t {
+  kInteractive,
+  kBalanced,
+  kPlayback,
+};
+
+struct AudioOutputSettings {
+  AudioLatencyHint latency_hint = AudioLatencyHint::kPlayback;
+  int32_t queue_ms = 200;
+
+  friend constexpr bool operator==(const AudioOutputSettings&,
+                                   const AudioOutputSettings&) = default;
+};
+
 struct TimeRange {
   MediaTime start;
   MediaTime end;
@@ -269,6 +342,8 @@ struct PlayerConfig {
   SyncSettings sync;
   DisplaySettings display;
   AudioSessionSettings audio_session;
+  AudioOutputSettings audio_output;
+  std::optional<TimeDelta> enqueue_ahead;
   bool allow_preroll = false;
   bool preserves_pitch = true;
   double playback_rate = 1.0;
@@ -342,6 +417,8 @@ struct PlaybackSnapshot {
   FrameCounters frames;
   OutputConditions output;
   FrameSampling frame_sampling = FrameSampling::kNone;
+  SyncStatus sync;
+  std::optional<uint64_t> audio_underruns;
 };
 
 }

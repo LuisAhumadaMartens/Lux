@@ -9,6 +9,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -20,17 +21,20 @@
 #include "penumbra/interface/stream_info.h"
 #include "umbra/base/status.h"
 #include "umbra/codec/aac.h"
+#include "umbra/codec/alac.h"
 #include "umbra/codec/av1.h"
 #include "umbra/codec/avc.h"
 #include "umbra/codec/codec_string.h"
 #include "umbra/codec/flac.h"
 #include "umbra/codec/hevc.h"
 #include "umbra/codec/opus.h"
+#include "umbra/codec/pcm.h"
 #include "umbra/codec/reader_util.h"
 #include "umbra/codec/video_geometry.h"
 #include "umbra/codec/vp9.h"
 #include "umbra/demux/ebml.h"
 #include "umbra/demux/mkv_elements.h"
+#include "umbra/demux/webvtt_codec.h"
 
 namespace umbra::demux {
 namespace {
@@ -42,6 +46,8 @@ constexpr size_t kFlacMagicBytes = 4;
 constexpr size_t kFlacBlockHeaderBytes = 4;
 constexpr int64_t kNanosecondsPerSecond = 1000000000;
 constexpr int64_t kOpusMaxPacketTicks = 5760;
+constexpr double kMaxRollDegrees = 360.0;
+constexpr double kRollTolerance = 0.001;
 
 struct Vp9Level {
   uint8_t level = 0;
@@ -72,6 +78,8 @@ struct Built {
   penumbra::AacFraming aac_framing = penumbra::AacFraming::kUnspecified;
   bool opus = false;
   uint32_t reorder_depth = 0;
+  std::optional<MkvPcm> pcm;
+  uint32_t alac_frame_length = 0;
 };
 
 penumbra::Rational NanosecondBase() {
@@ -112,6 +120,24 @@ penumbra::Rational AspectRatioOf(const MkvVideo& video) {
   return ratio.value_or(square);
 }
 
+penumbra::VideoRotation RotationOf(const MkvVideo& video) {
+  if (!video.projection.has_value()) {
+    return penumbra::VideoRotation::kNone;
+  }
+  const MkvProjection& projection = *video.projection;
+  if (projection.type != 0 || projection.yaw != 0.0 ||
+      projection.pitch != 0.0 || !std::isfinite(projection.roll) ||
+      std::abs(projection.roll) > kMaxRollDegrees) {
+    return penumbra::VideoRotation::kNone;
+  }
+  const double rounded = std::round(projection.roll);
+  if (std::abs(projection.roll - rounded) > kRollTolerance) {
+    return penumbra::VideoRotation::kNone;
+  }
+  return penumbra::VideoRotationFromDegrees(-static_cast<int64_t>(rounded))
+      .value_or(penumbra::VideoRotation::kNone);
+}
+
 absl::StatusOr<penumbra::VideoInfo> FallbackVideoInfo(const MkvTrack& track) {
   const MkvVideo& video = track.video;
   if (video.pixel_width == 0 || video.pixel_height == 0 ||
@@ -132,10 +158,12 @@ absl::StatusOr<penumbra::VideoInfo> FallbackVideoInfo(const MkvTrack& track) {
                           static_cast<int64_t>(*track.default_duration_ns))
                           .value_or(penumbra::Rational());
   }
+  info.rotation = RotationOf(video);
   return info;
 }
 
 void ApplyContainerVideo(const MkvTrack& track, penumbra::VideoInfo& info) {
+  info.rotation = RotationOf(track.video);
   const penumbra::Rational square = penumbra::Rational::Of(1, 1);
   const penumbra::Rational ratio = AspectRatioOf(track.video);
   if (info.sample_aspect_ratio == square && ratio != square) {
@@ -429,6 +457,52 @@ absl::StatusOr<Built> BuildFlac(const MkvTrack& track) {
   return built;
 }
 
+bool IsPcm(std::string_view id) {
+  return id == "A_PCM/INT/LIT" || id == "A_PCM/INT/BIG" ||
+         id == "A_PCM/FLOAT/IEEE";
+}
+
+absl::StatusOr<Built> BuildPcm(const MkvTrack& track) {
+  const uint64_t bits = track.audio.bit_depth;
+  if (bits == 0 || bits > std::numeric_limits<uint8_t>::max()) {
+    return codec::Corrupt("PCM bit depth is missing or out of range");
+  }
+  const penumbra::AudioInfo audio = ContainerAudioInfo(track);
+  if (audio.sample_rate <= 0 || audio.channel_count <= 0 ||
+      audio.channel_count > codec::kMaxPcmChannels) {
+    return codec::Unsupported("PCM sample rate or channel count");
+  }
+  const codec::PcmLayout layout{
+      .bits_per_sample = static_cast<uint8_t>(bits),
+      .big_endian = track.codec_id == "A_PCM/INT/BIG",
+      .floating_point = track.codec_id == "A_PCM/FLOAT/IEEE",
+      .is_signed = bits != 8,
+  };
+  LUX_RETURN_IF_ERROR(codec::ValidatePcmLayout(layout));
+  Built built;
+  built.description = codec::ToCodec(layout);
+  built.format =
+      codec::ToAudioInfo(layout, audio.sample_rate, audio.channel_count);
+  built.pcm = MkvPcm{.layout = layout,
+                     .frame_bytes = codec::PcmBytesPerSample(layout) *
+                                    static_cast<size_t>(audio.channel_count)};
+  return built;
+}
+
+absl::StatusOr<Built> BuildAlac(const MkvTrack& track) {
+  LUX_ASSIGN_OR_RETURN(const codec::Bytes record,
+                       codec::FindAlacSpecificConfig(track.codec_private));
+  LUX_ASSIGN_OR_RETURN(const codec::AlacConfig config,
+                       codec::ParseAlacSpecificConfig(record));
+  Built built;
+  built.description = codec::ToCodec(config);
+  built.format = codec::ToAudioInfo(config);
+  built.alac_frame_length = config.frame_length;
+  built.config.resize(4);
+  built.config.insert(built.config.end(), record.begin(), record.end());
+  return built;
+}
+
 absl::StatusOr<std::optional<Built>> BuildVideo(const MkvTrack& track) {
   const std::string& id = track.codec_id;
   const bool known = id == "V_MPEG4/ISO/AVC" || id == "V_MPEGH/ISO/HEVC" ||
@@ -470,6 +544,10 @@ absl::StatusOr<std::optional<Built>> BuildAudio(const MkvTrack& track) {
     built = BuildAac(track);
   } else if (id == "A_FLAC") {
     built = BuildFlac(track);
+  } else if (IsPcm(id)) {
+    built = BuildPcm(track);
+  } else if (id == "A_ALAC") {
+    built = BuildAlac(track);
   } else if (id == "A_AC3" || id == "A_EAC3") {
     Built plain;
     if (id == "A_AC3") {
@@ -496,6 +574,39 @@ absl::StatusOr<std::optional<Built>> BuildAudio(const MkvTrack& track) {
   return std::optional<Built>(*std::move(built));
 }
 
+std::optional<std::string_view> TextCodecString(const MkvTrack& track) {
+  const std::string_view id = track.codec_id;
+  const bool subtitle = track.type == kTrackTypeSubtitle;
+  if (subtitle && id == "S_TEXT/UTF8") {
+    return "srt";
+  }
+  if (subtitle && id == "S_TEXT/ASS") {
+    return "ass";
+  }
+  if (subtitle && id == "S_TEXT/SSA") {
+    return "ssa";
+  }
+  if (subtitle && id == "S_TEXT/WEBVTT") {
+    return kWebVttCodec;
+  }
+  if (!subtitle && track.type != kTrackTypeMetadata) {
+    return std::nullopt;
+  }
+  if (id == "D_WEBVTT/SUBTITLES") {
+    return kWebVttCodec;
+  }
+  if (id == "D_WEBVTT/CAPTIONS") {
+    return kWebVttCaptionsCodec;
+  }
+  if (id == "D_WEBVTT/DESCRIPTIONS") {
+    return kWebVttDescriptionsCodec;
+  }
+  if (id == "D_WEBVTT/METADATA") {
+    return kWebVttMetadataCodec;
+  }
+  return std::nullopt;
+}
+
 absl::StatusOr<int64_t> ToSignedNanoseconds(uint64_t value) {
   if (value > static_cast<uint64_t>(std::numeric_limits<int64_t>::max())) {
     return codec::Corrupt("duration is out of range");
@@ -505,26 +616,37 @@ absl::StatusOr<int64_t> ToSignedNanoseconds(uint64_t value) {
 
 }
 
+bool IsMkvLosslessAudio(const MkvTrack& track) {
+  return track.type == kTrackTypeAudio &&
+         (IsPcm(track.codec_id) || track.codec_id == "A_ALAC");
+}
+
+bool IsMkvMovingPicture(const MkvTrack& track) {
+  if (track.type != kTrackTypeVideo || track.codec_id == "V_MJPEG") {
+    return false;
+  }
+  constexpr size_t kCompressionOffset = 16;
+  if (track.codec_id != "V_MS/VFW/FOURCC" ||
+      track.codec_private.size() < kCompressionOffset + 4) {
+    return true;
+  }
+  const std::span<const uint8_t> fourcc =
+      std::span(track.codec_private).subspan(kCompressionOffset, 4);
+  return !std::ranges::equal(fourcc, std::string_view("MJPG")) &&
+         !std::ranges::equal(fourcc, std::string_view("MPNG"));
+}
+
 absl::StatusOr<std::optional<MkvTrackConfig>> BuildTrackConfig(
     const MkvTrack& track, penumbra::Rational scale_base) {
   if (track.encrypted || track.unsupported_encoding) {
     return std::optional<MkvTrackConfig>();
   }
-  if (track.type == kTrackTypeSubtitle &&
-      (track.codec_id == "S_TEXT/UTF8" || track.codec_id == "S_TEXT/ASS" ||
-       track.codec_id == "S_TEXT/SSA" || track.codec_id == "S_TEXT/WEBVTT")) {
+  if (const std::optional<std::string_view> text = TextCodecString(track)) {
     MkvTrackConfig config;
     config.number = track.number;
+    config.webvtt_block_additions = track.codec_id == "S_TEXT/WEBVTT";
     config.stream.track_id = static_cast<uint32_t>(track.number);
-    if (track.codec_id == "S_TEXT/UTF8") {
-      config.stream.codec_string = "srt";
-    } else if (track.codec_id == "S_TEXT/ASS") {
-      config.stream.codec_string = "ass";
-    } else if (track.codec_id == "S_TEXT/SSA") {
-      config.stream.codec_string = "ssa";
-    } else {
-      config.stream.codec_string = "webvtt";
-    }
+    config.stream.codec_string = std::string(*text);
     config.stream.codec_config =
         penumbra::SharedBytes::Copy(track.codec_private);
     config.stream.time_base = scale_base;
@@ -548,6 +670,8 @@ absl::StatusOr<std::optional<MkvTrackConfig>> BuildTrackConfig(
   MkvTrackConfig config;
   config.number = track.number;
   config.opus = source.opus;
+  config.pcm = source.pcm;
+  config.alac_frame_length = source.alac_frame_length;
   config.reorder_depth = source.reorder_depth;
   config.stream.track_id = static_cast<uint32_t>(track.number);
   config.stream.codec = codec::CodecIdOf(source.description);
@@ -559,6 +683,12 @@ absl::StatusOr<std::optional<MkvTrackConfig>> BuildTrackConfig(
   config.stream.time_base =
       source.opus ? penumbra::Rational::Of(1, codec::kOpusOutputSampleRate)
                   : scale_base;
+  if (source.pcm.has_value() || source.alac_frame_length != 0) {
+    config.stream.time_base =
+        penumbra::Rational::Create(
+            1, std::get<penumbra::AudioInfo>(source.format).sample_rate)
+            .value_or(scale_base);
+  }
   config.stream.language = track.language;
   if (std::holds_alternative<penumbra::VideoInfo>(source.format)) {
     config.stream.format = std::get<penumbra::VideoInfo>(source.format);

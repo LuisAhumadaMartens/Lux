@@ -6,8 +6,11 @@
 #include <memory>
 
 #include "absl/status/status.h"
+#include "penumbra/interface/stream_info.h"
 
 namespace penumbra::apple {
+
+void SetVideoLayerRotation(CFTypeRef content_layer, VideoRotation rotation);
 
 class VideoOutput final {
  public:

@@ -1,0 +1,119 @@
+{
+  "schema": 1,
+  "suite": "stream",
+  "commit": "819f91b1b61c994d08817864f366e4c47b8d542f",
+  "created": "2026-12-30T02:46:50Z",
+  "run": {
+    "id": "52643211098",
+    "attempt": "1",
+    "url": "https://github.com/LuisAhumadaMartens/Lux/actions/runs/52643211098/attempts/1"
+  },
+  "versions": {
+    "interface": 49,
+    "manifest_sha256": "a82c53c5154936d390a5fdac1d5601b24c382aa47cb9223f5647767e86618aa9"
+  },
+  "platform": "iOS, iPadOS, tvOS",
+  "environment": {
+    "os": "26.5",
+    "device": "iPad mini (A17 Pro)",
+    "toolchain": "Xcode 26.6"
+  },
+  "cases": [
+    {
+      "id": "conformance.apple_playback.akamai-bbb-30fps-dash",
+      "status": "passed",
+      "evidence": "https://github.com/LuisAhumadaMartens/Lux/actions/runs/52643211098/attempts/1",
+      "feature": "DASH"
+    },
+    {
+      "id": "conformance.apple_playback.apple-bipbop-advanced-fmp4-hls",
+      "status": "passed",
+      "evidence": "https://github.com/LuisAhumadaMartens/Lux/actions/runs/52643211098/attempts/1",
+      "feature": "HLS (TS, fMP4/CMAF)"
+    },
+    {
+      "id": "conformance.apple_playback.apple-bipbop-advanced-hls",
+      "status": "passed",
+      "evidence": "https://github.com/LuisAhumadaMartens/Lux/actions/runs/52643211098/attempts/1",
+      "feature": "HLS (TS, fMP4/CMAF)"
+    },
+    {
+      "id": "conformance.apple_playback.apple-bipbop-advanced-ts-hls",
+      "status": "passed",
+      "evidence": "https://github.com/LuisAhumadaMartens/Lux/actions/runs/52643211098/attempts/1",
+      "feature": "HLS (TS, fMP4/CMAF)"
+    },
+    {
+      "id": "conformance.apple_playback.apple-bipbop-basic-16x9-hls",
+      "status": "passed",
+      "evidence": "https://github.com/LuisAhumadaMartens/Lux/actions/runs/52643211098/attempts/1",
+      "feature": "HLS (TS, fMP4/CMAF)"
+    },
+    {
+      "id": "conformance.apple_playback.apple-bipbop-basic-4x3-hls",
+      "status": "passed",
+      "evidence": "https://github.com/LuisAhumadaMartens/Lux/actions/runs/52643211098/attempts/1",
+      "feature": "HLS (TS, fMP4/CMAF)"
+    },
+    {
+      "id": "conformance.apple_playback.dashif-livesim2-segtimeline-1-testpic-2s-live",
+      "status": "passed",
+      "evidence": "https://github.com/LuisAhumadaMartens/Lux/actions/runs/52643211098/attempts/1",
+      "feature": "DASH"
+    },
+    {
+      "id": "conformance.apple_playback.dashif-livesim2-testpic-2s-live",
+      "status": "passed",
+      "evidence": "https://github.com/LuisAhumadaMartens/Lux/actions/runs/52643211098/attempts/1",
+      "feature": "DASH"
+    },
+    {
+      "id": "conformance.apple_playback.dashif-livesim2-testpic-2s-multi-period-live",
+      "status": "passed",
+      "evidence": "https://github.com/LuisAhumadaMartens/Lux/actions/runs/52643211098/attempts/1",
+      "feature": "DASH"
+    },
+    {
+      "id": "conformance.apple_playback.dashif-livesim2-testpic-2s-segmenttimeline-live",
+      "status": "passed",
+      "evidence": "https://github.com/LuisAhumadaMartens/Lux/actions/runs/52643211098/attempts/1",
+      "feature": "DASH"
+    },
+    {
+      "id": "conformance.apple_playback.dashif-livesim2-testpic-2s-vod",
+      "status": "passed",
+      "evidence": "https://github.com/LuisAhumadaMartens/Lux/actions/runs/52643211098/attempts/1",
+      "feature": "DASH"
+    },
+    {
+      "id": "conformance.apple_playback.dashif-testvector-multi-period",
+      "status": "passed",
+      "evidence": "https://github.com/LuisAhumadaMartens/Lux/actions/runs/52643211098/attempts/1",
+      "feature": "DASH"
+    },
+    {
+      "id": "conformance.apple_playback.dashif-testvector-segmentbase",
+      "status": "passed",
+      "evidence": "https://github.com/LuisAhumadaMartens/Lux/actions/runs/52643211098/attempts/1",
+      "feature": "DASH"
+    },
+    {
+      "id": "conformance.apple_playback.dashif-testvector-segmenttemplate-number",
+      "status": "passed",
+      "evidence": "https://github.com/LuisAhumadaMartens/Lux/actions/runs/52643211098/attempts/1",
+      "feature": "DASH"
+    },
+    {
+      "id": "conformance.apple_playback.dashif-testvector-segmenttimeline",
+      "status": "passed",
+      "evidence": "https://github.com/LuisAhumadaMartens/Lux/actions/runs/52643211098/attempts/1",
+      "feature": "DASH"
+    },
+    {
+      "id": "conformance.apple_playback.tears-of-steel-720p-h264-mp3-mov",
+      "status": "passed",
+      "evidence": "https://github.com/LuisAhumadaMartens/Lux/actions/runs/52643211098/attempts/1",
+      "feature": "Progressive MP4 / fMP4"
+    }
+  ]
+}

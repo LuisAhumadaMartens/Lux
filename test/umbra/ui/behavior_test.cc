@@ -1,6 +1,8 @@
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <memory>
 #include <optional>
 #include <set>
@@ -45,6 +47,17 @@ const T* LastOf(const Harness& harness) {
     }
   }
   return found;
+}
+
+template <class T>
+std::uint64_t SequenceOf(const Harness& harness) {
+  std::uint64_t sequence = 0;
+  for (const SequencedEffect& sequenced : harness.Effects()) {
+    if (std::holds_alternative<T>(sequenced.effect)) {
+      sequence = sequenced.sequence;
+    }
+  }
+  return sequence;
 }
 
 const ControlView* Find(const ViewModel& view_model, ControlId id) {
@@ -142,12 +155,238 @@ TEST(AutoHide, PointerOverTheControlsPinsTheChrome) {
   EXPECT_FALSE(ChromeShown(harness));
 }
 
+TEST(AutoHide, LeavingThePlayerShortensTheDeadlineAndClearsPointerPin) {
+  for (const bool over_controls : {false, true}) {
+    Harness harness;
+    harness.Prepare(true);
+    if (over_controls) {
+      harness.Send(PointerEntered{});
+    }
+    harness.Send(PointerLeftPlayer{});
+    harness.AdvanceMillis(499);
+    EXPECT_TRUE(ChromeShown(harness));
+    harness.AdvanceMillis(1);
+    EXPECT_FALSE(ChromeShown(harness));
+  }
+}
+
+TEST(AutoHide, ReenteringThePlayerRestoresTheNormalDeadline) {
+  Harness harness;
+  harness.Prepare(true);
+  harness.Send(PointerLeftPlayer{});
+  harness.AdvanceMillis(499);
+  harness.Send(PointerEnteredPlayer{});
+  harness.AdvanceMillis(2999);
+  EXPECT_TRUE(ChromeShown(harness));
+  harness.AdvanceMillis(1);
+  EXPECT_FALSE(ChromeShown(harness));
+}
+
+TEST(AutoHide, LeavingDuringScrubWaitsUntilReleaseOrCancel) {
+  for (const bool cancel : {false, true}) {
+    Harness harness;
+    harness.Prepare(true);
+    harness.Send(PointerEntered{});
+    harness.Send(ScrubBegin{.fraction = 0.25});
+    harness.Send(PointerLeftPlayer{});
+    harness.AdvanceMillis(5000);
+    EXPECT_TRUE(ChromeShown(harness));
+    if (cancel) {
+      harness.Send(ScrubCancel{});
+    } else {
+      harness.Send(ScrubEnd{});
+    }
+    harness.AdvanceMillis(499);
+    EXPECT_TRUE(ChromeShown(harness));
+    harness.AdvanceMillis(1);
+    EXPECT_FALSE(ChromeShown(harness));
+  }
+}
+
+TEST(AutoHide, LeavingWhileMenuIsOpenWaitsUntilItCloses) {
+  Harness harness;
+  harness.Prepare(true);
+  harness.Send(SetMenu{.root = SampleMenu()});
+  harness.Send(OpenMenu{});
+  ASSERT_TRUE(MenuIsOpen(harness.State()));
+  harness.Send(PointerLeftPlayer{});
+  harness.AdvanceMillis(5000);
+  EXPECT_TRUE(ChromeShown(harness));
+  harness.Send(MenuBack{});
+  harness.AdvanceMillis(499);
+  EXPECT_TRUE(ChromeShown(harness));
+  harness.AdvanceMillis(1);
+  EXPECT_FALSE(ChromeShown(harness));
+}
+
+TEST(AutoHide, LeavingWhilePausedWaitsUntilPlaybackResumes) {
+  Harness harness;
+  harness.Prepare(false);
+  harness.Send(PointerLeftPlayer{});
+  harness.AdvanceMillis(5000);
+  EXPECT_TRUE(ChromeShown(harness));
+  harness.Send(PlaybackStarted{});
+  harness.AdvanceMillis(499);
+  EXPECT_TRUE(ChromeShown(harness));
+  harness.AdvanceMillis(1);
+  EXPECT_FALSE(ChromeShown(harness));
+}
+
+TEST(AutoHide, PlayerLeaveDoesNotHideDuringLoadingErrorOrEnd) {
+  for (const Input& transition :
+       {Input{Waiting{}}, Input{LoadStarted{}},
+        Input{PlaybackFailed{.code = base::ErrorCode::kNetworkTimeout}},
+        Input{PlaybackEnded{}}}) {
+    Harness harness;
+    harness.Prepare(true);
+    harness.Send(PointerLeftPlayer{});
+    harness.AdvanceMillis(200);
+    harness.Send(transition);
+    harness.AdvanceMillis(5000);
+    EXPECT_TRUE(ChromeShown(harness));
+  }
+}
+
+TEST(AutoHide, ReenteringDuringScrubRestoresNormalDeadline) {
+  Harness harness;
+  harness.Prepare(true);
+  harness.Send(ScrubBegin{.fraction = 0.25});
+  harness.Send(PointerLeftPlayer{});
+  harness.Send(PointerEnteredPlayer{});
+  harness.Send(ScrubEnd{});
+  harness.AdvanceMillis(2999);
+  EXPECT_TRUE(ChromeShown(harness));
+  harness.AdvanceMillis(1);
+  EXPECT_FALSE(ChromeShown(harness));
+}
+
+TEST(AutoHide, PlayerLeaveDoesNotShortenAdOrOtherInputDelays) {
+  Harness ad;
+  ad.Prepare(true);
+  ad.Send(PointerLeftPlayer{});
+  ad.AdvanceMillis(200);
+  ad.Send(AdBreakStarted{});
+  ad.AdvanceMillis(500);
+  EXPECT_TRUE(ChromeShown(ad));
+  ad.Send(AdBreakEnded{});
+  ad.AdvanceMillis(499);
+  EXPECT_TRUE(ChromeShown(ad));
+  ad.AdvanceMillis(1);
+  EXPECT_FALSE(ChromeShown(ad));
+
+  for (const InputKind kind : {InputKind::kTouch, InputKind::kRemote}) {
+    Harness harness;
+    harness.Prepare(true);
+    harness.Send(UseInput{.kind = kind});
+    harness.Send(PointerLeftPlayer{});
+    harness.AdvanceMillis(2999);
+    EXPECT_TRUE(ChromeShown(harness));
+    harness.AdvanceMillis(1);
+    EXPECT_FALSE(ChromeShown(harness));
+  }
+}
+
+TEST(AutoHide, PlayerLeaveRespectsAlwaysOnControls) {
+  UiConfig config;
+  config.auto_hide_ms = 0;
+  Harness harness(config);
+  harness.Prepare(true);
+  harness.Send(PointerEntered{});
+  harness.Send(PointerLeftPlayer{});
+  harness.AdvanceMillis(5000);
+  EXPECT_TRUE(ChromeShown(harness));
+}
+
 TEST(AutoHide, ATapTogglesTheChrome) {
   Harness harness;
   harness.Prepare(false);
   harness.Send(ToggleControls{});
   EXPECT_FALSE(ChromeShown(harness));
   harness.Send(ToggleControls{});
+  EXPECT_TRUE(ChromeShown(harness));
+}
+
+TEST(AutoHide, ATouchSkipRestoresTheChromeFromBeforeTheFirstTap) {
+  for (const bool initially_visible : {false, true}) {
+    Harness harness;
+    harness.Prepare(true);
+    if (!initially_visible) harness.Send(HideControls{});
+    ASSERT_EQ(ChromeShown(harness), initially_visible);
+    harness.Send(ToggleControls{});
+    ASSERT_NE(ChromeShown(harness), initially_visible);
+    harness.ClearEffects();
+    harness.Send(SeekSteps{.steps = 1, .chrome_visible = initially_visible});
+    EXPECT_EQ(Count<PlayerSeek>(harness), 1U);
+    EXPECT_EQ(ChromeShown(harness), initially_visible);
+  }
+}
+
+TEST(AutoHide, AZeroDelayNeverHidesTheChromeByItself) {
+  UiConfig config;
+  config.auto_hide_ms = 0;
+  Harness harness(config);
+  harness.Prepare(true);
+  harness.Send(PointerActivity{});
+  harness.AdvanceMillis(60'000);
+  EXPECT_TRUE(ChromeShown(harness));
+  for (const SequencedEffect& sequenced : harness.Effects()) {
+    const auto* timer = std::get_if<StartTimer>(&sequenced.effect);
+    EXPECT_TRUE(timer == nullptr || timer->kind != TimerKind::kAutoHide);
+  }
+}
+
+TEST(AutoHide, AZeroDelayStillLetsTheViewerDismissTheChrome) {
+  UiConfig config;
+  config.auto_hide_ms = 0;
+  Harness harness(config);
+  harness.Prepare(true);
+  harness.Send(ToggleControls{});
+  EXPECT_FALSE(ChromeShown(harness));
+  harness.AdvanceMillis(60'000);
+  EXPECT_FALSE(ChromeShown(harness));
+  harness.SetConfig(config);
+  EXPECT_FALSE(ChromeShown(harness));
+  harness.Send(PointerActivity{});
+  EXPECT_TRUE(ChromeShown(harness));
+  harness.AdvanceMillis(60'000);
+  EXPECT_TRUE(ChromeShown(harness));
+  harness.Send(Back{});
+  EXPECT_FALSE(ChromeShown(harness));
+  EXPECT_EQ(Count<BackToApp>(harness), 0U);
+  harness.Send(Back{});
+  EXPECT_EQ(Count<BackToApp>(harness), 1U);
+}
+
+TEST(AutoHide, ChoosingAZeroDelayBringsHiddenChromeBack) {
+  Harness harness;
+  harness.Prepare(true);
+  harness.AdvanceMillis(3000);
+  ASSERT_FALSE(ChromeShown(harness));
+  UiConfig config;
+  config.auto_hide_ms = 0;
+  harness.SetConfig(config);
+  EXPECT_TRUE(ChromeShown(harness));
+  harness.AdvanceMillis(60'000);
+  EXPECT_TRUE(ChromeShown(harness));
+  harness.SetConfig(UiConfig{});
+  harness.Send(PointerActivity{});
+  harness.AdvanceMillis(3000);
+  EXPECT_FALSE(ChromeShown(harness));
+}
+
+TEST(AutoHide, AZeroDelayForOneInputLeavesTheOthersHiding) {
+  UiConfig config;
+  config.hide_delays =
+      HideDelays{.pointer_ms = 0, .touch_ms = 1000, .remote_ms = 0};
+  Harness harness(config);
+  harness.Prepare(true);
+  harness.Send(UseInput{.kind = InputKind::kTouch});
+  harness.Send(ShowControls{});
+  harness.AdvanceMillis(3000);
+  EXPECT_FALSE(ChromeShown(harness));
+  harness.Send(UseInput{.kind = InputKind::kPointer});
+  harness.Send(ShowControls{});
+  harness.AdvanceMillis(60'000);
   EXPECT_TRUE(ChromeShown(harness));
 }
 
@@ -211,22 +450,343 @@ TEST(ErrorPanel, ShowsTheCatalogueCodeAndAnnouncesAssertively) {
   EXPECT_TRUE(ChromeShown(harness));
 }
 
+TEST(WarningNotice, CarriesTheDetailsAndTheSequenceThePlayerReported) {
+  Harness harness;
+  harness.Prepare(true);
+  EXPECT_FALSE(harness.Snapshot()->modes.warning.has_value());
+  harness.Send(PlaybackWarned{.code = base::ErrorCode::kDecoderFallback,
+                              .severity = base::ErrorSeverity::kDegraded,
+                              .retryable = false,
+                              .sequence = 4});
+  const auto first = harness.Snapshot();
+  ASSERT_TRUE(first->modes.warning.has_value());
+  EXPECT_EQ(first->modes.warning->code, base::ErrorCode::kDecoderFallback);
+  EXPECT_EQ(first->modes.warning->severity, base::ErrorSeverity::kDegraded);
+  EXPECT_FALSE(first->modes.warning->retryable);
+  EXPECT_EQ(first->modes.warning->sequence, 4U);
+  EXPECT_EQ(first->modes.phase, PlaybackPhase::kPlaying);
+  EXPECT_FALSE(first->modes.error.has_value());
+  harness.Send(PlaybackWarned{.code = base::ErrorCode::kDecoderFallback,
+                              .severity = base::ErrorSeverity::kDegraded,
+                              .retryable = false,
+                              .sequence = 5});
+  const auto repeated = harness.Snapshot();
+  ASSERT_TRUE(repeated->modes.warning.has_value());
+  EXPECT_EQ(repeated->modes.warning->sequence, 5U);
+  harness.Send(PlaybackWarned{.code = base::ErrorCode::kCapabilityChanged,
+                              .severity = base::ErrorSeverity::kDegraded,
+                              .retryable = true,
+                              .sequence = 6});
+  const auto changed = harness.Snapshot();
+  ASSERT_TRUE(changed->modes.warning.has_value());
+  EXPECT_EQ(changed->modes.warning->code, base::ErrorCode::kCapabilityChanged);
+  EXPECT_TRUE(changed->modes.warning->retryable);
+  EXPECT_EQ(changed->modes.warning->sequence, 6U);
+}
+
+TEST(WarningNotice, TheSameWarningTakenTwiceChangesNothing) {
+  Harness harness;
+  harness.Prepare(true);
+  const PlaybackWarned warning{.code = base::ErrorCode::kDecoderFallback,
+                               .severity = base::ErrorSeverity::kDegraded,
+                               .retryable = false,
+                               .sequence = 2};
+  harness.Send(warning);
+  const auto first = harness.Snapshot();
+  harness.Send(warning);
+  const auto second = harness.Snapshot();
+  ASSERT_TRUE(second->modes.warning.has_value());
+  EXPECT_EQ(second->modes, first->modes);
+}
+
+PlaybackWarned Warning(base::ErrorCode code, std::uint64_t sequence) {
+  return PlaybackWarned{.code = code,
+                        .severity = base::ErrorSeverity::kDegraded,
+                        .retryable = false,
+                        .sequence = sequence};
+}
+
+TEST(TimedNotice, ShowsOnlyTheWarningsTheViewerCanActOnOrNotice) {
+  const std::vector<std::pair<base::ErrorCode, bool>> cases = {
+      {base::ErrorCode::kLiveBehindWindow, true},
+      {base::ErrorCode::kCapabilityChanged, true},
+      {base::ErrorCode::kMediaCorrupt, true},
+      {base::ErrorCode::kTextInvalid, true},
+      {base::ErrorCode::kDecoderFallback, false},
+      {base::ErrorCode::kTextFeatureUnsupported, false},
+      {base::ErrorCode::kAdsUnavailable, false},
+      {base::ErrorCode::kUrlPlayerApiGap, false}};
+  for (const auto& [code, shown] : cases) {
+    Harness harness;
+    harness.Prepare(true);
+    harness.Send(Warning(code, 1));
+    EXPECT_EQ(harness.Snapshot()->modes.notice.has_value(), shown)
+        << static_cast<int>(code);
+  }
+}
+
+TEST(TimedNotice, ACorruptFileThatCannotPlayOnIsNotAnIncompleteVideo) {
+  Harness harness;
+  harness.Prepare(true);
+  harness.Send(PlaybackWarned{.code = base::ErrorCode::kMediaCorrupt,
+                              .severity = base::ErrorSeverity::kRecoverable,
+                              .retryable = false,
+                              .sequence = 1});
+  EXPECT_FALSE(harness.Snapshot()->modes.notice.has_value());
+}
+
+TEST(TimedNotice, LeavesAfterSixSecondsWhileTheWarningStands) {
+  Harness harness;
+  harness.Prepare(true);
+  harness.Send(Warning(base::ErrorCode::kTextInvalid, 1));
+  harness.AdvanceMillis(5999);
+  ASSERT_TRUE(harness.Snapshot()->modes.notice.has_value());
+  harness.AdvanceMillis(1);
+  const auto snapshot = harness.Snapshot();
+  EXPECT_FALSE(snapshot->modes.notice.has_value());
+  EXPECT_TRUE(snapshot->modes.warning.has_value());
+}
+
+TEST(TimedNotice, ALaterWarningStartsItsOwnSixSeconds) {
+  Harness harness;
+  harness.Prepare(true);
+  harness.Send(Warning(base::ErrorCode::kTextInvalid, 1));
+  harness.AdvanceMillis(4000);
+  harness.Send(Warning(base::ErrorCode::kCapabilityChanged, 2));
+  harness.AdvanceMillis(4000);
+  const auto snapshot = harness.Snapshot();
+  ASSERT_TRUE(snapshot->modes.notice.has_value());
+  EXPECT_EQ(snapshot->modes.notice->code, base::ErrorCode::kCapabilityChanged);
+  EXPECT_EQ(snapshot->modes.notice->sequence, 2U);
+}
+
+TEST(TimedNotice, ALoggedWarningLeavesTheNoticeAlone) {
+  Harness harness;
+  harness.Prepare(true);
+  harness.Send(Warning(base::ErrorCode::kTextInvalid, 1));
+  harness.Send(Warning(base::ErrorCode::kDecoderFallback, 2));
+  const auto snapshot = harness.Snapshot();
+  ASSERT_TRUE(snapshot->modes.notice.has_value());
+  EXPECT_EQ(snapshot->modes.notice->sequence, 1U);
+}
+
+TEST(TimedNotice, TheViewerCanDismissItAndTheSameWarningStaysGone) {
+  Harness harness;
+  harness.Prepare(true);
+  harness.Send(Warning(base::ErrorCode::kTextInvalid, 1));
+  harness.Send(Intent{DismissNotice{}});
+  EXPECT_FALSE(harness.Snapshot()->modes.notice.has_value());
+  harness.Send(Warning(base::ErrorCode::kTextInvalid, 1));
+  EXPECT_FALSE(harness.Snapshot()->modes.notice.has_value());
+}
+
+TEST(TimedNotice, NeverCoversAnAdOrAnError) {
+  Harness harness;
+  harness.Prepare(true);
+  harness.Send(Warning(base::ErrorCode::kTextInvalid, 1));
+  harness.Send(AdBreakStarted{});
+  EXPECT_FALSE(harness.Snapshot()->modes.notice.has_value());
+  harness.Send(AdBreakEnded{});
+  EXPECT_TRUE(harness.Snapshot()->modes.notice.has_value());
+  harness.Send(PlaybackFailed{.code = base::ErrorCode::kMediaCorrupt});
+  EXPECT_FALSE(harness.Snapshot()->modes.notice.has_value());
+}
+
+ConnectionChanged Lost(int attempt, int limit = 3) {
+  return ConnectionChanged{
+      .loss = ConnectionLoss{.attempt = attempt, .attempt_limit = limit}};
+}
+
+ConnectionChanged Restored() { return ConnectionChanged{.loss = std::nullopt}; }
+
+void Stall(Harness& harness) {
+  harness.Send(Waiting{});
+  harness.AdvanceMillis(1000);
+}
+
+TEST(Connection, OneRetryThatWorksIsNotWorthTellingTheViewer) {
+  Harness harness;
+  harness.Prepare(true);
+  harness.Send(Lost(1));
+  EXPECT_FALSE(harness.Snapshot()->modes.notice.has_value());
+  Stall(harness);
+  EXPECT_FALSE(harness.Snapshot()->modes.reconnecting.has_value());
+  harness.Send(Restored());
+  harness.Send(CanPlay{});
+  harness.Send(PlaybackStarted{});
+  EXPECT_FALSE(harness.Snapshot()->modes.notice.has_value());
+}
+
+TEST(Connection, ASecondFailureSaysTheLoadedPartStillPlays) {
+  Harness harness;
+  harness.Prepare(true);
+  harness.Send(Lost(2));
+  const auto snapshot = harness.Snapshot();
+  ASSERT_TRUE(snapshot->modes.notice.has_value());
+  EXPECT_EQ(snapshot->modes.notice->kind, NoticeKind::kConnectionLost);
+  EXPECT_FALSE(snapshot->modes.reconnecting.has_value());
+  harness.AdvanceMillis(6000);
+  harness.Send(Lost(3));
+  EXPECT_FALSE(harness.Snapshot()->modes.notice.has_value());
+}
+
+TEST(Connection, AnAppThatAllowsOneRetryHearsOfItAtThatRetry) {
+  Harness harness;
+  harness.Prepare(true);
+  harness.Send(Lost(1, 1));
+  EXPECT_TRUE(harness.Snapshot()->modes.notice.has_value());
+}
+
+TEST(Connection, AnEmptyBufferShowsTheAttemptThatIsRunning) {
+  Harness harness;
+  harness.Prepare(true);
+  harness.Send(Lost(2));
+  Stall(harness);
+  auto snapshot = harness.Snapshot();
+  EXPECT_FALSE(snapshot->modes.notice.has_value());
+  ASSERT_TRUE(snapshot->modes.reconnecting.has_value());
+  EXPECT_EQ(snapshot->modes.reconnecting->attempt, 2);
+  EXPECT_EQ(snapshot->modes.reconnecting->attempt_limit, 3);
+  harness.Send(Lost(3));
+  snapshot = harness.Snapshot();
+  ASSERT_TRUE(snapshot->modes.reconnecting.has_value());
+  EXPECT_EQ(snapshot->modes.reconnecting->attempt, 3);
+}
+
+TEST(Connection, ComingBackSaysSoOnceTheSpinnerIsGone) {
+  Harness harness;
+  harness.Prepare(true);
+  harness.Send(Lost(2));
+  Stall(harness);
+  harness.Send(Restored());
+  auto snapshot = harness.Snapshot();
+  EXPECT_FALSE(snapshot->modes.reconnecting.has_value());
+  EXPECT_FALSE(snapshot->modes.notice.has_value());
+  harness.Send(CanPlay{});
+  harness.Send(PlaybackStarted{});
+  snapshot = harness.Snapshot();
+  ASSERT_TRUE(snapshot->modes.notice.has_value());
+  EXPECT_EQ(snapshot->modes.notice->kind, NoticeKind::kConnectionRestored);
+  harness.AdvanceMillis(6000);
+  EXPECT_FALSE(harness.Snapshot()->modes.notice.has_value());
+}
+
+TEST(Connection, TheErrorOrANewSourceEndsTheWholeStory) {
+  Harness harness;
+  harness.Prepare(true);
+  harness.Send(Lost(2));
+  Stall(harness);
+  harness.Send(PlaybackFailed{.code = base::ErrorCode::kNetworkTimeout});
+  auto snapshot = harness.Snapshot();
+  EXPECT_FALSE(snapshot->modes.reconnecting.has_value());
+  EXPECT_FALSE(snapshot->modes.notice.has_value());
+  harness.Send(LoadStarted{.paused = false});
+  harness.Send(Restored());
+  EXPECT_FALSE(harness.Snapshot()->modes.notice.has_value());
+}
+
+TEST(Connection, AnAdIsNeverCovered) {
+  Harness harness;
+  harness.Prepare(true);
+  harness.Send(Lost(2));
+  harness.Send(AdBreakStarted{});
+  Stall(harness);
+  const auto snapshot = harness.Snapshot();
+  EXPECT_FALSE(snapshot->modes.notice.has_value());
+  EXPECT_FALSE(snapshot->modes.reconnecting.has_value());
+}
+
+TEST(TimedNotice, WaitsBehindSettingsLoadingAndTheEnd) {
+  Harness harness;
+  MenuNode root;
+  root.children.push_back(MenuNode{.id = "speed",
+                                   .label_key = "menu.speed",
+                                   .kind = MenuItemKind::kChoice,
+                                   .selected = true,
+                                   .children = {},
+                                   .label_args = {}});
+  harness.Send(SetMenu{.root = std::make_shared<const MenuNode>(root)});
+  harness.Prepare(true);
+  harness.Send(Warning(base::ErrorCode::kTextInvalid, 1));
+  harness.Send(Intent{OpenMenu{}});
+  ASSERT_TRUE(harness.Snapshot()->menu.open);
+  EXPECT_FALSE(harness.Snapshot()->modes.notice.has_value());
+  harness.Send(Intent{MenuBack{}});
+  EXPECT_TRUE(harness.Snapshot()->modes.notice.has_value());
+  harness.Send(Waiting{});
+  harness.AdvanceMillis(600);
+  ASSERT_TRUE(harness.Snapshot()->modes.spinner);
+  EXPECT_FALSE(harness.Snapshot()->modes.notice.has_value());
+  harness.Send(PlaybackStarted{});
+  harness.Send(PlaybackEnded{});
+  EXPECT_FALSE(harness.Snapshot()->modes.notice.has_value());
+}
+
+TEST(WarningNotice, ANewLoadOrAClearedSourceEndsTheNotice) {
+  Harness harness;
+  harness.Prepare(true);
+  harness.Send(PlaybackWarned{.code = base::ErrorCode::kDecoderFallback,
+                              .severity = base::ErrorSeverity::kDegraded,
+                              .retryable = false,
+                              .sequence = 1});
+  harness.Send(LoadStarted{});
+  EXPECT_FALSE(harness.Snapshot()->modes.warning.has_value());
+  harness.Prepare(true);
+  harness.Send(PlaybackWarned{.code = base::ErrorCode::kDecoderFallback,
+                              .severity = base::ErrorSeverity::kDegraded,
+                              .retryable = false,
+                              .sequence = 1});
+  harness.Send(SourceCleared{});
+  EXPECT_FALSE(harness.Snapshot()->modes.warning.has_value());
+}
+
+TEST(WarningNotice, AFatalErrorReplacesTheNoticeAndLaterWarningsWaitForALoad) {
+  Harness harness;
+  harness.Prepare(true);
+  harness.Send(PlaybackWarned{.code = base::ErrorCode::kDecoderFallback,
+                              .severity = base::ErrorSeverity::kDegraded,
+                              .retryable = false,
+                              .sequence = 1});
+  harness.Send(PlaybackFailed{.code = base::ErrorCode::kNetworkTimeout});
+  harness.Send(PlaybackWarned{.code = base::ErrorCode::kCapabilityChanged,
+                              .severity = base::ErrorSeverity::kDegraded,
+                              .retryable = true,
+                              .sequence = 1});
+  const auto failed = harness.Snapshot();
+  EXPECT_EQ(failed->modes.phase, PlaybackPhase::kError);
+  EXPECT_TRUE(failed->modes.error.has_value());
+  EXPECT_FALSE(failed->modes.warning.has_value());
+}
+
+TEST(WarningNotice, AWarningWithoutASourceIsIgnored) {
+  Harness harness;
+  harness.Send(PlaybackWarned{.code = base::ErrorCode::kDecoderFallback,
+                              .severity = base::ErrorSeverity::kDegraded,
+                              .retryable = false,
+                              .sequence = 1});
+  EXPECT_FALSE(harness.Snapshot()->modes.warning.has_value());
+}
+
 TEST(Scrubbing, PreviewFollowsTheThumbWithOneSeekOutstanding) {
   Harness harness;
   harness.Prepare(true);
   harness.ClearEffects();
   harness.Send(ScrubBegin{.fraction = 0.25});
-  ASSERT_EQ(Count<PlayerSeek>(harness), 1U);
-  EXPECT_EQ(LastOf<PlayerSeek>(harness)->position_us, 150'000'000);
-  EXPECT_FALSE(LastOf<PlayerSeek>(harness)->precise);
+  EXPECT_EQ(Count<PlayerSeek>(harness), 0U);
   auto snapshot = harness.Snapshot();
   ASSERT_TRUE(snapshot->seek_bar.scrub.has_value());
   EXPECT_EQ(snapshot->seek_bar.scrub->position_us, 150'000'000);
   EXPECT_EQ(snapshot->seek_bar.playhead.rate, 0.0);
+  harness.Send(ScrubMove{.fraction = 0.375});
+  ASSERT_EQ(Count<PlayerSeek>(harness), 1U);
+  EXPECT_EQ(LastOf<PlayerSeek>(harness)->position_us, 225'000'000);
+  EXPECT_TRUE(LastOf<PlayerSeek>(harness)->precise);
   harness.Send(ScrubMove{.fraction = 0.5});
   EXPECT_EQ(Count<PlayerSeek>(harness), 1U);
   EXPECT_EQ(harness.Snapshot()->seek_bar.scrub->position_us, 300'000'000);
-  harness.Send(Seeked{.position_us = 150'000'000});
+  harness.Send(Seeked{.position_us = 225'000'000});
+  EXPECT_EQ(Count<PlayerSeek>(harness), 1U);
+  harness.AdvanceMillis(34);
   ASSERT_EQ(Count<PlayerSeek>(harness), 2U);
   EXPECT_EQ(LastOf<PlayerSeek>(harness)->position_us, 300'000'000);
   harness.Send(ScrubEnd{});
@@ -238,6 +798,144 @@ TEST(Scrubbing, PreviewFollowsTheThumbWithOneSeekOutstanding) {
   EXPECT_EQ(snapshot->seek_bar.playhead.rate, 0.0);
   harness.Send(Seeked{.position_us = 300'000'000});
   EXPECT_EQ(harness.Snapshot()->seek_bar.playhead.rate, 1.0);
+}
+
+TEST(Scrubbing, TheDragModeSettingKeepsKeyframeSeeksWhileDragging) {
+  UiConfig config;
+  config.drag_seek_mode = DragSeekMode::kFast;
+  Harness harness(config);
+  harness.Prepare(true);
+  harness.ClearEffects();
+  harness.Send(ScrubBegin{.fraction = 0.25});
+  harness.Send(ScrubMove{.fraction = 0.375});
+  ASSERT_EQ(Count<PlayerSeek>(harness), 1U);
+  EXPECT_FALSE(LastOf<PlayerSeek>(harness)->precise);
+  harness.Send(ScrubMove{.fraction = 0.5});
+  harness.Send(Seeked{.position_us = 225'000'000});
+  harness.AdvanceMillis(34);
+  ASSERT_EQ(Count<PlayerSeek>(harness), 2U);
+  EXPECT_FALSE(LastOf<PlayerSeek>(harness)->precise);
+  harness.Send(ScrubEnd{});
+  EXPECT_TRUE(LastOf<PlayerSeek>(harness)->precise);
+  EXPECT_EQ(Count<PlayerScrubHold>(harness), 0U);
+}
+
+TEST(Scrubbing, AnExactDragHoldsPlaybackUntilAfterTheReleaseSeek) {
+  Harness harness;
+  harness.Prepare(true);
+  harness.ClearEffects();
+  harness.Send(ScrubBegin{.fraction = 0.25});
+  EXPECT_EQ(Count<PlayerScrubHold>(harness), 0U);
+  harness.Send(ScrubMove{.fraction = 0.375});
+  ASSERT_EQ(Count<PlayerScrubHold>(harness), 1U);
+  EXPECT_TRUE(LastOf<PlayerScrubHold>(harness)->held);
+  harness.Send(ScrubMove{.fraction = 0.5});
+  EXPECT_EQ(Count<PlayerScrubHold>(harness), 1U);
+  harness.ClearEffects();
+  harness.Send(ScrubEnd{});
+  ASSERT_EQ(Count<PlayerSeek>(harness), 1U);
+  ASSERT_EQ(Count<PlayerScrubHold>(harness), 1U);
+  EXPECT_FALSE(LastOf<PlayerScrubHold>(harness)->held);
+  EXPECT_LT(SequenceOf<PlayerSeek>(harness),
+            SequenceOf<PlayerScrubHold>(harness));
+  EXPECT_EQ(Count<PlayerPause>(harness), 0U);
+  EXPECT_EQ(Count<PlayerPlay>(harness), 0U);
+}
+
+TEST(Scrubbing, EveryWayOutOfADragReleasesPlayback) {
+  const std::array<Input, 5> exits{
+      Input{ScrubCancel{}}, Input{LoadStarted{.paused = false}},
+      Input{SourceCleared{.paused = true}},
+      Input{PlaybackFailed{.code = base::ErrorCode::kPlayerInternal}},
+      Input{AdBreakStarted{}}};
+  for (const Input& exit : exits) {
+    Harness harness;
+    harness.Prepare(true);
+    harness.Send(ScrubBegin{.fraction = 0.25});
+    harness.Send(ScrubMove{.fraction = 0.375});
+    harness.ClearEffects();
+    harness.Send(exit);
+    EXPECT_FALSE(harness.Snapshot()->seek_bar.scrub.has_value());
+    ASSERT_EQ(Count<PlayerScrubHold>(harness), 1U);
+    EXPECT_FALSE(LastOf<PlayerScrubHold>(harness)->held);
+  }
+}
+
+TEST(Scrubbing, AModeChangeDuringADragAppliesToTheNextDrag) {
+  Harness harness;
+  harness.Prepare(true);
+  harness.Send(ScrubBegin{.fraction = 0.125});
+  harness.Send(ScrubMove{.fraction = 0.25});
+  UiConfig config;
+  config.drag_seek_mode = DragSeekMode::kFast;
+  harness.SetConfig(config);
+  harness.ClearEffects();
+  harness.Send(ScrubMove{.fraction = 0.5});
+  harness.Send(Seeked{.position_us = 150'000'000});
+  harness.AdvanceMillis(34);
+  ASSERT_EQ(Count<PlayerSeek>(harness), 1U);
+  EXPECT_TRUE(LastOf<PlayerSeek>(harness)->precise);
+  harness.Send(ScrubEnd{});
+  EXPECT_EQ(Count<PlayerScrubHold>(harness), 1U);
+  harness.ClearEffects();
+  harness.Send(ScrubBegin{.fraction = 0.1});
+  harness.Send(ScrubMove{.fraction = 0.25});
+  ASSERT_EQ(Count<PlayerSeek>(harness), 1U);
+  EXPECT_FALSE(LastOf<PlayerSeek>(harness)->precise);
+  EXPECT_EQ(Count<PlayerScrubHold>(harness), 0U);
+}
+
+TEST(Scrubbing, AReleaseWhileADragSeekIsPendingStaysSeekingUntilItLands) {
+  Harness harness;
+  harness.Prepare(true);
+  harness.Send(ScrubBegin{.fraction = 0.25});
+  harness.Send(ScrubMove{.fraction = 0.375});
+  harness.Send(Seeking{});
+  harness.Send(ScrubMove{.fraction = 0.5});
+  harness.Send(ScrubEnd{});
+  EXPECT_TRUE(harness.State().media.seeking);
+  harness.Send(TimeUpdate{.position_us = 150'000'000,
+                          .anchor_us = harness.Machine().NowMicros()});
+  EXPECT_EQ(harness.Snapshot()->seek_bar.playhead.position_us, 300'000'000);
+  EXPECT_EQ(harness.Snapshot()->seek_bar.playhead.rate, 0.0);
+  harness.Send(Seeked{.position_us = 300'000'000});
+  EXPECT_FALSE(harness.State().media.seeking);
+  EXPECT_EQ(harness.Snapshot()->seek_bar.playhead.position_us, 300'000'000);
+}
+
+TEST(Scrubbing, ALandedPictureGetsAFrameBeforeTheNewestPositionIsSent) {
+  Harness harness;
+  harness.Prepare(true);
+  harness.ClearEffects();
+  harness.Send(ScrubBegin{.fraction = 0.125});
+  harness.Send(ScrubMove{.fraction = 0.25});
+  harness.Send(Seeked{.position_us = 150'000'000});
+  harness.Send(ScrubMove{.fraction = 0.3});
+  harness.Send(ScrubMove{.fraction = 0.4});
+  harness.AdvanceMillis(33);
+  EXPECT_EQ(Count<PlayerSeek>(harness), 1U);
+  harness.AdvanceMillis(1);
+  ASSERT_EQ(Count<PlayerSeek>(harness), 2U);
+  EXPECT_EQ(LastOf<PlayerSeek>(harness)->position_us, 240'000'000);
+  harness.Send(Seeked{.position_us = 240'000'000});
+  harness.AdvanceMillis(34);
+  EXPECT_EQ(Count<PlayerSeek>(harness), 2U);
+  harness.Send(ScrubMove{.fraction = 0.6});
+  EXPECT_EQ(Count<PlayerSeek>(harness), 3U);
+}
+
+TEST(Scrubbing, AFrameTimerFromAnEarlierDragSendsNothing) {
+  Harness harness;
+  harness.Prepare(true);
+  harness.Send(ScrubBegin{.fraction = 0.125});
+  harness.Send(ScrubMove{.fraction = 0.25});
+  harness.Send(Seeked{.position_us = 150'000'000});
+  harness.Send(ScrubEnd{});
+  harness.Send(ScrubBegin{.fraction = 0.5});
+  harness.Send(ScrubMove{.fraction = 0.75});
+  harness.ClearEffects();
+  harness.AdvanceMillis(34);
+  EXPECT_EQ(Count<PlayerSeek>(harness), 0U);
 }
 
 TEST(Scrubbing, PinsTheChromeUntilItEnds) {
@@ -278,6 +976,71 @@ TEST(Playback, EndedPlaybackRestartsFromTheBeginning) {
   EXPECT_EQ(snapshot->seek_bar.playhead.position_us, 0);
 }
 
+TEST(Playback, BothReplayControlsRestartTheVideo) {
+  for (const ControlId id : {ControlId::kPlayPause, ControlId::kReplayCentre}) {
+    Harness harness;
+    harness.Prepare(true);
+    harness.AdvanceMillis(5000);
+    harness.Send(PlaybackEnded{});
+    const auto ended = harness.Snapshot();
+    const auto* control = Find(*ended, id);
+    ASSERT_NE(control, nullptr);
+    EXPECT_TRUE(control->focusable);
+    EXPECT_EQ(control->label_key, "control.replay");
+    EXPECT_EQ(control->icon_token, "icon.replay");
+    harness.Send(FocusControl{.id = id});
+    harness.ClearEffects();
+    harness.Send(ActivateFocused{});
+    EXPECT_EQ(Count<PlayerPlay>(harness), 1U);
+    const auto replaying = harness.Snapshot();
+    EXPECT_EQ(replaying->modes.phase, PlaybackPhase::kPlaying);
+    EXPECT_EQ(replaying->seek_bar.playhead.position_us, 0);
+    EXPECT_EQ(replaying->focus.target, ControlId::kPlayPause);
+    EXPECT_EQ(Find(*replaying, ControlId::kReplayCentre), nullptr);
+  }
+}
+
+TEST(Playback, UnplacedCentreReplayLeavesOnlyTheBarActionAvailable) {
+  Harness harness;
+  harness.Prepare(true);
+  harness.Send(PlaybackEnded{});
+  harness.Send(FocusControl{.id = ControlId::kReplayCentre});
+  ASSERT_EQ(harness.Snapshot()->focus.target, ControlId::kReplayCentre);
+
+  harness.Send(ReplayCentrePlacementChanged{.placed = false});
+  const auto ended = harness.Snapshot();
+  const auto* centre = Find(*ended, ControlId::kReplayCentre);
+  ASSERT_NE(centre, nullptr);
+  EXPECT_FALSE(centre->visible);
+  EXPECT_FALSE(centre->focusable);
+  EXPECT_EQ(ended->focus.target, ControlId::kPlayPause);
+
+  harness.ClearEffects();
+  harness.Send(FocusControl{.id = ControlId::kReplayCentre});
+  EXPECT_EQ(harness.Snapshot()->focus.target, ControlId::kPlayPause);
+  harness.Send(Activate{.id = ControlId::kReplayCentre});
+  EXPECT_EQ(Count<PlayerPlay>(harness), 0U);
+  harness.Send(ActivateFocused{});
+  EXPECT_EQ(Count<PlayerPlay>(harness), 1U);
+}
+
+TEST(Playback, APostRollTakesReplayOutOfTheControls) {
+  Harness harness;
+  harness.Prepare(true);
+  harness.Send(PlaybackEnded{});
+  harness.Send(AdBreakStarted{.owner = AdInputOwner::kUi});
+  const auto ad = harness.Snapshot();
+  EXPECT_EQ(Find(*ad, ControlId::kReplayCentre), nullptr);
+  EXPECT_NE(Find(*ad, ControlId::kPlayPause)->label_key, "control.replay");
+  harness.ClearEffects();
+  harness.Send(Activate{.id = ControlId::kReplayCentre});
+  EXPECT_EQ(Count<PlayerPlay>(harness), 0U);
+  harness.Send(AdBreakEnded{});
+  const auto ended = harness.Snapshot();
+  ASSERT_NE(Find(*ended, ControlId::kReplayCentre), nullptr);
+  EXPECT_TRUE(Find(*ended, ControlId::kReplayCentre)->visible);
+}
+
 TEST(Playback, ControlsAreUnavailableWithoutASource) {
   Harness harness;
   const auto snapshot = harness.Snapshot();
@@ -298,6 +1061,182 @@ TEST(Playhead, SteadyPlaybackPublishesNothingPerTimeUpdate) {
   const auto corrected = harness.Snapshot();
   EXPECT_EQ(corrected->seek_bar.version, before->seek_bar.version + 1);
   EXPECT_EQ(corrected->seek_bar.playhead.position_us, 11'000'000);
+}
+
+Micros Drawn(Harness& harness) {
+  const Playhead& head = harness.Snapshot()->seek_bar.playhead;
+  return head.position_us +
+         static_cast<Micros>(
+             std::llround(head.rate * static_cast<double>(harness.NowMicros() -
+                                                          head.anchor_us)));
+}
+
+void EnterCatchUp(Harness& harness) {
+  harness.Prepare(true);
+  harness.AdvanceMillis(10'000);
+  harness.Send(TimeUpdate{.position_us = 9'700'000, .anchor_us = 0});
+  ASSERT_LT(harness.Snapshot()->seek_bar.playhead.rate, 1.0);
+  ASSERT_EQ(Drawn(harness), 10'000'000);
+  ASSERT_TRUE(CheckInvariants(harness.State(), UiConfig{}).empty());
+}
+
+TEST(Playhead, ASlowMediaClockNeverStepsTheBarBackwards) {
+  Harness harness;
+  harness.Prepare(true);
+  const Micros start = harness.NowMicros();
+  Micros previous = Drawn(harness);
+  bool slowed = false;
+  for (int report = 0; report < 480; ++report) {
+    for (int step = 0; step < 25; ++step) {
+      harness.AdvanceMillis(10);
+      const Micros drawn = Drawn(harness);
+      ASSERT_GE(drawn, previous) << "report " << report << " step " << step;
+      previous = drawn;
+    }
+    const auto media = static_cast<Micros>(
+        std::llround(0.995 * static_cast<double>(harness.NowMicros() - start)));
+    harness.Send(TimeUpdate{.position_us = media, .anchor_us = 0});
+    const Micros drawn = Drawn(harness);
+    ASSERT_GE(drawn, previous) << "report " << report;
+    previous = drawn;
+    EXPECT_LE(std::abs(drawn - media), kPlayheadToleranceUs + 5'000)
+        << "report " << report;
+    EXPECT_LE(harness.State().media.value_position_us, drawn);
+    slowed = slowed || harness.Snapshot()->seek_bar.playhead.rate < 1.0;
+    ASSERT_TRUE(CheckInvariants(harness.State(), UiConfig{}).empty());
+  }
+  EXPECT_TRUE(slowed);
+}
+
+TEST(Playhead, ASmallBackwardCorrectionMeetsMediaTimeAndThenFollowsIt) {
+  Harness harness;
+  EnterCatchUp(harness);
+  harness.AdvanceMillis(1000);
+  harness.Send(TimeUpdate{.position_us = 10'700'000, .anchor_us = 0});
+  EXPECT_LT(harness.Snapshot()->seek_bar.playhead.rate, 1.0);
+  EXPECT_GT(Drawn(harness), 10'700'000);
+  harness.AdvanceMillis(1250);
+  const Micros before = Drawn(harness);
+  harness.Send(TimeUpdate{.position_us = 11'950'000, .anchor_us = 0});
+  const Playhead head = harness.Snapshot()->seek_bar.playhead;
+  EXPECT_EQ(head.rate, 1.0);
+  EXPECT_EQ(head.position_us, 11'950'000);
+  EXPECT_GE(Drawn(harness), before);
+  EXPECT_EQ(harness.State().media.value_position_us, 11'950'000);
+}
+
+TEST(Playhead, ALateReportSlowsTheBarFromWhereItIsDrawnNow) {
+  Harness harness;
+  harness.Prepare(true);
+  harness.AdvanceMillis(10'000);
+  const Micros now = harness.NowMicros();
+  harness.Send(
+      TimeUpdate{.position_us = 9'600'000, .anchor_us = now - 100'000});
+  EXPECT_LT(harness.Snapshot()->seek_bar.playhead.rate, 1.0);
+  EXPECT_EQ(Drawn(harness), 10'000'000);
+}
+
+TEST(Playhead, ALargeBackwardCorrectionMovesAtOnce) {
+  Harness harness;
+  harness.Prepare(true);
+  harness.AdvanceMillis(10'000);
+  harness.Send(TimeUpdate{.position_us = 8'900'000, .anchor_us = 0});
+  const Playhead head = harness.Snapshot()->seek_bar.playhead;
+  EXPECT_EQ(head.position_us, 8'900'000);
+  EXPECT_EQ(head.rate, 1.0);
+}
+
+TEST(Playhead, ABackwardCorrectionWhilePausedMovesAtOnce) {
+  Harness harness;
+  harness.Prepare(false);
+  harness.Send(Seeked{.position_us = 10'000'000});
+  harness.Send(TimeUpdate{.position_us = 9'700'000, .anchor_us = 0});
+  EXPECT_EQ(Drawn(harness), 9'700'000);
+}
+
+TEST(Playhead, AForwardCorrectionWhileCatchingUpMovesAtOnce) {
+  Harness harness;
+  EnterCatchUp(harness);
+  harness.AdvanceMillis(250);
+  const Micros now = harness.NowMicros();
+  harness.Send(
+      TimeUpdate{.position_us = 10'600'000, .anchor_us = now - 100'000});
+  const Playhead head = harness.Snapshot()->seek_bar.playhead;
+  EXPECT_EQ(head.rate, 1.0);
+  EXPECT_EQ(Drawn(harness), 10'700'000);
+}
+
+TEST(Playhead, ADelayedCatchUpReportSamplesTheDrawnPositionForAccessibility) {
+  Harness harness;
+  EnterCatchUp(harness);
+  harness.AdvanceMillis(2250);
+  const Micros before = Drawn(harness);
+  harness.Send(TimeUpdate{.position_us = 11'000'000,
+                          .anchor_us = harness.NowMicros() - 1'000'000});
+  EXPECT_EQ(harness.Snapshot()->seek_bar.playhead.rate, 1.0);
+  EXPECT_GT(Drawn(harness), before);
+  EXPECT_EQ(harness.State().media.value_position_us, Drawn(harness));
+}
+
+TEST(Playhead, ASeekJumpsToTheTargetInOneStep) {
+  Harness harness;
+  EnterCatchUp(harness);
+  harness.Send(SeekToFraction{.fraction = 0.5});
+  EXPECT_EQ(Drawn(harness), 300'000'000);
+  harness.AdvanceMillis(100);
+  EXPECT_EQ(Drawn(harness), 300'000'000);
+  harness.Send(Seeked{.position_us = 300'000'000});
+  const Playhead head = harness.Snapshot()->seek_bar.playhead;
+  EXPECT_EQ(head.position_us, 300'000'000);
+  EXPECT_EQ(head.rate, 1.0);
+  harness.AdvanceMillis(10);
+  EXPECT_EQ(Drawn(harness), 300'010'000);
+}
+
+TEST(Playhead, ASeekedReportWhileCatchingUpMovesAtOnce) {
+  Harness harness;
+  EnterCatchUp(harness);
+  harness.Send(Seeked{.position_us = 30'000'000});
+  const Playhead head = harness.Snapshot()->seek_bar.playhead;
+  EXPECT_EQ(head.position_us, 30'000'000);
+  EXPECT_EQ(head.rate, 1.0);
+  EXPECT_EQ(harness.State().media.value_position_us, 30'000'000);
+}
+
+TEST(Playhead, AStallWhileCatchingUpStopsAtOnce) {
+  Harness harness;
+  EnterCatchUp(harness);
+  harness.AdvanceMillis(500);
+  const Micros drawn = Drawn(harness);
+  harness.Send(Waiting{});
+  const Playhead head = harness.Snapshot()->seek_bar.playhead;
+  EXPECT_EQ(head.rate, 0.0);
+  EXPECT_EQ(head.position_us, drawn);
+  harness.Send(TimeUpdate{.position_us = 10'100'000, .anchor_us = 0});
+  EXPECT_EQ(Drawn(harness), 10'100'000);
+}
+
+TEST(Playhead, ARateChangeWhileCatchingUpAppliesAtOnce) {
+  Harness harness;
+  EnterCatchUp(harness);
+  harness.AdvanceMillis(500);
+  const Micros drawn = Drawn(harness);
+  harness.Send(RateChanged{.rate = 2.0, .resample_ratio = 1.0});
+  const Playhead head = harness.Snapshot()->seek_bar.playhead;
+  EXPECT_EQ(head.rate, 2.0);
+  EXPECT_EQ(head.position_us, drawn);
+  EXPECT_TRUE(CheckInvariants(harness.State(), UiConfig{}).empty());
+  harness.AdvanceMillis(250);
+  harness.Send(TimeUpdate{.position_us = 11'000'000, .anchor_us = 0});
+  EXPECT_EQ(harness.Snapshot()->seek_bar.playhead.rate, 2.0);
+}
+
+TEST(Playhead, AWindowChangeWhileCatchingUpRestoresTheRate) {
+  Harness harness;
+  EnterCatchUp(harness);
+  harness.Send(DurationChanged{.duration_us = 500'000'000, .live = false});
+  EXPECT_EQ(harness.Snapshot()->seek_bar.playhead.rate, 1.0);
+  EXPECT_EQ(Drawn(harness), 10'000'000);
 }
 
 TEST(Playhead, RateIsThePlaybackRateTimesTheResampleRatio) {
@@ -488,19 +1427,67 @@ TEST(LiveSeekBar, OffersNoPositionBehindAnEmptyDvrWindow) {
   }
 }
 
+TEST(LiveSeekBar, ShortWindowsHideTheBarAndClockAtAndBehindTheEdge) {
+  Harness harness;
+  PrepareLive(harness, true);
+  harness.Send(SeekableChanged{
+      .start_us = 0, .end_us = 29'999'999, .growing_live_window = true});
+  auto snapshot = harness.Snapshot();
+  EXPECT_FALSE(snapshot->progress.visible);
+  EXPECT_FALSE(Find(*snapshot, ControlId::kSeekBar)->visible);
+  EXPECT_FALSE(snapshot->seek_bar.live_offset_us);
+  harness.Send(LiveEdgeChanged{.at_live_edge = false});
+  snapshot = harness.Snapshot();
+  EXPECT_FALSE(snapshot->seek_bar.live_offset_us);
+  EXPECT_TRUE(Find(*snapshot, ControlId::kLive)->enabled);
+  harness.ClearEffects();
+  harness.Send(SeekToFraction{.fraction = 0});
+  EXPECT_EQ(Count<PlayerSeek>(harness), 0U);
+  harness.Send(SeekableChanged{
+      .start_us = 0, .end_us = 30'000'000, .growing_live_window = true});
+  EXPECT_TRUE(harness.Snapshot()->progress.visible);
+}
+
+TEST(LiveSeekBar, ASlidingWindowShowsTheOffsetOnlyBehindTheEdge) {
+  Harness harness;
+  PrepareLive(harness, true);
+  EXPECT_FALSE(harness.Snapshot()->seek_bar.live_offset_us);
+  harness.Send(LiveEdgeChanged{.at_live_edge = false});
+  harness.Send(Seeked{.position_us = 151'000'000});
+  EXPECT_EQ(harness.Snapshot()->seek_bar.live_offset_us, -9'000'000);
+}
+
+TEST(LiveSeekBar, AGrowingWindowShowsElapsedAtTheEdgeAndDelayBehindIt) {
+  Harness harness;
+  PrepareLive(harness, true);
+  harness.Send(SeekableChanged{
+      .start_us = 0, .end_us = 60'000'000, .growing_live_window = true});
+  EXPECT_EQ(harness.Snapshot()->seek_bar.live_offset_us, 60'000'000);
+  harness.Send(LiveEdgeChanged{.at_live_edge = false});
+  harness.Send(Seeked{.position_us = 50'000'000});
+  EXPECT_EQ(harness.Snapshot()->seek_bar.live_offset_us, -10'000'000);
+  harness.Send(SeekableChanged{
+      .start_us = 0, .end_us = 64'000'000, .growing_live_window = true});
+  const auto snapshot = harness.Snapshot();
+  EXPECT_EQ(snapshot->seek_bar.live_offset_us, -14'000'000);
+  const ControlView* seek = Find(*snapshot, ControlId::kSeekBar);
+  ASSERT_NE(seek, nullptr);
+  EXPECT_DOUBLE_EQ(seek->value_now, 50.0 / 64.0);
+}
+
 TEST(LiveSeekBar, ScrubbingStaysInsideTheSeekableWindow) {
   Harness harness;
   PrepareLive(harness, true);
-  harness.Send(SeekableChanged{.start_us = 150'000'000, .end_us = 160'000'000});
+  harness.Send(SeekableChanged{.start_us = 130'000'000, .end_us = 160'000'000});
   harness.ClearEffects();
   harness.Send(SeekToFraction{.fraction = 0});
   const auto* seek = LastOf<PlayerSeek>(harness);
   ASSERT_NE(seek, nullptr);
-  EXPECT_EQ(seek->position_us, 150'000'000);
+  EXPECT_EQ(seek->position_us, 130'000'000);
   harness.Send(SeekSteps{.steps = -100});
   seek = LastOf<PlayerSeek>(harness);
   ASSERT_NE(seek, nullptr);
-  EXPECT_GE(seek->position_us, 150'000'000);
+  EXPECT_GE(seek->position_us, 130'000'000);
 }
 
 TEST(Publication, OneFrameRequestPerFrameAndNothingWhenNothingChanges) {
@@ -575,7 +1562,8 @@ TEST(Seeking, DefaultModeControlsKeyboardAndSliderSeeks) {
   harness.ClearEffects();
   harness.Send(ScrubBegin{.fraction = 0.5});
   harness.Send(ScrubEnd{});
-  ASSERT_NE(LastOf<PlayerSeek>(harness), nullptr);
+  ASSERT_EQ(Count<PlayerSeek>(harness), 1U);
+  EXPECT_EQ(Count<PlayerScrubHold>(harness), 0U);
   EXPECT_FALSE(LastOf<PlayerSeek>(harness)->precise);
   EXPECT_EQ(LastOf<PlayerSeek>(harness)->position_us, 300'000'000);
 }
@@ -606,7 +1594,8 @@ TEST(Seeking, AMoveThatDoesNotChangeTheFractionIsStillAClick) {
   harness.Send(ScrubBegin{.fraction = 0.5});
   harness.Send(ScrubMove{.fraction = 0.5});
   harness.Send(ScrubEnd{});
-  ASSERT_NE(LastOf<PlayerSeek>(harness), nullptr);
+  ASSERT_EQ(Count<PlayerSeek>(harness), 1U);
+  EXPECT_EQ(Count<PlayerScrubHold>(harness), 0U);
   EXPECT_FALSE(LastOf<PlayerSeek>(harness)->precise);
 }
 
@@ -623,6 +1612,7 @@ TEST(Seeking, AnAccurateDefaultMakesAClickPrecise) {
 TEST(Seeking, ThePlayheadFollowsThePositionTheSeekResolvedTo) {
   UiConfig config;
   config.default_seek_mode = DefaultSeekMode::kFast;
+  config.drag_seek_mode = DragSeekMode::kFast;
   Harness harness(config);
   harness.Prepare(true);
   harness.Send(ScrubBegin{.fraction = 0.5});
@@ -683,6 +1673,476 @@ TEST(Menu, ChoicesNotifyTheAppAndCloseTheMenu) {
   harness.Send(ActivateFocused{});
   ASSERT_EQ(Count<MenuChoice>(harness), 1U);
   EXPECT_EQ(LastOf<MenuChoice>(harness)->item_id, "quality.1080");
+  EXPECT_FALSE(harness.Snapshot()->menu.open);
+}
+
+std::shared_ptr<const MenuNode> ColumnMenu(std::string_view first) {
+  const auto page = [](const std::string& id, const std::string& chosen) {
+    MenuNode node{.id = id,
+                  .label_key = "menu.literal",
+                  .kind = MenuItemKind::kSubmenu,
+                  .selected = false,
+                  .children = {},
+                  .label_args = {}};
+    for (const std::string_view name :
+         {std::string_view{"a"}, std::string_view{"b"}}) {
+      node.children.push_back(MenuNode{.id = id + "." + std::string(name),
+                                       .label_key = "menu.literal",
+                                       .kind = MenuItemKind::kChoice,
+                                       .selected = chosen == name,
+                                       .children = {},
+                                       .label_args = {}});
+    }
+    return node;
+  };
+  MenuNode root;
+  if (!first.empty()) {
+    root.children.push_back(page(std::string(first), "a"));
+  }
+  root.children.push_back(page("quality", "a"));
+  root.children.push_back(page("audio", "b"));
+  return std::make_shared<const MenuNode>(std::move(root));
+}
+
+UiConfig ColumnConfig(bool rtl) {
+  UiConfig config;
+  config.themed_menu = true;
+  config.list_menu = true;
+  config.rtl = rtl;
+  return config;
+}
+
+void OpenColumns(Harness& harness) {
+  harness.Prepare(true);
+  harness.Send(SetMenu{.root = ColumnMenu("")});
+  harness.Send(OpenMenu{});
+}
+
+TEST(Menu, AListMovesBetweenItsCategoriesAndTheChoicesBesideThem) {
+  for (const bool rtl : {false, true}) {
+    const Direction inward = rtl ? Direction::kLeft : Direction::kRight;
+    const Direction outward = rtl ? Direction::kRight : Direction::kLeft;
+    Harness harness(ColumnConfig(rtl));
+    OpenColumns(harness);
+    harness.Send(MenuNavigate{.direction = Direction::kDown});
+    EXPECT_EQ(harness.Snapshot()->menu.highlighted, 1U);
+    EXPECT_EQ(harness.Snapshot()->menu.category, 0U);
+    harness.Send(MenuNavigate{.direction = outward});
+    EXPECT_TRUE(harness.Snapshot()->menu.open);
+    EXPECT_TRUE(harness.Snapshot()->menu.path.empty());
+    harness.Send(MenuActivate{});
+    EXPECT_TRUE(harness.Snapshot()->menu.path.empty());
+    EXPECT_EQ(harness.Snapshot()->menu.category, 1U);
+    EXPECT_EQ(harness.Snapshot()->menu.highlighted, 1U);
+    harness.Send(MenuNavigate{.direction = inward});
+    EXPECT_EQ(harness.Snapshot()->menu.path, std::vector<std::uint32_t>{1});
+    EXPECT_EQ(harness.Snapshot()->menu.highlighted, 1U);
+    harness.Send(MenuNavigate{.direction = inward});
+    EXPECT_EQ(harness.Snapshot()->menu.path, std::vector<std::uint32_t>{1});
+    harness.Send(MenuNavigate{.direction = outward});
+    EXPECT_TRUE(harness.Snapshot()->menu.path.empty());
+    EXPECT_EQ(harness.Snapshot()->menu.highlighted, 1U);
+    EXPECT_EQ(harness.Snapshot()->menu.category, 1U);
+  }
+}
+
+TEST(Menu, AListKeepsItsChoicesOpenAndBackClosesAllOfIt) {
+  Harness harness(ColumnConfig(false));
+  OpenColumns(harness);
+  harness.Send(MenuPick{.index = 1});
+  EXPECT_EQ(harness.Snapshot()->menu.category, 1U);
+  harness.Send(MenuNavigate{.direction = Direction::kRight});
+  harness.Send(MenuPick{.index = 0});
+  EXPECT_EQ(LastOf<MenuChoice>(harness)->item_id, "audio.a");
+  EXPECT_TRUE(harness.Snapshot()->menu.open);
+  harness.Send(MenuBack{});
+  EXPECT_FALSE(harness.Snapshot()->menu.open);
+  harness.Send(OpenMenu{});
+  EXPECT_EQ(harness.Snapshot()->menu.category, 0U);
+}
+
+TEST(Menu, APickInEitherColumnOfAListIsTakenFromThatColumn) {
+  Harness harness(ColumnConfig(false));
+  OpenColumns(harness);
+  const auto root = harness.Snapshot()->menu.root;
+  const auto presented = [&root](const MenuNode& node) {
+    return std::shared_ptr<const MenuNode>(root, &node);
+  };
+  harness.Send(MenuPick{
+      .index = 0, .presented_item = presented(root->children[0].children[0])});
+  EXPECT_EQ(LastOf<MenuChoice>(harness)->item_id, "quality.a");
+  EXPECT_EQ(harness.Snapshot()->menu.path, std::vector<std::uint32_t>{0});
+  harness.Send(
+      MenuPick{.index = 1, .presented_item = presented(root->children[1])});
+  EXPECT_TRUE(harness.Snapshot()->menu.path.empty());
+  EXPECT_EQ(harness.Snapshot()->menu.category, 1U);
+  EXPECT_EQ(Count<MenuChoice>(harness), 1U);
+}
+
+TEST(Menu, AListFollowsItsCategoryWhenTheItemsChange) {
+  Harness harness(ColumnConfig(false));
+  OpenColumns(harness);
+  harness.Send(MenuPick{.index = 1});
+  harness.Send(SetMenu{.root = ColumnMenu("picture")});
+  EXPECT_EQ(harness.Snapshot()->menu.category, 2U);
+  EXPECT_EQ(harness.Snapshot()->menu.highlighted, 2U);
+  harness.Send(MenuNavigate{.direction = Direction::kRight});
+  harness.Send(SetMenu{.root = ColumnMenu("")});
+  EXPECT_EQ(harness.Snapshot()->menu.category, 1U);
+  EXPECT_EQ(harness.Snapshot()->menu.path, std::vector<std::uint32_t>{1});
+}
+
+std::shared_ptr<const MenuNode> SegmentedMenu() {
+  MenuNode page{.id = "picture",
+                .label_key = "menu.picture",
+                .kind = MenuItemKind::kSubmenu,
+                .selected = false,
+                .children = {},
+                .label_args = {}};
+  for (const auto& [id, group, selected] :
+       {std::tuple{"row", "", false}, std::tuple{"a", "menu.codec", false},
+        std::tuple{"b", "menu.codec", true},
+        std::tuple{"c", "menu.codec", false}}) {
+    page.children.push_back(MenuNode{.id = id,
+                                     .label_key = "menu.literal",
+                                     .kind = MenuItemKind::kChoice,
+                                     .selected = selected,
+                                     .children = {},
+                                     .label_args = {},
+                                     .video = std::nullopt,
+                                     .group = group});
+  }
+  MenuNode root;
+  root.children.push_back(std::move(page));
+  return std::make_shared<const MenuNode>(std::move(root));
+}
+
+TEST(Menu, ASegmentIsOneLineThatLeftAndRightWalk) {
+  UiConfig config;
+  config.themed_menu = true;
+  Harness harness(config);
+  harness.Prepare(true);
+  harness.Send(SetMenu{.root = SegmentedMenu()});
+  harness.Send(OpenMenu{});
+  harness.Send(MenuActivate{});
+  const auto at = [&harness] { return harness.Snapshot()->menu.highlighted; };
+  const auto go = [&harness](Direction direction) {
+    harness.Send(MenuNavigate{.direction = direction});
+  };
+  go(Direction::kDown);
+  EXPECT_EQ(at(), 2U);
+  go(Direction::kRight);
+  EXPECT_EQ(at(), 3U);
+  go(Direction::kRight);
+  EXPECT_EQ(at(), 3U);
+  go(Direction::kLeft);
+  go(Direction::kLeft);
+  EXPECT_EQ(at(), 1U);
+  go(Direction::kDown);
+  EXPECT_EQ(at(), 0U);
+  go(Direction::kUp);
+  EXPECT_EQ(at(), 2U);
+  go(Direction::kLeft);
+  EXPECT_EQ(at(), 1U);
+  go(Direction::kLeft);
+  EXPECT_TRUE(harness.Snapshot()->menu.path.empty());
+}
+
+MenuNode FlatSection(const std::string& id, std::vector<std::string> choices,
+                     std::size_t chosen) {
+  MenuNode node{.id = id,
+                .label_key = "menu.literal",
+                .kind = MenuItemKind::kSubmenu,
+                .selected = false,
+                .children = {},
+                .label_args = {}};
+  for (std::size_t index = 0; index < choices.size(); ++index) {
+    node.children.push_back(MenuNode{.id = id + "." + choices[index],
+                                     .label_key = "menu.literal",
+                                     .kind = MenuItemKind::kChoice,
+                                     .selected = index == chosen,
+                                     .children = {},
+                                     .label_args = {}});
+  }
+  return node;
+}
+
+std::shared_ptr<const MenuNode> FlatRoot(std::size_t audio_choices) {
+  std::vector<std::string> audio = {"a", "b", "c"};
+  audio.resize(audio_choices);
+  MenuNode root;
+  root.children.push_back(FlatSection("quality", {"auto", "high", "low"}, 1));
+  root.children.push_back(FlatSection("audio", audio, 0));
+  root.children.push_back(FlatSection("captions", {"off", "en", "es"}, 2));
+  root.children.push_back(MenuNode{.id = "control:pip",
+                                   .label_key = "control.pip",
+                                   .kind = MenuItemKind::kChoice,
+                                   .selected = false,
+                                   .children = {},
+                                   .label_args = {}});
+  return std::make_shared<const MenuNode>(std::move(root));
+}
+
+UiConfig FlatConfig(FlatMenu kind, bool rtl) {
+  UiConfig config;
+  config.themed_menu = true;
+  config.flat_menu = kind;
+  config.rtl = rtl;
+  return config;
+}
+
+void OpenFlat(Harness& harness, std::size_t audio_choices) {
+  harness.Prepare(true);
+  harness.Send(SetMenu{.root = FlatRoot(audio_choices)});
+  harness.Send(OpenMenu{});
+}
+
+void ExpectAt(Harness& harness, const std::vector<std::uint32_t>& path,
+              std::uint32_t highlighted) {
+  EXPECT_TRUE(harness.Snapshot()->menu.open);
+  EXPECT_EQ(harness.Snapshot()->menu.path, path);
+  EXPECT_EQ(harness.Snapshot()->menu.highlighted, highlighted);
+}
+
+TEST(Menu, ASheetMovesAlongItsSectionsAndAcrossTheirChoices) {
+  for (const bool rtl : {false, true}) {
+    const Direction on = rtl ? Direction::kLeft : Direction::kRight;
+    const Direction back = rtl ? Direction::kRight : Direction::kLeft;
+    Harness harness(FlatConfig(FlatMenu::kSheet, rtl));
+    OpenFlat(harness, 2);
+    ExpectAt(harness, {0}, 1);
+    harness.Send(MenuNavigate{.direction = on});
+    ExpectAt(harness, {0}, 2);
+    harness.Send(MenuNavigate{.direction = on});
+    ExpectAt(harness, {1}, 0);
+    harness.Send(MenuNavigate{.direction = back});
+    ExpectAt(harness, {0}, 2);
+    harness.Send(MenuNavigate{.direction = Direction::kDown});
+    ExpectAt(harness, {1}, 0);
+    harness.Send(MenuNavigate{.direction = Direction::kDown});
+    ExpectAt(harness, {}, 2);
+    harness.Send(MenuNavigate{.direction = Direction::kDown});
+    ExpectAt(harness, {}, 3);
+    harness.Send(MenuNavigate{.direction = on});
+    ExpectAt(harness, {}, 3);
+    harness.Send(MenuNavigate{.direction = Direction::kDown});
+    ExpectAt(harness, {0}, 1);
+    harness.Send(MenuNavigate{.direction = Direction::kUp});
+    ExpectAt(harness, {}, 3);
+  }
+}
+
+TEST(Menu, ADrawerStacksItsQualities) {
+  Harness harness(FlatConfig(FlatMenu::kDrawer, false));
+  OpenFlat(harness, 2);
+  ExpectAt(harness, {0}, 1);
+  harness.Send(MenuNavigate{.direction = Direction::kRight});
+  ExpectAt(harness, {0}, 1);
+  harness.Send(MenuNavigate{.direction = Direction::kDown});
+  ExpectAt(harness, {0}, 2);
+  harness.Send(MenuNavigate{.direction = Direction::kDown});
+  ExpectAt(harness, {1}, 0);
+  harness.Send(MenuNavigate{.direction = Direction::kUp});
+  ExpectAt(harness, {0}, 2);
+  harness.Send(MenuNavigate{.direction = Direction::kUp});
+  harness.Send(MenuNavigate{.direction = Direction::kUp});
+  harness.Send(MenuNavigate{.direction = Direction::kUp});
+  ExpectAt(harness, {}, 3);
+  harness.Send(MenuNavigate{.direction = Direction::kDown});
+  ExpectAt(harness, {0}, 0);
+}
+
+TEST(Menu, ASheetOpensAPageForALongTrackListAndBackReturnsToIt) {
+  Harness harness(FlatConfig(FlatMenu::kSheet, false));
+  OpenFlat(harness, 3);
+  harness.Send(MenuNavigate{.direction = Direction::kDown});
+  ExpectAt(harness, {}, 1);
+  harness.Send(MenuActivate{});
+  ExpectAt(harness, {1}, 0);
+  harness.Send(MenuNavigate{.direction = Direction::kDown});
+  ExpectAt(harness, {1}, 1);
+  harness.Send(MenuActivate{});
+  EXPECT_EQ(LastOf<MenuChoice>(harness)->item_id, "audio.b");
+  ExpectAt(harness, {1}, 1);
+  harness.Send(MenuBack{});
+  ExpectAt(harness, {}, 1);
+  harness.Send(MenuBack{});
+  EXPECT_FALSE(harness.Snapshot()->menu.open);
+}
+
+TEST(Menu, ASheetTakesAPickFromAnySectionAndStaysOpen) {
+  Harness harness(FlatConfig(FlatMenu::kSheet, false));
+  OpenFlat(harness, 2);
+  const auto root = harness.Snapshot()->menu.root;
+  const auto presented = [&root](const MenuNode& node) {
+    return std::shared_ptr<const MenuNode>(root, &node);
+  };
+  harness.Send(MenuPick{.index = 1, .presented_item = nullptr, .section = 1U});
+  EXPECT_EQ(LastOf<MenuChoice>(harness)->item_id, "audio.b");
+  ExpectAt(harness, {1}, 1);
+  harness.Send(MenuPick{
+      .index = 2, .presented_item = presented(root->children[0].children[2])});
+  EXPECT_EQ(LastOf<MenuChoice>(harness)->item_id, "quality.low");
+  ExpectAt(harness, {0}, 2);
+  harness.Send(MenuBack{});
+  EXPECT_FALSE(harness.Snapshot()->menu.open);
+  harness.Send(OpenMenu{});
+  harness.Send(MenuPick{.index = 0, .presented_item = nullptr, .section = 7U});
+  harness.Send(MenuPick{.index = 9, .presented_item = nullptr, .section = 0U});
+  harness.Send(MenuPick{.index = 0, .presented_item = nullptr, .section = 2U});
+  EXPECT_EQ(Count<MenuChoice>(harness), 2U);
+  harness.Send(
+      MenuPick{.index = 2, .presented_item = presented(root->children[2])});
+  ExpectAt(harness, {2}, 2);
+  harness.Send(MenuPick{.index = 0, .presented_item = nullptr, .section = 0U});
+  ExpectAt(harness, {2}, 2);
+  harness.Send(MenuPick{.index = 0});
+  EXPECT_EQ(LastOf<MenuChoice>(harness)->item_id, "captions.off");
+}
+
+TEST(Menu, ASheetCloseButtonClosesItWhileASectionHasTheHighlight) {
+  Harness harness(FlatConfig(FlatMenu::kSheet, false));
+  OpenFlat(harness, 2);
+  ExpectAt(harness, {0}, 1);
+  const auto root = harness.Snapshot()->menu.root;
+  harness.Send(OpenMenu{.presented_page = root});
+  EXPECT_FALSE(harness.Snapshot()->menu.open);
+}
+
+TEST(Menu, ASheetFollowsATrackListThatGrowsIntoAPage) {
+  Harness harness(FlatConfig(FlatMenu::kSheet, false));
+  OpenFlat(harness, 2);
+  harness.Send(MenuNavigate{.direction = Direction::kDown});
+  ExpectAt(harness, {1}, 0);
+  harness.Send(SetMenu{.root = FlatRoot(3)});
+  ExpectAt(harness, {}, 1);
+  harness.Send(SetMenu{.root = FlatRoot(2)});
+  ExpectAt(harness, {1}, 0);
+}
+
+TEST(Menu, AThemedMenuStaysOpenAfterAChoiceOnAPage) {
+  UiConfig config;
+  config.themed_menu = true;
+  Harness harness(config);
+  harness.Prepare(true);
+  harness.Send(SetMenu{.root = SampleMenu()});
+  harness.Send(OpenMenu{});
+  harness.Send(MenuPick{.index = 0});
+  harness.Send(MenuPick{.index = 1});
+  EXPECT_EQ(Count<MenuChoice>(harness), 1U);
+  const auto snapshot = harness.Snapshot();
+  EXPECT_TRUE(snapshot->menu.open);
+  EXPECT_EQ(snapshot->menu.path, std::vector<std::uint32_t>{0});
+  EXPECT_EQ(snapshot->menu.highlighted, 1U);
+  harness.Send(OpenMenu{});
+  ASSERT_FALSE(harness.Snapshot()->menu.open);
+  MenuNode panel = *SampleMenu();
+  panel.id = "chapters";
+  panel.label_key = "menu.literal";
+  harness.Send(OpenPluginPanel{
+      .root = std::make_shared<const MenuNode>(std::move(panel))});
+  harness.Send(MenuPick{.index = 0});
+  harness.Send(MenuPick{.index = 1});
+  EXPECT_EQ(Count<PluginChoice>(harness), 1U);
+  EXPECT_FALSE(harness.Snapshot()->menu.open);
+}
+
+TEST(PluginPanel, SettingsRefreshKeepsThePageAndChoicesGoToItsOwner) {
+  Harness harness;
+  harness.Prepare(true);
+  MenuNode page = *SampleMenu();
+  page.id = "chapters";
+  page.label_key = "menu.literal";
+  page.children[0].children[1].id = "speed:2";
+  const auto root = std::make_shared<const MenuNode>(std::move(page));
+  harness.Send(OpenPluginPanel{.root = root});
+  harness.Send(MenuPick{.index = 0});
+  const auto settings = SampleMenu();
+  harness.Send(SetMenu{.root = settings});
+  const auto snapshot = harness.Snapshot();
+  ASSERT_TRUE(snapshot->menu.plugin);
+  EXPECT_EQ(snapshot->menu.root, root);
+  EXPECT_EQ(snapshot->menu.path, std::vector<std::uint32_t>{0});
+  EXPECT_EQ(Find(*snapshot, ControlId::kSettings)->expanded, false);
+  harness.Send(MenuPick{.index = 1});
+  ASSERT_EQ(Count<PluginChoice>(harness), 1U);
+  EXPECT_EQ(LastOf<PluginChoice>(harness)->panel_id, "chapters");
+  EXPECT_EQ(LastOf<PluginChoice>(harness)->item_id, "speed:2");
+  EXPECT_EQ(Count<MenuChoice>(harness), 0U);
+  EXPECT_FALSE(harness.Snapshot()->menu.open);
+  harness.Send(OpenMenu{});
+  EXPECT_EQ(harness.Snapshot()->menu.root, settings);
+  EXPECT_FALSE(harness.Snapshot()->menu.plugin);
+}
+
+TEST(PluginPanel, AnAdClosesThePanelAndBlocksOpeningAndPicking) {
+  Harness harness;
+  harness.Prepare(true);
+  MenuNode page = *SampleMenu();
+  page.id = "chapters";
+  page.label_key = "menu.literal";
+  const OpenPluginPanel show{
+      .root = std::make_shared<const MenuNode>(std::move(page))};
+  harness.Send(show);
+  ASSERT_TRUE(harness.Snapshot()->menu.open);
+  harness.Send(
+      AdBreakStarted{.owner = AdInputOwner::kProvider, .skippable = false});
+  harness.Send(show);
+  EXPECT_FALSE(harness.Snapshot()->menu.open);
+  harness.Send(MenuPick{.index = 1});
+  EXPECT_EQ(Count<PluginChoice>(harness), 0U);
+  harness.Send(AdBreakEnded{});
+  EXPECT_FALSE(harness.Snapshot()->menu.open);
+  harness.Send(show);
+  harness.Send(MenuPick{.index = 1});
+  EXPECT_TRUE(harness.Snapshot()->menu.open);
+  ASSERT_EQ(Count<PluginChoice>(harness), 1U);
+  harness.Send(Back{});
+  EXPECT_FALSE(harness.Snapshot()->menu.open);
+}
+
+TEST(PluginPanel, UpdatingAToggleKeepsItsPageAndHighlightedItem) {
+  Harness harness;
+  harness.Prepare(true);
+  MenuNode page = *SampleMenu();
+  page.id = "chapters";
+  page.label_key = "menu.literal";
+  page.children[0].children[1].kind = MenuItemKind::kToggle;
+  harness.Send(OpenPluginPanel{.root = std::make_shared<const MenuNode>(page)});
+  harness.Send(MenuPick{.index = 0});
+  harness.Send(MenuPick{.index = 1});
+  ASSERT_EQ(Count<PluginChoice>(harness), 1U);
+  page.children[0].children[1].selected = true;
+  std::swap(page.children[0].children[0], page.children[0].children[1]);
+  std::swap(page.children[0], page.children[1]);
+  const auto updated = std::make_shared<const MenuNode>(std::move(page));
+  harness.Send(OpenPluginPanel{.root = updated});
+  const auto snapshot = harness.Snapshot();
+  ASSERT_TRUE(snapshot->menu.open);
+  EXPECT_EQ(snapshot->menu.root, updated);
+  EXPECT_EQ(snapshot->menu.path, std::vector<std::uint32_t>{1});
+  EXPECT_EQ(snapshot->menu.highlighted, 0U);
+  EXPECT_TRUE(snapshot->menu.root->children[1].children[0].selected);
+}
+
+TEST(PluginPanel, LeavingPictureInPictureDoesNotRestoreAPanel) {
+  Harness harness;
+  harness.Prepare(true);
+  MenuNode page = *SampleMenu();
+  page.id = "chapters";
+  page.label_key = "menu.literal";
+  const OpenPluginPanel show{
+      .root = std::make_shared<const MenuNode>(std::move(page))};
+  harness.Send(show);
+  harness.Send(OpenMenu{});
+  ASSERT_FALSE(harness.Snapshot()->menu.open);
+  harness.Send(show);
+  ASSERT_TRUE(harness.Snapshot()->menu.plugin);
+  harness.Send(
+      PresentationChanged{.mode = PresentationMode::kPictureInPicture});
+  harness.Send(show);
+  EXPECT_FALSE(harness.Snapshot()->menu.open);
+  harness.Send(PresentationChanged{.mode = PresentationMode::kInline});
   EXPECT_FALSE(harness.Snapshot()->menu.open);
 }
 
@@ -1311,7 +2771,7 @@ TEST(CustomControls, ABuiltInNameIsNotRegistered) {
   harness.Prepare(true);
   const auto snapshot = harness.Snapshot();
   EXPECT_EQ(Find(*snapshot, ControlId::kFirstCustom), nullptr);
-  EXPECT_EQ(snapshot->controls.controls.size(), 9U);
+  EXPECT_EQ(snapshot->controls.controls.size(), 10U);
 }
 
 TEST(CustomControls, RegistrationStopsAtTheLimit) {
@@ -1324,7 +2784,7 @@ TEST(CustomControls, RegistrationStopsAtTheLimit) {
   }
   harness.Prepare(true);
   const auto snapshot = harness.Snapshot();
-  EXPECT_EQ(snapshot->controls.controls.size(), 9U + kMaxCustomControls);
+  EXPECT_EQ(snapshot->controls.controls.size(), 10U + kMaxCustomControls);
   const auto last = static_cast<ControlId>(
       static_cast<std::uint16_t>(ControlId::kFirstCustom) + kMaxCustomControls -
       1U);
@@ -1354,7 +2814,7 @@ TEST(CustomControls, JoinTheModelAndEmitCustomActions) {
   EXPECT_EQ(cast->kind, ControlKind::kCustom);
   EXPECT_EQ(cast->label_key, "app.cast");
   EXPECT_TRUE(cast->focusable);
-  EXPECT_EQ(snapshot->controls.controls.size(), 10U);
+  EXPECT_EQ(snapshot->controls.controls.size(), 11U);
   harness.Send(Activate{.id = ControlId::kFirstCustom});
   ASSERT_EQ(Count<CustomAction>(harness), 1U);
   EXPECT_EQ(LastOf<CustomAction>(harness)->name, "cast");
@@ -1455,6 +2915,57 @@ TEST(Keyboard, UnmutingByVolumeUnmutes) {
   EXPECT_EQ(LastOf<PlayerSetMuted>(harness)->muted, false);
 }
 
+TEST(Volume, TheMuteIconFollowsTheAudibleLevel) {
+  Harness harness;
+  harness.Prepare(true);
+  const auto expect_mute = [&harness](std::string_view icon, bool pressed) {
+    const auto snapshot = harness.Snapshot();
+    const ControlView* mute = Find(*snapshot, ControlId::kMute);
+    ASSERT_NE(mute, nullptr);
+    EXPECT_EQ(mute->icon_token, icon);
+    EXPECT_EQ(mute->pressed, pressed);
+  };
+  expect_mute("icon.volume_on", false);
+  harness.Send(SetVolume{.volume = 0.5});
+  expect_mute("icon.volume_on", false);
+  harness.Send(SetVolume{.volume = 0.499});
+  expect_mute("icon.volume_low", false);
+  harness.Send(SetVolume{.volume = 0});
+  expect_mute("icon.volume_off", true);
+  harness.Send(SetVolume{.volume = 0.8});
+  harness.Send(ToggleMute{});
+  expect_mute("icon.volume_off", true);
+}
+
+TEST(Volume, UnmutingASilentPlayerRestoresHalfVolume) {
+  for (const double silent : {0.0, 0.049}) {
+    Harness harness;
+    harness.Prepare(true);
+    harness.Send(SetVolume{.volume = silent});
+    harness.Send(ToggleMute{});
+    if (silent > 0) {
+      EXPECT_TRUE(harness.State().media.muted);
+      harness.Send(ToggleMute{});
+    }
+    EXPECT_FALSE(harness.State().media.muted);
+    EXPECT_EQ(harness.State().media.volume, 0.5);
+    EXPECT_EQ(LastOf<PlayerSetVolume>(harness)->volume, 0.5);
+  }
+}
+
+TEST(Volume, UnmutingAnAudiblePlayerKeepsItsLevel) {
+  Harness harness;
+  harness.Prepare(true);
+  harness.Send(SetVolume{.volume = 0.05});
+  harness.Send(ToggleMute{});
+  harness.ClearEffects();
+  harness.Send(ToggleMute{});
+  EXPECT_FALSE(harness.State().media.muted);
+  EXPECT_EQ(harness.State().media.volume, 0.05);
+  EXPECT_EQ(Count<PlayerSetVolume>(harness), 0U);
+  EXPECT_EQ(Count<PlayerSetMuted>(harness), 1U);
+}
+
 TEST(Presentation, FullscreenIsRequestedAndConfirmedByTheEngine) {
   Harness harness;
   harness.Prepare(true);
@@ -1532,6 +3043,152 @@ TEST(Pip, EntryIsRequestedAndConfirmedByTheEngine) {
   EnterPictureInPicture(harness);
   EXPECT_EQ(harness.Snapshot()->modes.presentation,
             PresentationMode::kPictureInPicture);
+}
+
+bool PipShown(Harness& harness) {
+  const std::shared_ptr<const ViewModel> snapshot = harness.Snapshot();
+  const ControlView* pip = Find(*snapshot, ControlId::kPictureInPicture);
+  return pip != nullptr && pip->visible;
+}
+
+void OfferPictureInPicture(Harness& harness, bool available = true) {
+  harness.Send(PresentationAvailabilityChanged{
+      .mode = PresentationMode::kPictureInPicture, .available = available});
+}
+
+TEST(PipControl, ShowsOnlyWhileTheHostSaysItIsAvailable) {
+  Harness harness;
+  harness.Prepare(true);
+  EXPECT_FALSE(PipShown(harness));
+  OfferPictureInPicture(harness);
+  EXPECT_TRUE(PipShown(harness));
+  const std::shared_ptr<const ViewModel> snapshot = harness.Snapshot();
+  const ControlView* pip = Find(*snapshot, ControlId::kPictureInPicture);
+  ASSERT_NE(pip, nullptr);
+  EXPECT_EQ(pip->name, "pip");
+  EXPECT_EQ(pip->label_key, "control.pip");
+  EXPECT_EQ(pip->icon_token, "icon.pip");
+  EXPECT_EQ(pip->slot, Slot::kTrailing);
+  EXPECT_TRUE(pip->enabled);
+  EXPECT_TRUE(pip->focusable);
+  EXPECT_EQ(pip->pressed, false);
+  OfferPictureInPicture(harness, false);
+  EXPECT_FALSE(PipShown(harness));
+}
+
+TEST(PipControl, StaysHiddenWhenTheSettingIsOff) {
+  UiConfig config;
+  config.pip_enabled = false;
+  Harness harness(config);
+  harness.Prepare(true);
+  OfferPictureInPicture(harness);
+  EXPECT_FALSE(PipShown(harness));
+  harness.SetConfig(UiConfig{});
+  OfferPictureInPicture(harness);
+  EXPECT_TRUE(PipShown(harness));
+}
+
+TEST(PipControl, ActivatingRequestsPictureInPicture) {
+  Harness harness;
+  harness.Prepare(true);
+  OfferPictureInPicture(harness);
+  harness.ClearEffects();
+  harness.Send(Activate{.id = ControlId::kPictureInPicture});
+  ASSERT_EQ(PipRequests(harness), 1U);
+  EnterPictureInPicture(harness);
+  EXPECT_EQ(harness.Snapshot()->modes.presentation,
+            PresentationMode::kPictureInPicture);
+}
+
+TEST(PipControl, ActivatingDoesNothingWhileTheControlIsHidden) {
+  Harness harness;
+  harness.Prepare(true);
+  harness.ClearEffects();
+  harness.Send(Activate{.id = ControlId::kPictureInPicture});
+  EXPECT_EQ(PipRequests(harness), 0U);
+}
+
+TEST(PipControl, IsDisabledBeforePlaybackIsAvailable) {
+  Harness harness;
+  OfferPictureInPicture(harness);
+  const std::shared_ptr<const ViewModel> snapshot = harness.Snapshot();
+  const ControlView* pip = Find(*snapshot, ControlId::kPictureInPicture);
+  ASSERT_NE(pip, nullptr);
+  EXPECT_FALSE(pip->enabled);
+  harness.Send(Activate{.id = ControlId::kPictureInPicture});
+  EXPECT_EQ(PipRequests(harness), 0U);
+}
+
+TEST(PipControl, HidesDuringAnAdBreak) {
+  Harness harness;
+  harness.Prepare(true);
+  OfferPictureInPicture(harness);
+  harness.Send(AdBreakStarted{.owner = AdInputOwner::kUi, .skippable = false});
+  EXPECT_FALSE(PipShown(harness));
+  harness.Send(AdBreakEnded{});
+  EXPECT_TRUE(PipShown(harness));
+}
+
+TEST(PipControl, AvailabilityOutlivesTheSource) {
+  Harness harness;
+  OfferPictureInPicture(harness);
+  harness.Send(SourceCleared{});
+  harness.Send(LoadStarted{});
+  harness.Prepare(true);
+  EXPECT_TRUE(PipShown(harness));
+}
+
+bool FullscreenShown(Harness& harness) {
+  const std::shared_ptr<const ViewModel> snapshot = harness.Snapshot();
+  const ControlView* fullscreen = Find(*snapshot, ControlId::kFullscreen);
+  return fullscreen != nullptr && fullscreen->visible && fullscreen->enabled;
+}
+
+void OfferFullscreen(Harness& harness, bool available) {
+  harness.Send(PresentationAvailabilityChanged{
+      .mode = PresentationMode::kFullscreen, .available = available});
+}
+
+TEST(FullscreenControl, ShowsUntilTheHostSaysFullscreenIsUnavailable) {
+  Harness harness;
+  harness.Prepare(true);
+  EXPECT_TRUE(FullscreenShown(harness));
+  OfferFullscreen(harness, false);
+  EXPECT_FALSE(FullscreenShown(harness));
+  harness.ClearEffects();
+  harness.Send(Activate{.id = ControlId::kFullscreen});
+  EXPECT_EQ(Count<RequestPresentation>(harness), 0U);
+  OfferFullscreen(harness, true);
+  EXPECT_TRUE(FullscreenShown(harness));
+}
+
+TEST(FullscreenControl, StaysWhileInFullscreenSoItCanBeLeft) {
+  Harness harness;
+  harness.Prepare(true);
+  harness.Send(PresentationChanged{.mode = PresentationMode::kFullscreen});
+  OfferFullscreen(harness, false);
+  EXPECT_TRUE(FullscreenShown(harness));
+  harness.ClearEffects();
+  harness.Send(Activate{.id = ControlId::kFullscreen});
+  ASSERT_EQ(Count<RequestPresentation>(harness), 1U);
+  EXPECT_EQ(LastOf<RequestPresentation>(harness)->mode,
+            PresentationMode::kInline);
+  harness.Send(PresentationChanged{.mode = PresentationMode::kInline});
+  EXPECT_FALSE(FullscreenShown(harness));
+}
+
+TEST(PresentationAvailability, OneModeDoesNotChangeTheOther) {
+  Harness harness;
+  harness.Prepare(true);
+  OfferFullscreen(harness, false);
+  EXPECT_FALSE(PipShown(harness));
+  OfferPictureInPicture(harness);
+  EXPECT_FALSE(FullscreenShown(harness));
+  EXPECT_TRUE(PipShown(harness));
+  harness.Send(PresentationAvailabilityChanged{
+      .mode = PresentationMode::kInline, .available = false});
+  EXPECT_FALSE(FullscreenShown(harness));
+  EXPECT_TRUE(PipShown(harness));
 }
 
 TEST(Pip, NothingIsRequestedWithoutPlayback) {

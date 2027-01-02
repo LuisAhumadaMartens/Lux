@@ -42,6 +42,7 @@ struct CaptionCueLayout {
   float position_percent = 50;
   float size_percent = 100;
   std::optional<float> line_percent;
+  std::optional<float> region_extent_percent;
   std::optional<int> snap_line;
   std::optional<bool> shift_toward_start;
   CaptionAlignment alignment = CaptionAlignment::kCentre;

@@ -30,12 +30,20 @@ inline constexpr uint64_t kMaxBlockElementBytes = (uint64_t{256} << 20) + 1024;
 inline constexpr uint64_t kTrackTypeVideo = 1;
 inline constexpr uint64_t kTrackTypeAudio = 2;
 inline constexpr uint64_t kTrackTypeSubtitle = 17;
+inline constexpr uint64_t kTrackTypeMetadata = 33;
 
 struct MkvColour {
   std::optional<uint64_t> primaries;
   std::optional<uint64_t> transfer;
   std::optional<uint64_t> matrix;
   std::optional<uint64_t> range;
+};
+
+struct MkvProjection {
+  uint64_t type = 0;
+  double yaw = 0.0;
+  double pitch = 0.0;
+  double roll = 0.0;
 };
 
 struct MkvVideo {
@@ -45,11 +53,13 @@ struct MkvVideo {
   std::optional<uint64_t> display_height;
   uint64_t display_unit = 0;
   std::optional<MkvColour> colour;
+  std::optional<MkvProjection> projection;
 };
 
 struct MkvAudio {
   double sampling_frequency = 8000.0;
   uint64_t channels = 1;
+  uint64_t bit_depth = 0;
 };
 
 struct MkvTrack {
@@ -91,6 +101,7 @@ struct MkvBlockGroup {
   std::optional<uint64_t> duration;
   bool has_reference = false;
   std::optional<int64_t> discard_padding_ns;
+  EbmlBytes additions;
 };
 
 [[nodiscard]] absl::Status ParseEbmlHeaderElement(EbmlBytes payload);
@@ -102,6 +113,8 @@ struct MkvBlockGroup {
 [[nodiscard]] absl::StatusOr<std::vector<MkvCuePoint>> ParseCues(
     EbmlBytes payload);
 [[nodiscard]] absl::StatusOr<MkvBlockGroup> ParseBlockGroup(EbmlBytes payload);
+[[nodiscard]] std::optional<EbmlBytes> FindBlockAdditional(EbmlBytes additions,
+                                                           uint64_t add_id);
 
 }
 

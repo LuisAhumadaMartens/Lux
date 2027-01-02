@@ -31,8 +31,10 @@ bool IsHostEffect(const Effect& effect) {
          std::holds_alternative<BackToApp>(effect) ||
          std::holds_alternative<CustomAction>(effect) ||
          std::holds_alternative<MenuChoice>(effect) ||
+         std::holds_alternative<PluginChoice>(effect) ||
          std::holds_alternative<SkipAdRequested>(effect) ||
          std::holds_alternative<AdClickThroughRequested>(effect) ||
+         std::holds_alternative<PlayNextRequested>(effect) ||
          std::holds_alternative<AdPauseRequested>(effect) ||
          std::holds_alternative<AdResumeRequested>(effect) ||
          std::holds_alternative<SetCaptionMirroring>(effect);
@@ -74,12 +76,37 @@ void UiDriver::NotifyPresentation(PresentationMode mode) {
   Dispatch(EngineEvent{PresentationChanged{.mode = mode}});
 }
 
+void UiDriver::NotifyPresentationAvailable(PresentationMode mode,
+                                           bool available) {
+  Dispatch(EngineEvent{
+      PresentationAvailabilityChanged{.mode = mode, .available = available}});
+  if (mode == PresentationMode::kPictureInPicture &&
+      !AllowsViewportControl(Config().viewport_controls,
+                             ControlId::kPictureInPicture)) {
+    RefreshMenu();
+  }
+}
+
 void UiDriver::SetDefaultSeekMode(DefaultSeekMode mode) {
   machine_.SetDefaultSeekMode(mode);
 }
 
 void UiDriver::SetConfig(UiConfig config) {
+  const bool menu_changed =
+      config.themed_menu != Config().themed_menu ||
+      config.panel_menu != Config().panel_menu ||
+      config.detailed_menu != Config().detailed_menu ||
+      config.quality_bars != Config().quality_bars ||
+      config.statistics_in_menu != Config().statistics_in_menu ||
+      config.statistics != Config().statistics ||
+      config.viewport_controls != Config().viewport_controls ||
+      (config.viewport_controls != ViewportControls::kWide &&
+       (config.pip_enabled != Config().pip_enabled ||
+        config.hidden_controls != Config().hidden_controls));
   machine_.SetConfig(std::move(config));
+  if (menu_changed) {
+    RefreshMenu();
+  }
 }
 
 std::shared_ptr<const ViewModel> UiDriver::TakeSnapshot() {
@@ -98,21 +125,30 @@ void UiDriver::PopHostEffect() {
 
 void UiDriver::OnPlayerSignal(PlayerSignal signal) {
   switch (signal) {
-    case PlayerSignal::kLoadStart:
+    case PlayerSignal::kLoadStart: {
       manual_quality_id_.clear();
       last_text_id_.clear();
       captions_sent_ = false;
+      captions_available_sent_ = false;
+      chapters_sent_.clear();
       has_sent_ = false;
-      Dispatch(EngineEvent{LoadStarted{}});
-      SyncMedia(player_.Sample());
+      const PlayerSample sample = player_.Sample();
+      Dispatch(EngineEvent{
+          LoadStarted{.paused = sample.paused, .loading = sample.loading}});
+      SyncMedia(sample);
+      if (sample.warning) {
+        Dispatch(EngineEvent{*sample.warning});
+      }
       RefreshMenu();
       break;
+    }
     case PlayerSignal::kEmptied:
       manual_quality_id_.clear();
       last_text_id_.clear();
       captions_sent_ = false;
+      captions_available_sent_ = false;
       has_sent_ = false;
-      Dispatch(EngineEvent{SourceCleared{}});
+      Dispatch(EngineEvent{SourceCleared{.paused = player_.Sample().paused}});
       RefreshMenu();
       break;
     case PlayerSignal::kCanPlay:
@@ -131,10 +167,13 @@ void UiDriver::OnPlayerSignal(PlayerSignal signal) {
     case PlayerSignal::kSeeking:
       Dispatch(EngineEvent{Seeking{}});
       break;
-    case PlayerSignal::kSeeked:
-      Dispatch(
-          EngineEvent{Seeked{.position_us = player_.Sample().position_us}});
+    case PlayerSignal::kSeeked: {
+      const PlayerSample sample = player_.Sample();
+      if (!sample.seeking) {
+        Dispatch(EngineEvent{Seeked{.position_us = sample.position_us}});
+      }
       break;
+    }
     case PlayerSignal::kTimeUpdate: {
       const PlayerSample sample = player_.Sample();
       SyncRanges(sample);
@@ -144,6 +183,9 @@ void UiDriver::OnPlayerSignal(PlayerSignal signal) {
       break;
     }
     case PlayerSignal::kDurationChange:
+      SyncMedia(player_.Sample());
+      RefreshMenu();
+      break;
     case PlayerSignal::kResize:
     case PlayerSignal::kLiveEdgeChange:
     case PlayerSignal::kVolumeChange:
@@ -159,10 +201,22 @@ void UiDriver::OnPlayerSignal(PlayerSignal signal) {
     case PlayerSignal::kEnded:
       Dispatch(EngineEvent{PlaybackEnded{}});
       break;
-    case PlayerSignal::kError:
+    case PlayerSignal::kError: {
+      PlayerSample failed = player_.Sample();
+      Dispatch(EngineEvent{PlaybackFailed{
+          .code = failed.error.value_or(base::ErrorCode::kPlayerInternal),
+          .facts = std::move(failed.error_facts)}});
+      break;
+    }
+    case PlayerSignal::kWarning:
+      if (const std::optional<PlaybackWarned> warning =
+              player_.Sample().warning) {
+        Dispatch(EngineEvent{*warning});
+      }
+      break;
+    case PlayerSignal::kConnection:
       Dispatch(
-          EngineEvent{PlaybackFailed{.code = player_.Sample().error.value_or(
-                                         base::ErrorCode::kPlayerInternal)}});
+          EngineEvent{ConnectionChanged{.loss = player_.Sample().connection}});
       break;
     case PlayerSignal::kTracksChanged:
       RefreshMenu();
@@ -176,7 +230,8 @@ void UiDriver::OnPlayerSignal(PlayerSignal signal) {
 void UiDriver::Attach() {
   const PlayerSample sample = player_.Sample();
   if (sample.has_source) {
-    Dispatch(EngineEvent{LoadStarted{}});
+    Dispatch(EngineEvent{
+        LoadStarted{.paused = sample.paused, .loading = sample.loading}});
   }
   SyncMedia(sample);
   RefreshMenu();
@@ -184,11 +239,18 @@ void UiDriver::Attach() {
     return;
   }
   if (sample.error) {
-    Dispatch(EngineEvent{PlaybackFailed{.code = *sample.error}});
+    Dispatch(EngineEvent{
+        PlaybackFailed{.code = *sample.error, .facts = sample.error_facts}});
     return;
   }
   if (sample.can_play) {
     Dispatch(EngineEvent{CanPlay{}});
+  }
+  if (sample.warning) {
+    Dispatch(EngineEvent{*sample.warning});
+  }
+  if (sample.connection) {
+    Dispatch(EngineEvent{ConnectionChanged{.loss = sample.connection}});
   }
   if (sample.can_play && !sample.paused) {
     Dispatch(EngineEvent{PlaybackStarted{}});
@@ -226,6 +288,9 @@ void UiDriver::Apply(SequencedEffect sequenced) {
     player_.Pause();
   } else if (const auto* seek = std::get_if<PlayerSeek>(&sequenced.effect)) {
     player_.Seek(seek->position_us, seek->precise);
+  } else if (const auto* hold =
+                 std::get_if<PlayerScrubHold>(&sequenced.effect)) {
+    player_.HoldForScrub(hold->held);
   } else if (const auto* volume =
                  std::get_if<PlayerSetVolume>(&sequenced.effect)) {
     player_.SetVolume(volume->volume);
@@ -245,6 +310,29 @@ void UiDriver::Apply(SequencedEffect sequenced) {
   }
 }
 
+void UiDriver::SetDisplayHdr(bool display_hdr) {
+  if (display_hdr_ == display_hdr) {
+    return;
+  }
+  display_hdr_ = display_hdr;
+  RefreshMenu();
+  Drain();
+}
+
+void UiDriver::ChooseVideo(const VideoChoice& choice) {
+  if (!player_.SetVideoChoice(choice)) {
+    return;
+  }
+  if (!manual_quality_id_.empty()) {
+    const std::string best =
+        BestVariantId(player_.Tracks(), manual_quality_id_, display_hdr_);
+    if (best != manual_quality_id_ && player_.SelectQuality(best)) {
+      manual_quality_id_ = best;
+    }
+  }
+  RefreshMenu();
+}
+
 void UiDriver::ApplyMenuChoice(SequencedEffect sequenced) {
   const PlayerMenuChoice choice =
       ParsePlayerMenuChoice(std::get<MenuChoice>(sequenced.effect).item_id);
@@ -262,6 +350,14 @@ void UiDriver::ApplyMenuChoice(SequencedEffect sequenced) {
         manual_quality_id_.clear();
       }
       break;
+    case PlayerMenuAction::kSetVideoRange:
+      ChooseVideo(VideoChoice{.range = choice.range,
+                              .codec = player_.Tracks().video.codec});
+      break;
+    case PlayerMenuAction::kSetVideoCodec:
+      ChooseVideo(VideoChoice{.range = player_.Tracks().video.range,
+                              .codec = choice.codec});
+      break;
     case PlayerMenuAction::kSelectText:
       static_cast<void>(player_.SelectText(choice.track_id));
       break;
@@ -271,6 +367,16 @@ void UiDriver::ApplyMenuChoice(SequencedEffect sequenced) {
     case PlayerMenuAction::kSetRate:
       player_.SetRate(choice.rate);
       break;
+    case PlayerMenuAction::kTogglePictureInPicture:
+      Dispatch(Intent{TogglePip{}});
+      return;
+    case PlayerMenuAction::kToggleMute:
+      Dispatch(Intent{ToggleMute{}});
+      return;
+    case PlayerMenuAction::kShowStatistics:
+      Dispatch(EngineEvent{StatisticsRequested{}});
+      QueueHostEffect(std::move(sequenced));
+      return;
     case PlayerMenuAction::kNone:
       QueueHostEffect(std::move(sequenced));
       return;
@@ -318,10 +424,15 @@ void UiDriver::SyncMedia(const PlayerSample& sample) {
     Dispatch(EngineEvent{LiveEdgeChanged{.at_live_edge = sample.at_live_edge}});
   }
   if (first || sent_.volume != sample.volume || sent_.muted != sample.muted) {
+    const bool mute_changed = sent_.muted != sample.muted;
     sent_.volume = sample.volume;
     sent_.muted = sample.muted;
     Dispatch(EngineEvent{
         VolumeChanged{.volume = sample.volume, .muted = sample.muted}});
+    if (mute_changed &&
+        !AllowsViewportControl(Config().viewport_controls, ControlId::kMute)) {
+      RefreshMenu();
+    }
   }
   if (first || sent_.rate != sample.rate ||
       sent_.resample_ratio != sample.resample_ratio) {
@@ -337,9 +448,10 @@ void UiDriver::SyncMedia(const PlayerSample& sample) {
 void UiDriver::SyncPicture(const PlayerSample& sample) {
   const bool in_break = InAdBreak(machine_.State());
   const bool left_break = sent_picture_in_break_ && !in_break;
-  const bool ad_latch_empty = in_break && !machine_.State().picture.ad;
+  const Picture& latched = machine_.State().picture;
+  const bool ad_latch_wanted = in_break && (!latched.ad || latched.ad_stale);
   if (!sample.picture ||
-      (sent_.picture == sample.picture && !left_break && !ad_latch_empty)) {
+      (sent_.picture == sample.picture && !left_break && !ad_latch_wanted)) {
     return;
   }
   const std::uint64_t period = sample.picture->period;
@@ -355,15 +467,29 @@ void UiDriver::SyncPicture(const PlayerSample& sample) {
       PictureChanged{.geometry = *sample.picture, .new_period = new_period}});
 }
 
+void UiDriver::RefreshPicture() { SyncPicture(player_.Sample()); }
+
 void UiDriver::SyncRanges(const PlayerSample& sample) {
   if (!has_sent_) {
     SyncMedia(sample);
     return;
   }
-  if (sample.seekable && sent_.seekable != sample.seekable) {
+  if (sample.seekable &&
+      (sent_.seekable != sample.seekable ||
+       sent_.growing_live_window != sample.growing_live_window ||
+       sent_.dvr_enabled != sample.dvr_enabled)) {
+    sent_.dvr_enabled = sample.dvr_enabled;
     sent_.seekable = sample.seekable;
-    Dispatch(EngineEvent{SeekableChanged{.start_us = sample.seekable->start_us,
-                                         .end_us = sample.seekable->end_us}});
+    sent_.growing_live_window = sample.growing_live_window;
+    Dispatch(EngineEvent{
+        SeekableChanged{.start_us = sample.seekable->start_us,
+                        .end_us = sample.seekable->end_us,
+                        .growing_live_window = sample.growing_live_window,
+                        .dvr_enabled = sample.dvr_enabled}});
+    if (sample.paused) {
+      Dispatch(EngineEvent{TimeUpdate{.position_us = sample.position_us,
+                                      .anchor_us = machine_.NowMicros()}});
+    }
   }
   if (sent_.buffered != sample.buffered) {
     sent_.buffered = sample.buffered;
@@ -402,13 +528,37 @@ void UiDriver::RefreshMenu(bool animate_captions) {
       captions = true;
     }
   }
-  if (captions != captions_sent_) {
+  const bool available = !tracks.text.empty();
+  if (captions != captions_sent_ || available != captions_available_sent_) {
     captions_sent_ = captions;
-    Dispatch(EngineEvent{
-        CaptionsChanged{.showing = captions, .animate = animate_captions}});
+    captions_available_sent_ = available;
+    Dispatch(EngineEvent{CaptionsChanged{.showing = captions,
+                                         .animate = animate_captions,
+                                         .available = available}});
   }
-  std::shared_ptr<const MenuNode> menu =
-      BuildPlayerMenu(tracks, manual_quality_id_);
+  if (tracks.chapters != chapters_sent_) {
+    chapters_sent_ = tracks.chapters;
+    Dispatch(EngineEvent{ChaptersChanged{.chapters = tracks.chapters}});
+  }
+  const ViewportControls viewport = Config().viewport_controls;
+  const auto& hidden = Config().hidden_controls;
+  const CompactMenuControls compact{
+      .picture_in_picture =
+          Config().pip_enabled && State().pip_available &&
+          viewport != ViewportControls::kUpright &&
+          !AllowsViewportControl(viewport, ControlId::kPictureInPicture) &&
+          std::ranges::find(hidden, "pip") == hidden.end(),
+      .mute = !AllowsViewportControl(viewport, ControlId::kMute) &&
+              std::ranges::find(hidden, "mute") == hidden.end(),
+      .muted = sent_.muted,
+      .statistics = Config().statistics_in_menu && Config().statistics &&
+                    viewport != ViewportControls::kMinimal};
+  std::shared_ptr<const MenuNode> menu = BuildPlayerMenu(
+      tracks, manual_quality_id_, compact, sent_.live && has_sent_,
+      Config().themed_menu, display_hdr_,
+      {.detailed = Config().detailed_menu,
+       .panel = Config().panel_menu,
+       .quality_bars = Config().quality_bars});
   if (menu_ != nullptr && *menu_ == *menu) {
     return;
   }

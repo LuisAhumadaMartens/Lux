@@ -4,15 +4,18 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <variant>
 #include <vector>
 
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
+#include "capturing_sink.h"
 #include "gtest/gtest.h"
 #include "mkv_builder.h"
 #include "mp4_builder.h"
@@ -25,6 +28,8 @@
 #include "umbra/demux/demuxer.h"
 #include "umbra/demux/ebml.h"
 #include "umbra/demux/mkv_elements.h"
+#include "umbra/observability/category.h"
+#include "umbra/observability/log.h"
 
 namespace umbra::demux::test {
 namespace {
@@ -307,6 +312,90 @@ TEST(MatroskaDemuxerTest, OpensVideoWithMasteringMetadata) {
   EXPECT_TRUE(video->color.full_range);
 }
 
+struct RollCase {
+  double roll;
+  penumbra::VideoRotation rotation;
+};
+
+class MatroskaRotationTest : public ::testing::TestWithParam<RollCase> {};
+
+TEST_P(MatroskaRotationTest, ReportsTheRotationOfARectangularProjection) {
+  MkvFileSpec spec = BasicSpec();
+  Writer projection;
+  projection.Add(UintElement(kIdProjectionType, 0));
+  projection.Add(FloatElement(kIdProjectionPoseRoll, GetParam().roll));
+  spec.tracks[0].projection = projection.Data();
+
+  Session session;
+  ASSERT_TRUE(Feed(session, BuildMkv(spec).bytes, kWholeFile).ok());
+  ASSERT_EQ(session.output.streams.size(), 2U);
+  const auto* video =
+      std::get_if<penumbra::VideoInfo>(&session.output.streams[0].format);
+  ASSERT_NE(video, nullptr);
+  EXPECT_EQ(video->rotation, GetParam().rotation);
+  EXPECT_EQ(video->display_width, 160);
+  EXPECT_EQ(video->display_height, 90);
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    Rolls, MatroskaRotationTest,
+    ::testing::Values(
+        RollCase{.roll = 0.0, .rotation = penumbra::VideoRotation::kNone},
+        RollCase{.roll = -90.0, .rotation = penumbra::VideoRotation::k90},
+        RollCase{.roll = 180.0, .rotation = penumbra::VideoRotation::k180},
+        RollCase{.roll = -180.0, .rotation = penumbra::VideoRotation::k180},
+        RollCase{.roll = 90.0, .rotation = penumbra::VideoRotation::k270},
+        RollCase{.roll = -270.0, .rotation = penumbra::VideoRotation::k270},
+        RollCase{.roll = 45.0, .rotation = penumbra::VideoRotation::kNone},
+        RollCase{.roll = 90.4, .rotation = penumbra::VideoRotation::kNone}),
+    [](const ::testing::TestParamInfo<RollCase>& info) {
+      return "Roll" + std::to_string(info.index);
+    });
+
+TEST(MatroskaDemuxerTest, IgnoresTheRollOfAProjectionThatIsNotFlat) {
+  for (const uint32_t pose : {kIdProjectionPoseYaw, kIdProjectionPosePitch}) {
+    MkvFileSpec spec = BasicSpec();
+    Writer projection;
+    projection.Add(UintElement(kIdProjectionType, 0));
+    projection.Add(FloatElement(pose, 180.0));
+    projection.Add(FloatElement(kIdProjectionPoseRoll, -90.0));
+    spec.tracks[0].projection = projection.Data();
+
+    Session session;
+    ASSERT_TRUE(Feed(session, BuildMkv(spec).bytes, kWholeFile).ok());
+    const auto* video =
+        std::get_if<penumbra::VideoInfo>(&session.output.streams[0].format);
+    ASSERT_NE(video, nullptr);
+    EXPECT_EQ(video->rotation, penumbra::VideoRotation::kNone) << pose;
+  }
+  MkvFileSpec spherical = BasicSpec();
+  Writer projection;
+  projection.Add(UintElement(kIdProjectionType, 1));
+  projection.Add(FloatElement(kIdProjectionPoseRoll, -90.0));
+  spherical.tracks[0].projection = projection.Data();
+
+  Session session;
+  ASSERT_TRUE(Feed(session, BuildMkv(spherical).bytes, kWholeFile).ok());
+  const auto* video =
+      std::get_if<penumbra::VideoInfo>(&session.output.streams[0].format);
+  ASSERT_NE(video, nullptr);
+  EXPECT_EQ(video->rotation, penumbra::VideoRotation::kNone);
+}
+
+TEST(MatroskaDemuxerTest, KeepsPlayingWhenTheProjectionIsMalformed) {
+  MkvFileSpec spec = BasicSpec();
+  Writer projection;
+  projection.Add(Element(kIdProjectionPoseRoll, Bytes{1, 2, 3}));
+  spec.tracks[0].projection = projection.Data();
+
+  Session session;
+  ASSERT_TRUE(Feed(session, BuildMkv(spec).bytes, kWholeFile).ok());
+  const auto* video =
+      std::get_if<penumbra::VideoInfo>(&session.output.streams[0].format);
+  ASSERT_NE(video, nullptr);
+  EXPECT_EQ(video->rotation, penumbra::VideoRotation::kNone);
+}
+
 TEST(MatroskaDemuxerTest, MergesPartialAv1ColourWithContainerColour) {
   MkvFileSpec spec = BasicSpec();
   spec.tracks[0].codec = MkvTestCodec::kAv1;
@@ -437,6 +526,82 @@ TEST(MatroskaDemuxerTest, ReadsBlockGroupsWithDurationAndReferences) {
   EXPECT_FALSE(video[1].key_frame);
   EXPECT_EQ(video[1].duration.value, 40);
   EXPECT_FALSE(video[2].key_frame);
+}
+
+Bytes TextBytes(std::string_view text) { return {text.begin(), text.end()}; }
+
+std::string SampleText(const penumbra::EncodedSample& sample) {
+  return {sample.data.span().begin(), sample.data.span().end()};
+}
+
+Bytes BlockMore(std::optional<uint64_t> id, std::string_view additional) {
+  Bytes payload;
+  if (id.has_value()) {
+    payload = UintElement(kIdBlockAddId, *id);
+  }
+  const Bytes data = Element(kIdBlockAdditional, TextBytes(additional));
+  payload.insert(payload.end(), data.begin(), data.end());
+  return Element(kIdBlockMore, payload);
+}
+
+MkvBlockSpec CueBlock(int16_t ticks, std::string_view text,
+                      std::optional<Bytes> additions) {
+  MkvBlockSpec block;
+  block.track = kAudio;
+  block.relative_ticks = ticks;
+  block.frames = {TextBytes(text)};
+  block.group = true;
+  block.duration = 500;
+  block.additions = std::move(additions);
+  return block;
+}
+
+std::vector<std::string> CueSamples(std::string_view codec_id,
+                                    std::vector<MkvBlockSpec> blocks) {
+  MkvFileSpec spec;
+  MkvTrackSpec text = VideoTrack(kAudio);
+  text.default_duration_ns.reset();
+  text.codec_id = codec_id;
+  text.track_type = kTrackTypeSubtitle;
+  spec.tracks = {VideoTrack(), text};
+  MkvClusterSpec cluster;
+  cluster.blocks = {VideoBlock(0, 0, true)};
+  cluster.blocks.insert(cluster.blocks.end(), blocks.begin(), blocks.end());
+  spec.clusters = {cluster};
+  Session session;
+  EXPECT_TRUE(Feed(session, BuildMkv(spec).bytes, 7).ok());
+  std::vector<std::string> samples;
+  for (const penumbra::EncodedSample& sample :
+       session.output.SamplesOf(kAudio)) {
+    EXPECT_EQ(sample.duration.value, 500);
+    samples.push_back(SampleText(sample));
+  }
+  return samples;
+}
+
+TEST(MatroskaDemuxerTest, DeliversWebMWebVttBlocksUnchanged) {
+  const std::vector<std::string> samples = CueSamples(
+      "D_WEBVTT/SUBTITLES",
+      {CueBlock(100, "one\nalign:start\n<i>Hello</i>", std::nullopt)});
+
+  ASSERT_EQ(samples.size(), 1U);
+  EXPECT_EQ(samples.front(), "one\nalign:start\n<i>Hello</i>");
+}
+
+TEST(MatroskaDemuxerTest, PutsMatroskaWebVttAdditionsBeforeTheCueText) {
+  const std::vector<std::string> samples = CueSamples(
+      "S_TEXT/WEBVTT",
+      {CueBlock(100, "both", BlockMore(1, "align:start\nfirst\nNOTE x\n")),
+       CueBlock(200, "identifier", BlockMore(std::nullopt, "\nsecond")),
+       CueBlock(300, "settings", BlockMore(1, "line:0\r\n\r\n")),
+       CueBlock(400, "none", std::nullopt),
+       CueBlock(500, "other", BlockMore(2, "line:0\nignored")),
+       CueBlock(600, "broken", Bytes{0xA6, 0xFF, 0x00})});
+
+  EXPECT_EQ(samples,
+            (std::vector<std::string>{
+                "first\nalign:start\nboth", "second\n\nidentifier",
+                "\nline:0\nsettings", "\n\nnone", "\n\nother", "\n\nbroken"}));
 }
 
 TEST(MatroskaDemuxerTest, DiscardPaddingTrimsTheEndOfOpus) {
@@ -1010,6 +1175,163 @@ TEST(MatroskaDemuxerTest, SkipsTracksItCannotOffer) {
   EXPECT_EQ(session.output.samples.size(), 10U);
 }
 
+TEST(MatroskaDemuxerTest, DeliversWholeCanonicalPcmFramesFromLacedBlocks) {
+  struct Case {
+    std::string_view codec_id;
+    uint64_t bit_depth;
+    penumbra::SampleFormat format;
+    Bytes stored;
+    Bytes canonical;
+  };
+  for (const auto& item :
+       {Case{.codec_id = "A_PCM/INT/LIT",
+             .bit_depth = 8,
+             .format = penumbra::SampleFormat::kU8,
+             .stored = {0x00, 0x80},
+             .canonical = {0x00, 0x80}},
+        Case{.codec_id = "A_PCM/INT/LIT",
+             .bit_depth = 16,
+             .format = penumbra::SampleFormat::kS16,
+             .stored = {0x34, 0x12, 0x78, 0x56},
+             .canonical = {0x34, 0x12, 0x78, 0x56}},
+        Case{.codec_id = "A_PCM/INT/BIG",
+             .bit_depth = 24,
+             .format = penumbra::SampleFormat::kS32,
+             .stored = {0xFE, 0xDC, 0xBA, 0x12, 0x34, 0x56},
+             .canonical = {0, 0xBA, 0xDC, 0xFE, 0, 0x56, 0x34, 0x12}},
+        Case{.codec_id = "A_PCM/FLOAT/IEEE",
+             .bit_depth = 64,
+             .format = penumbra::SampleFormat::kF32,
+             .stored = {0, 0, 0, 0, 0, 0, 0xF0, 0x3F, 0, 0, 0, 0, 0, 0, 0xE0,
+                        0xBF},
+             .canonical = {0, 0, 0x80, 0x3F, 0, 0, 0, 0xBF}}}) {
+    SCOPED_TRACE(item.codec_id);
+    MkvTrackSpec track;
+    track.number = kAudio;
+    track.codec = MkvTestCodec::kAc3;
+    track.codec_id = item.codec_id;
+    track.bit_depth = item.bit_depth;
+    Bytes partial = item.stored;
+    partial.push_back(0xAA);
+    MkvBlockSpec block;
+    block.track = kAudio;
+    block.relative_ticks = 10;
+    block.lacing = MkvLacing::kXiph;
+    block.frames = {std::move(partial), item.stored, {0xAA}};
+    MkvBlockSpec preceding;
+    preceding.track = kAudio;
+    preceding.frames = {Bytes(479 * item.stored.size())};
+    MkvClusterSpec cluster;
+    cluster.blocks = {std::move(preceding), std::move(block)};
+    MkvFileSpec spec;
+    spec.doc_type = "matroska";
+    spec.tracks = {track};
+    spec.clusters = {std::move(cluster)};
+
+    Session session;
+    ASSERT_TRUE(Feed(session, BuildMkv(spec).bytes, 17).ok());
+    ASSERT_EQ(session.output.streams.size(), 1U);
+    const auto& stream = session.output.streams.front();
+    EXPECT_EQ(stream.codec, penumbra::CodecId::kPcm);
+    EXPECT_TRUE(stream.codec_config.empty());
+    EXPECT_EQ(stream.time_base, penumbra::Rational::Of(1, 48000));
+    const auto& audio = std::get<penumbra::AudioInfo>(stream.format);
+    EXPECT_EQ(audio.channel_count, 2);
+    EXPECT_EQ(audio.sample_rate, 48000);
+    EXPECT_EQ(audio.sample_format, item.format);
+
+    const auto samples = session.output.SamplesOf(kAudio);
+    ASSERT_EQ(samples.size(), 3U);
+    EXPECT_EQ(samples[0].duration.value, 479);
+    EXPECT_EQ(samples[1].pts.value, 479);
+    EXPECT_EQ(samples[2].pts.value, 480);
+    for (const auto& sample : std::span(samples).subspan(1)) {
+      EXPECT_EQ(sample.duration.value, 1);
+      EXPECT_TRUE(sample.key_frame);
+      EXPECT_TRUE(std::ranges::equal(sample.data.span(), item.canonical));
+    }
+  }
+}
+
+TEST(MatroskaDemuxerTest, WarnsForUnsupportedAndMalformedLosslessAudio) {
+  MkvTrackSpec audio;
+  audio.number = kAudio;
+  audio.codec = MkvTestCodec::kAc3;
+  audio.codec_id = "A_UNSUPPORTED";
+  MkvTrackSpec broken_alac = audio;
+  broken_alac.number = 3;
+  broken_alac.codec_id = "A_ALAC";
+  broken_alac.codec_private = {1, 2, 3};
+  MkvTrackSpec broken_pcm = audio;
+  broken_pcm.number = 4;
+  broken_pcm.codec_id = "A_PCM/INT/LIT";
+  MkvFileSpec spec = BasicSpec(1);
+  spec.tracks = {VideoTrack(), audio, broken_alac, broken_pcm};
+  const auto sink = std::make_shared<observability::CapturingSink>();
+  const observability::ScopedLogOutput log(sink);
+
+  Session session;
+  ASSERT_TRUE(Feed(session, BuildMkv(spec).bytes, kWholeFile).ok());
+  ASSERT_EQ(session.output.streams.size(), 1U);
+  EXPECT_EQ(session.output.streams.front().track_id, kVideo);
+  EXPECT_EQ(session.demuxer.Stats().skipped_tracks, 3U);
+  EXPECT_FALSE(session.output.SamplesOf(kVideo).empty());
+  for (const auto& track : {audio, broken_alac, broken_pcm}) {
+    EXPECT_TRUE(std::ranges::any_of(sink->Records(), [&](const auto& record) {
+      return record.level == observability::Level::kWarning &&
+             record.message == "skipping a track that cannot be played" &&
+             std::ranges::any_of(record.fields, [&](const auto& field) {
+               return field.name == "format" &&
+                      field.value == observability::FieldValue(track.codec_id);
+             });
+    })) << track.codec_id;
+  }
+}
+
+TEST(MatroskaDemuxerTest, DerivesAlacDurationsFromPacketSampleCounts) {
+  MkvTrackSpec audio;
+  audio.number = kAudio;
+  audio.codec = MkvTestCodec::kAc3;
+  audio.codec_id = "A_ALAC";
+  audio.codec_private = {0, 0, 0x10, 0, 0, 16, 40, 10, 14, 1, 0,    0,
+                         0, 0, 0,    0, 0, 0,  0,  0,  0,  0, 0xBB, 0x80};
+  MkvBlockSpec block;
+  block.track = kAudio;
+  block.lacing = MkvLacing::kXiph;
+  block.frames = {{0, 0, 0}, {0, 0, 0x10, 0, 0, 0x10, 0}};
+  MkvBlockSpec group;
+  group.track = kAudio;
+  group.relative_ticks = 128;
+  group.group = true;
+  group.duration = 85;
+  group.frames = {{0, 0, 0}};
+  MkvClusterSpec cluster;
+  cluster.blocks = {block, group};
+  MkvFileSpec spec;
+  spec.doc_type = "matroska";
+  spec.tracks = {audio};
+  spec.clusters = {cluster};
+
+  Session session;
+  ASSERT_TRUE(Feed(session, BuildMkv(spec).bytes, 17).ok());
+  ASSERT_EQ(session.output.streams.size(), 1U);
+  EXPECT_EQ(session.output.streams.front().codec, penumbra::CodecId::kAlac);
+  EXPECT_EQ(session.output.streams.front().time_base,
+            penumbra::Rational::Of(1, 48000));
+  const auto samples = session.output.SamplesOf(kAudio);
+  ASSERT_EQ(samples.size(), 3U);
+  EXPECT_EQ(samples[0].pts.value, 0);
+  EXPECT_EQ(samples[0].duration.value, 4096);
+  EXPECT_EQ(samples[1].pts.value, 4096);
+  EXPECT_EQ(samples[1].duration.value, 2048);
+  EXPECT_EQ(samples[2].pts.value, 6144);
+  EXPECT_EQ(samples[2].duration.value, 4096);
+  for (size_t index = 0; index < block.frames.size(); ++index) {
+    EXPECT_TRUE(
+        std::ranges::equal(samples[index].data.span(), block.frames[index]));
+  }
+}
+
 TEST(MatroskaDemuxerTest, OffersVp8AndVorbisTracks) {
   MkvFileSpec spec = BasicSpec(1);
   MkvTrackSpec video;
@@ -1200,15 +1522,47 @@ TEST(MatroskaDemuxerTest, AChildLargerThanItsClusterResynchronisesAtTheNext) {
   EXPECT_EQ(video.back().pts.value, 2800);
 }
 
-TEST(MatroskaDemuxerTest, UnreadableDataWithoutAnyLaterElementEndsTheStream) {
+TEST(MatroskaDemuxerTest, UnreadableTailReportsDamageAfterCompleteSamples) {
+  MkvFileSpec spec = BasicSpec(10);
+  spec.duration = 10000;
+  spec.unknown_segment_size = true;
+  BuiltMkv built = BuildMkv(spec);
+  const Bytes junk(300, 0x0A);
+  built.bytes.insert(built.bytes.end(), junk.begin(), junk.end());
+  for (const size_t chunk : {size_t{1}, size_t{41}, kWholeFile}) {
+    Session session;
+    EXPECT_EQ(Feed(session, built.bytes, chunk).code(),
+              absl::StatusCode::kDataLoss);
+    EXPECT_EQ(session.output.samples.size(), 100U);
+    EXPECT_EQ(session.demuxer.Stats().resyncs, 1U);
+    ASSERT_NE(session.output.seek_map, nullptr);
+    const auto point = session.output.seek_map->SeekPointFor(
+        penumbra::MediaTime::FromMilliseconds(9500));
+    ASSERT_TRUE(point.has_value());
+    EXPECT_EQ(point->byte_offset, built.cluster_offsets.back());
+  }
+}
+
+TEST(MatroskaDemuxerTest, AFiniteSegmentCutAtAClusterBoundaryReportsDamage) {
+  MkvFileSpec spec = BasicSpec(2);
+  spec.cues = true;
+  spec.cues_at_end = true;
+  BuiltMkv built = BuildMkv(spec);
+  built.bytes.resize(built.cluster_offsets[1]);
+  Session session;
+  EXPECT_EQ(Feed(session, built.bytes, 41).code(), absl::StatusCode::kDataLoss);
+  EXPECT_EQ(session.output.samples.size(), 10U);
+}
+
+TEST(MatroskaDemuxerTest, AFiniteClusterCutAtABlockBoundaryReportsDamage) {
   MkvFileSpec spec = BasicSpec(1);
   spec.unknown_segment_size = true;
   Bytes bytes = BuildMkv(spec).bytes;
-  const Bytes junk(300, 0x0A);
-  bytes.insert(bytes.end(), junk.begin(), junk.end());
+  bytes.resize(bytes.size() -
+               SimpleBlockElement(spec.clusters[0].blocks.back()).size());
   Session session;
-  ASSERT_TRUE(Feed(session, bytes, 41).ok());
-  EXPECT_EQ(session.output.samples.size(), 10U);
+  EXPECT_EQ(Feed(session, bytes, 41).code(), absl::StatusCode::kDataLoss);
+  EXPECT_EQ(session.output.samples.size(), 9U);
 }
 
 TEST(MatroskaDemuxerTest, EveryTruncationYieldsSamplesOrDataLoss) {

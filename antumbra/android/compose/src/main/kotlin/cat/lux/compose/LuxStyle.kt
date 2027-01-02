@@ -104,7 +104,8 @@ internal class LuxStyle(
             fontWeight =
                 FontWeight(
                     number(ThemeTokenId.TypographyFont_weightBold, tokens.lux_token_typography_sfont_uweight_sbold)
-                        .toInt(),
+                        .toInt()
+                        .coerceIn(1, 1000),
                 ),
         )
 

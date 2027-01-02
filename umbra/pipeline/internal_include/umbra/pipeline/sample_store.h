@@ -22,6 +22,7 @@ namespace umbra::pipeline {
 class SampleStore {
  public:
   using SampleGate = std::function<bool(const penumbra::EncodedSample&)>;
+  using SpliceGate = std::function<bool(penumbra::MediaTime at, bool recalled)>;
 
   struct TrackLevel {
     penumbra::MediaTime buffered_start = penumbra::MediaTime::Unknown();
@@ -78,7 +79,7 @@ class SampleStore {
   [[nodiscard]] absl::StatusOr<Splice> AppendReplacement(
       std::uint32_t track_id, std::vector<penumbra::EncodedSample> samples,
       std::optional<penumbra::MediaTime> recall_from,
-      SampleRenditions renditions = {});
+      SampleRenditions renditions = {}, const SpliceGate& accept = {});
   void ResetDeliveredConfigurations(
       const std::vector<penumbra::StreamConfig>& opened);
 
@@ -89,6 +90,8 @@ class SampleStore {
                                            std::int32_t height,
                                            penumbra::MediaTime from) const;
   [[nodiscard]] penumbra::TimeDelta Ahead(penumbra::MediaTime position) const;
+  [[nodiscard]] penumbra::TimeDelta ContiguousAhead(
+      penumbra::MediaTime position) const;
   [[nodiscard]] std::optional<Range> BufferedRange() const;
   [[nodiscard]] penumbra::MediaTime ClampToEnd(
       penumbra::MediaTime position) const;
@@ -101,6 +104,10 @@ class SampleStore {
       std::uint32_t track_id) const;
   [[nodiscard]] std::optional<AccessPoints> VideoAccessPointsAround(
       penumbra::MediaTime position) const;
+  enum class AccessPointOrder { kEarliest, kLatest };
+  [[nodiscard]] std::optional<penumbra::MediaTime> VideoAccessPointInRange(
+      penumbra::MediaTime earliest, penumbra::MediaTime latest,
+      AccessPointOrder order = AccessPointOrder::kEarliest) const;
 
  private:
   struct Entry {
@@ -131,6 +138,8 @@ class SampleStore {
   [[nodiscard]] Track* Find(std::uint32_t track_id);
   [[nodiscard]] const Track* Find(std::uint32_t track_id) const;
   [[nodiscard]] static penumbra::MediaTime StartOf(const Track& track);
+  [[nodiscard]] static penumbra::MediaTime ContiguousEnd(
+      const Track& track, penumbra::MediaTime position);
   [[nodiscard]] static std::optional<std::size_t> RestartIndex(
       const Track& track, penumbra::MediaTime position);
   [[nodiscard]] static std::size_t FirstAtOrAfter(const Track& track,

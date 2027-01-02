@@ -1,6 +1,7 @@
 import { defineLuxPlayer } from "lux/player-element";
 import { loadEngine } from "../demo/engine.mjs";
-import { ExportError, exportOverrides } from "./export.mjs";
+import { ExportError, exportOverrides, themeFolder } from "./export.mjs";
+import { zipFolder } from "./zip.mjs";
 import {
   compositeOver,
   contrastRatio,
@@ -16,12 +17,12 @@ const part = (id) => document.getElementById(id);
 const root = document.documentElement;
 const videoUrl = new URL("./preview.mp4", import.meta.url).href;
 
-async function readTokenFile(name) {
-  const response = await fetch(new URL(`./tokens/${name}`, import.meta.url));
+async function readJson(path) {
+  const response = await fetch(new URL(path, import.meta.url));
   if (!response.ok) {
-    throw new Error(`Could not load ${name}`);
+    throw new Error(`Could not load ${path}`);
   }
-  return response.text();
+  return response.json();
 }
 
 function readColour(context, css) {
@@ -56,62 +57,62 @@ function showContrast(context, computed, rows) {
   for (const { pair, ratioCell, resultCell } of rows) {
     const minimum = contrastThreshold(pair, value);
     const foreground = colour(pair.foreground);
-    let background = colour(pair.background);
-    if (background[3] < 1) {
-      const backdrop = pair.backdrop === undefined ? null : colour(pair.backdrop);
-      if (backdrop === null || backdrop[3] < 1) {
-        ratioCell.textContent = "—";
-        resultCell.textContent = "Needs an opaque backdrop";
-        continue;
-      }
-      background = compositeOver(background, backdrop);
+    const background = colour(pair.background);
+    if (background[3] < 1 && pair.backdrop === undefined) {
+      ratioCell.textContent = "—";
+      resultCell.textContent = "Needs a backdrop";
+      continue;
     }
-    const ratio = contrastRatio(foreground, background);
+    const ratio = Math.min(...[[0, 0, 0], [1, 1, 1]].map((frame) => {
+      const behind = pair.backdrop === undefined ? frame : compositeOver(colour(pair.backdrop), frame);
+      return contrastRatio(foreground, compositeOver(background, behind));
+    }));
     ratioCell.textContent = `${ratio.toFixed(2)}:1`;
     resultCell.textContent = `${ratio < minimum ? "Below" : "Meets"} ${minimum}:1 in preview`;
   }
 }
 
 async function startEditor() {
-  const [primitivesText, semanticText, componentsText, contractText] = await Promise.all([
-    readTokenFile("primitives.tokens.json"),
-    readTokenFile("semantic.tokens.json"),
-    readTokenFile("components.tokens.json"),
-    readTokenFile("contract.json"),
+  const [source, contract] = await Promise.all([
+    readJson("./theme-source.json"),
+    readJson("./tokens/contract.json"),
   ]);
-  const sources = { primitives: primitivesText, semantic: semanticText, components: componentsText };
-  const catalog = editableTokens(JSON.parse(semanticText), JSON.parse(componentsText));
+  const themeFiles = new Map(Object.entries(source).map(([path, base64]) =>
+    [path, Uint8Array.from(atob(base64), (byte) => byte.charCodeAt(0))]));
+  const decoder = new TextDecoder();
+  const sources = Object.fromEntries(["primitives", "semantic", "components"].map((tier) =>
+    [tier, decoder.decode(themeFiles.get(`tokens/${tier}.tokens.json`))]));
+  const catalog = editableTokens(JSON.parse(sources.semantic), JSON.parse(sources.components));
   let edits = new Map();
   const editors = [];
   const groups = new Map();
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = 1;
   const context = canvas.getContext("2d", { willReadFrequently: true });
-  const pairs = JSON.parse(contractText).contrastPairs.filter((pair) => pair.role !== "exempt");
+  const pairs = contract.contrastPairs.filter((pair) => pair.role !== "exempt");
   const rows = pairs.map((pair) => {
     const row = part("contrast-pairs").insertRow();
     row.insertCell().textContent = `${pair.foreground} / ${pair.background}`;
     return { pair, ratioCell: row.insertCell(), resultCell: row.insertCell() };
   });
 
-  let downloads = [];
+  const patchLink = part("download-patch");
+  let exportResult = null;
+  let archiveUrl = null;
 
-  function setDownloads(files) {
-    for (const { url } of downloads) {
-      URL.revokeObjectURL(url);
-    }
-    downloads = files.map((file) => ({ file, url: URL.createObjectURL(new Blob([file.text], { type: file.type })) }));
-    const list = part("export-files");
-    list.replaceChildren(...downloads.map(({ file, url }) => {
-      const item = document.createElement("li");
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = file.name;
-      link.textContent = file.name;
-      item.append(link);
-      return item;
-    }));
-  }
+  part("download-theme").addEventListener("click", () => {
+    if (exportResult === null) return;
+    const suffix = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+      byte.toString(16).padStart(2, "0")).join("");
+    const id = `cat.lux.playground.theme_${suffix}`;
+    const folder = themeFolder(themeFiles, exportResult, id);
+    if (archiveUrl !== null) URL.revokeObjectURL(archiveUrl);
+    archiveUrl = URL.createObjectURL(zipFolder("playground-theme", folder));
+    const link = document.createElement("a");
+    link.href = archiveUrl;
+    link.download = "playground-theme.zip";
+    link.click();
+  });
 
   function refreshExport() {
     const patch = part("export-patch");
@@ -130,12 +131,15 @@ async function startEditor() {
       }
       status.textContent = error.message;
     }
+    exportResult = result;
     patch.value = result?.patch ?? "";
     part("copy-patch").disabled = result === null;
-    setDownloads(result === null ? [] : [
-      { name: "lux-token-overrides.patch", text: result.patch, type: "text/x-diff" },
-      ...result.files.filter((file) => file.changed).map(({ name, text }) => ({ name, text, type: "application/json" })),
-    ]);
+    if (patchLink.hasAttribute("href")) URL.revokeObjectURL(patchLink.href);
+    if (result === null) {
+      patchLink.removeAttribute("href");
+    } else {
+      patchLink.href = URL.createObjectURL(new Blob([result.patch], { type: "text/x-diff" }));
+    }
     part("export-downloads").hidden = result === null;
   }
 

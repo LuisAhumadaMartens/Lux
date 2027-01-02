@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#000000">
   <title>Lux demo</title>
   <meta name="description" content="Play an HLS, DASH or progressive stream with the Lux media engine running in your browser.">
   <link rel="icon" href="../favicon.svg" type="image/svg+xml">
@@ -16,6 +17,7 @@
       "lux/output-selection": "./lux/output_selection.mjs",
       "lux/player-element": "./lux/lux_player_element.mjs",
       "lux/settings-panel": "./lux/settings_panel.mjs",
+      "lux/ui-binding": "./lux/lux_ui.mjs",
       "lux/wasm-loader": "./lux/wasm-loader.mjs"
     }
   }
@@ -31,6 +33,26 @@
   <main>
     <section class="stage" aria-label="Player">
       <lux-player id="player" controls></lux-player>
+      <div id="sample-ad" class="sample-ad" role="group" aria-label="Sample ad">
+        <button type="button" id="ad-play" disabled>Play a sample ad</button>
+        <label class="theme-field"><input type="checkbox" id="ad-muted" checked> Starts muted</label>
+        <span class="theme-field"><label for="ad-count">Ads in the break</label>
+          <select id="ad-count"><option value="1">1</option><option value="2">2</option></select></span>
+        <label class="theme-field"><input type="checkbox" id="ad-skip"> Can be skipped after 5 seconds</label>
+        <label class="theme-field"><input type="checkbox" id="ad-link"> Has a link</label>
+      </div>
+      <div id="theme-picker" class="theme-picker" role="group" aria-label="Theme preview">
+        <div class="row">
+          <label for="theme-select">Theme</label>
+          <button type="button" id="theme-previous" aria-label="Previous theme">Previous</button>
+          <select id="theme-select"></select>
+          <button type="button" id="theme-next" aria-label="Next theme">Next</button>
+          <span id="theme-announcement" class="theme-announcement" role="status"></span>
+        </div>
+        <div id="theme-options" class="row" hidden></div>
+        <div id="theme-settings" class="row"></div>
+        <button type="button" id="theme-reset">Reset preview settings</button>
+      </div>
       <p id="engine-status" role="status" data-state="loading">Loading the playback engine…</p>
       <p id="message" role="alert" hidden></p>
     </section>

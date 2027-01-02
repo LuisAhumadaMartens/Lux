@@ -49,6 +49,12 @@ lux_add_fuzz_target(
   DICT codec_config_fuzzer/codec_config_fuzzer.dict
   LIBRARIES umbra::codec)
 
+lux_add_fuzz_target(
+  NAME picture_guard_fuzzer
+  SOURCES picture_guard_fuzzer/picture_guard_fuzzer.cc
+  CORPUS picture_guard_fuzzer/corpus
+  LIBRARIES umbra::codec)
+
 if(TARGET lux_cli_scenario)
   lux_add_fuzz_target(
     NAME scenario_fuzzer
@@ -116,6 +122,7 @@ lux_add_fuzz_target(
   NAME cea_decoder_fuzzer
   SOURCES cea_decoder_fuzzer/cea_decoder_fuzzer.cc
   CORPUS cea_decoder_fuzzer/corpus
+  DICT cea_decoder_fuzzer/cea_decoder_fuzzer.dict
   LIBRARIES umbra::text)
 
 lux_add_fuzz_target(
@@ -227,7 +234,7 @@ if(TARGET umbra::theme_font_sanitiser)
     NAME theme_font_fuzzer
     SOURCES theme_font_fuzzer/theme_font_fuzzer.cc
     CORPUS theme_font_fuzzer/corpus
-    LIBRARIES umbra::theme_font_sanitiser)
+    LIBRARIES umbra::theme umbra::theme_font_sanitiser)
 endif()
 
 lux_add_fuzz_target(
@@ -542,6 +549,13 @@ lux_add_fuzz_target(
   LIBRARIES umbra::text)
 
 lux_add_fuzz_target(
+  NAME caption_style_fuzzer
+  SOURCES caption_style_fuzzer/caption_style_fuzzer.cc
+  CORPUS caption_style_fuzzer/corpus
+  DICT caption_style_fuzzer/caption_style_fuzzer.dict
+  LIBRARIES umbra::caption_style umbra::settings)
+
+lux_add_fuzz_target(
   NAME ttml_parser_fuzzer
   SOURCES ttml_parser_fuzzer/ttml_parser_fuzzer.cc
   CORPUS ttml_parser_fuzzer/corpus
@@ -579,7 +593,7 @@ lux_add_fuzz_target(
   SOURCES webvtt_fuzzer/webvtt_fuzzer.cc
   CORPUS webvtt_fuzzer/corpus
   DICT webvtt_fuzzer/webvtt_fuzzer.dict
-  LIBRARIES umbra::player)
+  LIBRARIES umbra::player umbra::manifest)
 
 if(LUX_FUZZ_CANARIES)
   foreach(_kind IN ITEMS crash leak oom timeout)

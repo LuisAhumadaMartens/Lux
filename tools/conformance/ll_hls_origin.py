@@ -96,6 +96,7 @@ class Request:
         self.parts_published_during_fault = 0
         self.received_at_ns = evidence_time_ns()
         self.replied_at_ns = None
+        self.sent_at_ns = None
         self.rendition, self.local = split_rendition(path)
 
     def directives(self):
@@ -484,9 +485,10 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         link = self.server.link
         if link is None:
             self.wfile.write(body)
-            return
-        ready_at = None
-        for offset in range(0, len(body), LINK_CHUNK_BYTES):
-            chunk = body[offset:offset + LINK_CHUNK_BYTES]
-            ready_at = link.carry(len(chunk), ready_at)
-            self.wfile.write(chunk)
+        else:
+            ready_at = None
+            for offset in range(0, len(body), LINK_CHUNK_BYTES):
+                chunk = body[offset:offset + LINK_CHUNK_BYTES]
+                ready_at = link.carry(len(chunk), ready_at)
+                self.wfile.write(chunk)
+        self.record.sent_at_ns = evidence_time_ns()

@@ -33,6 +33,7 @@
         "umbra/manifest/dash_mpd_parser.cc",
         "umbra/manifest/protection.cc",
         "umbra/manifest/dash_live.cc",
+        "umbra/manifest/dash_refresh.cc",
         "umbra/manifest/url_template.cc",
         "umbra/manifest/dash_url_param.cc",
         "umbra/manifest/segment_index.cc",
@@ -148,7 +149,8 @@
     {
       "name": "TTML and IMSC",
       "sources": [
-        "umbra/text/ttml_parser.cc"
+        "umbra/text/ttml_parser.cc",
+        "umbra/text/ttml_sample.cc"
       ],
       "targets": [
         "ttml_parser_fuzzer"
@@ -239,12 +241,15 @@
       "sources": [
         "umbra/codec/aac.cc",
         "umbra/codec/ac3.cc",
+        "umbra/codec/alac.cc",
         "umbra/codec/av1.cc",
         "umbra/codec/avc.cc",
         "umbra/codec/flac.cc",
         "umbra/codec/hevc.cc",
         "umbra/codec/nal_unit.cc",
         "umbra/codec/opus.cc",
+        "umbra/codec/pcm.cc",
+        "umbra/codec/picture_guard.cc",
         "umbra/codec/vp9.cc",
         "umbra/codec/codec_string.cc",
         "umbra/codec/reader_util.cc",
@@ -252,7 +257,8 @@
       ],
       "targets": [
         "codec_config_fuzzer",
-        "hdr_sei_fuzzer"
+        "hdr_sei_fuzzer",
+        "picture_guard_fuzzer"
       ]
     },
     {
@@ -396,6 +402,17 @@
         ]
       },
       {
+      "name": "Caption styles",
+      "sources": [
+        "umbra/text/caption_appearance.cc",
+        "umbra/text/caption_style.cc",
+        "umbra/text/caption_style_store.cc"
+      ],
+      "targets": [
+        "caption_style_fuzzer"
+      ]
+    },
+    {
       "name": "Theme manifests and token files",
       "sources": [
         "umbra/base/json.cc",
@@ -544,7 +561,7 @@
       "sources": [
         "penumbra/desktop/dav1d_decoder.cc"
       ],
-      "reason": "Thin wrapper over the dav1d decoder, which upstream fuzzes; Lux parses no bytes here."
+      "reason": "Thin wrapper over the dav1d decoder, which upstream fuzzes; the sequence header check it makes first is the one picture_guard_fuzzer runs."
     },
     {
       "sources": [
@@ -556,7 +573,7 @@
       "sources": [
         "penumbra/desktop/decoder_config.cc"
       ],
-      "reason": "Builds FFmpeg extradata from stream info that the codec parsers validated; the H.264 and HEVC paths run in ffmpeg_decoder_fuzzer, while Opus, FLAC and AV1 extradata are not yet fuzzed."
+      "reason": "Hands H.264 and HEVC bytes to the picture guard that picture_guard_fuzzer runs and builds the other FFmpeg extradata from stream info that the codec parsers validated; the H.264 and HEVC paths also run in ffmpeg_decoder_fuzzer, while Opus and FLAC extradata are not yet fuzzed."
     },
     {
       "sources": [

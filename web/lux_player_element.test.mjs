@@ -1,14 +1,43 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
+import { AD_DOTS_STYLE } from "./ad_dots.mjs";
+import { CENTRE_PLAY_STYLE } from "./centre_play.mjs";
+import { playerWidthMetrics } from "./generated/player_widths.mjs";
+import { GLASS_STYLE } from "./glass_surface.mjs";
+import { LIST_MENU_STYLE } from "./menu_list.mjs";
+import { MENU_MOTION_STYLE } from "./menu_motion.mjs";
+import { SHEET_MENU_STYLE } from "./menu_sheet.mjs";
+import { SETTINGS_MENU_STYLE } from "./settings_menu.mjs";
 
 const source = readFileSync(new URL("./lux_player_element.mjs", import.meta.url), "utf8");
-const style = source.match(/const STYLE = `([\s\S]*?)`;/)[1];
+const style = source.match(/const STYLE = `([\s\S]*?)`;/)[1]
+  .replace("${GLASS_STYLE}", () => GLASS_STYLE).replace("${CENTRE_PLAY_STYLE}", () => CENTRE_PLAY_STYLE)
+  .replace("${AD_DOTS_STYLE}", () => AD_DOTS_STYLE);
 const icons = JSON.parse(readFileSync(new URL("./generated/icons/tokens.json", import.meta.url), "utf8"));
 
 function declarations(css) {
   return css.split("\n").filter((line) => /^\s+[a-z-]+:/.test(line));
 }
+
+test("settings clip and fade their scrolling content inside the menu surface", () => {
+  for (const css of [style, SETTINGS_MENU_STYLE, LIST_MENU_STYLE, SHEET_MENU_STYLE, MENU_MOTION_STYLE]) {
+    const rules = [...css.matchAll(/^([^{}\n]+) \{\n([^{}]*)\}/gm)];
+    const surfaces = rules.filter(([, selector]) =>
+      /\.menu(?:\[[^\]]+\]|:[\w-]+(?:\([^)]*\))?)*$/.test(selector));
+    for (const [rule] of surfaces) {
+      assert.doesNotMatch(rule, /\n +(?:overflow(?:-[xy])?|mask-image):/);
+    }
+    for (const [rule, selector] of rules) {
+      if (selector.endsWith(".menu-scroll")) assert.doesNotMatch(rule, /\n +border-radius:/);
+    }
+  }
+  assert.match(style, /\.menu-scroll \{[^}]+overflow: auto;/);
+  assert.match(style, /\.menu-scroll\[data-more\] \{\n  mask-image:/);
+  assert.match(SHEET_MENU_STYLE, /\.menu-scroll\[data-more\] \{\n  mask-image:/);
+  assert.match(LIST_MENU_STYLE, /ul\[data-more\] \{\n  mask-image:/);
+  assert.match(MENU_MOTION_STYLE, /\.menu\[data-turning\] > \.menu-scroll \{\n  --menu-scroll-side:/);
+});
 
 test("the stylesheet holds no literal colours", () => {
   for (const line of declarations(style)) {
@@ -31,11 +60,13 @@ test("the stylesheet holds no literal lengths outside the screen-reader clip and
 test("every colour and size reaches the stylesheet through a token", () => {
   const names = new Set([...style.matchAll(/var\((--lux-[a-z0-9_-]+)/g)].map((match) => match[1]));
   const tokens = readFileSync(new URL("../antumbra/generated/design-tokens.css", import.meta.url), "utf8");
+  const widthMetrics = new Set(Object.keys(playerWidthMetrics).map((metric) =>
+    `--lux-width-${metric.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}`));
   for (const name of names) {
-    if (name === "--lux-icon" || name === "--lux-ad-controls-inset" || name === "--lux-ad-reserved" || name === "--lux-video-fill") {
+    if (name === "--lux-icon" || name === "--lux-ad-controls-inset" || name === "--lux-ad-reserved" || name === "--lux-video-fill" || name === "--lux-volume-level") {
       continue;
     }
-    assert.ok(tokens.includes(`${name}:`), `${name} is not a generated token`);
+    assert.ok(tokens.includes(`${name}:`) || widthMetrics.has(name), `${name} is not a generated token or player width metric`);
   }
 });
 
@@ -99,6 +130,22 @@ test("the element exposes the ad timeline of the player", () => {
   assert.match(source, /  skipAdBreak\(\) \{/);
   assert.match(source, /  setAdRestrictionListener\(listener\) \{/);
   assert.match(source, /  setAdTimeMapping\(mapping\) \{/);
+});
+
+test("the element keeps registered video effects to itself and filters again when one arrives", () => {
+  const method = source.match(/  registerVideoEffect\(effect\) \{([\s\S]*?)\n  \}\n/)[1];
+  assert.match(method, /ambientEffectRegistration\(effect\)/);
+  assert.match(method, /this\.#videoEffects\.set\(entry\.name, entry\)/);
+  assert.match(method, /this\.#ambient\?\.refresh\(\)/);
+  assert.match(method, /return status;/);
+  assert.match(source, /\n  #videoEffects = new Map\(\);\n/);
+  assert.match(source, /effects: \(\) => this\.#videoEffects,/);
+  assert.doesNotMatch(source, /\n(const|let) [a-zA-Z]*[eE]ffects = new Map\(\)/);
+  const typings = readFileSync(new URL("./lux_player_element.d.mts", import.meta.url), "utf8");
+  assert.match(typings, /  registerVideoEffect\(effect: LuxVideoEffect\): LuxVideoEffectStatus;/);
+  for (const status of ["registered", "invalid_name", "invalid_parameters", "unsupported_passes", "missing_shader"]) {
+    assert.ok(typings.includes(`"${status}"`), status);
+  }
 });
 
 test("the motion preference maps to the design token motion context", async () => {

@@ -33,6 +33,8 @@ struct FlacStreamInfo {
 
 [[nodiscard]] absl::StatusOr<FlacStreamInfo> ParseDfLa(Bytes full_box_payload);
 
+[[nodiscard]] absl::StatusOr<Bytes> FindFlacStreamInfo(Bytes config);
+
 [[nodiscard]] FlacCodec ToCodec(const FlacStreamInfo& info);
 
 [[nodiscard]] penumbra::AudioInfo ToAudioInfo(const FlacStreamInfo& info);

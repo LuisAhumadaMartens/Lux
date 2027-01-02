@@ -3,9 +3,13 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
+#include <map>
+#include <optional>
 #include <ratio>
 #include <string>
 #include <variant>
+#include <vector>
 
 #include "absl/status/statusor.h"
 #include "lux/design_tokens/theme_ids.h"
@@ -16,6 +20,7 @@
 #include "umbra/theme/resolver.h"
 #include "umbra/theme/section_decode.h"
 #include "umbra/theme/token_value.h"
+#include "umbra/theme/video_filter.h"
 
 namespace lux::desktop_ui {
 namespace {
@@ -27,7 +32,24 @@ constexpr std::int64_t kSpinnerDurations = 3;
 
 class Reader {
  public:
-  explicit Reader(const umbra::theme::TokenMap& tokens) : tokens_(&tokens) {}
+  Reader(const umbra::theme::TokenMap& tokens, umbra::theme::Palette palette)
+      : tokens_(&tokens), palette_(palette) {}
+
+  [[nodiscard]] std::vector<std::string> FontFamilies() const {
+    const auto* token = Find(TokenId::kTypographyFont_familyUi);
+    std::vector<std::string> families;
+    if (token != nullptr) {
+      if (const auto* list =
+              std::get_if<umbra::base::JsonValue::Array>(&token->value.value)) {
+        for (const auto& entry : *list) {
+          if (const auto* name = std::get_if<std::string>(&entry.value)) {
+            families.push_back(*name);
+          }
+        }
+      }
+    }
+    return families;
+  }
 
   [[nodiscard]] float Pixels(TokenId id) const {
     const umbra::theme::ResolvedToken* token = Find(id);
@@ -55,7 +77,8 @@ class Reader {
     if (token == nullptr || token->colours.empty()) {
       return {};
     }
-    const umbra::theme::Rgba& colour = token->colours.front();
+    const umbra::theme::Rgba colour =
+        umbra::theme::ToExtendedSrgb(token->colours.front(), palette_);
     return Rgba{
         static_cast<float>(colour.red), static_cast<float>(colour.green),
         static_cast<float>(colour.blue), static_cast<float>(colour.alpha)};
@@ -95,12 +118,63 @@ class Reader {
   }
 
   const umbra::theme::TokenMap* tokens_;
+  umbra::theme::Palette palette_;
 };
 
 }
 
-Style StyleOf(const umbra::theme::TokenMap& tokens) {
-  const Reader read(tokens);
+namespace {
+
+Rgba ColourOr(const std::optional<umbra::theme::Rgba>& colour,
+              const Rgba& otherwise, umbra::theme::Palette palette) {
+  if (!colour.has_value()) {
+    return otherwise;
+  }
+  const umbra::theme::Rgba converted =
+      umbra::theme::ToExtendedSrgb(*colour, palette);
+  return Rgba{
+      static_cast<float>(converted.red), static_cast<float>(converted.green),
+      static_cast<float>(converted.blue), static_cast<float>(converted.alpha)};
+}
+
+std::map<std::string, SurfaceStyle, std::less<>> SurfaceStylesOf(
+    const umbra::theme::SurfaceSet& set, const Style& style,
+    umbra::theme::Palette palette) {
+  std::map<std::string, SurfaceStyle, std::less<>> surfaces;
+  for (const auto& [name, surface] : set.surfaces) {
+    SurfaceStyle painted;
+    painted.kind = surface.kind;
+    painted.colour = ColourOr(surface.colour, style.scrim, palette);
+    painted.tint = ColourOr(surface.tint, Rgba{}, palette);
+    painted.fallback = ColourOr(surface.fallback, painted.colour, palette);
+    const auto filter = set.filters.find(surface.filter);
+    if (filter != set.filters.end()) {
+      const umbra::theme::PortFilterStack port =
+          umbra::theme::ToVideoFilterStack(filter->second, palette);
+      painted.filter = port.filter;
+      if (port.blur_radius_px.has_value()) {
+        painted.blur_radius = static_cast<float>(*port.blur_radius_px);
+      }
+    }
+    surfaces.emplace(name, painted);
+  }
+  return surfaces;
+}
+
+}
+
+std::optional<Rgba> Style::ReplayDiscColour() const {
+  const auto disc = surfaces.find("replay-disc");
+  if (disc == surfaces.end() ||
+      disc->second.kind != umbra::theme::SurfaceKind::kSolid) {
+    return std::nullopt;
+  }
+  return disc->second.colour;
+}
+
+Style StyleOf(const umbra::theme::TokenMap& tokens,
+              umbra::theme::Palette palette) {
+  const Reader read(tokens, palette);
   Style style;
   style.tight = read.Pixels(TokenId::kSpacingTight);
   style.small = read.Pixels(TokenId::kSpacingSmall);
@@ -113,12 +187,15 @@ Style StyleOf(const umbra::theme::TokenMap& tokens) {
   style.radius_large = read.Pixels(TokenId::kRadiusLarge);
   style.radius_pill = read.Pixels(TokenId::kRadiusPill);
   style.button_radius = read.Pixels(TokenId::kPlayerButtonRadius);
+  style.font_families = read.FontFamilies();
   style.font_body = read.Pixels(TokenId::kTypographyFont_sizeBody);
   style.font_title = read.Pixels(TokenId::kTypographyFont_sizeTitle);
-  style.font_caption = read.Pixels(TokenId::kTypographyFont_sizeCaption);
+  style.font_caption = read.Pixels(TokenId::kPlayerCaptionsFont_size);
   style.disabled_opacity = read.Number(TokenId::kOpacityDisabled);
   style.scrim = read.Colour(TokenId::kColorSurfaceScrim);
   style.elevated = read.Colour(TokenId::kColorSurfaceElevated);
+  style.overlay = read.Colour(TokenId::kColorSurfaceOverlay);
+  style.menu_hover = read.Colour(TokenId::kColorControlHover);
   style.border = read.Colour(TokenId::kColorBorderSubtle);
   style.text_primary = read.Colour(TokenId::kColorTextPrimary);
   style.text_secondary = read.Colour(TokenId::kColorTextSecondary);
@@ -148,14 +225,51 @@ Style StyleOf(const umbra::theme::TokenMap& tokens) {
   return style;
 }
 
-absl::StatusOr<Style> StyleOf(const umbra::theme::ThemeFeed& feed) {
+absl::StatusOr<Style> StyleOf(const umbra::theme::ThemeFeed& feed,
+                              umbra::theme::Palette palette) {
   const absl::StatusOr<umbra::theme::TokenMap> tokens =
       umbra::theme::DecodeTokensSection(feed.Bodies().at(
           static_cast<std::size_t>(umbra::theme::ThemeSection::kTokens)));
   if (!tokens.ok()) {
     return tokens.status();
   }
-  return StyleOf(*tokens);
+  const absl::StatusOr<umbra::theme::SurfaceSet> surfaces =
+      umbra::theme::DecodeSurfacesSection(feed.Bodies().at(
+          static_cast<std::size_t>(umbra::theme::ThemeSection::kSurfaces)));
+  if (!surfaces.ok()) {
+    return surfaces.status();
+  }
+  const absl::StatusOr<std::string> settings_menu =
+      umbra::theme::DecodeSettingsMenu(feed.Bodies().at(
+          static_cast<std::size_t>(umbra::theme::ThemeSection::kAnimations)));
+  if (!settings_menu.ok()) {
+    return settings_menu.status();
+  }
+  const absl::StatusOr<umbra::theme::ThemeStatistics> statistics =
+      umbra::theme::DecodeStatisticsStyle(feed.Bodies().at(
+          static_cast<std::size_t>(umbra::theme::ThemeSection::kAnimations)));
+  if (!statistics.ok()) {
+    return statistics.status();
+  }
+  const absl::StatusOr<bool> detailed =
+      umbra::theme::DecodeDetailed(feed.Bodies().at(
+          static_cast<std::size_t>(umbra::theme::ThemeSection::kAnimations)));
+  if (!detailed.ok()) {
+    return detailed.status();
+  }
+  const absl::StatusOr<bool> reconnecting =
+      umbra::theme::DecodeThemedReconnect(feed.Bodies().at(
+          static_cast<std::size_t>(umbra::theme::ThemeSection::kAnimations)));
+  if (!reconnecting.ok()) {
+    return reconnecting.status();
+  }
+  Style style = StyleOf(*tokens, palette);
+  style.themed_reconnecting = *reconnecting;
+  style.detailed = *detailed;
+  style.surfaces = SurfaceStylesOf(*surfaces, style, palette);
+  style.settings_menu = *settings_menu;
+  style.statistics = *statistics;
+  return style;
 }
 
 }

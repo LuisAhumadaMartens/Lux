@@ -74,6 +74,9 @@ struct FilterResult {
 QueryRenditionCapabilities(std::span<const manifest::Track* const> tracks,
                            const penumbra::CapabilityProvider& capabilities);
 
+void AnnounceRendition(const manifest::Track& track,
+                       const penumbra::CapabilityProvider& capabilities);
+
 [[nodiscard]] absl::StatusOr<std::vector<RenditionCapability>>
 QueryAudioCapabilities(const manifest::Track& track,
                        const penumbra::CapabilityProvider& capabilities);

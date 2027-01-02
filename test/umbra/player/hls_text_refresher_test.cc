@@ -2,10 +2,12 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <deque>
 #include <map>
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "absl/status/status.h"
@@ -65,6 +67,10 @@ class HlsTextRefresherTest : public ::testing::Test {
             [this](const std::string& url, std::size_t,
                    const TextPayloadCallback& callback) {
               requests_.push_back(url);
+              if (defer_segments_ && url != kPlaylist) {
+                pending_segments_.push_back(callback);
+                return;
+              }
               const auto found = responses_.find(url);
               if (found == responses_.end()) {
                 callback(absl::UnavailableError("unavailable"));
@@ -94,6 +100,15 @@ class HlsTextRefresherTest : public ::testing::Test {
 
   void Advance(absl::Duration delta) { environment_.FastForwardBy(delta); }
 
+  void CompleteNextSegment() {
+    ASSERT_FALSE(pending_segments_.empty());
+    auto complete = std::move(pending_segments_.front());
+    pending_segments_.pop_front();
+    ASSERT_TRUE(runner_->PostTask(
+        [complete = std::move(complete)] { complete(std::string(kPlain)); }));
+    environment_.RunUntilIdle();
+  }
+
   [[nodiscard]] std::size_t Requests(const std::string& url) const {
     return static_cast<std::size_t>(std::ranges::count(requests_, url));
   }
@@ -104,11 +119,62 @@ class HlsTextRefresherTest : public ::testing::Test {
   std::shared_ptr<HlsTextRefresher> refresher_;
   std::map<std::string, std::string> responses_;
   std::vector<std::string> requests_;
+  std::deque<TextPayloadCallback> pending_segments_;
   std::vector<TextSegmentTiming> delivered_;
   std::optional<penumbra::TimeDelta> offset_ = penumbra::TimeDelta::Zero();
   bool placeable_ = true;
   bool live_ = true;
+  bool defer_segments_ = false;
 };
+
+TEST_F(HlsTextRefresherTest, DoesNotQueueTheWholeOnDemandPlaylist) {
+  constexpr int kSegments = 60;
+  defer_segments_ = true;
+  responses_[kPlaylist] = Playlist(0, kSegments, true);
+  Start();
+  for (int index = 0; index < kSegments; ++index) {
+    ASSERT_EQ(pending_segments_.size(), 1U);
+    EXPECT_EQ(requests_.back(), Segment(index));
+    CompleteNextSegment();
+  }
+  EXPECT_TRUE(pending_segments_.empty());
+  EXPECT_EQ(delivered_.size(), static_cast<std::size_t>(kSegments));
+}
+
+TEST_F(HlsTextRefresherTest, LetsAnInFlightSegmentFinishWhileLoadingIsHeld) {
+  defer_segments_ = true;
+  responses_[kPlaylist] = Playlist(0, 2, true);
+  Start();
+  ASSERT_EQ(Requests(Segment(0)), 1U);
+  ASSERT_TRUE(
+      runner_->PostTask([this] { refresher_->SetMediaLoading(false); }));
+  CompleteNextSegment();
+
+  EXPECT_EQ(delivered_.size(), 1U);
+  EXPECT_EQ(Requests(Segment(1)), 0U);
+  ASSERT_TRUE(runner_->PostTask([this] { refresher_->SetMediaLoading(true); }));
+  environment_.RunUntilIdle();
+  EXPECT_EQ(Requests(Segment(1)), 1U);
+}
+
+TEST_F(HlsTextRefresherTest, RestartsTheQueueAfterTheMediaSequenceResets) {
+  defer_segments_ = true;
+  responses_[kPlaylist] = Playlist(2, 2);
+  Start();
+  ASSERT_EQ(requests_.back(), Segment(2));
+
+  responses_[kPlaylist] = Playlist(0, 2);
+  Advance(absl::Seconds(4));
+  ASSERT_EQ(pending_segments_.size(), 1U);
+  CompleteNextSegment();
+  EXPECT_TRUE(delivered_.empty());
+  EXPECT_EQ(Requests(Segment(3)), 0U);
+  EXPECT_EQ(requests_.back(), Segment(0));
+  CompleteNextSegment();
+  EXPECT_EQ(requests_.back(), Segment(1));
+  CompleteNextSegment();
+  EXPECT_EQ(delivered_.size(), 2U);
+}
 
 TEST_F(HlsTextRefresherTest, ReloadsAtTheTargetDurationAndSoonerWhenStale) {
   responses_[kPlaylist] = Playlist(0, 2);

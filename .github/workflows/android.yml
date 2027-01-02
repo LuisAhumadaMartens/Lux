@@ -13,16 +13,22 @@ on:
       - antumbra/apps/android-sample/**
       - antumbra/generated/**
       - cmake/**
+      - docs/api/kotlin/sdk.md
       - docs/architecture/android-packaging.md
       - perf/budgets.yaml
       - penumbra/android/**
+      - penumbra/file_stream/**
+      - penumbra/http_stream/**
       - penumbra/interface/**
       - penumbra/protocol/**
       - penumbra/reference_player/**
       - test/android/**
+      - test/conformance/manifest.yaml
+      - test/conformance/generators/frame_numbered.sh
       - test/penumbra_android/**
       - test/penumbra_android_capability/**
       - test/penumbra_android_audio/**
+      - test/penumbra_android_port/**
       - test/penumbra_android_video/**
       - test/penumbra_conformance/**
       - test/penumbra_desktop/http_test_server.*
@@ -32,10 +38,15 @@ on:
       - test/umbra/ui/golden/**
       - test/umbra_base_smoke_test.cc
       - tools/android/**
+      - tools/conformance/assets.py
+      - tools/conformance/manifest.py
+      - tools/conformance/yaml_subset.py
       - tools/ci/classify_android.py
       - tools/ci/require_android_jobs.py
       - tools/layering/**
       - tools/perf/budgets.py
+      - tools/site/branding/wordmark.json
+      - tools/site/demo/presets.json
       - umbra/**
       - vcpkg.json
   schedule:
@@ -80,7 +91,9 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     outputs:
-      run: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci') || steps.classify.outputs.android == 'true' }}
+      run: ${{ github.event_name != 'pull_request' || (github.base_ref == 'main' || contains(github.event.pull_request.labels.*.name, 'full-ci')) || steps.classify.outputs.android == 'true' }}
+      emulator: ${{ github.event_name != 'pull_request' }}
+      sample: ${{ github.event_name == 'pull_request' && steps.classify.outputs.sample == 'true' }}
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -167,11 +180,34 @@ jobs:
           cmake --version | head -n 1
           "$ANDROID_HOME/ndk/$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/clang" --version | head -n 1
 
+      - name: Build the Kotlin API reference
+        working-directory: antumbra/android
+        run: >-
+          python3 ../../tools/android/retry_gradle.py
+          ./gradlew --no-daemon --stacktrace :core:dokkaGeneratePublicationHtml
+
+      - name: Check the Kotlin API reference pages
+        run: |
+          set -euo pipefail
+          site=antumbra/android/core/build/dokka/html
+          test -s "$site/index.html"
+          for page in cat.lux.core/-lux-player cat.lux/-lux-status cat.lux.settings/-lux-settings; do
+            test -n "$(find "$site" -path "*/$page/index.html")"
+          done
+
+      - name: Upload the Kotlin API reference
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: kotlin-api-reference
+          path: antumbra/android/core/build/dokka/html
+          retention-days: 7
+          if-no-files-found: error
+
       - name: Build every module for every ABI
         working-directory: antumbra/android
         run: >-
           python3 ../../tools/android/retry_gradle.py
-          ./gradlew --no-daemon --stacktrace assembleRelease
+          ./gradlew --no-daemon --stacktrace assembleRelease :ima:generatePomFileForReleasePublication
 
       - name: Check the layer dependency rule for every ABI
         run: |
@@ -190,7 +226,31 @@ jobs:
           for abi in $ABIS; do abis+=(--abi "$abi"); done
           python3 tools/android/check_elf_alignment.py \
             antumbra/android/core/build/outputs/aar/lux-core-release.aar \
-            "${abis[@]}" --library liblux.so --library libc++_shared.so
+            "${abis[@]}" --library liblux.so
+
+      - name: Check that the release library keeps its C++ runtime to itself
+        run: |
+          set -euo pipefail
+          tools="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          unpacked="$RUNNER_TEMP/release-libraries"
+          unzip -q antumbra/android/core/build/outputs/aar/lux-core-release.aar 'jni/*' -d "$unpacked"
+          if [[ -n "$(find "$unpacked" -name 'libc++_shared.so')" ]]; then
+            echo "::error::The release AAR must not carry libc++_shared.so"
+            exit 1
+          fi
+          for abi in $ABIS; do
+            library="$unpacked/jni/$abi/liblux.so"
+            exported="$("$tools/llvm-nm" --dynamic --defined-only --format=just-symbols "$library")"
+            if [[ "$exported" != JNI_OnLoad ]]; then
+              echo "::error::$abi liblux.so must export only JNI_OnLoad, not: ${exported//$'\n'/ }"
+              exit 1
+            fi
+            needed="$("$tools/llvm-readelf" --needed-libs "$library")"
+            if grep -F 'libc++' <<< "$needed"; then
+              echo "::error::$abi liblux.so must link the C++ runtime statically"
+              exit 1
+            fi
+          done
 
       - name: Check that a misaligned library is rejected
         run: |
@@ -208,7 +268,10 @@ jobs:
 
       - name: Run the Kotlin SDK unit tests
         working-directory: antumbra/android
-        run: ./gradlew --no-daemon --stacktrace :core:testDebugUnitTest
+        run: >-
+          ./gradlew --no-daemon --stacktrace
+          :core:testDebugUnitTest :compose:testDebugUnitTest :session:testDebugUnitTest
+          :ima:testDebugUnitTest
 
       - name: Check the public Kotlin API against the committed baseline
         working-directory: antumbra/android
@@ -230,11 +293,14 @@ jobs:
       - name: Check the release AAR contents
         run: |
           set -euo pipefail
-          for module in core compose ima; do
+          for module in core compose ima session; do
             test -s "antumbra/android/$module/build/outputs/aar/lux-$module-release.aar"
           done
-          test -s antumbra/apps/android-sample/build/outputs/apk/release/android-sample-release.apk
-          ls -l antumbra/android/*/build/outputs/aar antumbra/apps/android-sample/build/outputs/apk/release
+          python3 tools/android/check_desugar_isolation.py
+          for device in mobile tv; do
+            test -s "antumbra/apps/android-sample/build/outputs/apk/$device/release/android-sample-$device-release.apk"
+          done
+          ls -l antumbra/android/*/build/outputs/aar antumbra/apps/android-sample/build/outputs/apk/*/release
           python3 tools/perf/budgets.py check-artifact-size size-android-aar \
             antumbra/android/core/build/outputs/aar/lux-core-release.aar
 
@@ -247,13 +313,13 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
-      - name: Upload the AARs and the R8 sample app
+      - name: Upload the AARs and both R8 sample APKs
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: android-packages
           path: |
             antumbra/android/*/build/outputs/aar/*-release.aar
-            antumbra/apps/android-sample/build/outputs/apk/release/android-sample-release.apk
+            antumbra/apps/android-sample/build/outputs/apk/*/release/android-sample-*-release.apk
           retention-days: 7
           if-no-files-found: error
 
@@ -300,7 +366,7 @@ jobs:
           echo "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
 
-      - name: Load the native library through the R8 sample app
+      - name: Launch the R8 sample app and check its controls
         run: |
           set -euo pipefail
           mkdir -p reports
@@ -310,14 +376,21 @@ jobs:
           adb shell getconf PAGE_SIZE | tee "$RUNNER_TEMP/page-size.txt"
           test "$(tr -d '\r\n' < "$RUNNER_TEMP/page-size.txt")" = 16384
           adb logcat -c
-          apk="$(find packages -name android-sample-release.apk -print -quit)"
+          apk="$(find packages -name android-sample-mobile-release.apk -print -quit)"
           test -n "$apk"
           adb install "$apk"
-          adb shell am start -W -n cat.lux.sample/.MainActivity
+          activity="$(adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN \
+            -c android.intent.category.LAUNCHER -p cat.lux.sample | tail -1 | tr -d '\r')"
+          test "$activity" = "cat.lux.sample/.MainActivity"
+          adb shell am start -W -n "$activity"
           for _ in $(seq 1 30); do
             adb logcat -d -s LuxSample:I > "$RUNNER_TEMP/sample.log"
             if grep -q 'C API version [0-9]' "$RUNNER_TEMP/sample.log"; then
               cat "$RUNNER_TEMP/sample.log"
+              adb shell uiautomator dump /data/local/tmp/lux-sample.xml
+              adb shell cat /data/local/tmp/lux-sample.xml > reports/sample-ui.xml
+              grep -q 'resource-id="cat.lux.sample:id/play_stream_button"' reports/sample-ui.xml
+              grep -q 'resource-id="cat.lux.sample:id/presets_button"' reports/sample-ui.xml
               exit 0
             fi
             sleep 1
@@ -428,13 +501,31 @@ jobs:
             -DVCPKG_APPLOCAL_DEPS=OFF
           cmake --build build/android-native --target lux_android_native_tests
 
+      - name: Stage the Android conformance clip
+        run: |
+          set -euo pipefail
+          command -v ffmpeg || { sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg; }
+          cache="$RUNNER_TEMP/android-conformance"
+          python3 tools/conformance/assets.py --cache "$cache" fetch --ids frame-numbered-h264-mp4
+          clip="$(python3 tools/conformance/assets.py --cache "$cache" path --ids frame-numbered-h264-mp4)"
+          install -D "$clip" build/android-conformance-assets/conformance/frame_numbered.mp4
+
       - name: Build the instrumented tests for x86_64
         working-directory: antumbra/android
         run: >-
           python3 ../../tools/android/retry_gradle.py
           ./gradlew --no-daemon --stacktrace -Plux.abis=x86_64
-          :core:assembleDebugAndroidTest :compose:assembleDebugAndroidTest
-          :penumbra-network-tests:assembleDebugAndroidTest
+          :core:assembleDebugAndroidTest :session:assembleDebugAndroidTest
+          :compose:assembleDebugAndroidTest
+          :penumbra-network-tests:assembleDebugAndroidTest :sample:assembleTvDebug
+          :sample:assembleMobileDebug :sample:assembleMobileDebugAndroidTest
+
+      - name: Build the IMA instrumented test APK
+        working-directory: antumbra/android
+        run: >-
+          python3 ../../tools/android/retry_gradle.py
+          ./gradlew --no-daemon --stacktrace -Plux.abis=x86_64 -Plux.imaEmulatorTests=true
+          :ima:assembleDebugAndroidTest
 
       - name: Stage the emulator inputs
         run: |
@@ -446,7 +537,12 @@ jobs:
           cp build/android-native/test/android/lux_android_canary_tests "$inputs/"
           cp "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/x86_64-linux-android/libc++_shared.so" "$inputs/"
           cp antumbra/android/core/build/outputs/apk/androidTest/debug/lux-core-debug-androidTest.apk "$inputs/"
+          cp antumbra/android/session/build/outputs/apk/androidTest/debug/lux-session-debug-androidTest.apk "$inputs/"
           cp antumbra/android/compose/build/outputs/apk/androidTest/debug/lux-compose-debug-androidTest.apk "$inputs/"
+          cp antumbra/android/ima/build/outputs/apk/androidTest/debug/lux-ima-debug-androidTest.apk "$inputs/"
+          cp antumbra/apps/android-sample/build/outputs/apk/tv/debug/android-sample-tv-debug.apk "$inputs/"
+          cp antumbra/apps/android-sample/build/outputs/apk/mobile/debug/android-sample-mobile-debug.apk "$inputs/"
+          cp antumbra/apps/android-sample/build/outputs/apk/androidTest/mobile/debug/*-androidTest.apk "$inputs/android-sample-mobile-debug-androidTest.apk"
           cp test/penumbra_android/instrumented/build/outputs/apk/androidTest/debug/penumbra-network-tests-debug-androidTest.apk "$inputs/"
           ls -l "$inputs"
           echo "EMULATOR_INPUTS=$inputs" >> "$GITHUB_ENV"
@@ -473,7 +569,7 @@ jobs:
   android-emulator:
     name: Emulator ${{ matrix.name }}
     needs: [gate, android-test-build]
-    if: needs.gate.outputs.run == 'true'
+    if: needs.gate.outputs.run == 'true' && needs.gate.outputs.emulator == 'true'
     runs-on: ubuntu-26.04
     timeout-minutes: 45
     strategy:
@@ -548,6 +644,10 @@ jobs:
           adb shell getprop ro.build.version.sdk
           adb shell getprop ro.product.cpu.abi
 
+      - name: Stop the Android 9 animation threads running at the same time
+        if: matrix.name == 'phone-api28'
+        run: python3 tools/android/emulator_tests.py serialise-animation-threads
+
       - name: Check the page size
         id: page-size
         env:
@@ -563,12 +663,36 @@ jobs:
             --report-directory reports/native
 
       - name: Run the instrumented tests
+        id: core-tests
         if: "!cancelled() && steps.page-size.outcome == 'success'"
         run: |
           python3 tools/android/emulator_tests.py instrumented \
             --apk inputs/lux-core-debug-androidTest.apk \
             --runner cat.lux.core.test/androidx.test.runner.AndroidJUnitRunner \
             --report-directory reports/instrumented
+
+      - name: Report cached capability query latency
+        if: "!cancelled() && steps.core-tests.outcome == 'success'"
+        shell: bash
+        run: |
+          mean_nanos="$(
+            adb logcat -d -v raw 'LuxCapability:I' '*:S' |
+              sed -n 's/^cached query mean \([0-9][0-9]*\) ns$/\1/p' |
+              tail -n 1
+          )"
+          if [[ -z "$mean_nanos" ]]; then
+            echo "The cached capability query test did not log a latency." >&2
+            exit 1
+          fi
+          printf 'Cached capability query mean: %s ns\n' "$mean_nanos" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Run the media session instrumented tests
+        if: "!cancelled() && steps.page-size.outcome == 'success'"
+        run: |
+          python3 tools/android/emulator_tests.py instrumented \
+            --apk inputs/lux-session-debug-androidTest.apk \
+            --runner cat.lux.session.test/androidx.test.runner.AndroidJUnitRunner \
+            --report-directory reports/instrumented-session
 
       - name: Run the Compose renderer tests
         if: "!cancelled() && steps.page-size.outcome == 'success'"
@@ -579,6 +703,15 @@ jobs:
             --runner cat.lux.compose.test/androidx.test.runner.AndroidJUnitRunner \
             --report-directory reports/compose
 
+      - name: Run the IMA provider tests
+        if: "!cancelled() && steps.page-size.outcome == 'success'"
+        run: |
+          adb shell wm dismiss-keyguard
+          python3 tools/android/emulator_tests.py instrumented \
+            --apk inputs/lux-ima-debug-androidTest.apk \
+            --runner cat.lux.ima.test/androidx.test.runner.AndroidJUnitRunner \
+            --report-directory reports/ima
+
       - name: Run the network transport tests
         if: "!cancelled() && steps.page-size.outcome == 'success'"
         run: |
@@ -587,6 +720,35 @@ jobs:
             --runner cat.lux.penumbra.nettests.test/androidx.test.runner.AndroidJUnitRunner \
             --report-directory reports/network
 
+      - name: Run the sample document picker lifecycle tests
+        if: "!cancelled() && steps.page-size.outcome == 'success' && matrix.name == 'phone-api36'"
+        run: |
+          adb shell wm dismiss-keyguard
+          adb install -r inputs/android-sample-mobile-debug.apk
+          python3 tools/android/emulator_tests.py instrumented \
+            --apk inputs/android-sample-mobile-debug-androidTest.apk \
+            --runner cat.lux.sample.test/androidx.test.runner.AndroidJUnitRunner \
+            --report-directory reports/sample-picker
+
+      - name: Open the sample presets with the Google TV remote
+        if: "!cancelled() && steps.page-size.outcome == 'success' && matrix.name == 'google-tv-api36'"
+        run: |
+          set -euo pipefail
+          mkdir -p reports
+          adb install inputs/android-sample-tv-debug.apk
+          trap 'adb shell am force-stop cat.lux.sample.tv' EXIT
+          activity="$(adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN \
+            -c android.intent.category.LEANBACK_LAUNCHER -p cat.lux.sample.tv | tail -1 | tr -d '\r')"
+          test "$activity" = "cat.lux.sample.tv/cat.lux.sample.MainActivity"
+          adb shell am start -W -n "$activity"
+          adb shell uiautomator dump /data/local/tmp/lux-sample.xml
+          adb shell cat /data/local/tmp/lux-sample.xml > reports/sample-ui.xml
+          grep -q 'resource-id="[^"]*:id/presets_button"[^>]* package="cat[.]lux[.]sample[.]tv"[^>]* focused="true"' reports/sample-ui.xml
+          adb shell input keyevent KEYCODE_DPAD_CENTER
+          adb shell uiautomator dump /data/local/tmp/lux-sample.xml
+          adb shell cat /data/local/tmp/lux-sample.xml > reports/sample-presets.xml
+          grep -q 'Apple bip-bop' reports/sample-presets.xml
+
       - name: Run the deliberately failing canary
         if: "!cancelled() && inputs.failure_drill && steps.page-size.outcome == 'success'"
         run: |
@@ -594,6 +756,15 @@ jobs:
             --binary inputs/lux_android_canary_tests \
             --library inputs/libc++_shared.so \
             --report-directory reports/canary
+
+      - name: Upload the core instrumentation results
+        if: "!cancelled() && steps.core-tests.outcome != 'skipped'"
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: android-emulator-${{ matrix.name }}-core-results
+          path: reports/instrumented/instrument.json
+          retention-days: 7
+          if-no-files-found: error
 
       - name: Collect logcat and a screenshot
         if: failure()
@@ -611,6 +782,72 @@ jobs:
           retention-days: 7
           if-no-files-found: warn
 
+  android-sample-emulator:
+    name: Sample picker emulator
+    needs: [gate, android-test-build]
+    if: needs.gate.outputs.run == 'true' && needs.gate.outputs.sample == 'true'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Download the emulator inputs
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: android-emulator-inputs
+          path: inputs
+
+      - name: Enable KVM and create the phone emulator
+        run: |
+          set -euo pipefail
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' |
+            sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sudo udevadm settle
+          test -w /dev/kvm
+          tools="$ANDROID_HOME/cmdline-tools/latest/bin"
+          yes | "$tools/sdkmanager" --licenses > /dev/null || true
+          "$tools/sdkmanager" emulator platform-tools "system-images;android-36;google_apis;x86_64"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/android-avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          "$tools/avdmanager" create avd --name lux-sample-test \
+            --package "system-images;android-36;google_apis;x86_64" --device pixel_6 --force <<< no
+          echo "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+
+      - name: Boot the phone emulator
+        run: |
+          set -euo pipefail
+          mkdir -p reports
+          adb start-server
+          setsid nohup emulator -avd lux-sample-test -no-window -no-snapshot -no-boot-anim \
+            -no-audio -memory 4096 -gpu swiftshader_indirect > reports/emulator.log 2>&1 &
+          python3 tools/android/emulator_tests.py wait-ready --timeout 600 --settle 10
+          adb shell getprop ro.build.version.sdk
+
+      - name: Run the sample document picker lifecycle tests
+        run: |
+          python3 tools/android/emulator_tests.py page-size --expected 4096
+          adb shell wm dismiss-keyguard
+          adb install -r inputs/android-sample-mobile-debug.apk
+          python3 tools/android/emulator_tests.py instrumented \
+            --apk inputs/android-sample-mobile-debug-androidTest.apk \
+            --runner cat.lux.sample.test/androidx.test.runner.AndroidJUnitRunner \
+            --report-directory reports/sample-picker
+
+      - name: Upload the reports
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: android-sample-picker-reports
+          path: reports
+          retention-days: 7
+          if-no-files-found: warn
+
   android-ok:
     name: ${{ (github.event.action != 'labeled' || github.event.label.name == 'full-ci') && 'android-ok' || 'Android check unchanged' }}
     if: always() && (github.event.action != 'labeled' || github.event.label.name == 'full-ci')
@@ -620,6 +857,7 @@ jobs:
       - android-smoke
       - android-test-build
       - android-emulator
+      - android-sample-emulator
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:

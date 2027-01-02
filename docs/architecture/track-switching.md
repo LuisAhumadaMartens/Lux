@@ -212,6 +212,50 @@ A port that hands samples to a platform buffer holds far more than a port that d
 
 `FakePort::SetTruncationGuard` makes the fake port a truncating port, and `FakePlayer::Truncations` lists the calls.
 
+### Truncation in the reference player
+
+The reference player truncates for a port that declares a guard, which today means the WebCodecs path of the web
+port. It answers `kUnimplemented` for a port that declares none.
+
+A decoder cannot give back single samples, so the player drains the track's decoder. When the decoder reports its
+end, the player creates a new one and asks for data again.
+
+The contract cuts in write order, so in an open group of pictures a leading picture that was written after the first
+sample at or after the position goes too, although it presents before the position. The player numbers every video
+sample that it accepts, including those it skips to reach a keyframe, so a skipped sample can set the boundary. A
+decoded output carries only its presentation time, so the player keeps each number under that time. A sample that
+repeats a recorded time is handed to the decoder one microsecond later (earlier at the largest finite time), which
+lets each output name the sample it came from. As soon as the decoder hands an output back, the player restores the
+sample's own time and keeps the number beside the frame through every queue, so seeking, presentation and the current
+frame never see the adjusted time. It discards an output whose time is at or after the position, or that was written
+at or after the boundary. Earlier samples that the decoder still held are presented as usual.
+
+A successful call also withdraws what it has queued for the caller and not yet delivered: a `NeedsData` for the
+withdrawn grant, and the end of the track and of the player. An end counts as reported once its callback runs, and
+only then does the call answer `kFailedPrecondition`. A presentation that had ended returns to the state it was in
+before.
+
+Audio does not reorder, so its media time order is its write order. The player cuts the audio that the output has not
+read at exactly the position, at any playback rate. The output reads on another thread, so the ring keeps the two
+apart without ever blocking the output: a read that arrives during a cut returns nothing, and the cut waits for a read
+that was already under way. Audio that was already read stays, and the replacement's overlap with it is skipped. The
+ring's lock-free timing data holds a fixed number of segments, so the writing thread keeps its own record of every
+unread segment and of the last one read. It cuts from that record and rewrites the timing data of the audio that
+stays, however many segments have been written since.
+
+The media time moves between the state machine reading it and the port checking the guard. Audio has an access
+point every few tens of milliseconds, so the first one past the recall floor can already be inside the guard when
+the call arrives, above all on a slow machine. The state machine therefore calls `TruncateTrack` before the store
+changes. For a splice that recalls, `kOutOfRange` rejects only that access point: the store offers the next one, and
+if the batch has none left the track stays replacing. Recreating the player for this refusal would empty the platform
+buffer and, on the web, show a current time of zero while the media source is attached again. Moving on loses no
+media, because the old run still covers the time up to the access point that joins.
+
+A refused splice that recalls nothing is different. It only withdraws an end of stream that was written, and the old
+run has no media after it, so a later access point would drop the replacement's samples before it and leave the track
+empty there. That refusal still recreates the player, as any other failure does, and the refetch at the current
+position keeps every sample.
+
 ## State machine
 
 The state machine keeps no switch state of its own: `SampleStore::Replacing` is the state.
@@ -222,6 +266,8 @@ The state machine keeps no switch state of its own: `SampleStore::Replacing` is 
 | Steady | Manual selection, but no plan or `RestartTrack` returns false | None; the selection applies to the next fetch | Steady |
 | Replacing | A batch that does not join | Request again | Replacing |
 | Replacing | A batch that joins | If recalled: `TruncateTrack`, forget the track's grant and its written end of stream. Record the rendition change as evidence | Steady |
+| Replacing | The port refuses every recalling access point of a batch with `kOutOfRange` | Request again | Replacing |
+| Replacing | The port refuses a splice that recalls nothing, or fails a truncation in any other way | Recover as for a recreated player: refetch every track at the current position | Steady |
 | Replacing | Another manual selection of the same track | Plan, `RestartTrack` and `BeginReplacement` again | Replacing |
 | Replacing | The stream ends unjoined and the old run had ended | None | Steady |
 | Replacing | The stream ends unjoined and the old run was open (`kAborted`) | Recover as for a recreated player: refetch every track at the current position | Steady |
@@ -273,7 +319,7 @@ from a `kStarved` until the port presents again.
 | | Tests on main |
 |-|---------------|
 | T1 | `SampleStoreSpliceTest`: `AReplacementJoinsAtItsFirstAccessPoint`, `SamplesBeforeTheAccessPointAreDropped`, `TheCutFollowsDecodeOrderForReorderedFrames` |
-| T2 | `AnAccessPointBehindTheCursorIsNeverJoined`, `AReorderedFrameAlreadyReadBlocksAnEarlierSplice`, `RecallRemovesReadSamplesFromTheSplice`, `RecallNeverReachesBehindItsFloor`, `AnInfiniteRecallFloorIsRejected` |
+| T2 | `AnAccessPointBehindTheCursorIsNeverJoined`, `AReorderedFrameAlreadyReadBlocksAnEarlierSplice`, `RecallRemovesReadSamplesFromTheSplice`, `RecallNeverReachesBehindItsFloor`, `AnInfiniteRecallFloorIsRejected`, `ARefusedSpliceMovesToTheNextAccessPoint`, `ASpliceRefusedEverywhereChangesNothing` |
 | T3 | `TheOldRunIsUntouchedUntilTheReplacementJoins`, `AnAccessPointBehindTheCursorIsNeverJoined`, `AReplacementMayStartPastTheOldRun` |
 | T4 | `AReplacementWithoutAConfigurationIsRejected`, `AnEqualConfigurationIsNotAnnouncedAgain`, `ADifferentAudioConfigurationIsAnnouncedOnce`, `TheCutRemovesAnEarlierSwitchInTheOldRun`, `AReplacementBackToTheEarlierConfigurationIsSilent`, `ARewindAnnouncesTheConfigurationInEffectThere`, `ARecreatedPortIsToldWhatDiffersFromItsStart`, `ARecalledTrackIsAlwaysToldItsConfiguration`, `ClearEndsAReplacementAndKeepsTheSourceConfiguration` |
 | T5 | `TheOtherTrackIsNotTouched`; `RestartContractTest.TheOtherTrackKeepsItsPosition` |
@@ -288,6 +334,8 @@ the [presentation flow](presentation-flow.md#sample-store-and-ready-state). The 
 `TrackSwitchTest` (#978): `AnAudioSwitchWhilePlayingSplicesAtTheCommitPoint`, `AVideoSwitchJoinsAtTheFirstAccessPointAfterTheLead`,
 `ALateVideoDeliveryJoinsAtTheNextAccessPoint`, `ASecondSelectionSupersedesTheFirst`, `ASeekWhileReplacingSeeksTheSource`,
 `ASeekBeforeAJoinedSpliceSeeksTheSource`, `ATruncatingPortRecallsFromTheSpliceAndWritesTheEndAgain`,
+`ASpliceThePortsClockHasPassedMovesToTheNextAccessPoint`, `ARefusedSplicePastWhatThePortHoldsNeedsNoTruncation`,
+`ARefusedSpliceThatRecallsNothingRecreatesThePlayer`, `ATruncationThatFailsRecreatesThePlayerAndRefetches`,
 `AReplacementThatEndsUnjoinedOnAnOpenRunRefetches`, `ASpliceDoesNotLowerTheReadyState` and the cases for a source that refuses.
 
 ## Ownership

@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { CapabilitySession, CodecAnswers } from "./capability_probes.mjs";
+import { checkMediaSourceClaims } from "./media_source_driver.mjs";
 import { offerMediaOutput } from "./media_output.mjs";
 import { committedOutputFor } from "./output_commit.mjs";
 import { test } from "node:test";
@@ -475,6 +477,51 @@ test("a fault raised by the browser is deferred and carries its number", async (
   assert.equal(rig.sink.events.length, 1);
 });
 
+const av1 = { ...h264, codec: "av01.0.04M.08", description: undefined };
+
+const denyingRig = async (supported = false) => {
+  const rig = videoRig();
+  rig.api.MediaSource = class {
+    static isTypeSupported() {
+      return true;
+    }
+  };
+  rig.api.navigator = { mediaCapabilities: { decodingInfo: async () => ({ supported }) } };
+  await checkMediaSourceClaims(rig.api);
+  return rig;
+};
+
+const faultAfter = async (rig, config, errorName, beforeError = () => {}) => {
+  const number = rig.controller.configure(config);
+  await settle();
+  beforeError(rig.created.at(-1));
+  await settle();
+  rig.sink.events.length = 0;
+  rig.created.at(-1).init.error(new DOMException("failed", errorName));
+  await settle();
+  const [[type, faulted, fault]] = rig.sink.events;
+  assert.deepEqual([type, faulted], ["fault", number]);
+  return fault;
+};
+
+test("a codec the browser denied is unsupported when it fails before decoding anything", async () => {
+  for (const errorName of ["EncodingError", "OperationError"]) {
+    assert.equal(await faultAfter(await denyingRig(), av1, errorName), CodecFault.notSupported, errorName);
+  }
+  assert.equal(await faultAfter(await denyingRig(), av1, "QuotaExceededError"), CodecFault.reclaimed);
+});
+
+test("a decoder fault keeps its kind unless the browser denied a codec that never decoded", async () => {
+  assert.equal(await faultAfter(await denyingRig(), h264, "EncodingError"), CodecFault.decode);
+  assert.equal(await faultAfter(await denyingRig(true), av1, "EncodingError"), CodecFault.decode);
+  assert.equal(await faultAfter(videoRig(), av1, "EncodingError"), CodecFault.decode);
+  const rig = await denyingRig();
+  const decodeOne = (decoder) => decoder.init.output(new FakeFrame(0));
+  assert.equal(await faultAfter(rig, av1, "EncodingError", decodeOne), CodecFault.decode);
+  rig.controller.reset();
+  assert.equal(await faultAfter(rig, av1, "EncodingError"), CodecFault.decode);
+});
+
 test("a fault of an old configuration is dropped", async () => {
   const rig = videoRig();
   rig.controller.configure(h264);
@@ -641,7 +688,8 @@ test("the probe result is recorded for later synchronous answers", async () => {
   const rig = videoRig({ support });
   rig.controller.configure(h264);
   await settle();
-  assert.equal(support.lookup(StreamKind.video, "avc1.64001f"), CodecSupport.supported);
+  const config = { codec: "avc1.64001f", codedWidth: 1920, codedHeight: 1080 };
+  assert.equal(support.lookup(StreamKind.video, config), CodecSupport.supported);
 });
 
 function audioRig(overrides = {}) {
@@ -656,6 +704,70 @@ function audioRig(overrides = {}) {
 }
 
 const opus = { codec: "opus", description: new Uint8Array(0), sampleRate: 48000, channelCount: 2 };
+
+test("canonical PCM delivers planar samples without the WebCodecs API", async () => {
+  const cases = [
+    ["pcm-u8", [0, 192, 128, 64]],
+    ["pcm-s16", [0, 128, 0, 64, 0, 0, 0, 192]],
+    ["pcm-s32", [0, 0, 0, 128, 0, 0, 0, 64, 0, 0, 0, 0, 0, 0, 0, 192]],
+    ["pcm-f32", [0, 0, 128, 191, 0, 0, 0, 63, 0, 0, 0, 0, 0, 0, 0, 191]],
+  ];
+  const support = new CodecSupportRegistry({});
+  for (const [codec, bytes] of cases) {
+    const { controller, sink, memory } = audioRig({ api: {} });
+    assert.equal(support.lookup(StreamKind.audio, { codec }), CodecSupport.supported);
+    const configuration = controller.configure({ codec, sampleRate: 48000, channelCount: 2 });
+    assert.ok(configuration > 0);
+    const invalid = { timestampUs: 500, data: new Uint8Array([1]) };
+    assert.equal(controller.decode(invalid), DecodeStatus.invalidArgument);
+    const data = new Uint8Array(bytes);
+    assert.equal(controller.decode({ timestampUs: 1000, data }), DecodeStatus.ok);
+    assert.equal(controller.decodeQueueSize, 1);
+    data.fill(0xff);
+    controller.flush();
+    assert.equal(controller.decode({ timestampUs: 2000, data }), DecodeStatus.failedPrecondition);
+    controller.flush();
+    await settle();
+    assert.deepEqual(sink.events, [
+      ["configured", configuration],
+      ["audioData", configuration, {
+        timestampUs: 1000,
+        frameCount: 2,
+        sampleRate: 48000,
+        channelCount: 2,
+        pointer: 64,
+        planes: [-1, 0, 0.5, -0.5],
+      }],
+      ["flushed", configuration],
+      ["dequeue", configuration, 0],
+    ]);
+    assert.equal(controller.decodeQueueSize, 0);
+    assert.equal(memory.live.size, 0);
+  }
+});
+
+test("reset discards queued PCM output and returns its memory", async () => {
+  const { controller, sink, memory } = audioRig({ api: {} });
+  const config = { codec: "pcm-s16", sampleRate: 48000, channelCount: 1 };
+  const original = controller.configure(config);
+  assert.equal(controller.decode({ timestampUs: 0, data: new Uint8Array([0, 128]) }), DecodeStatus.ok);
+  assert.equal(memory.live.size, 1);
+  controller.reset();
+  const current = controller.configure(config);
+  assert.ok(current > original);
+  await settle();
+  assert.deepEqual(sink.events, [["configured", current]]);
+  assert.equal(memory.live.size, 0);
+});
+
+test("non-finite PCM samples cannot propagate into the mixer", async () => {
+  const { controller, sink } = audioRig({ api: {} });
+  controller.configure({ codec: "pcm-f32", sampleRate: 48000, channelCount: 1 });
+  const data = new Uint8Array([0, 0, 128, 127, 0, 0, 192, 127]);
+  assert.equal(controller.decode({ timestampUs: 0, data }), DecodeStatus.ok);
+  await settle();
+  assert.deepEqual(sink.events.find(([name]) => name === "audioData")[2].planes, [0, 0]);
+});
 
 test("an audio configuration carries the rate and channel count and no empty description", async () => {
   const rig = audioRig();
@@ -769,28 +881,234 @@ test("closing a frame whose close throws still removes it", () => {
 test("codec support answers unknown until a probe was recorded and unsupported without WebCodecs", () => {
   const { api } = fakeCodec(StreamKind.video);
   const support = new CodecSupportRegistry(api);
-  assert.equal(support.lookup(StreamKind.video, "vp09.00.10.08"), CodecSupport.unknown);
-  assert.equal(support.lookup(StreamKind.video, ""), CodecSupport.unknown);
-  assert.equal(support.lookup(7, "vp09.00.10.08"), CodecSupport.unknown);
-  assert.equal(support.lookup(StreamKind.audio, "opus"), CodecSupport.unsupported);
-  support.record("video", "vp09.00.10.08", false);
-  assert.equal(support.lookup(StreamKind.video, "vp09.00.10.08"), CodecSupport.unsupported);
-  support.record("video", "vp09.00.10.08", true);
-  support.record("video", "vp09.00.10.08", false);
-  assert.equal(support.lookup(StreamKind.video, "vp09.00.10.08"), CodecSupport.supported);
+  assert.equal(support.lookup(StreamKind.video, { codec: "vp09.00.10.08" }), CodecSupport.unknown);
+  assert.equal(support.lookup(StreamKind.video, { codec: "" }), CodecSupport.unknown);
+  assert.equal(support.lookup(7, { codec: "vp09.00.10.08" }), CodecSupport.unknown);
+  assert.equal(support.lookup(StreamKind.audio, { codec: "opus" }), CodecSupport.unsupported);
+  const small = { codec: "vp09.00.10.08", codedWidth: 1920, codedHeight: 1080 };
+  const large = { codec: "vp09.00.10.08", codedWidth: 3840, codedHeight: 2160 };
+  const other = { codec: "vp09.00.10.08", codedWidth: 1280, codedHeight: 720 };
+  support.record("video", large, false);
+  assert.equal(support.lookup(StreamKind.video, large), CodecSupport.unsupported);
+  assert.equal(support.lookup(StreamKind.video, small), CodecSupport.unknown);
+  support.record("video", small, true);
+  support.record("video", small, false);
+  assert.equal(support.lookup(StreamKind.video, small), CodecSupport.supported);
+  assert.equal(support.lookup(StreamKind.video, large), CodecSupport.unsupported);
+  assert.equal(support.lookup(StreamKind.video, other), CodecSupport.supported);
+});
+
+test("a decoder refusal under a hardware preference denies only that preference", () => {
+  const { api } = fakeCodec(StreamKind.video);
+  const support = new CodecSupportRegistry(api);
+  const config = { codec: "avc1.64001f", codedWidth: 1920, codedHeight: 1080 };
+  const hardware = { ...config, hardwareAcceleration: "prefer-hardware" };
+  support.record("video", hardware, false);
+  assert.equal(support.lookup(StreamKind.video, hardware), CodecSupport.unsupported);
+  assert.equal(support.lookup(StreamKind.video, { ...config, hardwareAcceleration: "prefer-software" }),
+    CodecSupport.unknown);
+  assert.equal(support.lookup(StreamKind.video, config), CodecSupport.unknown);
+  support.record("video", { ...config, hardwareAcceleration: "no-preference" }, false);
+  assert.equal(support.lookup(StreamKind.video, config), CodecSupport.unsupported);
+});
+
+test("the frame bridge keeps unprobed VP8 display aspects and hardware preferences eligible", async () => {
+  const { api, created } = fakeCodec(StreamKind.video);
+  api.VideoDecoder.isConfigSupported = async (config) => ({
+    config,
+    supported: config.hardwareAcceleration === "prefer-hardware" || config.displayAspectWidth === 853,
+  });
+  const module = fakeModule();
+  const outputs = createFrameOutputs(module, api);
+  offerTestCanvas(outputs, api);
+  const output = outputs.claim();
+  const session = new CapabilitySession(api);
+  outputs.attachSession(session);
+  const codec = "vp8";
+  const name = place(module, Buffer.from(codec));
+  const query = (displayWidth, hardware, exact = 1) => outputs.supportsCodecRaw(
+    output, StreamKind.video, name, 720, 480, 0, 0, displayWidth, 480, hardware, exact);
+
+  await session.Probe({ type: "video", codec, width: 720, height: 480, mimeType: "video/webm" });
+  assert.equal(query(720, 0), CodecSupport.unsupported);
+  assert.equal(query(720, 0, 0), CodecSupport.unknown);
+  assert.equal(query(853, 0), CodecSupport.unknown);
+  assert.equal(query(720, 1), CodecSupport.unknown);
+  assert.equal(query(720, 2), CodecSupport.unknown);
+
+  outputs.createCodec(output, StreamKind.video, 72);
+  outputs.configureRaw(72, name, 0, 0, 720, 480, 853, 480, 0, 0, 0);
+  await settle();
+  assert.equal(created[0].configured.displayAspectWidth, 853);
+  assert.equal(query(853, 0), CodecSupport.supported);
+  outputs.configureRaw(72, name, 0, 0, 720, 480, 720, 480, 0, 0, 1);
+  await settle();
+  assert.equal(created[1].configured.hardwareAcceleration, "prefer-hardware");
+  assert.equal(query(720, 1), CodecSupport.supported);
+  assert.equal(query(720, 0), CodecSupport.unsupported);
 });
 
 test("codec support falls back to the capability session cache", () => {
   const { api } = fakeCodec(StreamKind.video);
   const support = new CodecSupportRegistry(api);
-  const known = new Map([["video:av01.0.04M.08", true], ["video:hev1.1.6.L93.B0", false]]);
-  support.attachSession({ KnownWebCodecs: (type, codec) => known.get(`${type}:${codec}`) });
-  support.record("video", "av01.0.04M.08", false);
-  assert.equal(support.lookup(StreamKind.video, "av01.0.04M.08"), CodecSupport.supported);
-  assert.equal(support.lookup(StreamKind.video, "hev1.1.6.L93.B0"), CodecSupport.unsupported);
-  assert.equal(support.lookup(StreamKind.video, "avc1.64001f"), CodecSupport.unknown);
-  support.record("video", "avc1.64001f", true);
-  assert.equal(support.lookup(StreamKind.video, "avc1.64001f"), CodecSupport.supported);
+  const webcodecs = new CodecAnswers();
+  webcodecs.record("video", { codec: "av01.0.04M.08" }, true);
+  webcodecs.record("video", { codec: "hev1.1.6.L93.B0" }, false);
+  support.attachSession({ webcodecs });
+  support.record("video", { codec: "av01.0.04M.08" }, false);
+  assert.equal(support.lookup(StreamKind.video, { codec: "av01.0.04M.08" }), CodecSupport.supported);
+  assert.equal(support.lookup(StreamKind.video, { codec: "hev1.1.6.L93.B0" }), CodecSupport.unsupported);
+  assert.equal(support.lookup(StreamKind.video, { codec: "avc1.64001f" }), CodecSupport.unknown);
+  support.record("video", { codec: "avc1.64001f" }, true);
+  assert.equal(support.lookup(StreamKind.video, { codec: "avc1.64001f" }), CodecSupport.supported);
+});
+
+test("a refused size or audio layout does not deny the codec on the next load", async () => {
+  const { api } = fakeCodec(StreamKind.video);
+  api.VideoDecoder.isConfigSupported = async ({ codedWidth }) => ({ supported: codedWidth <= 1920 });
+  api.AudioDecoder = { isConfigSupported: async ({ numberOfChannels }) => ({ supported: numberOfChannels <= 2 }) };
+  api.requestAnimationFrame = () => 1;
+  api.cancelAnimationFrame = () => {};
+  api.AudioContext = class {};
+  api.AudioWorkletNode = class {};
+  const element = new EventTarget();
+  const canvas = Object.assign(new EventTarget(), {
+    getContext() {},
+    getBoundingClientRect() {},
+  });
+  element.getRootNode = () => ({ host: { videoElement: element, canvasElement: canvas } });
+  const module = fakeModule();
+  offerMediaOutput(module, element, api);
+  const media = module.LuxMediaOutputs.claim();
+  const avc = "avc1.640033";
+  const opus = "opus";
+  const probeVideo = (width, height) => module.LuxMediaOutputs.probe(
+    media, "v", true, `video/mp4; codecs="${avc}"`, avc, width, height, 5000000, 30, 0, 0);
+  const probeAudio = (channels) => module.LuxMediaOutputs.probe(
+    media, "a", false, `audio/mp4; codecs="${opus}"`, opus, 0, 0, 128000, 0, channels, 48000);
+  const completeProbe = () => new Promise((resolve) => setImmediate(resolve));
+
+  probeVideo(3840, 2160);
+  probeAudio(6);
+  await completeProbe();
+
+  const frame = module.LuxFrameOutputs.claim();
+  const video = (width, height) =>
+    module.LuxFrameOutputs.supportsCodec(frame, StreamKind.video, avc, width, height);
+  const audio = (rate, channels) =>
+    module.LuxFrameOutputs.supportsCodec(frame, StreamKind.audio, opus, rate, channels);
+  assert.equal(video(3840, 2160), CodecSupport.unsupported);
+  assert.equal(video(1920, 1080), CodecSupport.unknown);
+  assert.equal(audio(48000, 6), CodecSupport.unsupported);
+  assert.equal(audio(48000, 2), CodecSupport.unknown);
+  assert.equal(audio(44100, 6), CodecSupport.unknown);
+  const name = place(module, Buffer.from(avc));
+  const record = place(module, new Uint8Array([1, 100, 0, 51]));
+  const throughBridge = (width, height, size = 0) => module.LuxFrameOutputs.supportsCodecRaw(
+    frame, StreamKind.video, name, width, height, record, size);
+  assert.equal(throughBridge(3840, 2160), CodecSupport.unsupported);
+  assert.equal(throughBridge(1920, 1080), CodecSupport.unknown);
+  assert.equal(throughBridge(3840, 2160, -1), CodecSupport.unknown);
+  assert.equal(throughBridge(3840, 2160, 4), CodecSupport.unknown);
+
+  probeVideo(1920, 1080);
+  probeAudio(2);
+  await completeProbe();
+  assert.equal(video(1920, 1080), CodecSupport.supported);
+  assert.equal(video(3840, 2160), CodecSupport.unsupported);
+  assert.equal(audio(48000, 2), CodecSupport.supported);
+  assert.equal(audio(48000, 6), CodecSupport.unsupported);
+});
+
+test("a probe refusal without a description denies only a configuration that has none", async () => {
+  const { api } = fakeCodec(StreamKind.audio);
+  api.AudioDecoder.isConfigSupported = async (config) => ({ supported: config.description !== undefined });
+  const session = new CapabilitySession(api);
+  const support = new CodecSupportRegistry(api);
+  support.attachSession(session);
+  const stream = {
+    type: "audio", codec: "flac", mimeType: 'audio/mp4; codecs="flac"', channels: 2, sampleRate: 48000,
+  };
+  await session.Probe(stream);
+
+  const shape = { codec: "flac", sampleRate: 48000, numberOfChannels: 2 };
+  const streamInfo = new Uint8Array([0x66, 0x4c, 0x61, 0x43, 0x80]);
+  assert.equal(support.lookup(StreamKind.audio, shape), CodecSupport.unsupported);
+  assert.equal(support.lookup(StreamKind.audio, { ...shape, description: new Uint8Array() }),
+    CodecSupport.unsupported);
+  assert.equal(support.lookup(StreamKind.audio, { ...shape, description: null }), CodecSupport.unknown);
+  assert.equal(support.lookup(StreamKind.audio, { ...shape, description: streamInfo }), CodecSupport.unknown);
+
+  support.record("audio", { ...shape, description: streamInfo }, true);
+  assert.equal(support.lookup(StreamKind.audio, { ...shape, description: streamInfo }), CodecSupport.supported);
+  assert.equal(support.lookup(StreamKind.audio, { ...shape, description: null }), CodecSupport.supported);
+  assert.equal(support.lookup(StreamKind.audio, shape), CodecSupport.unsupported);
+});
+
+test("a decoder refusal denies only the description it was given", () => {
+  const { api } = fakeCodec(StreamKind.video);
+  const support = new CodecSupportRegistry(api);
+  const shape = { codec: "avc1.64001f", codedWidth: 1920, codedHeight: 1080 };
+  const first = new Uint8Array([1, 100, 0, 31]);
+  const second = new Uint8Array([1, 100, 0, 40]);
+  support.record("video", { ...shape, description: first }, false);
+  assert.equal(support.lookup(StreamKind.video, { ...shape, description: first.slice().buffer }),
+    CodecSupport.unsupported);
+  assert.equal(support.lookup(StreamKind.video, { ...shape, description: second }), CodecSupport.unknown);
+  assert.equal(support.lookup(StreamKind.video, shape), CodecSupport.unknown);
+  assert.equal(support.lookup(StreamKind.video, { ...shape, description: null }), CodecSupport.unknown);
+});
+
+test("later media offers use the module's background WebCodecs answers", async () => {
+  const { api, state, probes } = fakeCodec(StreamKind.video);
+  api.requestAnimationFrame = () => 1;
+  api.cancelAnimationFrame = () => {};
+  const element = new EventTarget();
+  const canvas = Object.assign(new EventTarget(), {
+    getContext() {},
+    getBoundingClientRect() {},
+  });
+  element.getRootNode = () => ({ host: { videoElement: element, canvasElement: canvas } });
+
+  const module = fakeModule();
+  const offer = (instance) => {
+    offerMediaOutput(instance, element, api);
+    return [instance.LuxMediaOutputs.claim(), instance.LuxFrameOutputs.claim()];
+  };
+  const [media, frame] = offer(module);
+  const support = (instance, id, codec, width = 1920, height = 1080) =>
+    instance.LuxFrameOutputs.supportsCodec(id, StreamKind.video, codec, width, height);
+  const avc = "avc1.64001f";
+  const hevc = "hvc1.1.6.L93.B0";
+  const av1 = "av01.0.04M.08";
+  const probe = (codec, width, height) => module.LuxMediaOutputs.probe(
+    media, codec, true, `video/mp4; codecs="${codec}"`, codec, width, height, 5000000, 30, 0, 0);
+  const completeProbe = () => new Promise((resolve) => setImmediate(resolve));
+
+  probe(avc, 0, 0);
+  assert.equal(support(module, frame, avc, 0, 0), CodecSupport.unknown);
+  await completeProbe();
+  assert.deepEqual(probes[0], { codec: avc });
+
+  state.supported = false;
+  probe(hevc, 1920, 1080);
+  await completeProbe();
+  state.probeError = new TypeError("Invalid decoder configuration");
+  probe(av1, 1920, 1080);
+  await completeProbe();
+
+  module.LuxFrameOutputs.release(frame);
+  module.LuxMediaOutputs.release(media);
+  const [, nextFrame] = offer(module);
+  assert.equal(support(module, nextFrame, avc, 0, 0), CodecSupport.supported);
+  assert.equal(support(module, nextFrame, avc), CodecSupport.supported);
+  assert.equal(support(module, nextFrame, hevc), CodecSupport.unsupported);
+  assert.equal(support(module, nextFrame, hevc, 1280, 720), CodecSupport.unknown);
+  assert.equal(support(module, nextFrame, av1), CodecSupport.unknown);
+
+  const other = fakeModule();
+  const [, otherFrame] = offer(other);
+  assert.equal(support(other, otherFrame, avc), CodecSupport.unknown);
 });
 
 function fakeModule() {
@@ -839,7 +1157,7 @@ function fakeModule() {
   };
 }
 
-test("claim needs WebCodecs and each claim has its own frame registry", async () => {
+test("claim needs an output API and each claim has its own frame registry", async () => {
   const bare = createFrameOutputs(fakeModule(), {});
   assert.equal(bare.claim(), 0);
   const codec = fakeCodec(StreamKind.video);
@@ -859,6 +1177,18 @@ test("claim needs WebCodecs and each claim has its own frame registry", async ()
   codec.created[0].init.output(new FakeFrame(0));
   assert.equal(outputs.openFrames(first), 1);
   assert.equal(outputs.openFrames(second), 0);
+});
+
+test("an audio-only environment can claim output and play PCM without AudioDecoder", () => {
+  const outputs = createFrameOutputs(fakeModule(), {
+    AudioContext: class {},
+    AudioWorkletNode: class {},
+  });
+  const id = outputs.claim();
+  assert.ok(id > 0);
+  assert.equal(outputs.supportsCodec(id, StreamKind.audio, "pcm-s16"), CodecSupport.supported);
+  assert.equal(outputs.supportsCodec(id, StreamKind.audio, "alac"), CodecSupport.unsupported);
+  outputs.release(id);
 });
 
 test("creating a codec reports the WebCodecs output for the offered video element", () => {
@@ -984,7 +1314,7 @@ test("the trampoline reaches every operation the module bridge uses", async () =
   assert.ok(output > 0);
   const name = place(module, Buffer.from("avc1.64001f"));
   assert.equal(
-    outputs.invoke(FrameOutputOperation.supportsCodec, output, StreamKind.video, name),
+    outputs.supportsCodecRaw(output, StreamKind.video, name, 0, 0, 0, 0),
     CodecSupport.unknown);
   assert.equal(outputs.invoke(FrameOutputOperation.createCodec, output, StreamKind.video, 72), 0);
   const description = place(module, new Uint8Array([9, 8, 7]));
@@ -992,7 +1322,7 @@ test("the trampoline reaches every operation the module bridge uses", async () =
   await settle();
   assert.deepEqual(Array.from(codec.probes[0].description), [9, 8, 7]);
   assert.equal(
-    outputs.invoke(FrameOutputOperation.supportsCodec, output, StreamKind.video, name),
+    outputs.supportsCodecRaw(output, StreamKind.video, name, 0, 0, 0, 0),
     CodecSupport.supported);
   const payload = place(module, new Uint8Array([1, 2, 3]));
   assert.equal(outputs.decodeRaw(72, 1000, 33333, 1, payload, 3), DecodeStatus.ok);
@@ -1021,6 +1351,7 @@ test("the canvas trampoline draws from its claimed frame registry and stops call
   const callbacks = new Map();
   const ticks = [];
   const draws = [];
+  const transforms = [];
   let nextCallback = 1;
   module._lux_web_canvas_event = (...args) => ticks.push(args);
   codec.api.requestAnimationFrame = (callback) => {
@@ -1034,6 +1365,9 @@ test("the canvas trampoline draws from its claimed frame registry and stops call
     clearRect() {},
     fillRect() {},
     drawImage: (...args) => draws.push(args),
+    save() {},
+    restore() {},
+    transform: (...args) => transforms.push(args),
   };
   const canvas = new EventTarget();
   Object.assign(canvas, {
@@ -1084,6 +1418,9 @@ test("the canvas trampoline draws from its claimed frame registry and stops call
   outputs.invoke(op.setCanvasFit, core, 9);
   assert.equal(outputs.invoke(op.drawCanvas, core, id, 640, 480), true);
   assert.deepEqual(draws.at(-1).slice(1), [80, 0, 480, 360]);
+  assert.equal(outputs.invoke(op.drawCanvas, core, id, 640, 480, 90), true);
+  assert.deepEqual(transforms, [[0, 1, -1, 0, 320, 180]]);
+  assert.deepEqual(draws.at(-1).slice(1), [-180, -135, 360, 270]);
   assert.equal(frame.closes, 0);
 
   const [callbackId, callback] = callbacks.entries().next().value;

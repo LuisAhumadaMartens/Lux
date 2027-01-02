@@ -41,6 +41,15 @@ class AnimationSlots : public testing::Test {
   Harness harness_;
 };
 
+TEST(AnimationSlotNames, ResolveBackToTheirSlot) {
+  for (std::size_t index = 0; index < kAnimationSlotCount; ++index) {
+    const auto slot = static_cast<AnimationSlot>(index);
+    EXPECT_EQ(AnimationSlotNamed(AnimationSlotName(slot)), slot);
+  }
+  EXPECT_EQ(AnimationSlotNamed("controls"), std::nullopt);
+  EXPECT_EQ(AnimationSlotNamed(""), std::nullopt);
+}
+
 TEST(AnimationSlotNames, FollowTheContract) {
   EXPECT_EQ(AnimationSlotName(AnimationSlot::kControlsShow), "controls.show");
   EXPECT_EQ(AnimationSlotName(AnimationSlot::kControlsHide), "controls.hide");
@@ -75,6 +84,93 @@ TEST(AnimationTheme, AThemeWithNoAnimationsPublishesNoSlotStarts) {
   EXPECT_TRUE(snapshot->animations.starts.empty());
   EXPECT_TRUE(snapshot->animations.loops.empty());
   EXPECT_TRUE(harness.State().animations.empty());
+}
+
+TEST(TelevisionChrome, AutoplayWaitsForTheRemote) {
+  UiConfig config = Animated(AnimationSlotBit(AnimationSlot::kControlsShow) |
+                             AnimationSlotBit(AnimationSlot::kControlsHide));
+  config.layout = Layout::kTv;
+  config.tv_animation_slots = config.animated_slots;
+  Harness harness(config);
+  EXPECT_TRUE(harness.Snapshot()->modes.chrome_visible);
+  harness.Send(LoadStarted{.paused = false});
+  EXPECT_TRUE(harness.Snapshot()->modes.chrome_visible);
+  harness.Send(DurationChanged{.duration_us = 600'000'000});
+  harness.Send(CanPlay{});
+  EXPECT_TRUE(harness.Snapshot()->modes.chrome_visible);
+  harness.Send(PlaybackStarted{});
+  auto snapshot = harness.Snapshot();
+  EXPECT_FALSE(snapshot->modes.chrome_visible);
+  EXPECT_TRUE(snapshot->modes.chrome_waiting_for_tv_input);
+  EXPECT_TRUE(snapshot->animations.starts.empty());
+  harness.AdvanceMillis(5000);
+  EXPECT_FALSE(harness.Snapshot()->modes.chrome_visible);
+  harness.Send(Navigate{.direction = Direction::kRight});
+  snapshot = harness.Snapshot();
+  EXPECT_TRUE(snapshot->modes.chrome_visible);
+  EXPECT_FALSE(snapshot->modes.chrome_waiting_for_tv_input);
+  ASSERT_EQ(snapshot->animations.starts.size(), 1U);
+  EXPECT_EQ(snapshot->animations.starts.front().slot,
+            AnimationSlot::kControlsShow);
+  EXPECT_TRUE(snapshot->animations.starts.front().tv);
+  harness.Send(Back{});
+  snapshot = harness.Snapshot();
+  EXPECT_FALSE(snapshot->modes.chrome_visible);
+  ASSERT_EQ(snapshot->animations.starts.size(), 1U);
+  EXPECT_EQ(snapshot->animations.starts.front().slot,
+            AnimationSlot::kControlsHide);
+  EXPECT_TRUE(snapshot->animations.starts.front().tv);
+}
+
+TEST(TelevisionChrome, PausedPlaybackOffersControls) {
+  UiConfig config;
+  config.layout = Layout::kTv;
+  Harness harness(config);
+  harness.Prepare(false);
+  EXPECT_TRUE(harness.Snapshot()->modes.chrome_visible);
+  harness.Send(ActivateFocused{});
+  harness.Send(TogglePlay{});
+  harness.Send(PlaybackStarted{});
+  EXPECT_TRUE(harness.Snapshot()->modes.chrome_visible);
+
+  harness.Send(LoadStarted{.paused = false});
+  harness.Send(PlaybackStarted{});
+  EXPECT_FALSE(harness.Snapshot()->modes.chrome_visible);
+  harness.Send(PlaybackPaused{});
+  EXPECT_TRUE(harness.Snapshot()->modes.chrome_visible);
+}
+
+TEST(TelevisionChrome, AThemeWithoutAVariantUsesItsOrdinaryShow) {
+  UiConfig config = Animated(AnimationSlotBit(AnimationSlot::kControlsShow));
+  config.layout = Layout::kTv;
+  Harness harness(config);
+  harness.Send(LoadStarted{.paused = false});
+  harness.Send(PlaybackStarted{});
+  ASSERT_FALSE(harness.Snapshot()->modes.chrome_visible);
+  harness.Send(ActivateFocused{});
+  const auto starts = Starts(harness);
+  ASSERT_EQ(starts.size(), 1U);
+  EXPECT_FALSE(starts[0].tv);
+  EXPECT_FALSE(starts[0].at_end);
+}
+
+TEST(TelevisionChrome, ReducedMotionTakesPrecedenceOnTheRemoteWake) {
+  const auto show = AnimationSlotBit(AnimationSlot::kControlsShow);
+  UiConfig config = Animated(show);
+  config.layout = Layout::kTv;
+  config.motion = MotionPreference::kReduced;
+  config.reduced_animation_slots = show;
+  config.tv_animation_slots = show;
+  Harness harness(config);
+  harness.Send(LoadStarted{.paused = false});
+  harness.Send(PlaybackStarted{});
+  ASSERT_FALSE(harness.Snapshot()->modes.chrome_visible);
+  harness.Send(ActivateFocused{});
+  const auto starts = Starts(harness);
+  ASSERT_EQ(starts.size(), 1U);
+  EXPECT_TRUE(starts[0].reduced);
+  EXPECT_FALSE(starts[0].tv);
+  EXPECT_FALSE(starts[0].at_end);
 }
 
 TEST(AnimationTheme, OnlyTheSlotsTheThemeAssignsStart) {
@@ -162,9 +258,18 @@ TEST_F(AnimationSlots, VolumeAlwaysRunsForwardsBetweenItsIcons) {
 }
 
 TEST_F(AnimationSlots, VolumeLevelChangesKeepingTheIconStartNothing) {
-  harness_.Send(SetVolume{.volume = 0.4});
-  harness_.Send(VolumeSteps{.steps = 2});
+  harness_.Send(SetVolume{.volume = 0.8});
+  harness_.Send(VolumeSteps{.steps = -2});
   EXPECT_TRUE(Starts(harness_).empty());
+}
+
+TEST_F(AnimationSlots, VolumeRunsWhenTheLevelDropsBelowHalf) {
+  harness_.Send(SetVolume{.volume = 0.4});
+  const auto starts = Starts(harness_);
+  ASSERT_EQ(starts.size(), 1U);
+  EXPECT_EQ(starts[0].slot, AnimationSlot::kVolume);
+  EXPECT_EQ(starts[0].from, "icon.volume_on");
+  EXPECT_EQ(starts[0].to, "icon.volume_low");
 }
 
 TEST_F(AnimationSlots, FullscreenRunsForwardsEnteringAndBackwardsLeaving) {
@@ -372,7 +477,7 @@ TEST_F(AnimationSlots, ABackgroundedPlayerDoesNotAnimateExceptTheAlwaysSlots) {
   ASSERT_EQ(starts.size(), 1U);
   EXPECT_EQ(starts[0].slot, AnimationSlot::kError);
   harness_.Send(AnimationEnvironmentChanged{.visible = true});
-  harness_.Send(LoadStarted{});
+  harness_.Send(LoadStarted{.paused = false});
   harness_.Send(ToggleMute{});
   EXPECT_EQ(Starts(harness_).size(), 1U);
 }

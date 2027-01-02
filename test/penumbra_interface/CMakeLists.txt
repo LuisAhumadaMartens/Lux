@@ -1,5 +1,18 @@
 find_package(absl CONFIG REQUIRED)
 
+add_library(penumbra_fake_port STATIC
+  fake_network.cc fake_port.cc fake_url_player.cc)
+add_library(lux_test::fake_port ALIAS penumbra_fake_port)
+target_include_directories(penumbra_fake_port PUBLIC
+  "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(penumbra_fake_port PUBLIC
+  penumbra::conformance_support penumbra::interface umbra::base_test_support)
+lux_target_options(penumbra_fake_port)
+
+if(EMSCRIPTEN)
+  return()
+endif()
+
 add_executable(penumbra_interface_test
   rational_test.cc
   media_time_test.cc
@@ -20,15 +33,6 @@ target_link_libraries(penumbra_interface_test PRIVATE
 lux_target_options(penumbra_interface_test)
 gtest_discover_tests(penumbra_interface_test
   TEST_PREFIX "penumbra_interface_test.")
-
-add_library(penumbra_fake_port STATIC
-  fake_network.cc fake_port.cc fake_url_player.cc)
-add_library(lux_test::fake_port ALIAS penumbra_fake_port)
-target_include_directories(penumbra_fake_port PUBLIC
-  "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(penumbra_fake_port PUBLIC
-  penumbra::conformance_support penumbra::interface umbra::base_test_support)
-lux_target_options(penumbra_fake_port)
 
 add_executable(penumbra_port_test fallback_demuxer_test.cc network_test.cc port_test.cc)
 target_link_libraries(penumbra_port_test PRIVATE
@@ -112,6 +116,12 @@ foreach(_expectation IN LISTS _broken_port_expectations)
       "--gtest_filter=Conformance/${_suite}.${_case}/${_port}")
   set_tests_properties("${_name}" PROPERTIES WILL_FAIL TRUE)
 endforeach()
+
+add_test(NAME penumbra_broken_port.broken_url_lists_break_only_at_start
+  COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/test/penumbra_conformance/check_failure.py"
+    --executable "$<TARGET_FILE:penumbra_broken_port_conformance_test>"
+    --case "Conformance/UrlPlayerConformance.ReportsRequestedInterstitialsInContentTime/broken_url_lists_break_only_at_start"
+    --diagnostic "the port activated the break before listing it")
 
 function(lux_check_broken_evidence port test diagnostic)
   add_test(NAME "penumbra_broken_port.${port}.EvidenceConformance.${test}"

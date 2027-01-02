@@ -37,8 +37,8 @@ def test_colon_slash_paths(executable, fixtures):
                 raise SystemExit(
                     f"{source}: exit {result.returncode}\n{result.stderr}"
                 )
-        unrecognised = root / "audio.flac"
-        unrecognised.write_bytes(b"fLaC" + bytes(64))
+        unrecognised = root / "audio.bin"
+        unrecognised.write_bytes(b"none" + bytes(64))
         failures = (
             ("unsupported scheme", "Z9+.-://fixture.mp4", "LUX-1004"),
             ("invalid URL", "http://[fixture", "LUX-1005"),

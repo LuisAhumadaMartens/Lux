@@ -18,6 +18,7 @@
 #include "absl/status/statusor.h"
 #include "gpu_test_environment.h"
 #include "offscreen_presenter.h"
+#include "overlay_quads.h"
 #include "penumbra/desktop/video/color_conversion.h"
 #include "penumbra/desktop/video/gpu_presenter.h"
 #include "penumbra/desktop/video/overlay_frame.h"
@@ -47,6 +48,7 @@ using testing::GpuTest;
 using testing::MakeColourBarFrame;
 using testing::OffscreenOptions;
 using testing::OffscreenPresenter;
+using testing::OverlayQuads;
 using testing::PresenterBackend;
 using testing::TestFrame;
 
@@ -840,10 +842,113 @@ TEST_F(SdlGpuTest, RejectsInvalidFramesInFlight) {
   EXPECT_FALSE(GpuPresenter::Create(options).ok());
 }
 
+struct TurnCase {
+  VideoRotation rotation;
+  PixelRect picture;
+  std::array<size_t, 4> corners;
+};
+
+class RotationGoldenTest
+    : public ::testing::TestWithParam<std::tuple<PresenterBackend, TurnCase>> {
+};
+
+TEST_P(RotationGoldenTest, DrawsEachSourceCornerWhereTheRotationPutsIt) {
+  const TurnCase& test = std::get<1>(GetParam());
+  auto presenter =
+      CreateSized(std::get<0>(GetParam()), testing::Size(320, 320));
+  if (presenter == nullptr) {
+    GTEST_SKIP() << "The presenter is unavailable";
+  }
+  const TestFrame frame = MakeQuadrantFrame(160, 80);
+  auto observer = std::make_shared<RecordingObserver>();
+  presenter->Get().SetObserver(observer);
+  PresentRequest request;
+  request.frame = &frame.Frame();
+  request.rotation = test.rotation;
+  ASSERT_TRUE(presenter->Get().Present(request).ok());
+  ASSERT_FALSE(observer->records.empty());
+  EXPECT_EQ(observer->records.back().video_rect, test.picture);
+  const absl::StatusOr<RgbaImage> image = presenter->ReadbackTarget();
+  ASSERT_TRUE(image.ok()) << image.status();
+  for (size_t corner = 0; corner < test.corners.size(); ++corner) {
+    const int32_t column = corner % 2 == 0 ? 1 : 3;
+    const int32_t row = corner < 2 ? 1 : 3;
+    const Pixel actual =
+        PixelAt(*image, test.picture.x + ((test.picture.width * column) / 4),
+                test.picture.y + ((test.picture.height * row) / 4));
+    const testing::Rgb& expected =
+        testing::ColourBars().at(test.corners.at(corner));
+    EXPECT_NEAR(actual.red, expected.red * 255.0, 4.0) << corner;
+    EXPECT_NEAR(actual.green, expected.green * 255.0, 4.0) << corner;
+    EXPECT_NEAR(actual.blue, expected.blue * 255.0, 4.0) << corner;
+  }
+  const bool tall = test.picture.width < test.picture.height;
+  const Pixel outside =
+      tall ? PixelAt(*image, 40, 160) : PixelAt(*image, 160, 40);
+  EXPECT_EQ(outside.red, 0);
+  EXPECT_EQ(outside.green, 0);
+  EXPECT_EQ(outside.blue, 0);
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    QuarterTurns, RotationGoldenTest,
+    ::testing::Combine(
+        ::testing::ValuesIn(AvailableBackends()),
+        ::testing::Values(TurnCase{.rotation = VideoRotation::kNone,
+                                   .picture = testing::Rect(0, 80, 320, 160),
+                                   .corners = {0, 1, 2, 3}},
+                          TurnCase{.rotation = VideoRotation::k90,
+                                   .picture = testing::Rect(80, 0, 160, 320),
+                                   .corners = {2, 0, 3, 1}},
+                          TurnCase{.rotation = VideoRotation::k180,
+                                   .picture = testing::Rect(0, 80, 320, 160),
+                                   .corners = {3, 2, 1, 0}},
+                          TurnCase{.rotation = VideoRotation::k270,
+                                   .picture = testing::Rect(80, 0, 160, 320),
+                                   .corners = {1, 3, 0, 2}})),
+    BackendTupleName<TurnCase>);
+
+TEST_P(VideoGoldenTest, ARotatedAnamorphicClipTurnsItsDisplayAspect) {
+  auto presenter = CreateSized(testing::Size(800, 480));
+  if (presenter == nullptr) {
+    GTEST_SKIP() << "The presenter is unavailable";
+  }
+  ColorSpace color;
+  color.matrix = 6;
+  const TestFrame frame = MakeColourBarFrame(PixelFormat::kI420, 720, 480,
+                                             color, MatrixStandard::kBt601);
+  auto observer = std::make_shared<RecordingObserver>();
+  presenter->Get().SetObserver(observer);
+  const auto placed = [&](VideoRotation rotation, VideoFit fit) {
+    PresentRequest request;
+    request.frame = &frame.Frame();
+    request.sample_aspect_ratio = Rational::Of(8, 9);
+    request.rotation = rotation;
+    request.fit = fit;
+    EXPECT_TRUE(presenter->Get().Present(request).ok());
+    return observer->records.back().video_rect;
+  };
+  EXPECT_EQ(placed(VideoRotation::kNone, VideoFit::kContain),
+            (testing::Rect(80, 0, 640, 480)));
+  EXPECT_EQ(placed(VideoRotation::k90, VideoFit::kContain),
+            (testing::Rect(220, 0, 360, 480)));
+  EXPECT_EQ(placed(VideoRotation::k270, VideoFit::kContain),
+            (testing::Rect(220, 0, 360, 480)));
+  EXPECT_EQ(placed(VideoRotation::k180, VideoFit::kContain),
+            (testing::Rect(80, 0, 640, 480)));
+  EXPECT_EQ(placed(VideoRotation::k90, VideoFit::kCover),
+            (testing::Rect(0, 0, 800, 480)));
+  const absl::StatusOr<RgbaImage> covered = presenter->ReadbackTarget();
+  ASSERT_TRUE(covered.ok()) << covered.status();
+  EXPECT_GT(PixelAt(*covered, 4, 200).green, 200);
+  EXPECT_GT(PixelAt(*covered, 795, 200).green, 200);
+}
+
 constexpr int kToneMapTolerance = 3;
 constexpr uint8_t kBt2020Code = 9;
 constexpr uint8_t kPqCode = 16;
 constexpr uint8_t kHlgCode = 18;
+constexpr LinearRgb kDisplayP3Red = {1.0931, -0.2266, -0.1504};
 
 struct ToneMapCase {
   uint8_t transfer;
@@ -990,7 +1095,7 @@ TEST_F(SdlGpuTest, ContentLightLevelChangesTheToneMap) {
   EXPECT_LT(content_peak, default_peak);
 }
 
-TEST_F(SdlGpuTest, ARepeatedFrameKeepsTheMetadataItWasPresentedWith) {
+TEST_P(VideoGoldenTest, ARepeatedFrameKeepsTheMetadataItWasPresentedWith) {
   auto presenter = CreateSized(testing::Size(128, 32));
   if (presenter == nullptr) {
     GTEST_SKIP() << "The presenter is unavailable";
@@ -1009,12 +1114,15 @@ TEST_F(SdlGpuTest, ARepeatedFrameKeepsTheMetadataItWasPresentedWith) {
   PresentRequest first;
   first.frame = &frame.Frame();
   first.hdr_static_metadata = bright;
-  ASSERT_TRUE(presenter->Present(first).ok());
+  ASSERT_TRUE(presenter->Get().Present(first).ok());
   const int presented = read();
   PresentRequest repeat;
   repeat.hdr_static_metadata = {};
-  ASSERT_TRUE(presenter->Present(repeat).ok());
+  ASSERT_TRUE(presenter->Get().Present(repeat).ok());
   EXPECT_EQ(read(), presented);
+  repeat.frame = &frame.Frame();
+  ASSERT_TRUE(presenter->Get().Present(repeat).ok());
+  EXPECT_GT(read(), presented);
 }
 
 TEST_F(SdlGpuTest, SdrFramesKeepTheSdrConversion) {
@@ -1132,77 +1240,6 @@ TEST_F(Hdr10Test, AnSdrFrameReturnsTheTargetToSdr) {
   ASSERT_TRUE(image.ok()) << image.status();
   EXPECT_NEAR(PixelAt(*image, 64, 16).green, 0.5 * 255.0, kColourBarTolerance);
 }
-
-class OverlayQuads final : public OverlaySource {
- public:
-  static constexpr uint8_t kPartialCoverage = 128;
-
-  explicit OverlayQuads(float alpha = 1.0F, bool glyph = false) {
-    AddQuad(0.0F, 1.0F, alpha, false);
-    AddQuad(64.0F, 0.5F, alpha, glyph);
-    batches_.push_back(OverlayBatch{
-        .scissor = PixelRect{.x = 0, .y = 0, .width = 128, .height = 32},
-        .first_vertex = 0,
-        .vertex_count = static_cast<uint32_t>(vertices_.size()),
-        .image = kNoOverlayImage});
-    coverage_.assign(static_cast<size_t>(kAtlasSide) * kAtlasSide,
-                     kPartialCoverage);
-    for (const OverlayAtlas atlas :
-         {OverlayAtlas::kGlyphs, OverlayAtlas::kIcons}) {
-      updates_.push_back(OverlayAtlasUpdate{
-          .atlas = atlas,
-          .atlas_size = PixelSize{.width = kAtlasSide, .height = kAtlasSide},
-          .region =
-              PixelRect{
-                  .x = 0, .y = 0, .width = kAtlasSide, .height = kAtlasSide},
-          .coverage = coverage_});
-    }
-  }
-
-  absl::StatusOr<OverlayFrame> BuildOverlay(
-      const OverlayTargetInfo& target) override {
-    static_cast<void>(target);
-    return OverlayFrame{.vertices = vertices_,
-                        .batches = batches_,
-                        .atlas_updates = updates_,
-                        .image_updates = {},
-                        .released_images = {}};
-  }
-
- private:
-  static constexpr int32_t kAtlasSide = 4;
-  static constexpr float kBoxWidth = 64.0F;
-  static constexpr float kBoxHeight = 32.0F;
-
-  void AddQuad(float left, float grey, float alpha, bool glyph) {
-    const std::array<std::array<float, 2>, 6> corners = {{{0.0F, 0.0F},
-                                                          {1.0F, 0.0F},
-                                                          {0.0F, 1.0F},
-                                                          {1.0F, 0.0F},
-                                                          {1.0F, 1.0F},
-                                                          {0.0F, 1.0F}}};
-    for (const std::array<float, 2>& corner : corners) {
-      OverlayVertex vertex;
-      vertex.x = left + (corner.at(0) * kBoxWidth);
-      vertex.y = corner.at(1) * kBoxHeight;
-      vertex.red = grey;
-      vertex.green = grey;
-      vertex.blue = grey;
-      vertex.alpha = alpha;
-      vertex.kind = glyph ? 1.0F : 0.0F;
-      vertex.half_width = kBoxWidth / 2.0F;
-      vertex.half_height = kBoxHeight / 2.0F;
-      vertex.local_x = (corner.at(0) - 0.5F) * kBoxWidth;
-      vertex.local_y = (corner.at(1) - 0.5F) * kBoxHeight;
-      vertices_.push_back(vertex);
-    }
-  }
-
-  std::vector<OverlayVertex> vertices_;
-  std::vector<OverlayBatch> batches_;
-  std::vector<uint8_t> coverage_;
-  std::vector<OverlayAtlasUpdate> updates_;
-};
 
 TEST_P(Hdr10GoldenTest, TranslucentOverlaysBlendInLinearLight) {
   const Hdr10Case& test = GetParam();
@@ -1500,6 +1537,151 @@ TEST_F(ExtendedLinearTest, OverlaysLandAtTheSdrWhiteLevel) {
   ExpectLinearNear(LinearAt(*image, 96, 16).at(1), grey.at(1), "grey");
 }
 
+TEST_F(ExtendedLinearTest, OverlayColoursOutsideSrgbKeepTheirSign) {
+  GpuPresenterOptions options;
+  options.offscreen_logical_size = testing::Size(128, 32);
+  options.offscreen_extended_linear = true;
+  options.offscreen_sdr_white_level = 2.5F;
+  options.offscreen_display_gamut = OverlayGamut::kDisplayP3;
+  auto presenter = CreatePresenter(options);
+  if (presenter == nullptr ||
+      !presenter->Capabilities().extended_linear_output) {
+    GTEST_SKIP() << "No half-float target";
+  }
+  const LinearRgb wide = kDisplayP3Red;
+  auto overlay = std::make_shared<OverlayQuads>(1.0F, false, wide);
+  presenter->SetOverlaySource(overlay);
+  const TestFrame frame = MakeHdrBarFrame(kHlgCode, HlgBars());
+  PresentRequest request;
+  request.frame = &frame.Frame();
+  ASSERT_TRUE(presenter->Present(request).ok());
+  EXPECT_EQ(overlay->last_target.gamut, OverlayGamut::kDisplayP3);
+  EXPECT_EQ(presenter->Capabilities().overlay_gamut, OverlayGamut::kDisplayP3);
+  const absl::StatusOr<LinearRgbaImage> image =
+      presenter->ReadbackLinearTarget();
+  ASSERT_TRUE(image.ok()) << image.status();
+  const LinearRgb expected = UiColorToExtendedLinear(wide, 2.5);
+  EXPECT_LT(expected.at(1), 0.0);
+  for (size_t channel = 0; channel < 3; ++channel) {
+    ExpectLinearNear(LinearAt(*image, 32, 16).at(channel), expected.at(channel),
+                     "channel " + std::to_string(channel));
+  }
+}
+
+TEST_F(ExtendedLinearTest, AGlassFallbackOutsideSrgbKeepsItsSign) {
+  GpuPresenterOptions options;
+  options.offscreen_logical_size = testing::Size(128, 32);
+  options.offscreen_extended_linear = true;
+  options.offscreen_sdr_white_level = 2.5F;
+  options.offscreen_display_gamut = OverlayGamut::kDisplayP3;
+  auto presenter = CreatePresenter(options);
+  if (presenter == nullptr ||
+      !presenter->Capabilities().extended_linear_output) {
+    GTEST_SKIP() << "No half-float target";
+  }
+  const LinearRgb wide = kDisplayP3Red;
+  auto overlay = std::make_shared<testing::GlassOverlay>();
+  overlay->surfaces = {testing::GlassSurface{
+      .box = PixelRect{.x = 0, .y = 0, .width = 64, .height = 32},
+      .filter = {},
+      .tint = {},
+      .fallback = {static_cast<float>(wide.at(0)),
+                   static_cast<float>(wide.at(1)),
+                   static_cast<float>(wide.at(2)), 1.0F},
+      .opacity = 1.0F,
+      .turned_degrees = 0.0F}};
+  presenter->SetOverlaySource(overlay);
+  const TestFrame frame = MakeHdrBarFrame(kHlgCode, HlgBars());
+  PresentRequest request;
+  request.frame = &frame.Frame();
+  request.source = 1;
+  request.protected_content = true;
+  ASSERT_TRUE(presenter->Present(request).ok());
+  const absl::StatusOr<LinearRgbaImage> by_presenter =
+      presenter->ReadbackLinearTarget();
+  ASSERT_TRUE(by_presenter.ok()) << by_presenter.status();
+  const LinearRgb expected = UiColorToExtendedLinear(wide, 2.5);
+  EXPECT_LT(expected.at(1), 0.0);
+  EXPECT_GT(expected.at(0), 2.5);
+  for (size_t channel = 0; channel < 3; ++channel) {
+    ExpectLinearNear(LinearAt(*by_presenter, 32, 16).at(channel),
+                     expected.at(channel),
+                     "channel " + std::to_string(channel));
+  }
+
+  overlay->paints_the_fallback_itself = true;
+  request.frame = nullptr;
+  ASSERT_TRUE(presenter->Present(request).ok());
+  const absl::StatusOr<LinearRgbaImage> by_overlay =
+      presenter->ReadbackLinearTarget();
+  ASSERT_TRUE(by_overlay.ok()) << by_overlay.status();
+  for (size_t channel = 0; channel < 3; ++channel) {
+    ExpectLinearNear(LinearAt(*by_overlay, 32, 16).at(channel),
+                     LinearAt(*by_presenter, 32, 16).at(channel),
+                     "channel " + std::to_string(channel));
+  }
+}
+
+TEST_F(ExtendedLinearTest, AnSdrTargetOffersOnlySrgbToTheOverlay) {
+  GpuPresenterOptions options;
+  options.offscreen_logical_size = testing::Size(128, 32);
+  options.offscreen_extended_linear = true;
+  options.offscreen_display_gamut = OverlayGamut::kDisplayP3;
+  auto presenter = CreatePresenter(options);
+  if (presenter == nullptr ||
+      !presenter->Capabilities().extended_linear_output) {
+    GTEST_SKIP() << "No half-float target";
+  }
+  auto overlay = std::make_shared<OverlayQuads>();
+  presenter->SetOverlaySource(overlay);
+  std::array<testing::Rgb, 8> bars{};
+  bars.fill(testing::Rgb{.red = 0.5, .green = 0.5, .blue = 0.5});
+  const TestFrame sdr = MakeHdrBarFrame(1, bars);
+  PresentRequest request;
+  request.frame = &sdr.Frame();
+  ASSERT_TRUE(presenter->Present(request).ok());
+  EXPECT_EQ(overlay->last_target.gamut, OverlayGamut::kSrgb);
+  EXPECT_EQ(presenter->Capabilities().overlay_gamut, OverlayGamut::kSrgb);
+  const TestFrame hdr = MakeHdrBarFrame(kHlgCode, HlgBars());
+  request.frame = &hdr.Frame();
+  ASSERT_TRUE(presenter->Present(request).ok());
+  EXPECT_EQ(overlay->last_target.gamut, OverlayGamut::kDisplayP3);
+  request.frame = &sdr.Frame();
+  ASSERT_TRUE(presenter->Present(request).ok());
+  EXPECT_EQ(overlay->last_target.gamut, OverlayGamut::kSrgb);
+}
+
+TEST_F(Hdr10Test, OverlayColoursOutsideSrgbReachTheWideContainer) {
+  GpuPresenterOptions options;
+  options.offscreen_logical_size = testing::Size(128, 32);
+  options.offscreen_hdr10 = true;
+  options.offscreen_display_gamut = OverlayGamut::kRec2020;
+  auto presenter = CreatePresenter(options);
+  if (presenter == nullptr || !presenter->Capabilities().hdr10_output) {
+    GTEST_SKIP() << "No 10-bit target";
+  }
+  const LinearRgb wide = kDisplayP3Red;
+  auto overlay = std::make_shared<OverlayQuads>(1.0F, false, wide);
+  presenter->SetOverlaySource(overlay);
+  const TestFrame frame = MakeHdrBarFrame(kHlgCode, HlgBars());
+  PresentRequest request;
+  request.frame = &frame.Frame();
+  ASSERT_TRUE(presenter->Present(request).ok());
+  EXPECT_EQ(overlay->last_target.gamut, OverlayGamut::kRec2020);
+  const absl::StatusOr<RgbaImage> image = presenter->ReadbackTarget();
+  ASSERT_TRUE(image.ok()) << image.status();
+  const LinearRgb expected = UiColorToHdr10(wide);
+  const LinearRgb clipped = UiColorToHdr10({1.0, 0.0, 0.0});
+  EXPECT_GT(std::abs(expected.at(1) - clipped.at(1)) * 255.0,
+            2.0 * kToneMapTolerance);
+  EXPECT_NEAR(PixelAt(*image, 32, 16).red, expected.at(0) * 255.0,
+              kToneMapTolerance);
+  EXPECT_NEAR(PixelAt(*image, 32, 16).green, expected.at(1) * 255.0,
+              kToneMapTolerance);
+  EXPECT_NEAR(PixelAt(*image, 32, 16).blue, expected.at(2) * 255.0,
+              kToneMapTolerance);
+}
+
 TEST_F(ExtendedLinearTest, EightBitReadbackClampsTheLinearValues) {
   auto presenter = CreateExtendedLinear(1.0F);
   if (presenter == nullptr) {
@@ -1634,6 +1816,31 @@ TEST_P(VideoGoldenTest, ChangingFrameSizeAndFormatReplacesPlaneTextures) {
   EXPECT_EQ(counts[2], counts[5]);
   presenter.reset();
   EXPECT_EQ(live(), 0);
+}
+
+TEST_P(VideoGoldenTest, ARotatedHdrFrameIsToneMappedLikeTheUprightOne) {
+  auto upright = CreateSized(testing::Size(128, 32));
+  auto turned = CreateSized(testing::Size(32, 128));
+  if (upright == nullptr || turned == nullptr) {
+    GTEST_SKIP() << "The presenter is unavailable";
+  }
+  const TestFrame frame = MakeHdrBarFrame(kPqCode, PqBars());
+  const RgbaImage flat = Render(*upright, frame);
+  PresentRequest request;
+  request.frame = &frame.Frame();
+  request.rotation = VideoRotation::k90;
+  ASSERT_TRUE(turned->Get().Present(request).ok());
+  const absl::StatusOr<RgbaImage> image = turned->ReadbackTarget();
+  ASSERT_TRUE(image.ok()) << image.status();
+  for (int32_t bar = 0; bar < 8; ++bar) {
+    const int32_t along = (bar * 16) + 8;
+    const Pixel expected = PixelAt(flat, along, 16);
+    const Pixel actual = PixelAt(*image, 16, along);
+    EXPECT_NEAR(actual.red, expected.red, 2) << bar;
+    EXPECT_NEAR(actual.green, expected.green, 2) << bar;
+    EXPECT_NEAR(actual.blue, expected.blue, 2) << bar;
+  }
+  EXPECT_NE(PixelAt(*image, 16, 8).red, PixelAt(*image, 16, 72).red);
 }
 
 INSTANTIATE_TEST_SUITE_P(Backends, VideoGoldenTest,

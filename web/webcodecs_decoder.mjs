@@ -1,5 +1,7 @@
-import { AudioOutput } from "./audio_output.mjs";
+import { AudioOutput, audioLatencyHints } from "./audio_output.mjs";
 import { CanvasPresenter, videoFits } from "./canvas_presenter.mjs";
+import { CodecAnswers } from "./capability_probes.mjs";
+import { mediaSourceClaimRefuted } from "./media_source_driver.mjs";
 import { reportOutputCommit } from "./output_commit.mjs";
 
 export const CodecSupport = Object.freeze({
@@ -25,7 +27,6 @@ export const FrameOutputOperation = Object.freeze({
   reset: 6,
   decodeQueueSize: 7,
   destroyCodec: 8,
-  supportsCodec: 9,
   createCanvas: 10,
   startCanvas: 11,
   drawCanvas: 12,
@@ -33,7 +34,6 @@ export const FrameOutputOperation = Object.freeze({
   stopCanvas: 14,
   destroyCanvas: 15,
   createAudio: 16,
-  openAudio: 17,
   resumeAudio: 18,
   discardAudio: 19,
   closeAudio: 20,
@@ -59,6 +59,16 @@ export const StreamKind = Object.freeze({
 
 const hardwarePreferences = ["no-preference", "prefer-hardware", "prefer-software"];
 const maximumFrameIdentifier = 0xffffffff;
+
+const pcmFormats = new Map([
+  ["pcm-u8", { bytes: 1, read: (view, offset) => (view.getUint8(offset) - 128) / 128 }],
+  ["pcm-s16", { bytes: 2, read: (view, offset) => view.getInt16(offset, true) / 32768 }],
+  ["pcm-s32", { bytes: 4, read: (view, offset) => view.getInt32(offset, true) / 2147483648 }],
+  ["pcm-f32", { bytes: 4, read: (view, offset) => {
+    const sample = view.getFloat32(offset, true);
+    return Number.isFinite(sample) ? sample : 0;
+  } }],
+]);
 
 function closeQuietly(resource) {
   try {
@@ -138,7 +148,7 @@ export class FrameRegistry {
 
 export class CodecSupportRegistry {
   #api;
-  #known = new Map();
+  #known = new CodecAnswers();
   #session = null;
 
   constructor(api = globalThis) {
@@ -149,27 +159,34 @@ export class CodecSupportRegistry {
     this.#session = session;
   }
 
-  record(kind, codec, supported) {
-    const key = `${kind}:${codec}`;
-    const previous = this.#known.get(key);
-    this.#known.set(key, previous === true || supported === true);
+  record(kind, config, supported) {
+    this.#known.record(kind, config, supported);
   }
 
-  lookup(kind, codec) {
+  lookup(kind, config, allowCachedRefusal = true) {
     const name = kindName(kind);
+    const codec = config?.codec;
     if (name === null || typeof codec !== "string" || codec === "") {
       return CodecSupport.unknown;
+    }
+    if (kind === StreamKind.audio && pcmFormats.has(codec)) {
+      return CodecSupport.supported;
     }
     const decoder = name === "video" ? this.#api.VideoDecoder : this.#api.AudioDecoder;
     if (typeof decoder?.isConfigSupported !== "function") {
       return CodecSupport.unsupported;
     }
-    const recorded = this.#known.get(`${name}:${codec}`);
-    const cached = this.#session?.KnownWebCodecs?.(name, codec);
-    if (recorded === true || cached === true) {
+    const sources = [this.#known, this.#session?.webcodecs].filter(Boolean);
+    const exact = sources.map((answers) => answers.of(name, config));
+    if (exact.includes(true)) {
       return CodecSupport.supported;
     }
-    return recorded === false || cached === false ? CodecSupport.unsupported : CodecSupport.unknown;
+    if (allowCachedRefusal && exact.includes(false)) {
+      return CodecSupport.unsupported;
+    }
+    return sources.some((answers) => answers.supportsSome(name, codec))
+      ? CodecSupport.supported
+      : CodecSupport.unknown;
   }
 }
 
@@ -230,8 +247,11 @@ export class CodecController {
   #configuration = 0;
   #state = "unconfigured";
   #decoder = null;
+  #pcm = null;
   #held = [];
   #flushRequested = false;
+  #codec = "";
+  #decoded = false;
 
   constructor({ kind, sink, registry, support, memory = null, api = globalThis }) {
     if (kindName(kind) === null) {
@@ -250,18 +270,36 @@ export class CodecController {
   }
 
   get decodeQueueSize() {
-    return this.#held.length + (this.#decoder?.decodeQueueSize ?? 0);
+    return this.#pcm?.pending ?? (this.#held.length + (this.#decoder?.decodeQueueSize ?? 0));
   }
 
   configure(input) {
     const Decoder = decoderConstructor(this.#api, this.#kind);
     const config = buildConfiguration(this.#kind, input);
-    if (this.#closed || typeof Decoder?.isConfigSupported !== "function" || config === null) {
+    if (this.#closed || config === null) {
+      return 0;
+    }
+    const pcm = this.#kind === StreamKind.audio ? pcmFormats.get(config.codec) : undefined;
+    if (pcm !== undefined) {
+      if (this.#memory === null || !Number.isSafeInteger(config.sampleRate)
+          || !Number.isInteger(config.numberOfChannels) || config.numberOfChannels > 8
+          || config.description !== undefined) {
+        return 0;
+      }
+      this.#discard();
+      this.#pcm = { ...pcm, sampleRate: config.sampleRate, channels: config.numberOfChannels, pending: 0 };
+      this.#state = "configured";
+      const number = this.#configuration;
+      this.#defer(number, (sink) => sink.configured(number));
+      return number;
+    }
+    if (typeof Decoder?.isConfigSupported !== "function") {
       return 0;
     }
     this.#discard();
     const number = this.#configuration;
     this.#state = "probing";
+    this.#codec = config.codec;
     new Promise((resolve) => resolve(Decoder.isConfigSupported(config))).then(
       (result) => this.#probed(number, Decoder, config, result),
       (error) => this.#probeFailed(number, error),
@@ -272,6 +310,9 @@ export class CodecController {
   decode({ timestampUs, durationUs = null, key, data }) {
     if (this.#closed || (this.#state !== "probing" && this.#state !== "configured")) {
       return DecodeStatus.failedPrecondition;
+    }
+    if (this.#pcm !== null) {
+      return this.#decodePcm(timestampUs, data);
     }
     const Chunk = chunkConstructor(this.#api, this.#kind);
     let chunk;
@@ -305,7 +346,16 @@ export class CodecController {
       return;
     }
     if (this.#state === "configured") {
-      this.#startFlush(this.#configuration);
+      const number = this.#configuration;
+      if (this.#pcm !== null) {
+        this.#state = "flushing";
+        this.#defer(number, (sink) => {
+          this.#state = "configured";
+          sink.flushed(number);
+        });
+      } else {
+        this.#startFlush(number);
+      }
     }
   }
 
@@ -329,6 +379,7 @@ export class CodecController {
   #discard() {
     const decoder = this.#decoder;
     this.#decoder = null;
+    this.#pcm = null;
     this.#held = [];
     this.#flushRequested = false;
     this.#configuration++;
@@ -355,14 +406,17 @@ export class CodecController {
     }
     this.#state = "failed";
     this.#discard();
-    this.#defer(this.#configuration, (sink) => sink.fault(number, fault, String(message ?? "")));
+    const denied = !this.#decoded && fault !== CodecFault.reclaimed
+      && mediaSourceClaimRefuted(this.#api, this.#codec);
+    const reported = denied ? CodecFault.notSupported : fault;
+    this.#defer(this.#configuration, (sink) => sink.fault(number, reported, String(message ?? "")));
   }
 
   #probed(number, Decoder, config, result) {
     if (!this.#current(number) || this.#state !== "probing") {
       return;
     }
-    this.#support?.record(kindName(this.#kind), config.codec, result?.supported === true);
+    this.#support?.record(kindName(this.#kind), config, result?.supported === true);
     if (result?.supported !== true) {
       this.#fail(number, CodecFault.notSupported, `${config.codec} is not supported`);
       return;
@@ -438,6 +492,7 @@ export class CodecController {
       closeQuietly(output);
       return;
     }
+    this.#decoded = true;
     if (this.#kind === StreamKind.video) {
       this.#videoOutput(number, output);
     } else {
@@ -470,39 +525,74 @@ export class CodecController {
       closeQuietly(data);
       return;
     }
-    let allocation = null;
     try {
-      allocation = this.#memory.allocateFloats(frames * channels);
-      if (allocation === null || allocation.pointer === 0) {
-        throw new Error("out of memory");
-      }
+      this.#emitAudio(number, data.timestamp, data.sampleRate, channels, frames,
+        (samples, plane) => data.copyTo(samples, { planeIndex: plane, format: "f32-planar" }));
+    } catch (error) {
+      this.#fail(number, CodecFault.internal, error?.message);
+    } finally {
+      closeQuietly(data);
+    }
+  }
+
+  #decodePcm(timestampUs, data) {
+    const pcm = this.#pcm;
+    const { bytes, read, sampleRate, channels } = pcm;
+    const frameBytes = bytes * channels;
+    if (!Number.isSafeInteger(timestampUs) || !(data instanceof Uint8Array)
+        || data.byteLength === 0 || data.byteLength % frameBytes !== 0) {
+      return DecodeStatus.invalidArgument;
+    }
+    const frames = data.byteLength / frameBytes;
+    const number = this.#configuration;
+    try {
+      const copy = data.slice();
+      const view = new DataView(copy.buffer, copy.byteOffset, copy.byteLength);
+      this.#emitAudio(number, timestampUs, sampleRate, channels, frames,
+        (samples, plane) => {
+          for (let frame = 0; frame < frames; frame++) {
+            samples[frame] = read(view, frame * frameBytes + plane * bytes);
+          }
+        }, () => {
+          pcm.pending--;
+          this.#dequeued(number);
+        });
+      pcm.pending++;
+      return DecodeStatus.ok;
+    } catch (error) {
+      this.#fail(number, CodecFault.internal, error?.message);
+      return DecodeStatus.internal;
+    }
+  }
+
+  #emitAudio(number, timestampUs, sampleRate, channels, frames, copyPlane, delivered = null) {
+    const allocation = this.#memory.allocateFloats(frames * channels);
+    if (!allocation?.pointer) {
+      throw new Error("out of memory");
+    }
+    const release = () => this.#memory.release(allocation.pointer);
+    try {
       for (let plane = 0; plane < channels; plane++) {
-        data.copyTo(allocation.floats.subarray(plane * frames, (plane + 1) * frames),
-          { planeIndex: plane, format: "f32-planar" });
+        copyPlane(allocation.floats.subarray(plane * frames, (plane + 1) * frames), plane);
       }
     } catch (error) {
-      if (allocation?.pointer) {
-        this.#memory.release(allocation.pointer);
-      }
-      closeQuietly(data);
-      this.#fail(number, CodecFault.internal, error?.message);
-      return;
+      release();
+      throw error;
     }
     const info = {
-      timestampUs: data.timestamp,
+      timestampUs,
       frameCount: frames,
-      sampleRate: data.sampleRate,
+      sampleRate,
       channelCount: channels,
       pointer: allocation.pointer,
       planes: allocation.floats,
     };
-    closeQuietly(data);
-    const release = () => this.#memory.release(allocation.pointer);
     this.#defer(number, (sink) => {
       try {
         sink.audioData(number, info);
       } finally {
         release();
+        delivered?.();
       }
     }, release);
   }
@@ -621,7 +711,7 @@ export function createFrameOutputs(module, api = globalThis) {
     claim() {
       const { canvas, video } = pending ?? {};
       pending = null;
-      if (!hasWebCodecs(api)) {
+      if (!hasWebCodecs(api) && !canUseAudio) {
         return 0;
       }
       const id = nextOutput++;
@@ -632,11 +722,16 @@ export function createFrameOutputs(module, api = globalThis) {
       outputs.get(id)?.frames.closeAll();
       outputs.delete(id);
     },
-    supportsCodec: (id, kind, codec) => {
+    supportsCodec: (id, kind, codec, first = 0, second = 0, description = undefined,
+      video = {}, allowCachedRefusal = true) => {
       const { canvas } = output(id);
       if (kind === StreamKind.video && !canUseCanvas(canvas)) return CodecSupport.unsupported;
       if (kind === StreamKind.audio && !canUseAudio) return CodecSupport.unsupported;
-      return support.lookup(kind, codec);
+      const config = kind === StreamKind.video
+        ? buildConfiguration(kind, { ...video, codec, description, codedWidth: first, codedHeight: second })
+        : { codec, sampleRate: first, numberOfChannels: second };
+      return config === null ? CodecSupport.unknown
+        : support.lookup(kind, { ...config, description }, allowCachedRefusal);
     },
     closeFrame(id, frame) {
       outputs.get(id)?.frames.close(frame >>> 0);
@@ -656,6 +751,11 @@ export function createFrameOutputs(module, api = globalThis) {
     configure(core, configuration) {
       return controller(core).configure(configuration);
     },
+    supportsCodecRaw: (id, kind, codec, first, second, description, descriptionSize,
+      displayWidth, displayHeight, hardwareAcceleration, allowCachedRefusal = 1) => frameOutputs
+      .supportsCodec(id, kind, module.UTF8ToString(codec), first, second,
+        descriptionSize < 0 ? null : module.HEAPU8.subarray(description, description + descriptionSize),
+        { displayWidth, displayHeight, hardwareAcceleration }, allowCachedRefusal !== 0),
     configureRaw: (core, codec, description, descriptionSize, codedWidth, codedHeight,
       displayWidth, displayHeight, sampleRate, channelCount, hardwareAcceleration) => controller(core)
       .configure({
@@ -705,7 +805,7 @@ export function createFrameOutputs(module, api = globalThis) {
       return true;
     },
     startCanvas: (core) => presenters.get(core)?.start() ?? false,
-    drawCanvas: (core, frame, width, height) => presenters.get(core)?.draw(frame, width, height) ?? false,
+    drawCanvas: (core, frame, width, height, rotation) => presenters.get(core)?.draw(frame, width, height, rotation) ?? false,
     setCanvasFit: (core, fit) => presenters.get(core)?.setFit(videoFits[fit]),
     setCanvasFill: (core, packed) => presenters.get(core)?.setFill(packed),
     clearCanvas: (core) => presenters.get(core)?.clear(),
@@ -718,13 +818,16 @@ export function createFrameOutputs(module, api = globalThis) {
           || typeof demand !== "function" || typeof state !== "function") return false;
       audioOutputs.set(core, new AudioOutput({
         api,
+        sharedMemory: typeof api.SharedArrayBuffer === "function"
+          && module.HEAPU8?.buffer instanceof api.SharedArrayBuffer,
         onDemand: ({ epoch, framesWanted, framesQueued, contextTime, outputDelay }) =>
           demand(core, epoch, framesWanted, framesQueued, contextTime, outputDelay),
         onState: (value, message) => withString(module, message, (pointer) => state(core, value, pointer)),
       }));
       return true;
     },
-    openAudio: (core, rate, channels, epoch) => audioOutputs.get(core)?.open(rate, channels, epoch) ?? false,
+    openAudio: (core, rate, channels, epoch, latencyHint, queueMs) => audioOutputs.get(core)?.open(
+      rate, channels, epoch, { latencyHint: audioLatencyHints[latencyHint], queueMs }) ?? false,
     resumeAudio: (core) => audioOutputs.get(core)?.resume() ?? false,
     pauseAudio: (core) => audioOutputs.get(core)?.pause(),
     hasPendingAudioFrames: (core) => audioOutputs.get(core)?.hasPendingFrames ?? false,
@@ -756,17 +859,15 @@ export function createFrameOutputs(module, api = globalThis) {
     [FrameOutputOperation.reset]: (a) => frameOutputs.reset(a),
     [FrameOutputOperation.decodeQueueSize]: (a) => frameOutputs.decodeQueueSize(a),
     [FrameOutputOperation.destroyCodec]: (a) => frameOutputs.destroyCodec(a),
-    [FrameOutputOperation.supportsCodec]: (a, b, c) => frameOutputs.supportsCodec(a, b, module.UTF8ToString(c)),
     [FrameOutputOperation.createCanvas]: (a, b) => frameOutputs.createCanvas(a >>> 0, b >>> 0),
     [FrameOutputOperation.startCanvas]: (a) => frameOutputs.startCanvas(a >>> 0),
-    [FrameOutputOperation.drawCanvas]: (a, b, c, d) => frameOutputs.drawCanvas(a >>> 0, b >>> 0, c, d),
+    [FrameOutputOperation.drawCanvas]: (a, b, c, d, e) => frameOutputs.drawCanvas(a >>> 0, b >>> 0, c, d, e),
     [FrameOutputOperation.setCanvasFit]: (a, b) => frameOutputs.setCanvasFit(a >>> 0, b >>> 0),
     [FrameOutputOperation.setCanvasFill]: (a, b) => frameOutputs.setCanvasFill(a >>> 0, b >>> 0),
     [FrameOutputOperation.clearCanvas]: (a) => frameOutputs.clearCanvas(a >>> 0),
     [FrameOutputOperation.stopCanvas]: (a) => frameOutputs.stopCanvas(a >>> 0),
     [FrameOutputOperation.destroyCanvas]: (a) => frameOutputs.destroyCanvas(a >>> 0),
     [FrameOutputOperation.createAudio]: (a, b) => frameOutputs.createAudio(a >>> 0, b >>> 0),
-    [FrameOutputOperation.openAudio]: (a, b, c, d) => frameOutputs.openAudio(a >>> 0, b, c, d >>> 0),
     [FrameOutputOperation.resumeAudio]: (a) => frameOutputs.resumeAudio(a >>> 0),
     [FrameOutputOperation.pauseAudio]: (a) => frameOutputs.pauseAudio(a >>> 0),
     [FrameOutputOperation.hasPendingAudioFrames]: (a) => frameOutputs.hasPendingAudioFrames(a >>> 0),
@@ -775,7 +876,7 @@ export function createFrameOutputs(module, api = globalThis) {
     [FrameOutputOperation.destroyAudio]: (a) => frameOutputs.destroyAudio(a >>> 0),
     [FrameOutputOperation.writeAudio]: (a, b, c, d) => frameOutputs.writeAudio(a >>> 0, b >>> 0, c >>> 0, d >>> 0),
   };
-  frameOutputs.invoke = (operation, a, b, c, d) => operations[operation]?.(a, b, c, d) ?? 0;
+  frameOutputs.invoke = (operation, a, b, c, d, e) => operations[operation]?.(a, b, c, d, e) ?? 0;
   return frameOutputs;
 }
 

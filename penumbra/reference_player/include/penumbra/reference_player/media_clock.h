@@ -14,6 +14,7 @@ struct AudioClockUpdate {
   TimeDelta output_latency = TimeDelta::Unknown();
   TimeDelta audio_offset = TimeDelta::Zero();
   int64_t observed_at_us = 0;
+  int64_t rate_change_at_us = 0;
 };
 
 class MediaClock {

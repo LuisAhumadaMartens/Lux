@@ -38,6 +38,24 @@ Integration tests join real components, usually over the fake port in `test/penu
 itself, such as the installed consumer and the layering checks. They may be slower than unit tests but remain
 offline and deterministic.
 
+### Tests that open a window
+
+Some desktop tests need a real window: `DesktopWindow*`, `PresenterWindowTest`, `MetalWindow*`,
+`VideoToolboxWindowTest`, `VastWindowConformance` and `DashStppWindowConformance`. On Linux they use SDL's offscreen
+video driver or a virtual display, so they always run. On macOS a native window would appear on the
+desktop, so these tests skip unless `LUX_TEST_NATIVE_WINDOWS=1` is set, and a default `ctest --preset debug` leaves
+the app you are using in front. With the variable set, SDL suppresses activation when showing or raising the
+windows. The tests can cover part of the screen or enter fullscreen:
+
+```sh
+LUX_TEST_NATIVE_WINDOWS=1 ctest --preset debug -R 'Window' --output-on-failure
+```
+
+CI sets the variable on the macOS build and sanitizer jobs, so these tests still run there. A new test that opens a
+window should start with `PrepareTestWindows()` from
+[`gpu_test_environment.h`](../test/penumbra_desktop/gpu_test_environment.h) and skip with `kNativeWindowsSkipMessage`
+when it returns false. `TestWindowsAllowed()` makes the same check without choosing the offscreen driver on Linux.
+
 ## Conformance tests
 
 Three systems provide conformance tests.
@@ -89,6 +107,12 @@ stalls the presenter for up to 650 ms. The workflow uploads the reports those ce
 captures must contain steady-state markers. A separate step per container plays a ten-minute clip at 25 frames per second and 48 kHz through
 the desktop port's offscreen GPU and paced audio sinks. The step allows 15 minutes for playback, requires all 600
 flash and beep pairs, and enforces the same tolerance and steady-state requirement on the whole capture.
+On macOS, the desktop capture integration harness runs the capture process under `taskpolicy -a -l 0 -t 0`, which
+applies the resource policy of an app and the lowest latency and throughput tiers. A process started by a `launchd`
+job of type `Background` otherwise inherits a low priority. Its presents then take several times longer and its
+timers fire late, so on a busy machine both captioned and uncaptioned captures miss presentations. Fixture
+generation and offline analysis keep the caller's policy. A capture runner started by hand needs the same prefix
+to measure presentation cadence.
 The generated 640 × 360 clips use full-frame white flashes as markers. The offscreen GPU renders to a 160 × 90
 target for the luminance check, reducing the number of pixels transferred and scanned per observation by a factor of 16.
 Clip verification compares the reported frame rates with the exact intended rational rate, allowing a relative
@@ -121,6 +145,24 @@ regression fails it. [Desktop video output](architecture/desktop-video.md#tests)
 Metal and lavapipe. Document how to update a reference next to the test that owns it. Label these tests `golden`
 and keep large reference media out of the repository; reference it by URL or generate it with a committed script.
 
+### Published manifest models
+
+The manifest parsers are also compared with reviewed models of published streams. Each fixture in
+[`test/umbra/manifest/fixtures/published/`](../test/umbra/manifest/fixtures/published/README.md) is named after its
+entry in the [conformance manifest](../test/conformance/manifest.yaml) and has a `.golden` file holding the expected
+presentation model. The tests read local files only.
+
+- DASH fixtures are unmodified MPD snapshots, stored because their licence permits it.
+- HLS fixtures are metadata records written for Lux from the master playlists of the Apple example streams. Those
+  streams are not redistributable, so the playlists themselves are not stored. A record keeps each rendition,
+  variant and I-frame stream declaration and replaces every media playlist address with a placeholder.
+
+Every `remote` HLS entry with the `master-playlist` tag needs a record and a model.
+`python3 tools/conformance/assets.py validate` fails when either file is missing or empty, and when a record matches
+no entry. `hls_published_master_test.cc` compares every record in the directory, so
+`ctest --preset debug -R PublishedHlsMaster` covers a new entry as soon as its two files exist. The fixture README
+records where each record came from and how to refresh it.
+
 ## Fuzzing
 
 Every parser of untrusted input has a libFuzzer target registered with `lux_add_fuzz_target`. The helper builds
@@ -140,10 +182,13 @@ origins run on the CI runner only; never install or run them on a development ma
 modules, pinned by version and by the `h1:` checksum that the Go checksum database records, and fails when a
 download does not match. [`serve.sh`](../tools/live_acceptance/serve.sh) starts both on loopback: livesim2 serves
 its `testpic_2s` asset at `tsbd_30` (a 30 s window of 2 s segments) with a local `UTCTiming`, and mediamtx serves
-MPEG-TS HLS of 2 s segments, RTMP and RTMPS from a test pattern that FFmpeg publishes over RTSP. A second mediamtx
+MPEG-TS HLS of 2 s segments, RTMP and RTMPS from a test pattern that FFmpeg publishes over RTSP. The same instance
+serves SRT and RTSP for the frame latency measurement. A second mediamtx
 instance serves low-latency HLS over TLS for the [frame latency measurement](architecture/live-latency.md#tests). For RTMPS the
 script first creates a one-day self-signed certificate for `127.0.0.1` with `openssl`, and the workflow passes it to the
-checker as `--ca-bundle`.
+checker as `--ca-bundle`. The workflow also
+[checks that live playback converges from off target](architecture/live-latency.md#convergence-from-off-target),
+on loopback origins and on both mediamtx HLS origins.
 [`live_acceptance.py`](../tools/live_acceptance/live_acceptance.py) then runs `lux-cli --headless` with a scenario
 and `--evidence` for each case and checks the `live` and `warning` records that the evidence log holds. The RTMP and RTMPS cases have no manifest and so no `live` records; they check the media events and the presented frames instead.
 
@@ -162,9 +207,21 @@ The window and seek checks use a segment tolerance because the live edge moves i
 side of a step. The recovery checks add 100 ms, because livesim2 audio segments last 2.006 s, and the policy seeks one manifest segment past the window start. `seek_to_window_start` may warn a second time, because the window can slide one step between the decision and the seek and leave the playhead a few milliseconds behind it; the check then holds the second warning to the same rules, after the first recovery seek. The job uploads each case's scenario, evidence and `stderr` with a `report.json`, and
 `python3 -m unittest discover -s tools/live_acceptance` tests the checks themselves.
 
+[`live_chunked_dash.py`](../tools/live_acceptance/live_chunked_dash.py) checks that Lux decodes a chunked LL-DASH
+segment before the segment has finished arriving. It puts a recording proxy in front of livesim2 that passes each piece
+of a response on as it arrives and timestamps the first and last pieces on the host monotonic clock. Lux plays
+`ato_1.5/chunkdur_0.5/ltgt_1000/testpic_2s` for 20 s. The first chunk of each 2 s segment is available after
+500 ms. The 1 s latency target places its first frame between that chunk and the final piece. Playback starts with
+500 ms of buffered media. Livesim2 and the player use the same host clock, which avoids rounding UTC to whole
+seconds in the manifest. The check takes the first `video_presented` record of each video segment at the headless
+desktop player's presentation sink. At least three segments must deliver a frame to that sink during payload
+delivery, before the proxy sends the final piece. Only complete transfers count.
+On failure the check reports the time between the first frame and the final piece in a GitHub Actions annotation.
+
 ## Sanitizers
 
-CI runs ASan with UBSan and, separately, TSan over the full suite. Build
+CI runs ASan with UBSan and, separately, TSan over the full suite on pushes to `main`, nightly and from the release
+checks; pull requests, including the promotion into `main`, do not run them. Build
 locally with `cmake --workflow --preset asan` or `--preset tsan`. Every suppression needs a linked issue. The
 `sanitizer_canary` tests prove that each sanitizer still reports a known defect; they exist only when
 `LUX_SANITIZER_CANARIES=ON`.
@@ -230,6 +287,7 @@ and any number of modifiers.
 | `network` | Needs an external network. Never gates a merge. Remote conformance streams get it automatically |
 | `slow` | Takes long enough that developers may skip it locally. Use it with `integration`, `golden` or `conformance` |
 | `quarantine` | Known flaky; see below |
+| `realtime` | Measures wall-clock timing, so a sanitizer's slowdown makes its result meaningless. The sanitizer presets and pull request builds exclude it; pushes to `main`, the nightly run and the release checks run it |
 
 | Category label | Meaning |
 |----------------|---------|
@@ -252,6 +310,11 @@ ctest --preset debug -L '^conformance$'
 
 CI verifies on every C++ change that each test has exactly one kind label, that `-L '^unit$'` selects only unit
 tests and that every quarantined test names an issue (`tools/testing/check_test_labels.py`).
+
+The `asan` and `tsan` presets exclude `realtime` tests. Both run the `golden` tests, on Linux through the software GPU.
+The desktop renderer's golden tests have a 300-second limit each, so one that stops making progress fails by name
+instead of using up the job. The [sanitizer test notes](../test/README.md) cover the ThreadSanitizer suppressions they
+need.
 
 ### How tests get their labels
 

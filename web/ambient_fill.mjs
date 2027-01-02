@@ -6,6 +6,8 @@ export const AMBIENT_MAX_BLUR_PERCENT = 25;
 export const AMBIENT_MAX_OPERATIONS = 8;
 export const AMBIENT_NOISE_TILE = 64;
 export const AMBIENT_SETTLE_MS = 1000;
+export const AMBIENT_MAX_EFFECT_PARAMETERS = 16;
+export const AMBIENT_MAX_EFFECT_NAME_LENGTH = 128;
 export const AMBIENT_FRAME_EVENT = "luxframedrawn";
 export const AMBIENT_BACKDROP_EVENT = "luxbackdropchange";
 
@@ -16,6 +18,9 @@ const blurTaps = 12;
 const operationKinds = Object.freeze(
   ["brightness", "contrast", "saturate", "tint", "opacity", "vignette", "noise"]);
 const tintKind = operationKinds.indexOf("tint");
+const effectNamePattern = /^[a-z][a-z0-9]*(\.[a-z][a-z0-9_]*){2,7}$/;
+const effectParameterPattern = /^[a-z][a-z0-9_]{0,31}$/;
+const effectParameterVectors = AMBIENT_MAX_EFFECT_PARAMETERS / 4;
 const paletteToXyz = Object.freeze({
   "display-p3": {
     exponent: null,
@@ -49,6 +54,11 @@ const mediaQueries = Object.freeze({
 
 function positive(value) {
   return Number.isFinite(value) && value > 0;
+}
+
+export function ambientLowMemory(profile, memoryGib) {
+  return profile === "low_memory"
+    || ((profile === undefined || profile === "auto") && positive(memoryGib) && memoryGib <= lowMemoryGib);
 }
 
 export function ambientWorkingSize(box) {
@@ -94,10 +104,67 @@ function srgbTint(colour) {
   return [...srgb, colour.alpha].map((value) => Math.round(Math.min(Math.max(value, 0), 1) * 255) / 255);
 }
 
+function stackEffect(effect) {
+  if (effect === null || typeof effect !== "object" || typeof effect.name !== "string") return null;
+  const listed = effect.parameters === undefined ? {} : effect.parameters;
+  if (listed === null || typeof listed !== "object" || Array.isArray(listed)) return null;
+  const entries = Object.entries(listed);
+  if (!entries.every(([, value]) => Number.isFinite(value))) return null;
+  return { name: effect.name, parameters: Object.fromEntries(entries) };
+}
+
+function rejectedEffect(status) {
+  return { status, entry: null };
+}
+
+export function ambientEffectRegistration(effect) {
+  if (effect === null || typeof effect !== "object") return rejectedEffect("invalid_name");
+  const { name, fragment, parameters = [], blur = false, passes = 1 } = effect;
+  if (typeof name !== "string" || name.length > AMBIENT_MAX_EFFECT_NAME_LENGTH || !effectNamePattern.test(name)) {
+    return rejectedEffect("invalid_name");
+  }
+  if (!Array.isArray(parameters) || parameters.length > AMBIENT_MAX_EFFECT_PARAMETERS || typeof blur !== "boolean") {
+    return rejectedEffect("invalid_parameters");
+  }
+  const declared = [];
+  const names = new Set();
+  for (const parameter of parameters) {
+    const value = parameter?.value === undefined ? 0 : parameter.value;
+    if (typeof parameter?.name !== "string" || !effectParameterPattern.test(parameter.name)
+        || names.has(parameter.name) || !Number.isFinite(value)) {
+      return rejectedEffect("invalid_parameters");
+    }
+    names.add(parameter.name);
+    declared.push(Object.freeze({ name: parameter.name, value }));
+  }
+  if (passes !== 1) return rejectedEffect("unsupported_passes");
+  if (typeof fragment !== "string" || fragment === "") return rejectedEffect("missing_shader");
+  return {
+    status: "registered",
+    entry: Object.freeze({ name, fragment, blur, parameters: Object.freeze(declared) }),
+  };
+}
+
+export function ambientEffectValues(entry, requested) {
+  const values = new Array(AMBIENT_MAX_EFFECT_PARAMETERS).fill(0);
+  const slots = new Map();
+  for (const [index, parameter] of entry.parameters.entries()) {
+    values[index] = parameter.value;
+    slots.set(parameter.name, index);
+  }
+  for (const [name, value] of Object.entries(requested ?? {})) {
+    const slot = slots.get(name);
+    if (slot === undefined || !Number.isFinite(value)) return null;
+    values[slot] = value;
+  }
+  return values;
+}
+
 export function ambientFilterStack(name, filters) {
-  if (typeof name !== "string" || name === "") return { blur: 0, operations: [] };
-  const listed = filters !== null && typeof filters === "object" && Object.hasOwn(filters, name)
-    ? filters[name]?.operations : undefined;
+  if (typeof name !== "string" || name === "") return { blur: 0, operations: [], effect: null };
+  const stack = filters !== null && typeof filters === "object" && Object.hasOwn(filters, name)
+    ? filters[name] : undefined;
+  const listed = stack?.operations;
   if (!Array.isArray(listed)) return null;
   let blur = 0;
   const operations = [];
@@ -114,7 +181,7 @@ export function ambientFilterStack(name, filters) {
     if (tint === null) return null;
     operations.push({ kind, amount: Number.isFinite(operation.amount) ? operation.amount : 1, tint });
   }
-  return { blur, operations };
+  return { blur, operations, effect: stackEffect(stack.effect) };
 }
 
 export function ambientNoiseTile() {
@@ -133,6 +200,16 @@ export function ambientNoiseTile() {
   return tile;
 }
 
+export function inlineVideoGeometry(video) {
+  const rotation = Number(video.dataset?.luxMseRotation ?? 0);
+  const quarterTurn = rotation === 90 || rotation === 270;
+  return {
+    width: quarterTurn ? video.videoHeight : video.videoWidth,
+    height: quarterTurn ? video.videoWidth : video.videoHeight,
+    rotation,
+  };
+}
+
 export function ambientExposed(box, picture, fit) {
   if (!positive(box.width) || !positive(box.height) || !positive(picture.width) || !positive(picture.height)) {
     return false;
@@ -140,6 +217,18 @@ export function ambientExposed(box, picture, fit) {
   if (fit === "cover" || fit === "stretch") return false;
   const scale = Math.min(box.width / picture.width, box.height / picture.height);
   return box.width - picture.width * scale >= 1 || box.height - picture.height * scale >= 1;
+}
+
+const quarterTurns = new Set([90, 180, 270]);
+
+export function ambientPicture(frame) {
+  const rotation = quarterTurns.has(frame.rotation) ? frame.rotation : 0;
+  const turned = rotation === 90 || rotation === 270;
+  return {
+    width: turned ? frame.displayHeight : frame.displayWidth,
+    height: turned ? frame.displayWidth : frame.displayHeight,
+    rotation,
+  };
 }
 
 export function ambientCrop(box, picture) {
@@ -238,12 +327,17 @@ export class AmbientSchedule {
 const vertexSource = `#version 300 es
 uniform vec4 crop;
 uniform bool flipped;
+uniform int rotation;
 out vec2 position;
 void main() {
   vec2 corner = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));
   gl_Position = vec4(corner * 2.0 - 1.0, 0.0, 1.0);
   vec2 oriented = flipped ? vec2(corner.x, 1.0 - corner.y) : corner;
-  position = crop.xy + oriented * crop.zw;
+  vec2 upright = crop.xy + oriented * crop.zw;
+  if (rotation == 90) position = vec2(upright.y, 1.0 - upright.x);
+  else if (rotation == 180) position = 1.0 - upright;
+  else if (rotation == 270) position = vec2(1.0 - upright.y, upright.x);
+  else position = upright;
 }`;
 
 const fragmentSource = `#version 300 es
@@ -319,6 +413,17 @@ void main() {
   colour = vec4(pixel.rgb * pixel.a, pixel.a);
 }`;
 
+const fadeSource = `#version 300 es
+precision highp float;
+uniform sampler2D under;
+uniform sampler2D over;
+uniform float amount;
+in vec2 position;
+out vec4 colour;
+void main() {
+  colour = mix(texture(under, position), texture(over, position), amount);
+}`;
+
 function compile(gl, type, source) {
   const shader = gl.createShader(type);
   if (!shader) return null;
@@ -327,6 +432,38 @@ function compile(gl, type, source) {
   if (gl.getShaderParameter(shader, gl.COMPILE_STATUS)) return shader;
   gl.deleteShader(shader);
   return null;
+}
+
+function effectUniforms(gl, program) {
+  const samplers = new Set([
+    gl.SAMPLER_2D, gl.SAMPLER_3D, gl.SAMPLER_CUBE, gl.SAMPLER_2D_ARRAY,
+    gl.SAMPLER_2D_SHADOW, gl.SAMPLER_CUBE_SHADOW, gl.SAMPLER_2D_ARRAY_SHADOW,
+    gl.INT_SAMPLER_2D, gl.INT_SAMPLER_3D, gl.INT_SAMPLER_CUBE, gl.INT_SAMPLER_2D_ARRAY,
+    gl.UNSIGNED_INT_SAMPLER_2D, gl.UNSIGNED_INT_SAMPLER_3D, gl.UNSIGNED_INT_SAMPLER_CUBE,
+    gl.UNSIGNED_INT_SAMPLER_2D_ARRAY,
+  ]);
+  const active = new Map();
+  const count = gl.getProgramParameter(program, gl.ACTIVE_UNIFORMS);
+  for (let index = 0; index < count; index += 1) {
+    const uniform = gl.getActiveUniform(program, index);
+    if (!uniform) continue;
+    const name = uniform.name.replace(/\[0\]$/, "");
+    if (name !== "image" && samplers.has(uniform.type)) return null;
+    active.set(name, uniform);
+  }
+  const typed = (name, type, size) => {
+    const uniform = active.get(name);
+    return uniform === undefined || (uniform.type === type && uniform.size <= size);
+  };
+  if (!typed("image", gl.SAMPLER_2D, 1) || !typed("extent", gl.FLOAT_VEC2, 1)
+      || !typed("parameters", gl.FLOAT_VEC4, effectParameterVectors)) {
+    return null;
+  }
+  const uniform = (name) => gl.getUniformLocation(program, name);
+  return {
+    crop: uniform("crop"), flipped: uniform("flipped"), image: uniform("image"), extent: uniform("extent"),
+    parameters: uniform("parameters"), parameterCount: (active.get("parameters")?.size ?? 0) * 4,
+  };
 }
 
 function createProgram(gl, source) {
@@ -373,12 +510,12 @@ function createNoise(gl) {
   return texture;
 }
 
-function blurPlan(working, radius) {
+export function ambientBlurPlan(working, radius) {
   const sizes = [{ width: working.width, height: working.height }];
   let sigma = { x: radius.x, y: radius.y };
   while (Math.max(sigma.x, sigma.y) > maxBlurSigma) {
     const last = sizes.at(-1);
-    const next = { width: Math.ceil(last.width / 2), height: Math.ceil(last.height / 2) };
+    const next = { width: Math.max(1, Math.floor(last.width / 2)), height: Math.max(1, Math.floor(last.height / 2)) };
     if (next.width === last.width && next.height === last.height) break;
     sigma = { x: sigma.x * next.width / last.width, y: sigma.y * next.height / last.height };
     sizes.push(next);
@@ -390,6 +527,7 @@ export class AmbientRenderer {
   #canvas;
   #gl = null;
   #resources = null;
+  #samplingContext = null;
   #onRestored;
 
   constructor(canvas, onRestored = () => {}) {
@@ -413,54 +551,49 @@ export class AmbientRenderer {
     return this.#gl !== null;
   }
 
-  sample(slot, source, { working, crop, radius, operations = [] }) {
+  sample(slot, source, options) {
     if (!this.available) return false;
-    const gl = this.#gl;
     const resources = this.#resources;
-    if (source === null) {
-      if (!resources.uploaded) return false;
-    } else {
-      resources.uploaded = false;
-      try {
-        gl.bindTexture(gl.TEXTURE_2D, resources.upload);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
-        if (gl.getError() !== gl.NO_ERROR) return false;
-      } catch {
-        return false;
-      }
-      resources.uploaded = true;
+    if (options.startsSequence && resources.pending !== null) {
+      resources.pending = null;
+      this.#samplingContext = null;
     }
-    const { sizes, sigma } = blurPlan(working, radius);
-    this.#retireScratch(working);
-    gl.useProgram(resources.program);
-    gl.disable(gl.BLEND);
-    let target = this.#scratch(sizes[0], "a");
-    this.#draw(target, resources.upload, { crop: [crop.x, crop.y, crop.width, crop.height] });
-    for (const size of sizes.slice(1)) {
-      const next = this.#scratch(size, "a");
-      this.#draw(next, target.texture, {});
-      target = next;
+    if (!this.#flush()) return false;
+    if (source === null) return resources.uploaded && this.#render(slot, options);
+    resources.uploaded = false;
+    let image;
+    try {
+      image = this.#uploadSource(source, options.working, options.crop, options.rotation ?? 0);
+    } catch {
+      this.#samplingContext = null;
+      return false;
     }
-    const last = sizes.at(-1);
-    const across = this.#scratch(last, "b");
-    this.#draw(across, target.texture, { sigma: sigma.x, direction: [1 / last.width, 0] });
-    const size = operations.length > 0 ? working : last;
-    let held = resources.slots[slot];
-    if (held === null || held.width !== size.width || held.height !== size.height) {
-      this.#release(held);
-      held = createTarget(gl, size.width, size.height);
-      resources.slots[slot] = held;
+    if (!image) return false;
+    if (image !== source) {
+      resources.pending = { slot, options, uploaded: false };
+      return true;
     }
-    const blurred = operations.length > 0 ? this.#scratch(last, "c") : held;
-    this.#draw(blurred, across.texture, { sigma: sigma.y, direction: [0, 1 / last.height] });
-    if (operations.length > 0) this.#filter(held, blurred.texture, operations);
-    return gl.getError() === gl.NO_ERROR;
+    return this.#upload(image) && this.#render(slot, options);
   }
 
   composite({ working, under, over, overOpacity }) {
     if (!this.available) return false;
-    const gl = this.#gl;
     const resources = this.#resources;
+    const pending = resources.pending;
+    let opacity = overOpacity;
+    if (pending !== null && (under === pending.slot || (over === pending.slot && opacity > 0))) {
+      if (under !== null && under !== pending.slot && !pending.uploaded) {
+        if (!this.#stage(pending)) return false;
+        opacity = 0;
+      } else if (!this.#flush()) {
+        return false;
+      }
+    }
+    const below = under === null ? null : resources.slots[under];
+    const above = over === null || !(opacity > 0) ? null : resources.slots[over];
+    const drawn = `${working.width}x${working.height}:${under}:${over}:${opacity}`;
+    if (resources.drawn === drawn && !this.#canvas.hidden) return true;
+    const gl = this.#gl;
     if (this.#canvas.width !== working.width) this.#canvas.width = working.width;
     if (this.#canvas.height !== working.height) this.#canvas.height = working.height;
     gl.useProgram(resources.program);
@@ -469,21 +602,19 @@ export class AmbientRenderer {
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.disable(gl.BLEND);
-    const below = under === null ? null : resources.slots[under];
-    if (below !== null) this.#apply(below.texture, { flipped: true });
-    const above = over === null ? null : resources.slots[over];
-    if (above !== null && overOpacity > 0) {
-      if (below !== null) {
-        gl.enable(gl.BLEND);
-        gl.blendColor(0, 0, 0, overOpacity);
-        gl.blendFunc(gl.CONSTANT_ALPHA, gl.ONE_MINUS_CONSTANT_ALPHA);
-      }
-      this.#apply(above.texture, { opacity: below === null ? overOpacity : 1, flipped: true });
+    if (below !== null && above !== null && opacity < 1) {
+      this.#fade(below.texture, above.texture, opacity);
+    } else if (above !== null) {
+      this.#apply(above.texture, { opacity: below === null ? opacity : 1, flipped: true });
+    } else if (below !== null) {
+      this.#apply(below.texture, { flipped: true });
     }
-    return gl.getError() === gl.NO_ERROR;
+    resources.drawn = drawn;
+    return true;
   }
 
   dispose() {
+    this.#samplingContext = null;
     if (!this.#gl) return;
     this.#canvas.removeEventListener("webglcontextlost", this.#lose);
     this.#canvas.removeEventListener("webglcontextrestored", this.#restore);
@@ -496,6 +627,8 @@ export class AmbientRenderer {
       this.#gl.deleteTexture(resources.noise);
       this.#gl.deleteProgram(resources.program);
       this.#gl.deleteProgram(resources.filterProgram);
+      this.#gl.deleteProgram(resources.fadeProgram);
+      resources.effects.forEach(({ program }) => this.#gl.deleteProgram(program));
     }
     this.#gl.getExtension("WEBGL_lose_context")?.loseContext();
     this.#gl = null;
@@ -506,32 +639,166 @@ export class AmbientRenderer {
     if (gl.isContextLost()) return;
     const program = createProgram(gl, fragmentSource);
     const filterProgram = program ? createProgram(gl, filterSource) : null;
-    if (!filterProgram) {
+    const fadeProgram = filterProgram ? createProgram(gl, fadeSource) : null;
+    if (!fadeProgram) {
       if (program) gl.deleteProgram(program);
+      if (filterProgram) gl.deleteProgram(filterProgram);
       return;
     }
     const uniform = (name) => gl.getUniformLocation(program, name);
     const filterUniform = (name) => gl.getUniformLocation(filterProgram, name);
+    const fadeUniform = (name) => gl.getUniformLocation(fadeProgram, name);
     gl.useProgram(filterProgram);
     gl.uniform1i(filterUniform("noise"), 1);
+    gl.useProgram(fadeProgram);
+    gl.uniform1i(fadeUniform("under"), 0);
+    gl.uniform1i(fadeUniform("over"), 1);
     this.#resources = {
       program,
       filterProgram,
+      fadeProgram,
       noise: createNoise(gl),
       upload: createTexture(gl),
       uploaded: false,
+      uploadCropped: false,
+      pending: null,
+      drawn: null,
       slots: new Array(slotCount).fill(null),
       scratch: new Map(),
       scratchFor: "",
+      effects: new Map(),
       uniforms: {
-        crop: uniform("crop"), flipped: uniform("flipped"), direction: uniform("direction"),
+        crop: uniform("crop"), flipped: uniform("flipped"), rotation: uniform("rotation"), direction: uniform("direction"),
         sigma: uniform("sigma"), opacity: uniform("opacity"),
       },
       filterUniforms: {
         crop: filterUniform("crop"), flipped: filterUniform("flipped"), extent: filterUniform("extent"),
         count: filterUniform("count"), operations: filterUniform("operations[0]"), tints: filterUniform("tints[0]"),
       },
+      fadeUniforms: { crop: fadeUniform("crop"), flipped: fadeUniform("flipped"), amount: fadeUniform("amount") },
     };
+  }
+
+  #stage(pending) {
+    if (pending.uploaded) return true;
+    const canvas = this.#samplingContext?.canvas;
+    pending.uploaded = canvas !== undefined && this.#upload(canvas);
+    return pending.uploaded;
+  }
+
+  #flush() {
+    const resources = this.#resources;
+    const { pending } = resources;
+    if (pending === null) return true;
+    resources.pending = null;
+    return this.#stage(pending) && this.#render(pending.slot, pending.options);
+  }
+
+  #upload(image) {
+    const gl = this.#gl;
+    const resources = this.#resources;
+    try {
+      gl.bindTexture(gl.TEXTURE_2D, resources.upload);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
+    } catch {
+      this.#samplingContext = null;
+      return false;
+    }
+    resources.uploadCropped = image === this.#samplingContext?.canvas;
+    return true;
+  }
+
+  #render(slot, { working, crop, radius, rotation = 0, operations = [], effect = null }) {
+    const gl = this.#gl;
+    const resources = this.#resources;
+    resources.drawn = null;
+    const compiled = effect === null ? null : this.#effectProgram(effect.entry);
+    const final = compiled !== null || operations.length > 0;
+    const { sizes, sigma } = ambientBlurPlan(working, compiled !== null && !effect.entry.blur ? { x: 0, y: 0 } : radius);
+    this.#retireScratch(working);
+    gl.useProgram(resources.program);
+    gl.disable(gl.BLEND);
+    let texture = resources.upload;
+    if (!resources.uploadCropped) {
+      const target = this.#scratch(working, "a");
+      this.#draw(target, texture, { crop: [crop.x, crop.y, crop.width, crop.height], rotation });
+      texture = target.texture;
+    }
+    for (const size of sizes.slice(1)) {
+      const next = this.#scratch(size, "a");
+      this.#draw(next, texture, {});
+      texture = next.texture;
+    }
+    const last = sizes.at(-1);
+    const across = this.#scratch(last, "b");
+    this.#draw(across, texture, { sigma: sigma.x, direction: [1 / last.width, 0] });
+    const size = final ? working : last;
+    let held = resources.slots[slot];
+    if (held === null || held.width !== size.width || held.height !== size.height) {
+      this.#release(held);
+      held = createTarget(gl, size.width, size.height);
+      resources.slots[slot] = held;
+    }
+    const blurred = final ? this.#scratch(last, "c") : held;
+    this.#draw(blurred, across.texture, { sigma: sigma.y, direction: [0, 1 / last.height] });
+    if (compiled !== null) this.#effect(held, blurred.texture, compiled, effect.values);
+    else if (operations.length > 0) this.#filter(held, blurred.texture, operations);
+    resources.uploaded = gl.getError() === gl.NO_ERROR;
+    if (!resources.uploaded) this.#samplingContext = null;
+    return resources.uploaded;
+  }
+
+  #fade(under, over, amount) {
+    const gl = this.#gl;
+    const { fadeProgram, fadeUniforms, program } = this.#resources;
+    gl.useProgram(fadeProgram);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, over);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, under);
+    gl.uniform4f(fadeUniforms.crop, 0, 0, 1, 1);
+    gl.uniform1i(fadeUniforms.flipped, 1);
+    gl.uniform1f(fadeUniforms.amount, amount);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    gl.useProgram(program);
+  }
+
+  #uploadSource(source, working, crop, rotation) {
+    const width = source.videoWidth ?? source.displayWidth ?? source.width;
+    const height = source.videoHeight ?? source.displayHeight ?? source.height;
+    if (!(width > working.width || height > working.height) || ArrayBuffer.isView(source.data)) return source;
+    if (!this.#samplingContext) {
+      const canvas = this.#canvas.ownerDocument?.createElement("canvas")
+        ?? new OffscreenCanvas(working.width, working.height);
+      canvas.width = working.width;
+      canvas.height = working.height;
+      this.#samplingContext = canvas.getContext("2d");
+      if (!this.#samplingContext) return null;
+    }
+    const canvas = this.#samplingContext.canvas;
+    if (canvas.width !== working.width) canvas.width = working.width;
+    if (canvas.height !== working.height) canvas.height = working.height;
+    if (this.#samplingContext.isContextLost?.()) {
+      this.#samplingContext = null;
+      return null;
+    }
+    const drawWidth = working.width / crop.width;
+    const drawHeight = working.height / crop.height;
+    const context = this.#samplingContext;
+    context.clearRect(0, 0, working.width, working.height);
+    if (rotation === 0) {
+      context.drawImage(source, -crop.x * drawWidth, -crop.y * drawHeight, drawWidth, drawHeight);
+    } else {
+      const quarterTurn = rotation === 90 || rotation === 270;
+      const width = quarterTurn ? drawHeight : drawWidth;
+      const height = quarterTurn ? drawWidth : drawHeight;
+      context.save();
+      context.translate((0.5 - crop.x) * drawWidth, (0.5 - crop.y) * drawHeight);
+      context.rotate(rotation * Math.PI / 180);
+      context.drawImage(source, -width / 2, -height / 2, width, height);
+      context.restore();
+    }
+    return canvas;
   }
 
   #retireScratch(working) {
@@ -580,12 +847,44 @@ export class AmbientRenderer {
     gl.useProgram(program);
   }
 
-  #apply(texture, { crop = [0, 0, 1, 1], flipped = false, direction = [0, 0], sigma = 0, opacity = 1 }) {
+  #effectProgram(entry) {
+    const gl = this.#gl;
+    const { effects } = this.#resources;
+    const cached = effects.get(entry.name);
+    if (cached?.entry === entry) return cached.uniforms === null ? null : cached;
+    if (cached) gl.deleteProgram(cached.program);
+    const program = createProgram(gl, entry.fragment);
+    const compiled = { entry, program, uniforms: program ? effectUniforms(gl, program) : null };
+    effects.set(entry.name, compiled);
+    return compiled.uniforms === null ? null : compiled;
+  }
+
+  #effect(target, texture, { program, uniforms }, values) {
+    const gl = this.#gl;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
+    gl.viewport(0, 0, target.width, target.height);
+    gl.useProgram(program);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.uniform1i(uniforms.image, 0);
+    gl.uniform4f(uniforms.crop, 0, 0, 1, 1);
+    gl.uniform1i(uniforms.flipped, 0);
+    gl.uniform2f(uniforms.extent, target.width, target.height);
+    if (uniforms.parameterCount > 0) gl.uniform4fv(uniforms.parameters, values.slice(0, uniforms.parameterCount));
+    gl.enable(gl.BLEND);
+    gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ZERO, gl.ONE, gl.ZERO);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    gl.disable(gl.BLEND);
+    gl.useProgram(this.#resources.program);
+  }
+
+  #apply(texture, { crop = [0, 0, 1, 1], flipped = false, rotation = 0, direction = [0, 0], sigma = 0, opacity = 1 }) {
     const gl = this.#gl;
     const { uniforms } = this.#resources;
     gl.bindTexture(gl.TEXTURE_2D, texture);
     gl.uniform4f(uniforms.crop, ...crop);
     gl.uniform1i(uniforms.flipped, flipped ? 1 : 0);
+    gl.uniform1i(uniforms.rotation, rotation);
     gl.uniform2f(uniforms.direction, ...direction);
     gl.uniform1f(uniforms.sigma, sigma);
     gl.uniform1f(uniforms.opacity, opacity);
@@ -636,7 +935,9 @@ export class AmbientFill {
   #box = null;
   #pressure = null;
   #pressured = false;
-  #config = { stack: { blur: 0, operations: [] }, style: "", reduced: false, lowMemory: false };
+  #config = {
+    stack: { blur: 0, operations: [], effect: null }, style: "", effect: null, reduced: false, lowMemory: false,
+  };
   #configAt = null;
   #mediaTime = null;
   #dropped = null;
@@ -645,11 +946,14 @@ export class AmbientFill {
   #listeners = [];
   #shown = false;
 
-  constructor({ surface, video, picture, setting, filters, playing, droppedFrames, fit }, environment = {}) {
+  constructor({
+    surface, video, picture, setting, filters, playing, droppedFrames, fit, effects = () => new Map(),
+    rect = (node) => node.getBoundingClientRect(),
+  }, environment = {}) {
     this.#surface = surface;
     this.#video = video;
     this.#picture = picture;
-    this.#host = { setting, filters, playing, droppedFrames, fit };
+    this.#host = { setting, filters, effects, playing, droppedFrames, fit, rect };
     this.#environment = {
       document: globalThis.document,
       matchMedia: globalThis.matchMedia?.bind(globalThis),
@@ -674,6 +978,10 @@ export class AmbientFill {
     for (const type of ["loadeddata", "seeked", "playing", "resize"]) {
       this.#listen(video, type, () => this.refresh());
     }
+    this.#listen(video, "lux-mse-rotation", () => {
+      this.#schedule.discard();
+      this.#evaluate();
+    });
     this.#listen(video, "seeking", () => this.#settle());
     this.#listen(picture, AMBIENT_FRAME_EVENT, (event) => this.#evaluate(event.detail));
   }
@@ -813,25 +1121,36 @@ export class AmbientFill {
     const name = setting("ui.video.fill.filter");
     const stack = ambientFilterStack(name, typeof name === "string" && name !== "" ? filters() : undefined);
     const style = JSON.stringify(stack);
-    if (style !== this.#config.style) this.#schedule.restyle();
+    const effect = this.#effect(stack);
+    if (style !== this.#config.style || effect?.entry !== this.#config.effect?.entry) this.#schedule.restyle();
     this.#config = {
       stack,
       style,
+      effect,
       reduced: setting("ui.motion.reduce") === "always",
-      lowMemory: profile === "low_memory"
-        || ((profile === undefined || profile === "auto") && positive(memory) && memory <= lowMemoryGib),
+      lowMemory: ambientLowMemory(profile, memory),
     };
+  }
+
+  #effect(stack) {
+    const named = stack?.effect ?? null;
+    if (named === null) return null;
+    const registered = this.#host.effects();
+    const entry = registered instanceof Map ? registered.get(named.name) : undefined;
+    if (entry === undefined) return null;
+    const values = ambientEffectValues(entry, named.parameters);
+    return values === null ? null : { entry, values };
   }
 
   #allowed() {
     const { stack, reduced, lowMemory } = this.#config;
     return stack !== null && !reduced && !lowMemory && !this.#pressured && !this.#encrypted
       && !this.#video.mediaKeys
-      && !Object.values(mediaQueries).some((query) => this.#environment.matchMedia?.(query).matches === true);
+      && !this.#queries.some(({ list }) => list?.matches === true);
   }
 
   #size() {
-    const box = this.#box ?? this.#surface.getBoundingClientRect();
+    const box = this.#box ?? this.#host.rect(this.#surface);
     const ratio = this.#environment.devicePixelRatio();
     const scale = positive(ratio) ? ratio : 1;
     return { width: Math.round(box.width * scale), height: Math.round(box.height * scale) };
@@ -839,15 +1158,14 @@ export class AmbientFill {
 
   #source(frame) {
     if (frame) {
-      return { image: frame.frame, width: frame.displayWidth, height: frame.displayHeight, newFrame: true };
+      return { image: frame.frame, ...ambientPicture(frame), newFrame: true };
     }
     const video = this.#video;
     if (video.hidden) return this.#held === null ? null : { ...this.#held, newFrame: false };
     const ready = video.readyState >= 2 && !video.seeking;
     return {
       image: ready ? video : null,
-      width: video.videoWidth,
-      height: video.videoHeight,
+      ...inlineVideoGeometry(video),
       newFrame: ready && video.currentTime !== this.#mediaTime,
     };
   }
@@ -877,7 +1195,7 @@ export class AmbientFill {
     const source = this.#source(frame);
     const box = this.#size();
     const picture = source ?? this.#dimensions ?? { width: 0, height: 0 };
-    if (source !== null) this.#dimensions = { width: source.width, height: source.height };
+    if (source !== null) this.#dimensions = { width: source.width, height: source.height, rotation: source.rotation };
     const requested = this.#allowed() && ambientExposed(box, picture, this.#host.fit());
     const plan = this.#schedule.advance({
       requested,
@@ -910,7 +1228,7 @@ export class AmbientFill {
     if (!frame) return;
     this.#drop();
     const image = frame.frame.clone?.();
-    if (image) this.#held = { image, width: frame.displayWidth, height: frame.displayHeight };
+    if (image) this.#held = { image, ...ambientPicture(frame) };
   }
 
   #drop() {
@@ -924,8 +1242,11 @@ export class AmbientFill {
       const sampled = this.#renderer.sample(plan.sample, image, {
         working: plan.working,
         crop: ambientCrop(box, source ?? this.#dimensions),
+        rotation: (source ?? this.#dimensions).rotation ?? 0,
         radius: ambientBlurRadius(box, plan.working, this.#config.stack.blur),
         operations: this.#config.stack.operations,
+        effect: this.#config.effect,
+        startsSequence: plan.under === null,
       });
       if (!sampled) {
         this.#schedule.disable();
@@ -943,12 +1264,12 @@ export class AmbientFill {
       this.#hide();
       return;
     }
-    this.#canvas.hidden = false;
+    if (this.#canvas.hidden) this.#canvas.hidden = false;
     this.#setShown(true);
   }
 
   #hide() {
-    if (this.#canvas !== null) this.#canvas.hidden = true;
+    if (this.#canvas !== null && !this.#canvas.hidden) this.#canvas.hidden = true;
     this.#setShown(false);
   }
 

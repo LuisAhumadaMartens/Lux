@@ -92,6 +92,8 @@ class DecoderChainCore : public std::enable_shared_from_this<DecoderChainCore> {
                             std::span<const EncodedSample> samples);
   absl::Status EndOfStream(SeekTicket ticket);
   absl::Status Flush(SeekTicket ticket);
+  absl::Status Drain(SeekTicket ticket);
+  absl::Status Restart(SeekTicket ticket);
   absl::Status Stop();
   absl::Status SwitchToNextCandidate();
   void RecordFrameDue(TimeDelta now);
@@ -107,6 +109,7 @@ class DecoderChainCore : public std::enable_shared_from_this<DecoderChainCore> {
   enum class FlushAction : uint8_t { kNone, kRecreateSame, kAdvance };
 
   absl::Status CheckSequence() const;
+  absl::Status Reopen(bool flush_in_place);
   absl::Status AdvanceCandidate(FallbackReason reason, absl::Status cause,
                                 const StreamConfig& config);
   absl::Status RecreateCurrent(const StreamConfig& config);
@@ -715,6 +718,57 @@ absl::Status DecoderChainCore::Flush(SeekTicket ticket) {
   if (gate_ != nullptr) {
     gate_->ticket.store(ticket);
   }
+  return Reopen(true);
+}
+
+absl::Status DecoderChainCore::Drain(SeekTicket ticket) {
+  PortCallScope const scope;
+  auto status = CheckSequence();
+  if (!status.ok()) {
+    return status;
+  }
+  if (ticket != ticket_) {
+    return absl::InvalidArgumentError("wrong decoder chain ticket");
+  }
+  if (!fatal_status_.ok()) {
+    return fatal_status_;
+  }
+  if (eos_requested_) {
+    return absl::OkStatus();
+  }
+  downstream_outstanding_ = false;
+  granted_max_ = 0;
+  eos_requested_ = true;
+  if (failed_) {
+    Defer([](DecoderChainCore& core) {
+      if (!core.stopped_) {
+        core.Deliver({.ticket = core.ticket_,
+                      .detail = StateChanged{.state = PlayerState::kEndOfStream,
+                                             .track_id = core.track_id_}});
+      }
+    });
+    return absl::OkStatus();
+  }
+  Defer([](DecoderChainCore& core) { core.Pump(); });
+  return absl::OkStatus();
+}
+
+absl::Status DecoderChainCore::Restart(SeekTicket ticket) {
+  PortCallScope const scope;
+  auto status = CheckSequence();
+  if (!status.ok()) {
+    return status;
+  }
+  if (ticket != ticket_) {
+    return absl::InvalidArgumentError("wrong decoder chain ticket");
+  }
+  if (!fatal_status_.ok()) {
+    return fatal_status_;
+  }
+  return Reopen(false);
+}
+
+absl::Status DecoderChainCore::Reopen(bool flush_in_place) {
   DiscardPending();
   draining_ = false;
   recreated_for_change_ = false;
@@ -729,13 +783,13 @@ absl::Status DecoderChainCore::Flush(SeekTicket ticket) {
   drops_.RestartWindow();
   RetryRetired();
   auto action = flush_action_;
-  if (action == FlushAction::kNone && !failed_) {
-    status = decoder_->Flush(ticket);
-    if (status.ok()) {
-      return status;
+  if (flush_in_place && action == FlushAction::kNone && !failed_) {
+    if (decoder_->Flush(ticket_).ok()) {
+      return absl::OkStatus();
     }
     action = FlushAction::kRecreateSame;
   }
+  absl::Status status;
   flush_action_ = FlushAction::kNone;
   if (action == FlushAction::kAdvance &&
       stream_config_.info.codec == candidate_codec_) {
@@ -879,6 +933,14 @@ absl::Status DecoderChain::Flush(SeekTicket ticket) {
 }
 
 absl::Status DecoderChain::Stop() { return core_->Stop(); }
+
+absl::Status DecoderChain::Drain(SeekTicket ticket) {
+  return core_->Drain(ticket);
+}
+
+absl::Status DecoderChain::Restart(SeekTicket ticket) {
+  return core_->Restart(ticket);
+}
 
 absl::Status DecoderChain::SwitchToNextCandidate() {
   return core_->SwitchToNextCandidate();

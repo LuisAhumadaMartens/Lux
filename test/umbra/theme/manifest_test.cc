@@ -102,12 +102,12 @@ TEST(ContractTest, EmbeddedContractParses) {
   const absl::StatusOr<Contract> contract =
       ParseContract(EmbeddedContractJson());
   ASSERT_TRUE(contract.ok()) << contract.status();
-  EXPECT_EQ(contract->version, 1);
+  EXPECT_EQ(contract->version, 3);
   EXPECT_EQ(contract->format, 1);
   EXPECT_EQ(contract->semantic_tokens.size(),
             EmbeddedContract().semantic_tokens.size());
   EXPECT_FALSE(contract->semantic_tokens.empty());
-  EXPECT_EQ(contract->placeable_controls.size(), 6U);
+  EXPECT_EQ(contract->placeable_controls.size(), 8U);
   EXPECT_TRUE(contract->unplaceable_controls.contains("seek_bar"));
   EXPECT_EQ(contract->filter_operations.size(), 8U);
 }
@@ -349,18 +349,56 @@ TEST(ManifestTest, SettingValuesAreTyped) {
   }
 }
 
+TEST(ManifestTest, ControlSpacingSettingsRejectInvalidValues) {
+  for (const auto& [pointer, value] : {
+           std::pair{"/settings/ui.controls.spacing.gap_px", "-1"},
+           std::pair{"/settings/ui.controls.spacing.button_gap_px", "4.5"},
+           std::pair{"/settings/ui.controls.spacing.side_px", "257"},
+           std::pair{"/settings/ui.controls.shadows", "1"},
+           std::pair{"/settings/ui.controls.glass", "\"round\""},
+           std::pair{"/settings/ui.controls.auto_hide_touch_ms", "-1"},
+           std::pair{"/settings/ui.controls.auto_hide_tv_ms", "\"4 s\""},
+           std::pair{"/settings/ui.progress.ad_marks", "\"line\""},
+           std::pair{"/settings/ui.spinner.delay_ms", "-1"},
+           std::pair{"/settings/ui.spinner.size_px", "257"},
+           std::pair{"/settings/ui.controls.centre_play", "\"square\""},
+           std::pair{"/settings/ui.time.separator", "\"comma\""},
+           std::pair{"/settings/ui.controls.volume_direction", "\"down\""},
+           std::pair{"/settings/ui.controls.volume_side", "\"right\""},
+       }) {
+    const auto diagnostics = ValidateEdited("slate", {{"set", pointer, value}});
+    ExpectRule(diagnostics, "theme.settings.value", pointer);
+  }
+}
+
+TEST(ManifestTest, ProgressAndBottomShadeSettingsRejectInvalidValues) {
+  for (const auto& [pointer, value] : {
+           std::pair{"/settings/ui.progress.rest_height_px", "-1"},
+           std::pair{"/settings/ui.progress.awake_height_px", "4.5"},
+           std::pair{"/settings/ui.progress.near_opacity", "1.01"},
+           std::pair{"/settings/ui.progress.show_buffered", "0"},
+           std::pair{"/settings/ui.surface.bottom_shade.height", "1.5"},
+           std::pair{"/settings/ui.surface.bottom_shade.smallest_height",
+                     "-0.5"},
+           std::pair{"/settings/ui.surface.bottom_shade.rest_strength", "2"},
+       }) {
+    const auto diagnostics = ValidateEdited("slate", {{"set", pointer, value}});
+    ExpectRule(diagnostics, "theme.settings.value", pointer);
+  }
+}
+
 TEST(ManifestTest, NewerContractFailsAndOlderPasses) {
   const Contract& embedded = EmbeddedContract();
   const std::string manifest =
-      Edited("slate", {{"set", "/requires/contract", "2"}});
+      Edited("slate", {{"set", "/requires/contract", "4"}});
   ExpectRule(Validate(FilesFor(manifest, embedded), embedded),
-             "theme.contract.newer", "contract 2");
+             "theme.contract.newer", "contract 4");
 
   absl::StatusOr<Contract> newer = ParseContract(
       absl::StrReplaceAll(std::string(EmbeddedContractJson()),
-                          {{"\"contract\": 1", "\"contract\": 2"}}));
+                          {{"\"contract\": 3", "\"contract\": 4"}}));
   ASSERT_TRUE(newer.ok());
-  ASSERT_EQ(newer->version, 2);
+  ASSERT_EQ(newer->version, 4);
   const std::vector<Diagnostic> accepted =
       Validate(FilesFor(manifest, *newer), *newer);
   EXPECT_FALSE(HasErrors(accepted)) << Describe(accepted);
@@ -456,6 +494,28 @@ TEST(ManifestTest, IconsMustBeKnownAndPresent) {
   ThemeFiles files = FilesFor(FixtureText("slate"), contract);
   files.erase("icons/play.svg");
   ExpectRule(Validate(files, contract), "theme.file.missing", "/icons/play");
+}
+
+TEST(ManifestTest, NewIconOverridesNeedContractTwo) {
+  ExpectRule(
+      ValidateEdited("slate", {{"set", "/icons/check", R"("icons/play.svg")"}}),
+      "theme.contract.requires", "/icons/check");
+  EXPECT_FALSE(HasErrors(ValidateEdited(
+      "slate", {{"set", "/requires/contract", "2"},
+                {"set", "/icons/check", R"("icons/play.svg")"}})));
+}
+
+TEST(ManifestTest, ClocksNeedContractTwo) {
+  ExpectRule(ValidateEdited(
+                 "slate", {{"set", "/clock", R"({"mode": "elapsed_total"})"}}),
+             "theme.contract.requires", "/clock");
+  ExpectRule(
+      ValidateEdited("harbour", {{"set", "/options/dock/clock",
+                                  R"({"bare": {"mode": "remaining"}})"}}),
+      "theme.contract.requires", "/options/dock/clock");
+  EXPECT_FALSE(HasErrors(ValidateEdited(
+      "slate", {{"set", "/requires/contract", "2"},
+                {"set", "/clock", R"({"mode": "elapsed_total"})"}})));
 }
 
 TEST(ManifestTest, SurfacesAreChecked) {
@@ -847,6 +907,8 @@ TEST_F(CaseTest, SchemaCasesAboutTheCheckedRulesAreRejected) {
       "missing id",
       "version with build metadata",
       "missing required setting",
+      "clock rejects unknown mode",
+      "clock rejects a repeated mode",
       "ambient filter naming an unknown stack",
       "layout default naming a layout that omits the class",
       "layout with an unknown rest slot",

@@ -54,6 +54,12 @@ lux_status lux_ui_report_contexts(
   return LUX_STATUS_UNSUPPORTED;
 }
 
+lux_status lux_ui_report_presentation_available(
+    [[maybe_unused]] lux_ui_handle ui, [[maybe_unused]] uint32_t presentation,
+    [[maybe_unused]] uint32_t available) {
+  return LUX_STATUS_UNSUPPORTED;
+}
+
 lux_status lux_ui_report_gamut([[maybe_unused]] lux_ui_handle ui,
                                [[maybe_unused]] uint32_t gamut) {
   return LUX_STATUS_UNSUPPORTED;
@@ -135,6 +141,36 @@ lux_status lux_player_take_caption_frame([[maybe_unused]] lux_handle player,
 lux_status lux_player_read_caption_frame([[maybe_unused]] lux_handle player,
                                          [[maybe_unused]] char* json,
                                          size_t* json_size) {
+  if (json_size != nullptr) {
+    *json_size = 0;
+  }
+  return LUX_STATUS_UNSUPPORTED;
+}
+
+lux_status lux_player_read_caption_bitmap([[maybe_unused]] lux_handle player,
+                                          [[maybe_unused]] size_t track,
+                                          [[maybe_unused]] uint64_t id,
+                                          [[maybe_unused]] uint8_t* rgba,
+                                          size_t* rgba_size) {
+  if (rgba_size != nullptr) {
+    *rgba_size = 0;
+  }
+  return LUX_STATUS_UNSUPPORTED;
+}
+
+lux_status lux_theme_register(
+    [[maybe_unused]] lux_handle player,
+    [[maybe_unused]] const lux_theme_registration* registration,
+    uint8_t* registered) {
+  if (registered != nullptr) {
+    *registered = 0;
+  }
+  return LUX_STATUS_UNSUPPORTED;
+}
+
+lux_status lux_theme_read_report([[maybe_unused]] lux_handle player,
+                                 [[maybe_unused]] char* json,
+                                 size_t* json_size) {
   if (json_size != nullptr) {
     *json_size = 0;
   }

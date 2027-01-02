@@ -90,7 +90,9 @@ LiveTimeline MakeTimeline(
           .min_rate = latency.min_rate,
           .max_rate = latency.max_rate,
           .edge_step = segment,
-          .segment_duration = segment};
+          .segment_duration = segment,
+          .clock_position = std::nullopt,
+          .growing_window = live.growing_window};
 }
 
 LiveBehindWindowRecovery ToRecovery(
@@ -143,6 +145,22 @@ LivePolicy ReadLivePolicy(const settings::Snapshot& load_settings) {
               load_settings.Get(settings::kLiveBehindWindowRecovery))};
 }
 
+manifest::HlsLowLatencySwitches ReadHlsLowLatencySwitches(
+    const std::optional<settings::Snapshot>& load_settings) {
+  if (!load_settings.has_value()) {
+    return {.live_enabled = true, .hls_enabled = true};
+  }
+  return {.live_enabled = load_settings->Get(settings::kLiveLowLatencyEnabled),
+          .hls_enabled = load_settings->Get(settings::kHlsLlEnabled)};
+}
+
+bool DashLowLatencyEnabled(
+    const std::optional<settings::Snapshot>& load_settings) {
+  return !load_settings.has_value() ||
+         (load_settings->Get(settings::kLiveLowLatencyEnabled) &&
+          load_settings->Get(settings::kDashLlEnabled));
+}
+
 penumbra::MediaTime HlsLiveWindowEnd(const manifest::LiveInfo& live,
                                      bool low_latency) {
   if (low_latency && live.partial_window_end.has_value() &&
@@ -173,10 +191,10 @@ std::optional<LiveTimeline> HlsLiveTimeline(
       live.window_end < live.window_start) {
     return std::nullopt;
   }
-  const bool enabled =
-      !load_settings.has_value() || load_settings->Get(settings::kHlsLlEnabled);
   const bool low_latency =
-      manifest::DecideHlsLowLatency(presentation, enabled).low_latency;
+      manifest::DecideHlsLowLatency(presentation,
+                                    ReadHlsLowLatencySwitches(load_settings))
+          .low_latency;
   return MakeTimeline(live, live.window_start,
                       HlsLiveWindowEnd(live, low_latency), load_settings,
                       low_latency);
@@ -206,8 +224,17 @@ std::optional<LiveTimeline> DashLiveTimeline(
       live.target_segment_duration = segment;
     }
   }
-  return MakeTimeline(live, window->start, window->available_end, load_settings,
-                      false);
+  LiveTimeline timeline = MakeTimeline(
+      live, window->start, window->available_end, load_settings, false);
+  timeline.growing_window =
+      !live.time_shift_depth.has_value() && !presentation.periods.empty() &&
+      presentation.periods.front() != nullptr &&
+      window->start == presentation.periods.front()->start;
+  if (window->available_early && window->clock.is_finite()) {
+    timeline.clock_position = std::clamp(window->clock, timeline.window_start,
+                                         timeline.edge + timeline.edge_step);
+  }
+  return timeline;
 }
 
 }

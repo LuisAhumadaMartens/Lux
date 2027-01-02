@@ -70,6 +70,12 @@ public enum class LuxUiAdState(internal val wireName: String) {
     Buffering("buffering"),
 }
 
+public enum class LuxUiSeverity(internal val wireName: String) {
+    Recoverable("recoverable"),
+    Degraded("degraded"),
+    Fatal("fatal"),
+}
+
 public enum class LuxUiVideoFit(internal val wireName: String) {
     Contain("contain"),
     Cover("cover"),
@@ -106,6 +112,15 @@ public data class LuxUiControls(val version: Long, val items: List<LuxUiControl>
     public operator fun get(name: String): LuxUiControl? = items.firstOrNull { it.name == name }
 }
 
+public data class LuxUiMenuVideo(
+    val width: Int,
+    val height: Int,
+    val frameRate: Double,
+    val codec: String,
+    val range: String,
+    val bitrateBitsPerSecond: Long,
+)
+
 public data class LuxUiMenuNode(
     val id: String,
     val labelKey: String,
@@ -113,6 +128,7 @@ public data class LuxUiMenuNode(
     val kind: LuxUiMenuNodeKind,
     val selected: Boolean,
     val children: List<LuxUiMenuNode>,
+    val video: LuxUiMenuVideo? = null,
 )
 
 public data class LuxUiMenu(
@@ -121,7 +137,24 @@ public data class LuxUiMenu(
     val path: List<Int>,
     val highlighted: Int,
     val root: LuxUiMenuNode?,
-)
+    val plugin: Boolean,
+) {
+    public constructor(
+        version: Long,
+        open: Boolean,
+        path: List<Int>,
+        highlighted: Int,
+        root: LuxUiMenuNode?,
+    ) : this(version, open, path, highlighted, root, plugin = false)
+
+    public fun copy(
+        version: Long = this.version,
+        open: Boolean = this.open,
+        path: List<Int> = this.path,
+        highlighted: Int = this.highlighted,
+        root: LuxUiMenuNode? = this.root,
+    ): LuxUiMenu = LuxUiMenu(version, open, path, highlighted, root, plugin)
+}
 
 public data class LuxUiPlayhead(val positionUs: Long, val rate: Double, val anchorUs: Long)
 
@@ -137,6 +170,10 @@ public data class LuxUiAdMarker(
 
 public data class LuxUiScrub(val fraction: Double, val positionUs: Long)
 
+public data class LuxUiChapter(val startUs: Long, val endUs: Long, val title: String)
+
+public data class LuxUiAdPlayback(val positionUs: Long, val rate: Double, val anchorUs: Long, val durationUs: Long?)
+
 public data class LuxUiSeekBar(
     val version: Long,
     val playhead: LuxUiPlayhead,
@@ -148,7 +185,64 @@ public data class LuxUiSeekBar(
     val buffered: List<LuxUiSpan>,
     val adMarkers: List<LuxUiAdMarker>,
     val scrub: LuxUiScrub?,
+    val chapters: List<LuxUiChapter>,
+    val ad: LuxUiAdPlayback?,
 ) {
+    internal var liveOffsetUs: Long? = null
+
+    public constructor(
+        version: Long,
+        playhead: LuxUiPlayhead,
+        durationUs: Long,
+        durationKnown: Boolean,
+        live: Boolean,
+        atLiveEdge: Boolean,
+        window: LuxUiSpan,
+        buffered: List<LuxUiSpan>,
+        adMarkers: List<LuxUiAdMarker>,
+        scrub: LuxUiScrub?,
+    ) : this(
+        version,
+        playhead,
+        durationUs,
+        durationKnown,
+        live,
+        atLiveEdge,
+        window,
+        buffered,
+        adMarkers,
+        scrub,
+        chapters = emptyList(),
+        ad = null,
+    )
+
+    public fun copy(
+        version: Long = this.version,
+        playhead: LuxUiPlayhead = this.playhead,
+        durationUs: Long = this.durationUs,
+        durationKnown: Boolean = this.durationKnown,
+        live: Boolean = this.live,
+        atLiveEdge: Boolean = this.atLiveEdge,
+        window: LuxUiSpan = this.window,
+        buffered: List<LuxUiSpan> = this.buffered,
+        adMarkers: List<LuxUiAdMarker> = this.adMarkers,
+        scrub: LuxUiScrub? = this.scrub,
+    ): LuxUiSeekBar =
+        LuxUiSeekBar(
+            version,
+            playhead,
+            durationUs,
+            durationKnown,
+            live,
+            atLiveEdge,
+            window,
+            buffered,
+            adMarkers,
+            scrub,
+            chapters,
+            ad,
+        )
+
     public fun positionUsAt(nowUs: Long): Long {
         val elapsed = (nowUs - playhead.anchorUs) * playhead.rate
         val position = playhead.positionUs + elapsed.toLong()
@@ -182,6 +276,18 @@ public data class LuxUiAnnouncements(val version: Long, val queue: List<LuxUiAnn
 
 public data class LuxUiError(val code: Int, val retryable: Boolean)
 
+public data class LuxUiWarning(
+    val code: Int,
+    val severity: LuxUiSeverity,
+    val retryable: Boolean,
+    val sequence: Long,
+)
+
+public data class LuxUiNotice(
+    val code: Int,
+    val sequence: Long,
+)
+
 public data class LuxUiAd(
     val active: Boolean,
     val owner: LuxUiAdOwner,
@@ -202,6 +308,11 @@ public data class LuxUiPictureInPicture(
     val captionsMirrored: Boolean,
 )
 
+public data class LuxUiAspectRatio(
+    val width: Long,
+    val height: Long,
+)
+
 public data class LuxUiModes(
     val version: Long,
     val phase: LuxUiPhase,
@@ -217,4 +328,7 @@ public data class LuxUiModes(
     val videoFit: LuxUiVideoFit,
     val videoFillMode: LuxUiVideoFillMode = LuxUiVideoFillMode.Solid,
     val videoFillColor: String = "",
+    val warning: LuxUiWarning? = null,
+    val pictureAspectRatio: LuxUiAspectRatio? = null,
+    val notice: LuxUiNotice? = null,
 )

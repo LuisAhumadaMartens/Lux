@@ -159,6 +159,7 @@ internal class LuxChromeFixture(initialModes: LuxUiModes = modes()) {
     val menu: MutableState<LuxUiMenu> = mutableStateOf(LuxUiMenu(1, false, emptyList(), 0, null))
     val seekBar: MutableState<LuxUiSeekBar> = mutableStateOf(seekBar(1_000_000))
     val modes: MutableState<LuxUiModes> = mutableStateOf(initialModes)
+    val announcements = mutableStateOf(LuxUiAnnouncements(1, emptyList()))
     val focus: MutableState<LuxUiFocus> = mutableStateOf(LuxUiFocus(1, "play_pause", "play_pause", emptyList()))
     val themeTokens: MutableState<LuxUiThemeTokens?> = mutableStateOf(null)
     val sent = mutableListOf<Sent>()
@@ -170,11 +171,10 @@ internal class LuxChromeFixture(initialModes: LuxUiModes = modes()) {
             menu = menu,
             seekBar = seekBar,
             focus = focus,
-            announcements = mutableStateOf(LuxUiAnnouncements(1, emptyList())),
+            announcements = announcements,
             modes = modes,
             nowUs = { 0 },
             send = { intent, argument, value -> sent.add(Sent(intent, argument, value)) },
             dispatchKey = { name -> keys.add(name) },
-            themeTokens = themeTokens,
-        )
+        ).also { it.themeTokens = themeTokens }
 }

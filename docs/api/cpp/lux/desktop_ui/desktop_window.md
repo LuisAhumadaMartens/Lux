@@ -22,6 +22,138 @@ Initial window height in pixels. Must be positive.
 \var lux::desktop_ui::DesktopWindowOptions::fullscreen
 Whether the newly created window starts in fullscreen mode.
 
+\struct lux::desktop_ui::NextVideo
+The video the application offers when the current one ends.
+
+\var lux::desktop_ui::NextVideo::title
+Title shown on the card. An empty title offers nothing.
+
+\var lux::desktop_ui::NextVideo::source
+Source the window loads and plays when the card is used and no handler takes it over. It may be empty when a handler
+loads the video.
+
+\var lux::desktop_ui::NextVideo::duration_seconds
+Length shown on the card. Zero, a negative value or a value that is not finite hides it.
+
+\var lux::desktop_ui::NextVideo::poster_rgba
+Optional picture for the card: tightly packed RGBA rows with straight alpha. The window crops it to 16:9. A buffer
+whose size does not match the dimensions is ignored.
+
+\var lux::desktop_ui::NextVideo::poster_width
+Width of the picture in pixels, at most 8192.
+
+\var lux::desktop_ui::NextVideo::poster_height
+Height of the picture in pixels, at most 8192.
+
+\fn void lux::desktop_ui::DesktopWindow::SetNextVideo(std::optional<NextVideo> next)
+Offers a video for the end of the current one, or withdraws the offer with no value. The card counts down eight seconds
+and is never drawn over an ad. The offer is withdrawn when it is used. Calls from other sequences are ignored.
+
+\fn void lux::desktop_ui::DesktopWindow::SetPlayNextHandler(std::function<bool(const NextVideo&)> handler)
+Registers a handler that runs on the player's control sequence when the countdown ends or the viewer asks for the next
+video at once. It runs inside `RenderFrame` or `PumpEvents`, never inside the display refresh, so it may load another
+source. Returning true takes over; returning false lets the window load and play the source. An empty handler clears it.
+Calls from other sequences are ignored.
+
+\fn void lux::desktop_ui::DesktopWindow::SetPanelChoiceHandler(std::function<void(std::string_view, std::string_view)> handler)
+Registers a handler for plug-in choices and toggles on the player's control sequence. An empty handler clears it.
+Calls from other sequences are ignored. The handler receives the panel and item identifiers on the control sequence.
+Both string views are valid for the duration of the call.
+
+\enum lux::desktop_ui::PanelItemKind
+The navigation behaviour of an item in a themed plug-in panel.
+
+\var lux::desktop_ui::PanelItemKind::kPage
+Opens a page with children and a Back button.
+
+\var lux::desktop_ui::PanelItemKind::kChoice
+Reports a selection and closes the panel.
+
+\var lux::desktop_ui::PanelItemKind::kToggle
+Reports activation and keeps the current page open.
+
+\struct lux::desktop_ui::PanelItem
+A localised page, choice or toggle in a plug-in panel.
+
+\var lux::desktop_ui::PanelItem::id
+Non-empty UTF-8 identifier unique within the tree. The root identifies the panel in choice callbacks.
+
+\var lux::desktop_ui::PanelItem::label
+Non-empty plain UTF-8 text in the viewer's language.
+
+\var lux::desktop_ui::PanelItem::kind
+Role of the item. Defaults to a choice.
+
+\var lux::desktop_ui::PanelItem::selected
+Whether a choice or toggle is marked.
+
+\var lux::desktop_ui::PanelItem::children
+Ordered items in a page. A page requires at least one child. Choices and toggles have none.
+
+\fn bool lux::desktop_ui::DesktopWindow::ShowPanel(const PanelItem& page)
+Copies the page and opens it in the active theme. An update with the same panel ID keeps the current page and
+highlighted item when their IDs are still present. Accepts up to 128 items and eight levels including the root.
+Returns false for an invalid tree, during an ad or picture-in-picture, or when called outside the player's
+control sequence. A rejected request preserves the current page.
+
+\struct lux::desktop_ui::VideoEffectParameter
+One parameter that a registered video effect declares. It is experimental.
+
+\var lux::desktop_ui::VideoEffectParameter::name
+The name a theme uses for the parameter: a lower-case letter followed by up to 31 lower-case letters, digits or
+underscores.
+
+\var lux::desktop_ui::VideoEffectParameter::value
+The value the shader receives when a theme does not set the parameter; zero by default. It must be finite.
+
+\struct lux::desktop_ui::VideoEffect
+A native effect that a theme's filter stack can name with `{"op": "effect"}`, as ADR-0083 defines it. It is
+experimental. The effect is a fragment shader that draws the final pass of the ambient fill in place of the stack's
+built-in operations. The
+[desktop video page](https://github.com/LuisAhumadaMartens/Lux/blob/main/docs/architecture/desktop-video.md#registered-effects)
+describes what the shader receives.
+
+\var lux::desktop_ui::VideoEffect::name
+The name themes use, in reverse-DNS form with three to eight labels and at most 128 characters, such as
+`com.example.effect.refraction`.
+
+\var lux::desktop_ui::VideoEffect::parameters
+The parameters the shader reads, in the order of their slots; at most sixteen, with unique names. A stack that sets a
+parameter missing from this list draws its fallback.
+
+\var lux::desktop_ui::VideoEffect::blur
+Whether the shader reads the picture after the leading blur of the stack, which is the blur at the head of the effect's
+fallback; false by default.
+
+\var lux::desktop_ui::VideoEffect::passes
+How many final passes the effect needs; one by default. The renderer draws an effect in one pass only and refuses
+any other count.
+
+\var lux::desktop_ui::VideoEffect::spirv
+The fragment shader as SPIR-V with the entry point `main`, for the Vulkan backend. May be empty when `msl` is not.
+
+\var lux::desktop_ui::VideoEffect::msl
+The fragment shader as Metal Shading Language source with the entry point `main0`, for the Metal backends. May be
+empty when `spirv` is not. A backend whose code is missing draws the fallback.
+
+\enum lux::desktop_ui::VideoEffectStatus
+The outcome of DesktopWindow::RegisterVideoEffect(). It is experimental.
+
+\var lux::desktop_ui::VideoEffectStatus::kRegistered
+The effect is registered.
+
+\var lux::desktop_ui::VideoEffectStatus::kInvalidName
+The name is not a reverse-DNS name of the theme format.
+
+\var lux::desktop_ui::VideoEffectStatus::kInvalidParameters
+There are more than sixteen parameters, or one has a malformed or repeated name or a value that is not finite.
+
+\var lux::desktop_ui::VideoEffectStatus::kUnsupportedPasses
+The effect asks for a number of final passes other than one.
+
+\var lux::desktop_ui::VideoEffectStatus::kMissingShader
+Both shader fields are empty.
+
 \class lux::desktop_ui::DesktopWindow
 Owns the desktop window, platform event loop and UI wiring for one player. SDL and presenter types remain internal.
 
@@ -64,3 +196,147 @@ after the break or schedule finishes.
 \fn void lux::desktop_ui::DesktopWindow::ResumeAd()
 Call this on the player's control sequence to resume the creative after an explicit pause, such as a click
 through to the advertiser.
+
+\fn VideoEffectStatus lux::desktop_ui::DesktopWindow::RegisterVideoEffect(const VideoEffect& effect)
+Registers a native effect with this window's renderer, or replaces the effect registered under the same name. It is
+experimental. The window copies the shader code. The ambient fill draws the effect from its next sample, also while the
+picture is paused, for a stack that names it. The stack's built-in fallback draws instead when the call returns anything
+but VideoEffectStatus::kRegistered, when the stack sets a parameter the effect does not declare, and when the shader does
+not build on the presenter's backend. Call this on the player's control sequence. Other windows are not affected.
+
+\fn ThemeReport lux::desktop_ui::DesktopWindow::RegisterTheme(const ThemeRegistration& registration)
+Adds a \c .lux bundle to the themes of this window and returns what happened. The window copies what it keeps, so the
+bundle and the digest may be released when the call returns. When the theme settings select the registered identifier,
+the window tries to apply the bundle with the current options as part of the call. The report records whether that
+selection succeeded. A refused bundle leaves the current theme in place. Call this on the player's control sequence.
+
+A build without the runtime theme loader registers nothing and reports the rule \c theme.registry.unavailable.
+
+\fn ThemeReport lux::desktop_ui::DesktopWindow::LatestThemeReport()
+Applies a pending change of the theme settings and returns the report of the latest registration or selection,
+including the selection that the window made when it was created. Call this on the player's control sequence.
+
+\fn CaptionStyleReport lux::desktop_ui::DesktopWindow::RegisterCaptionStyle(std::string_view json)
+Adds a caption style document to the styles of this window and returns what happened. The window copies what it keeps, so
+the text may be released when the call returns. Captions draw the style whose identifier the setting
+\c text.caption_style.id names, from the next frame, beneath a viewer's or device's required preferences and the
+author's own styling. Registering an identifier again replaces its style. A window holds at most 64, and the identifier
+of the bundled style is refused. Call this on the player's control sequence. The
+[caption styles reference](https://github.com/LuisAhumadaMartens/Lux/blob/main/docs/reference/caption-styles.md)
+describes the document.
+
+\enum lux::desktop_ui::CaptionStyleSeverity
+How serious a caption style diagnostic is.
+
+\var lux::desktop_ui::CaptionStyleSeverity::kWarning
+The style is usable.
+
+\var lux::desktop_ui::CaptionStyleSeverity::kError
+The style is refused.
+
+\struct lux::desktop_ui::CaptionStyleDiagnostic
+One finding about a caption style.
+
+\var lux::desktop_ui::CaptionStyleDiagnostic::severity
+Whether the finding is a warning or an error.
+
+\var lux::desktop_ui::CaptionStyleDiagnostic::rule
+The stable name of the rule, such as \c caption_style.contrast.
+
+\var lux::desktop_ui::CaptionStyleDiagnostic::member
+The member of the document the finding is in, as a JSON pointer, or empty.
+
+\var lux::desktop_ui::CaptionStyleDiagnostic::message
+What is wrong, in English.
+
+\struct lux::desktop_ui::CaptionStyleReport
+The outcome of registering a caption style.
+
+\var lux::desktop_ui::CaptionStyleReport::registered
+Whether the window holds the style.
+
+\var lux::desktop_ui::CaptionStyleReport::id
+The identifier of the style, or empty when the document is not a valid style.
+
+\var lux::desktop_ui::CaptionStyleReport::diagnostics
+Every finding about the document.
+
+\struct lux::desktop_ui::ThemeRegistration
+One theme bundle to register with a window.
+
+\var lux::desktop_ui::ThemeRegistration::bundle
+The bytes of the \c .lux bundle.
+
+\var lux::desktop_ui::ThemeRegistration::expected_digest
+The SHA-256 digest the bundle must have, as hexadecimal text, or empty to skip the check.
+
+\var lux::desktop_ui::ThemeRegistration::allow_downgrade
+Whether a version lower than the registered one may replace it.
+
+\var lux::desktop_ui::ThemeRegistration::allow_publisher_change
+Whether another publisher may replace a registered theme of the same identifier.
+
+\enum lux::desktop_ui::ThemeOperation
+What a theme report describes.
+
+\var lux::desktop_ui::ThemeOperation::kSelection
+The window selected a theme from the settings.
+
+\var lux::desktop_ui::ThemeOperation::kRegistration
+The app registered a bundle.
+
+\enum lux::desktop_ui::ThemeSeverity
+How serious a theme diagnostic is.
+
+\var lux::desktop_ui::ThemeSeverity::kWarning
+The theme is usable.
+
+\var lux::desktop_ui::ThemeSeverity::kError
+The operation that reports it failed or fell back.
+
+\struct lux::desktop_ui::ThemeDiagnostic
+One finding about a theme.
+
+\var lux::desktop_ui::ThemeDiagnostic::severity
+Whether the finding is a warning or an error.
+
+\var lux::desktop_ui::ThemeDiagnostic::rule
+The stable name of the rule, such as \c theme.contrast.error.
+
+\var lux::desktop_ui::ThemeDiagnostic::file
+The file of the theme the finding is in, or empty.
+
+\var lux::desktop_ui::ThemeDiagnostic::member
+The member of that file, as a JSON pointer, or empty.
+
+\var lux::desktop_ui::ThemeDiagnostic::message
+What is wrong, in English.
+
+\struct lux::desktop_ui::ThemeReport
+The outcome of the latest registration or selection of a window.
+
+\var lux::desktop_ui::ThemeReport::operation
+Whether this describes a selection or a registration.
+
+\var lux::desktop_ui::ThemeReport::registered
+Whether the window holds the bundle. Always false for a selection.
+
+\var lux::desktop_ui::ThemeReport::applied
+Whether this operation attached the registered bundle or the theme named by \c id. A refused registration, a
+registration whose identifier the settings do not select and a failed selection all report false and leave the drawn
+theme in place. The selection made at creation reports false when the window falls back to the default theme or
+omits the options. A live change to required signatures can apply the build's default theme instead. In that case,
+\c applied is true, \c id names the default theme and diagnostics explain the original refusal.
+
+\var lux::desktop_ui::ThemeReport::id
+The identifier of the bundle or of the selected theme, empty for a bundle whose manifest was not read. When \c applied
+is false, the window does not have to draw this theme: after the selection made at creation it draws the theme it fell
+back to, and after any later operation it draws what it drew before.
+
+\var lux::desktop_ui::ThemeReport::version
+The version of the bundle of a registration, empty when it was not read and for a selection. A bundle that is refused
+for its version or its publisher still gives its identifier and version. A bundle that is refused earlier, for example
+on a digest mismatch or a contrast error, gives neither.
+
+\var lux::desktop_ui::ThemeReport::diagnostics
+Every finding of the operation.

@@ -4,8 +4,11 @@ import {
   ElementErrorKind,
   MediaSourceController,
   OperationOutcome,
+  checkMediaSourceClaims,
+  mediaSourceClaimRefuted,
   selectMediaSourceClass,
 } from "./media_source_driver.mjs";
+import { createMediaOutputs } from "./media_output.mjs";
 
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 
@@ -221,12 +224,14 @@ class FakeElement extends EventTarget {
   }
 }
 
-function makeEnvironment({ managed = false, standard = true, options = {} } = {}) {
+function makeEnvironment({ managed = false, standard = true, webkit = false, options = {} } = {}) {
   const element = new FakeElement();
+  if (webkit) element.webkitEnterFullscreen = () => {};
   const sources = [];
   const events = [];
   const revoked = [];
   const intervals = [];
+  const timeouts = [];
   const observers = [];
   const queries = [];
   const document = new CountedTarget();
@@ -296,12 +301,19 @@ function makeEnvironment({ managed = false, standard = true, options = {} } = {}
     clearInterval: (handle) => {
       intervals[handle - 1].cleared = true;
     },
+    setTimeout: (callback, delay) => {
+      timeouts.push({ callback, delay, cleared: false });
+      return timeouts.length;
+    },
+    clearTimeout: (handle) => {
+      timeouts[handle - 1].cleared = true;
+    },
   };
   if (standard) api.MediaSource.isTypeSupported = FakeMediaSource.isTypeSupported;
   if (managed) api.ManagedMediaSource.isTypeSupported = FakeMediaSource.isTypeSupported;
   const controller = new MediaSourceController({ element, sink, api, options });
   return {
-    element, sources, events, revoked, intervals, api, controller, observers, queries, document,
+    element, sources, events, revoked, intervals, timeouts, api, controller, observers, queries, document,
     FakeResizeObserver,
   };
 }
@@ -616,6 +628,34 @@ test("changeType is queued behind appends", async () => {
   assert.deepEqual(video.calls.at(-1), ["changeType", "video/mp4; codecs=\"hvc1.1.6.L93.B0\""]);
 });
 
+const lowerCaseOpus = "audio/mp4; codecs=\"opus\"";
+const sampleEntryOpus = "audio/mp4; codecs=\"Opus\"";
+
+for (const { label, accepted, used } of [
+  { label: "only the sample entry name", accepted: [sampleEntryOpus], used: sampleEntryOpus },
+  { label: "only the lower case name", accepted: [lowerCaseOpus], used: lowerCaseOpus },
+  { label: "both names", accepted: [lowerCaseOpus, sampleEntryOpus], used: lowerCaseOpus },
+]) {
+  test(`Opus is spelled as a browser with ${label} accepts it`, async () => {
+    const environment = makeEnvironment();
+    environment.api.MediaSource.isTypeSupported = (type) => accepted.includes(type);
+    assert.equal(environment.controller.isTypeSupported(lowerCaseOpus), true);
+    environment.controller.open({ ...specs, buffers: [{ trackId: 2, mimeType: lowerCaseOpus }] });
+    environment.sources[0].open();
+    const [audio] = environment.sources[0].buffers;
+    assert.equal(audio.type, used);
+    environment.controller.changeType(2, lowerCaseOpus);
+    await tick();
+    assert.deepEqual(audio.calls.at(-1), ["changeType", used]);
+  });
+}
+
+test("Opus stays unsupported when the browser accepts neither name", () => {
+  const environment = makeEnvironment();
+  assert.equal(environment.controller.isTypeSupported(lowerCaseOpus), false);
+  assert.equal(environment.controller.isTypeSupported(sampleEntryOpus), false);
+});
+
 test("a buffer that cannot be added reports an unsupported error", async () => {
   const environment = makeEnvironment();
   environment.controller.open(specs);
@@ -655,6 +695,19 @@ test("playback rate pauses at zero, clamps and starts the element", async () => 
   assert.equal(environment.element.currentTime, 9);
 });
 
+test("a silent volume also mutes an element whose volume cannot be set", () => {
+  const environment = makeEnvironment();
+  opened(environment);
+  Object.defineProperty(environment.element, "volume", { get: () => 1, set: () => {} });
+  environment.element.muted = true;
+  environment.controller.setVolume(1);
+  assert.equal(environment.element.muted, true);
+  environment.controller.setVolume(0);
+  assert.equal(environment.element.muted, true);
+  environment.controller.setVolume(0.4);
+  assert.equal(environment.element.muted, false);
+});
+
 test("a blocked play call is reported as not allowed and aborts are ignored", async () => {
   const environment = makeEnvironment();
   opened(environment);
@@ -690,6 +743,7 @@ test("element events produce snapshots with the frame counters and clock", () =>
     readyState: 4,
     advancing: true,
     seeking: false,
+    seekPending: false,
     ended: false,
     totalVideoFrames: 10,
     droppedVideoFrames: 1,
@@ -1220,7 +1274,170 @@ test("a seek the element clamped is assigned again when it reports seeked", asyn
   assert.equal(position, 5);
 });
 
-const seekingElement = (environment, { position = 69, seekable = [[0, 100]], starts = true } = {}) => {
+test("an iPhone reports changeType on ManagedSourceBuffer, its only source buffer", () => {
+  const environment = makeEnvironment({ managed: true, standard: false });
+  delete environment.api.SourceBuffer;
+  assert.equal(environment.controller.supportsChangeType(), false);
+  environment.api.ManagedSourceBuffer = class { changeType() {} };
+  assert.equal(environment.controller.supportsChangeType(), true);
+  environment.api.ManagedSourceBuffer = class {};
+  assert.equal(environment.controller.supportsChangeType(), false);
+});
+
+test("a managed source without its own buffer class falls back to SourceBuffer", () => {
+  const environment = makeEnvironment({ managed: true, standard: false });
+  assert.equal(environment.controller.supportsChangeType(), true);
+});
+
+const errorEvents = (environment) => environment.events.filter(([name]) => name === "error");
+
+const startPositionElement = (environment) => {
+  const element = environment.element;
+  const assignments = [];
+  let current = 0;
+  Object.defineProperty(element, "seekable", {
+    get: () => ({
+      length: element.readyState >= 1 ? 1 : 0,
+      start: () => 0,
+      end: () => 100,
+    }),
+  });
+  Object.defineProperty(element, "currentTime", {
+    get: () => current,
+    set: (value) => {
+      current = value;
+      assignments.push(value);
+      element.seeking = element.readyState >= 1;
+    },
+  });
+  const fire = (name, state) => {
+    Object.assign(element, state);
+    if (state.position !== undefined) current = state.position;
+    element.dispatchEvent(new Event(name));
+  };
+  return { assignments, fire };
+};
+
+test("a start position the element drops after loading metadata is assigned again", async () => {
+  const environment = makeEnvironment({ managed: true, standard: false });
+  const source = opened(environment);
+  const element = environment.element;
+  const { assignments, fire } = startPositionElement(environment);
+  environment.controller.reset(2, 50);
+  await tick();
+  assert.deepEqual(assignments, [50]);
+  fire("loadedmetadata", { readyState: 1, seeking: true });
+  fire("seeking", {});
+  fire("seeked", { seeking: false, position: 0 });
+  assert.deepEqual(assignments, [50, 50]);
+  assert.equal(element.seeking, true);
+  fire("seeked", { seeking: false });
+  await settleAll(source);
+  fire("seeked", { position: 0 });
+  assert.deepEqual(assignments, [50, 50]);
+});
+
+test("a start position the element never takes fails the element after a bounded number of retries", async () => {
+  const environment = makeEnvironment({ managed: true, standard: false });
+  opened(environment);
+  const { assignments, fire } = startPositionElement(environment);
+  environment.controller.reset(2, 50);
+  await tick();
+  for (let attempt = 0; attempt < 4; attempt++) {
+    fire("seeked", { readyState: 1, seeking: false, position: 0 });
+  }
+  await tick();
+  assert.deepEqual(assignments, [50, 50, 50, 50, 50]);
+  assert.deepEqual(errorEvents(environment), []);
+  for (let attempt = 0; attempt < 4; attempt++) {
+    fire("seeked", { seeking: false, position: 0 });
+  }
+  await tick();
+  assert.deepEqual(assignments, [50, 50, 50, 50, 50]);
+  assert.deepEqual(errorEvents(environment),
+    [["error", ElementErrorKind.sourceClosed, "the media element did not take the seek position"]]);
+  assert.equal(elementEvents(environment).at(-1).seekPending, true);
+});
+
+test("a position dropped at loadedmetadata is assigned again without a seeked event", async () => {
+  const environment = makeEnvironment({ managed: true, standard: false });
+  opened(environment);
+  const { assignments, fire } = startPositionElement(environment);
+  environment.controller.reset(2, 50);
+  await tick();
+  fire("loadedmetadata", { readyState: 1, seeking: false, position: 0 });
+  assert.deepEqual(assignments, [50, 50]);
+});
+
+test("the snapshot timer assigns a dropped position again when no event follows", async () => {
+  const environment = makeEnvironment({ managed: true, standard: false });
+  opened(environment);
+  const { assignments } = startPositionElement(environment);
+  environment.controller.reset(2, 50);
+  await tick();
+  environment.element.readyState = 1;
+  environment.element.currentTime = 0;
+  environment.element.seeking = false;
+  assignments.length = 0;
+  environment.intervals.at(-1).callback();
+  assert.deepEqual(assignments, [50]);
+});
+
+test("a backward seek stays pending while the element falls back to where it was", async () => {
+  const environment = makeEnvironment();
+  const source = opened(environment);
+  source.durationValue = 100;
+  source.buffers[0].ranges = [[60, 72]];
+  source.buffers[1].ranges = [[60, 71]];
+  const assignments = seekingElement(environment);
+  environment.element.readyState = 4;
+  await tick();
+  environment.controller.reset(2, 50);
+  await tick();
+  await settleAll(source);
+  assert.equal(elementEvents(environment).at(-1).seekPending, true);
+  assignments.advance(69);
+  environment.element.seeking = false;
+  environment.element.dispatchEvent(new Event("seeked"));
+  const fallback = elementEvents(environment).at(-1);
+  assert.deepEqual([fallback.currentTime, fallback.seekPending], [69, true]);
+  assert.deepEqual(assignments, [50, 50]);
+  environment.element.seeking = false;
+  environment.element.dispatchEvent(new Event("seeked"));
+  assert.equal(elementEvents(environment).at(-1).seekPending, false);
+  assignments.advance(55);
+  environment.element.dispatchEvent(new Event("timeupdate"));
+  const played = elementEvents(environment).at(-1);
+  assert.deepEqual([played.currentTime, played.seekPending], [55, false]);
+  assert.deepEqual(assignments, [50, 50]);
+});
+
+test("a seek beyond the end completes when the element ends there", async () => {
+  const environment = makeEnvironment();
+  const source = opened(environment);
+  source.durationValue = 40;
+  const element = environment.element;
+  Object.assign(element, { readyState: 4, duration: 40 });
+  let position = 10;
+  Object.defineProperty(element, "currentTime", {
+    get: () => position,
+    set: (value) => {
+      position = Math.min(value, 40);
+    },
+  });
+  environment.controller.reset(2, 42);
+  await tick();
+  await settleAll(source);
+  element.dispatchEvent(new Event("timeupdate"));
+  assert.equal(elementEvents(environment).at(-1).seekPending, true);
+  element.ended = true;
+  element.dispatchEvent(new Event("ended"));
+  assert.equal(elementEvents(environment).at(-1).seekPending, false);
+});
+
+const seekingElement = (environment, {
+  position = 69, seekable = [[0, 100]], starts = true, announces = true,
+} = {}) => {
   const element = environment.element;
   const assignments = [];
   let current = position;
@@ -1236,7 +1453,14 @@ const seekingElement = (environment, { position = 69, seekable = [[0, 100]], sta
     set: (value) => {
       current = value;
       assignments.push(value);
-      if (starts) element.seeking = true;
+      if (!starts) return;
+      element.seeking = true;
+      if (announces) queueMicrotask(() => element.dispatchEvent(new Event("seeking")));
+    },
+  });
+  Object.defineProperty(assignments, "advance", {
+    value: (value) => {
+      current = value;
     },
   });
   return assignments;
@@ -1244,23 +1468,32 @@ const seekingElement = (environment, { position = 69, seekable = [[0, 100]], sta
 
 const removals = (buffer) => buffer.calls.filter(([name]) => name === "remove").length;
 
-test("reset seeks ahead of the removals when no buffer holds the destination", async () => {
+test("reset seeks ahead and empties the buffers once the element announces the seek", async () => {
   const environment = makeEnvironment();
   const source = opened(environment);
   source.durationValue = 100;
   const [video, audio] = source.buffers;
   video.ranges = [[60, 72]];
   audio.ranges = [[60, 71]];
-  const assignments = seekingElement(environment);
+  const assignments = seekingElement(environment, { announces: false });
   await tick();
   environment.events.length = 0;
   environment.controller.reset(2, 5);
   assert.deepEqual(assignments, []);
   await tick();
   assert.deepEqual(assignments, [5]);
+  assert.equal(removals(video), 0);
+  assert.equal(removals(audio), 0);
+  environment.element.dispatchEvent(new Event("pause"));
+  environment.element.dispatchEvent(new Event("timeupdate"));
+  await tick();
+  assert.equal(removals(video), 0);
+  assert.equal(removals(audio), 0);
+  environment.element.dispatchEvent(new Event("seeking"));
+  assert.equal(removals(video), 0);
+  await tick();
   assert.equal(removals(video), 1);
   assert.equal(removals(audio), 1);
-  environment.element.dispatchEvent(new Event("seeking"));
   const early = elementEvents(environment);
   assert.ok(early.length >= 1);
   assert.deepEqual(early.filter((snapshot) => snapshot.epoch === 2), []);
@@ -1280,6 +1513,61 @@ test("reset seeks ahead of the removals when no buffer holds the destination", a
     environment.events.filter(([name]) => name === "buffered"),
     [["buffered", 1, []], ["buffered", 2, []]],
   );
+});
+
+test("a seek ahead that the element ends early and plays on from is not assigned again", async () => {
+  const environment = makeEnvironment();
+  const source = opened(environment);
+  source.durationValue = 100;
+  const [video, audio] = source.buffers;
+  video.ranges = [[60, 72]];
+  audio.ranges = [[60, 71]];
+  const assignments = seekingElement(environment);
+  await tick();
+  environment.controller.reset(2, 5);
+  await tick();
+  assert.deepEqual(assignments, [5]);
+  assert.equal(removals(video), 1);
+  environment.element.seeking = false;
+  assignments.advance(5.004);
+  environment.element.dispatchEvent(new Event("seeked"));
+  video.ranges = [];
+  video.finish();
+  audio.ranges = [];
+  audio.finish();
+  await tick();
+  await tick();
+  assert.deepEqual(assignments, [5]);
+  const stamped = elementEvents(environment).filter((snapshot) => snapshot.epoch === 2);
+  assert.ok(stamped.length >= 1);
+  assert.equal(stamped[0].seeking, false);
+});
+
+test("a seek that falls back during buffer removal is retried after reset", async () => {
+  const environment = makeEnvironment();
+  const source = opened(environment);
+  source.durationValue = 100;
+  const [video] = source.buffers;
+  video.ranges = [[60, 72]];
+  const assignments = seekingElement(environment, { announces: false });
+  environment.controller.reset(2, 5);
+  await tick();
+  environment.element.dispatchEvent(new Event("seeking"));
+  await tick();
+  assert.equal(removals(video), 1);
+
+  environment.element.readyState = 4;
+  environment.element.seeking = false;
+  environment.element.dispatchEvent(new Event("seeked"));
+  assignments.advance(69);
+  environment.element.dispatchEvent(new Event("timeupdate"));
+  video.ranges = [];
+  await settleAll(source);
+
+  const [snapshot] = elementEvents(environment).filter(({ epoch }) => epoch === 2);
+  assert.equal(snapshot.currentTime, 69);
+  assert.equal(snapshot.seekPending, true);
+  assert.deepEqual(assignments, [5, 5]);
 });
 
 test("reset empties the buffers first when one track still holds the destination", async () => {
@@ -1402,6 +1690,96 @@ test("a reset replaced after it sought ahead is never stamped", async () => {
   assert.equal(last.currentTime, 62);
 });
 
+test("a reset replaced before the element announced its seek empties nothing of its own", async () => {
+  const environment = makeEnvironment();
+  const source = opened(environment);
+  source.durationValue = 100;
+  const [video, audio] = source.buffers;
+  video.ranges = [[60, 72]];
+  const assignments = seekingElement(environment, { announces: false });
+  await tick();
+  environment.events.length = 0;
+  environment.controller.reset(2, 5);
+  await tick();
+  assert.deepEqual(assignments, [5]);
+  assert.equal(removals(video), 0);
+  environment.controller.reset(3, 62);
+  await tick();
+  assert.deepEqual(assignments, [5]);
+  assert.equal(removals(video), 1);
+  assert.equal(removals(audio), 1);
+  environment.element.dispatchEvent(new Event("seeking"));
+  await tick();
+  assert.equal(removals(video), 1);
+  video.ranges = [];
+  await settleAll(source);
+  assert.deepEqual(assignments, [5, 62]);
+  assert.equal(removals(video), 1);
+  const epochs = new Set(elementEvents(environment).map((snapshot) => snapshot.epoch));
+  assert.equal(epochs.has(2), false);
+  assert.equal(elementEvents(environment).at(-1).epoch, 3);
+});
+
+test("a seek ahead that ends without being announced is assigned again after the removals", async () => {
+  const environment = makeEnvironment();
+  const source = opened(environment);
+  source.durationValue = 100;
+  const [video] = source.buffers;
+  video.ranges = [[60, 72]];
+  const assignments = seekingElement(environment, { announces: false });
+  environment.controller.reset(2, 5);
+  await tick();
+  assert.deepEqual(assignments, [5]);
+  assert.equal(removals(video), 0);
+  environment.element.seeking = false;
+  environment.element.dispatchEvent(new Event("timeupdate"));
+  await tick();
+  assert.equal(removals(video), 1);
+  video.ranges = [];
+  await settleAll(source);
+  assert.deepEqual(assignments, [5, 5]);
+  assert.equal(elementEvents(environment).at(-1).epoch, 2);
+});
+
+test("the snapshot timer notices a seek ahead that ended without any event", async () => {
+  const environment = makeEnvironment();
+  const source = opened(environment);
+  source.durationValue = 100;
+  const [video] = source.buffers;
+  video.ranges = [[60, 72]];
+  const assignments = seekingElement(environment, { announces: false });
+  environment.controller.reset(2, 5);
+  await tick();
+  assert.deepEqual(assignments, [5]);
+  environment.intervals[0].callback();
+  await tick();
+  assert.equal(removals(video), 0);
+  environment.element.seeking = false;
+  environment.intervals[0].callback();
+  await tick();
+  assert.equal(removals(video), 1);
+  video.ranges = [];
+  await settleAll(source);
+  assert.deepEqual(assignments, [5, 5]);
+});
+
+test("closing while a reset waits for the seek to be announced empties nothing", async () => {
+  const environment = makeEnvironment();
+  const source = opened(environment);
+  source.durationValue = 100;
+  const [video] = source.buffers;
+  video.ranges = [[60, 72]];
+  const assignments = seekingElement(environment, { announces: false });
+  environment.controller.reset(2, 5);
+  await tick();
+  assert.deepEqual(assignments, [5]);
+  environment.controller.close();
+  environment.element.dispatchEvent(new Event("seeking"));
+  await tick();
+  assert.equal(removals(video), 0);
+  assert.deepEqual(assignments, [5]);
+});
+
 test("a seek ahead that the element does not start is assigned again after the removals", async () => {
   const environment = makeEnvironment();
   const source = opened(environment);
@@ -1441,6 +1819,209 @@ test("appends issued during a reset run after it", async () => {
   await settleAll(source);
   assert.equal(video.calls.filter(([name]) => name === "append").length, 1);
   assert.equal(audio.calls.filter(([name]) => name === "append").length, 0);
+});
+
+const seekGeometry = (start, end) => ({ start, end, rotation: 0, width: 320, height: 192 });
+const appendCalls = (buffer) => buffer.calls.filter(([name]) => name === "append").map(([, bytes]) => bytes);
+const completedOperations = (environment) => environment.events.filter(([name]) => name === "operation");
+
+async function pausedSeekEnvironment({ webkit = true, buffered = false, paused = true, protectedVideo = false } = {}) {
+  const environment = makeEnvironment({ webkit, options: { snapshotIntervalMs: 0 } });
+  const { element, controller } = environment;
+  const source = opened(environment);
+  const [video, audio] = source.buffers;
+  source.durationValue = 100;
+  video.ranges = buffered ? [[3, 7], [60, 72]] : [[60, 72]];
+  audio.ranges = video.ranges;
+  Object.defineProperty(element, "buffered", { get: () => video.buffered });
+  element.paused = paused;
+  if (protectedVideo) element.mediaKeys = {};
+  const assignments = seekingElement(environment);
+  controller.reset(2, 5);
+  await tick();
+  video.ranges = [];
+  audio.ranges = [];
+  await settleAll(source);
+  return { ...environment, source, video, audio, assignments };
+}
+
+test("batches the fragments at a paused WebKit seek destination and holds later fragments briefly", async () => {
+  const environment = await pausedSeekEnvironment();
+  const { controller, element, video, audio, assignments, timeouts } = environment;
+  const initialisation = Uint8Array.of(1);
+  const first = Uint8Array.of(2);
+  controller.append(1, 1, initialisation);
+  controller.append(2, 1, first, seekGeometry(3, 3.04));
+  controller.append(3, 2, Uint8Array.of(20));
+  await tick();
+  assert.deepEqual(appendCalls(video), [initialisation]);
+  assert.deepEqual(appendCalls(audio), [Uint8Array.of(20)]);
+  assert.equal(completedOperations(environment).length, 0);
+  audio.finish();
+  video.finish();
+  controller.append(4, 1, Uint8Array.of(3), seekGeometry(3.04, 4.8));
+  await tick();
+  assert.deepEqual(appendCalls(video), [initialisation, first]);
+  assert.equal(timeouts.length, 1);
+  video.ranges = [[3, 3.04]];
+  video.finish();
+  controller.append(5, 1, Uint8Array.of(4), seekGeometry(4.8, 6));
+  await tick();
+  assert.deepEqual(appendCalls(video), [initialisation, first, Uint8Array.of(3, 4)]);
+  assert.deepEqual(completedOperations(environment).filter(([, , track]) => track === 1), [
+    ["operation", 1, 1, OperationOutcome.done, []],
+    ["operation", 2, 1, OperationOutcome.done, [[3, 3.04]]],
+  ]);
+
+  video.ranges = [[3, 6]];
+  element.seeking = false;
+  element.dispatchEvent(new Event("seeked"));
+  video.finish();
+  await tick();
+  assert.deepEqual(assignments, [5]);
+  assert.deepEqual(completedOperations(environment).slice(-2), [
+    ["operation", 4, 1, OperationOutcome.done, [[3, 6]]],
+    ["operation", 5, 1, OperationOutcome.done, [[3, 6]]],
+  ]);
+  controller.append(6, 1, Uint8Array.of(5), seekGeometry(6, 6.04));
+  controller.append(7, 1, Uint8Array.of(6), seekGeometry(6.04, 7));
+  await tick();
+  assert.equal(appendCalls(video).length, 3);
+  assert.equal(timeouts.at(-1).delay, 150);
+  timeouts.at(-1).callback();
+  await tick();
+  assert.deepEqual(appendCalls(video).at(-1), Uint8Array.of(5, 6));
+  assert.equal(video.timestampOffset, -10);
+  video.ranges = [[3, 7]];
+  video.finish();
+  await tick();
+  assert.deepEqual(completedOperations(environment).slice(-2), [
+    ["operation", 6, 1, OperationOutcome.done, [[3, 7]]],
+    ["operation", 7, 1, OperationOutcome.done, [[3, 7]]],
+  ]);
+});
+
+test("a paused WebKit seek limits held bytes and releases a lone fragment at its deadline", async () => {
+  const { controller, video, timeouts } = await pausedSeekEnvironment();
+  const first = new Uint8Array(5 * 1024 * 1024);
+  const second = new Uint8Array(4 * 1024 * 1024);
+  const oversized = new Uint8Array(8 * 1024 * 1024 + 1);
+  controller.append(1, 1, first, seekGeometry(3, 4));
+  await tick();
+  assert.equal(appendCalls(video).length, 0);
+  assert.equal(timeouts[0].delay, 70);
+  controller.append(2, 1, second, seekGeometry(4, 6));
+  await tick();
+  assert.equal(appendCalls(video)[0], first);
+  assert.equal(timeouts[0].cleared, true);
+  assert.equal(appendCalls(video).length, 1);
+  timeouts[1].callback();
+  video.finish();
+  await tick();
+  assert.equal(appendCalls(video)[1], second);
+  assert.equal(timeouts[1].cleared, true);
+  controller.append(3, 1, oversized, seekGeometry(6, 7));
+  video.finish();
+  await tick();
+  assert.equal(appendCalls(video)[2], oversized);
+  assert.equal(timeouts.length, 2);
+});
+
+test("only paused unbuffered WebKit seeks batch clear video", async () => {
+  for (const options of [{ webkit: false }, { paused: false }, { buffered: true }, { protectedVideo: true }]) {
+    const { controller, video, timeouts } = await pausedSeekEnvironment(options);
+    const bytes = Uint8Array.of(1);
+    controller.append(1, 1, bytes, seekGeometry(3, 6));
+    await tick();
+    assert.deepEqual(appendCalls(video), [bytes]);
+    assert.equal(timeouts.length, 0);
+  }
+});
+
+test("WebKit keeps held video ahead of removals, codec changes and initialisation", async () => {
+  const { controller, source, video } = await pausedSeekEnvironment();
+  controller.append(1, 1, Uint8Array.of(1), seekGeometry(3, 6));
+  controller.remove(2, 1, 0, 3);
+  controller.append(3, 1, Uint8Array.of(3), seekGeometry(6, 7));
+  controller.changeType(1, 'video/mp4; codecs="avc1.640020"');
+  controller.append(4, 1, Uint8Array.of(4), seekGeometry(7, 8));
+  controller.append(5, 1, Uint8Array.of(5));
+  await tick();
+  for (let update = 0; update < 5; update++) await settleAll(source);
+  assert.deepEqual(video.calls.slice(1), [
+    ["append", Uint8Array.of(1)],
+    ["remove", 0, 3],
+    ["append", Uint8Array.of(3)],
+    ["changeType", 'video/mp4; codecs="avc1.640020"'],
+    ["append", Uint8Array.of(4)],
+    ["append", Uint8Array.of(5)],
+  ]);
+});
+
+test("playback, another native seek and end of stream release held video", async () => {
+  for (const release of ["play", "native play", "seek", "native seek", "end"]) {
+    const { controller, element, source, video, timeouts, assignments } = await pausedSeekEnvironment();
+    const bytes = Uint8Array.of(1);
+    controller.append(1, 1, bytes, seekGeometry(3, 4));
+    await tick();
+    assert.equal(video.updating, false);
+    if (release === "play") controller.setPlaybackRate(1);
+    if (release === "native play") {
+      await element.play();
+      element.dispatchEvent(new Event("play"));
+    }
+    if (release === "seek") controller.setCurrentTime(4);
+    if (release === "native seek") {
+      assignments.advance(4);
+      element.dispatchEvent(new Event("seeking"));
+    }
+    if (release === "end") controller.endOfStream();
+    await tick();
+    assert.deepEqual(appendCalls(video), [bytes], release);
+    assert.equal(timeouts[0].cleared, true, release);
+    assert.equal(source.endCalls, 0, release);
+    video.finish();
+    await tick();
+    assert.equal(source.endCalls, release === "end" ? 1 : 0, release);
+  }
+});
+
+test("reset and close immediately discard held fragments of the old seek", async () => {
+  for (const release of ["reset", "close"]) {
+    const environment = await pausedSeekEnvironment();
+    const { controller, source, video, timeouts } = environment;
+    controller.append(1, 1, Uint8Array.of(1), seekGeometry(3, 4));
+    if (release === "reset") controller.reset(3, 2);
+    else controller.close();
+    assert.equal(timeouts[0].cleared, true, release);
+    timeouts[0].callback();
+    await settleAll(source);
+    assert.deepEqual(appendCalls(video), [], release);
+    assert.deepEqual(completedOperations(environment), [], release);
+  }
+});
+
+test("a seek batch refused on quota retries the original appends in order", async () => {
+  const environment = await pausedSeekEnvironment();
+  const { controller, video } = environment;
+  video.quotaFailures = 1;
+  controller.append(1, 1, Uint8Array.of(1), seekGeometry(3, 4));
+  controller.append(2, 1, Uint8Array.of(2), seekGeometry(4, 6));
+  controller.remove(3, 1, 0, 3);
+  await tick();
+  assert.deepEqual(appendCalls(video), [Uint8Array.of(1, 2), Uint8Array.of(1)]);
+  video.ranges = [[3, 4]];
+  video.finish();
+  await tick();
+  assert.deepEqual(appendCalls(video).at(-1), Uint8Array.of(2));
+  video.ranges = [[3, 6]];
+  video.finish();
+  await tick();
+  assert.deepEqual(completedOperations(environment), [
+    ["operation", 1, 1, OperationOutcome.done, [[3, 4]]],
+    ["operation", 2, 1, OperationOutcome.done, [[3, 6]]],
+  ]);
+  assert.deepEqual(video.calls.at(-1), ["remove", 0, 3]);
 });
 
 test("a reset before the media source has a duration needs no removal", async () => {
@@ -1637,4 +2218,309 @@ test("a page without a resize observer or media queries reports an unknown box",
   opened(environment);
   environment.element.dispatchEvent(new Event("timeupdate"));
   assert.deepEqual([lastElement(environment).displayWidth, lastElement(environment).displayHeight], [0, 0]);
+});
+
+function rotationEnvironment() {
+  const environment = makeEnvironment();
+  const { element, controller } = environment;
+  const attributes = new Map();
+  element.setAttribute = (name, value) => attributes.set(name, value);
+  element.removeAttribute = (name) => attributes.delete(name);
+  const rotation = () => attributes.get("data-lux-mse-rotation");
+  const turns = [];
+  element.addEventListener("lux-mse-rotation", () => turns.push(rotation()));
+  const append = async (geometry) => {
+    controller.append(1, 1, new Uint8Array([1]), geometry);
+    await tick();
+    const buffer = environment.sources[0].buffers[0];
+    buffer.ranges = [[0, Math.max(buffer.ranges.at(-1)?.[1] ?? 0, geometry.end)]];
+    buffer.finish();
+    await tick();
+  };
+  return { ...environment, rotation, turns, append };
+}
+
+test("compensates buffered video at the playhead and preserves later rotations across replacement", async () => {
+  const environment = rotationEnvironment();
+  const { element, controller, rotation, turns, append } = environment;
+  opened(environment);
+  Object.assign(element, { readyState: 2, videoWidth: 32, videoHeight: 16 });
+  element.dispatchEvent(new Event("loadedmetadata"));
+  const picture = { rotation: 90, width: 32, height: 16, start: 0, end: 3 };
+  await append(picture);
+  await append({ ...picture, rotation: 180, start: 1, end: 2 });
+  await append({ ...picture, rotation: 0, start: 1.25, end: 1.75 });
+  assert.deepEqual(turns, ["90"]);
+  for (const [time, expected] of [[1.1, "180"], [1.5, undefined], [2, "90"], [1.9, "180"]]) {
+    element.currentTime = time;
+    element.dispatchEvent(new Event("timeupdate"));
+    assert.equal(rotation(), expected);
+  }
+  controller.close();
+  assert.equal(rotation(), undefined);
+});
+
+test("a flush keeps the turn of the picture on screen until the next fragment decides it", async () => {
+  const environment = rotationEnvironment();
+  const { element, controller, rotation, turns, append } = environment;
+  const source = opened(environment);
+  const flush = async (epoch, position) => {
+    controller.reset(epoch, position);
+    await tick();
+    for (const buffer of source.buffers) {
+      buffer.ranges = [];
+      buffer.finish();
+    }
+    await tick();
+    assert.equal(element.currentTime, position);
+  };
+  Object.assign(element, { readyState: 2, videoWidth: 32, videoHeight: 16 });
+  element.dispatchEvent(new Event("loadedmetadata"));
+  const picture = { rotation: 90, width: 32, height: 16, start: 0, end: 2 };
+  await append(picture);
+  element.dispatchEvent(new Event("timeupdate"));
+  assert.equal(lastElement(environment).videoHeight, 32);
+  await flush(2, 6);
+  element.dispatchEvent(new Event("timeupdate"));
+  assert.equal(rotation(), "90");
+  await append({ ...picture, start: 6, end: 8 });
+  assert.deepEqual(turns, ["90"]);
+  await flush(3, 0);
+  assert.equal(rotation(), "90");
+  await append({ ...picture, rotation: 0 });
+  assert.deepEqual(turns, ["90", undefined]);
+  element.dispatchEvent(new Event("timeupdate"));
+  assert.equal(lastElement(environment).videoHeight, 16);
+});
+
+test("a playhead outside the buffered picture takes the turn of the nearest fragment", async () => {
+  const environment = rotationEnvironment();
+  const { element, rotation, append } = environment;
+  opened(environment);
+  Object.assign(element, { readyState: 2, videoWidth: 32, videoHeight: 16 });
+  element.dispatchEvent(new Event("loadedmetadata"));
+  const picture = { rotation: 270, width: 32, height: 16, start: 0.5, end: 2 };
+  await append(picture);
+  assert.equal(rotation(), "270");
+  await append({ ...picture, rotation: 0, start: 4, end: 6 });
+  for (const [time, expected] of [[2.5, "270"], [3.5, undefined], [5, undefined], [0, "270"]]) {
+    element.currentTime = time;
+    element.dispatchEvent(new Event("timeupdate"));
+    assert.equal(rotation(), expected);
+  }
+});
+
+test("a browser which exchanged the dimensions needs no compensation on later half turns", async () => {
+  const environment = rotationEnvironment();
+  const { element, turns, append } = environment;
+  opened(environment);
+  Object.assign(element, { readyState: 1, videoWidth: 16, videoHeight: 32 });
+  element.dispatchEvent(new Event("loadedmetadata"));
+  const picture = { rotation: 270, width: 32, height: 16, start: 0, end: 1 };
+  await append(picture);
+  await append({ ...picture, rotation: 180 });
+  assert.deepEqual(turns, []);
+  assert.equal(environment.sources.length, 1);
+});
+
+test("a first half turn and a square quarter turn share the page's probe", async () => {
+  const environment = rotationEnvironment();
+  const { api, element, controller, rotation, append } = environment;
+  const probe = new FakeElement();
+  element.ownerDocument.createElement = (name) => {
+    assert.equal(name, "video");
+    return probe;
+  };
+  api.MediaSource.isTypeSupported = () => true;
+  api.setTimeout = () => 1;
+  api.clearTimeout = () => {};
+  opened(environment);
+  await append({ rotation: 180, width: 64, height: 32, start: 0, end: 2 });
+  assert.equal(environment.sources.length, 2);
+  Object.assign(probe, { videoWidth: 0, videoHeight: 0 });
+  probe.onloadedmetadata();
+  assert.equal(rotation(), undefined);
+  Object.assign(probe, { videoWidth: 32, videoHeight: 16 });
+  probe.onresize();
+  await tick();
+  assert.equal(rotation(), "180");
+  await append({ rotation: 270, width: 32, height: 32, start: 0, end: 2 });
+  assert.equal(rotation(), "270");
+  controller.close();
+
+  const nextElement = new FakeElement();
+  nextElement.ownerDocument = element.ownerDocument;
+  let nextRotation;
+  nextElement.setAttribute = (_, value) => { nextRotation = value; };
+  const next = new MediaSourceController({ element: nextElement, api, sink: {
+    element() {}, operation() {}, buffered() {}, streaming() {},
+  } });
+  next.open(specs);
+  environment.sources[2].open();
+  next.append(1, 1, new Uint8Array([1]), { rotation: 180, width: 32, height: 16, start: 0, end: 2 });
+  await tick();
+  environment.sources[2].buffers[0].ranges = [[0, 2]];
+  environment.sources[2].buffers[0].finish();
+  await tick();
+  assert.equal(nextRotation, "180");
+  assert.equal(environment.sources.length, 3);
+  next.close();
+});
+
+test("observes the upright viewport of a player-owned video", () => {
+  const environment = makeEnvironment();
+  const { element } = environment;
+  const surface = { clientWidth: 360, clientHeight: 640, part: { contains: (name) => name === "surface" } };
+  element.parentElement = surface;
+  element.getRootNode = () => ({ host: {} });
+  element.part = { contains: (name) => name === "video" };
+  opened(environment);
+  assert.equal(environment.observers[0].observed[0][0], surface);
+  const snapshot = environment.events.filter(([name]) => name === "element").at(-1)[1];
+  assert.deepEqual([snapshot.displayWidth, snapshot.displayHeight], [360, 640]);
+});
+
+test("stale element dimensions at a configuration switch cannot decide the page capability", async () => {
+  const environment = rotationEnvironment();
+  const { api, element, turns, append } = environment;
+  const probe = new FakeElement();
+  element.ownerDocument.createElement = () => probe;
+  api.MediaSource.isTypeSupported = () => true;
+  api.setTimeout = () => 1;
+  api.clearTimeout = () => {};
+  opened(environment);
+  Object.assign(element, { readyState: 1, videoWidth: 32, videoHeight: 16 });
+  element.dispatchEvent(new Event("loadedmetadata"));
+  const picture = { rotation: 0, width: 32, height: 16, start: 0, end: 2 };
+  await append(picture);
+  await append({ ...picture, rotation: 90 });
+  assert.equal(environment.sources.length, 2);
+  assert.deepEqual(turns, []);
+  Object.assign(probe, { videoWidth: 16, videoHeight: 32 });
+  probe.onloadedmetadata();
+  await tick();
+  await append({ ...picture, rotation: 180 });
+  assert.deepEqual(turns, []);
+});
+
+const av1Type = 'video/mp4; codecs="av01.0.00M.08"';
+
+const claimingBrowser = (decodingInfo, isTypeSupported = () => true) => {
+  const asked = [];
+  return {
+    asked,
+    MediaSource: { isTypeSupported },
+    navigator: {
+      mediaCapabilities: {
+        decodingInfo: (configuration) => {
+          asked.push(configuration);
+          return decodingInfo(configuration);
+        },
+      },
+    },
+  };
+};
+
+const sourceBrowser = (...args) => {
+  const api = claimingBrowser(...args);
+  const { isTypeSupported } = api.MediaSource;
+  api.MediaSource = class {
+    static isTypeSupported = isTypeSupported;
+  };
+  return api;
+};
+
+test("an AV1 claim that decodingInfo denies is refuted", async () => {
+  const api = sourceBrowser(async () => ({ supported: false }));
+  assert.equal(mediaSourceClaimRefuted(api, av1Type), false);
+  await checkMediaSourceClaims(api);
+  assert.equal(mediaSourceClaimRefuted(api, av1Type), true);
+  assert.equal(mediaSourceClaimRefuted(api, 'video/mp4; codecs="avc1.64000b, av01.0.00M.08"'), true);
+  assert.equal(mediaSourceClaimRefuted(api, 'video/mp4; codecs="vp09.00.10.08"'), false);
+  await checkMediaSourceClaims(api);
+  assert.deepEqual(api.asked.map(({ type }) => type), ["media-source"]);
+});
+
+test("a refuted AV1 claim outlives the mediaCapabilities object that answered it", async () => {
+  const api = sourceBrowser(async () => ({ supported: false }));
+  const { mediaCapabilities } = api.navigator;
+  api.navigator = {
+    get mediaCapabilities() {
+      return { ...mediaCapabilities };
+    },
+  };
+  await checkMediaSourceClaims(api);
+  assert.equal(mediaSourceClaimRefuted(api, av1Type), true);
+  await checkMediaSourceClaims(api);
+  assert.equal(mediaSourceClaimRefuted(api, av1Type), true);
+  assert.equal(api.asked.length, 1);
+});
+
+test("an AV1 claim stands when decodingInfo confirms it or cannot answer", async () => {
+  for (const decodingInfo of [
+    async () => ({ supported: true }),
+    async () => undefined,
+    async () => { throw new TypeError("unsupported configuration"); },
+    () => { throw new TypeError("unsupported configuration"); },
+  ]) {
+    const api = sourceBrowser(decodingInfo);
+    await checkMediaSourceClaims(api);
+    assert.equal(mediaSourceClaimRefuted(api, av1Type), false);
+  }
+  await checkMediaSourceClaims({ MediaSource: class {}, navigator: {} });
+  await checkMediaSourceClaims({});
+  assert.equal(mediaSourceClaimRefuted({}, av1Type), false);
+});
+
+test("a browser that does not claim AV1 is not asked about it", async () => {
+  const api = sourceBrowser(async () => ({ supported: false }), () => false);
+  await checkMediaSourceClaims(api);
+  assert.deepEqual(api.asked, []);
+});
+
+test("the media output refuses AV1 once its claim is refuted", async () => {
+  const api = sourceBrowser(async () => ({ supported: false }));
+  const outputs = createMediaOutputs({}, api);
+  outputs.offer({ mediaSource: "auto" });
+  const id = outputs.claim();
+  await checkMediaSourceClaims(api);
+  assert.equal(outputs.isTypeSupported(id, av1Type), false);
+  assert.equal(outputs.isTypeSupported(id, 'video/mp4; codecs="avc1.64000b"'), true);
+  assert.equal(api.asked.length, 1);
+});
+
+test("a decodingInfo that never answers holds the check for a bounded time only", async (context) => {
+  context.mock.timers.enable({ apis: ["setTimeout"] });
+  let answer;
+  const api = sourceBrowser(() => new Promise((resolve) => {
+    answer = resolve;
+  }));
+  let settled = false;
+  const check = checkMediaSourceClaims(api).then(() => {
+    settled = true;
+  });
+  context.mock.timers.tick(999);
+  await tick();
+  assert.equal(settled, false);
+  context.mock.timers.tick(1);
+  await check;
+  assert.equal(mediaSourceClaimRefuted(api, av1Type), false);
+  answer({ supported: false });
+  await tick();
+  assert.equal(mediaSourceClaimRefuted(api, av1Type), true);
+});
+
+test("importing the media output asks about the claim before any player exists", async (context) => {
+  const api = sourceBrowser(async () => ({ supported: false }));
+  context.after(() => {
+    delete globalThis.MediaSource;
+    delete globalThis.navigator.mediaCapabilities;
+  });
+  globalThis.MediaSource = api.MediaSource;
+  Object.defineProperty(globalThis.navigator, "mediaCapabilities", {
+    configurable: true,
+    value: api.navigator.mediaCapabilities,
+  });
+  await import("./media_output.mjs?import-probe");
+  assert.equal(api.asked.length, 1);
 });

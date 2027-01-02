@@ -183,7 +183,6 @@ async function start(path, extra = {}) {
       range: null,
       body: null,
       includeCredentials: false,
-      connectTimeoutMs: 5000,
       maxRedirects: 20,
       priority: "normal",
       ...extraRequest

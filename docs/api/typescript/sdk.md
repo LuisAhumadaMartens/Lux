@@ -53,6 +53,99 @@ Start of the interval, in seconds.
 
 End of the interval, in seconds.
 
+## `LuxPlaybackPoint`
+
+One second of the playback report. A value that is not known is `null`.
+
+## `LuxPlaybackPoint.age`
+
+Seconds since the sample was taken.
+
+## `LuxPlaybackPoint.buffer`
+
+Media buffered ahead of the playhead, in seconds.
+
+## `LuxPlaybackPoint.bandwidth`
+
+Estimated network speed, in bits per second.
+
+## `LuxPlaybackPoint.quality`
+
+Bitrate of the selected video track, in bits per second.
+
+## `LuxPlaybackPoint.dropped`
+
+Video frames dropped during that second.
+
+## `LuxPlaybackPoint.latency`
+
+Delay behind the live edge, in seconds. It is `null` for on-demand media.
+
+## `LuxPlaybackPoint.stalled`
+
+Whether playback stalled during that second.
+
+## `LuxPlaybackReport`
+
+What Lux recorded about the loaded source. It holds no address, title or header.
+
+## `LuxPlaybackReport.session`
+
+Random identifier of this load. It is empty while collection is off.
+
+## `LuxPlaybackReport.version`
+
+Version of Lux.
+
+## `LuxPlaybackReport.startup`
+
+Time from loading to the first playing picture, in seconds.
+
+## `LuxPlaybackReport.stalls`
+
+Count of playback stalls.
+
+## `LuxPlaybackReport.stalledTime`
+
+Time spent stalled, in seconds.
+
+## `LuxPlaybackReport.switches`
+
+Count of automatic and chosen quality changes.
+
+## `LuxPlaybackReport.dropped`
+
+Video frames dropped since the load.
+
+## `LuxPlaybackReport.presented`
+
+Video frames presented, or `null` where the player cannot count them.
+
+## `LuxPlaybackReport.chosen`
+
+Whether the viewer chose the video track.
+
+## `LuxPlaybackReport.video`
+
+Size, frame rate, range and codec of the selected video track, or `null`.
+
+## `LuxPlaybackReport.audio`
+
+Language and codec of the selected audio track, or `null`.
+
+## `LuxPlaybackReport.points`
+
+Samples of the last minute, one for each second.
+
+## `LuxPlayer.setPlaybackReportEnabled`
+
+Starts or stops collecting the playback report. Collection starts off, does not depend on `qoe.enabled`, and
+turning it off discards what was collected.
+
+## `LuxPlayer.getPlaybackReport`
+
+Returns the playback report as it is now.
+
 ## `LuxStatistics`
 
 Playback statistics snapshot. An unavailable metric has the value `null`.
@@ -122,6 +215,14 @@ Source of the active height cap.
 Audio track purpose. The values are main (0), alternative (1), descriptions (2), commentary (3), dub (4), sign (5),
 emergency (6), captions (7), subtitles (8) and metadata (9).
 
+## `LuxVideoCodecFamily`
+
+Family of a video codec: `unknown`, `h264`, `hevc`, `av1`, `vp9`, `vp8` or `theora`.
+
+## `LuxVideoDynamicRange`
+
+Dynamic range of a rendition: `sdr`, `pq`, `hlg` or `dolby-vision`.
+
 ## `LuxVideoTrackKind`
 
 Video track purpose. The values are main (0), alternative (1), descriptions (2), commentary (3), emergency (4),
@@ -130,6 +231,18 @@ captions (5), subtitles (6), sign (7) and metadata (8).
 ## `LuxAssCuePlacement`
 
 Advanced SubStation placement of a cue. The values are not an ASS cue (0), aligned (1) and positioned (2).
+
+## `LuxTextEmphasisStyle`
+
+Style of an emphasis mark. The values are none (0), auto (1), filled (2) and open (3).
+
+## `LuxTextEmphasisSymbol`
+
+Shape of an emphasis mark. The values are circle (0), dot (1) and sesame (2).
+
+## `LuxTextEmphasisPosition`
+
+Side of the text that carries an emphasis mark. The values are outside (0), before (1) and after (2).
 
 ## `LuxStyledRun`
 
@@ -198,6 +311,26 @@ Whether the run carries a background colour; a transparent one counts.
 ## `LuxStyledRun.color`
 
 Colour name carried by the source, or an empty string.
+
+## `LuxStyledRun.emphasisStyle`
+
+Emphasis mark style from TTML `tts:textEmphasis`; 0 or absent for no mark.
+
+## `LuxStyledRun.emphasisSymbol`
+
+Shape of the emphasis mark.
+
+## `LuxStyledRun.emphasisPosition`
+
+Side of the text that carries the emphasis mark.
+
+## `LuxStyledRun.emphasisArgb`
+
+Colour of the emphasis mark, meaningful only when `hasEmphasisColor` is true.
+
+## `LuxStyledRun.hasEmphasisColor`
+
+Whether the mark has its own colour; otherwise it takes the text colour.
 
 ## `LuxStyledCue`
 
@@ -297,6 +430,10 @@ Script height the Advanced SubStation coordinates refer to, or zero.
 ## `LuxStyledCue.constrainSizeToAnchor`
 
 Whether the cue box is limited to the space on its anchor's side.
+
+## `LuxStyledCue.shearPercent`
+
+Slant of the block from TTML `tts:shear`, from -100 to 100; 0 or absent for none.
 
 ## `LuxStyledRunInit`
 
@@ -417,24 +554,24 @@ Start of the break in seconds on the stream timeline.
 
 Duration of the break in seconds.
 
-## `LuxInterstitialAdBreak`
+## `LuxServerGuidedAdBreak`
 
 One server-guided ad break passed to `setServerGuidedAdBreaks`, which plays in place of or between content, with the
 optional fields of `LuxAdBreakRules`.
 
-## `LuxInterstitialAdBreak.id`
+## `LuxServerGuidedAdBreak.id`
 
 Identifier of the break.
 
-## `LuxInterstitialAdBreak.contentStart`
+## `LuxServerGuidedAdBreak.contentStart`
 
 Content position in seconds where the break starts.
 
-## `LuxInterstitialAdBreak.duration`
+## `LuxServerGuidedAdBreak.duration`
 
 Duration of the ad media in seconds.
 
-## `LuxInterstitialAdBreak.resumeOffset`
+## `LuxServerGuidedAdBreak.resumeOffset`
 
 Seconds of content that the break replaces. When absent, the break replaces its own duration of content, and 0
 inserts it without replacing any.
@@ -621,6 +758,26 @@ Declared bitrate of the rendition in bits per second, or zero when unknown.
 
 Codec string of the rendition, or an empty string when unknown.
 
+## `LuxVideoTrack.width`
+
+Width in pixels, or 0 when unknown.
+
+## `LuxVideoTrack.codecFamily`
+
+Family of the video codec, for tags.
+
+## `LuxVideoTrack.frameRate`
+
+Frames per second, or 0 when unknown.
+
+## `LuxVideoTrack.dynamicRange`
+
+Dynamic range that the manifest or stream declares.
+
+## `LuxVideoTrack.playable`
+
+Whether the browser reports that it can play the rendition.
+
 ## `LuxEventData`
 
 State captured with a player event. The type parameter identifies the event.
@@ -725,6 +882,38 @@ Snapshot of the engine error details, when available.
 
 Output path the player committed to: `mse` for Media Source Extensions or `webcodecs` for the WebCodecs decoder.
 
+## `LuxOutputPathReason`
+
+Rule behind the output path of the loaded presentation: `encrypted`, `high_dynamic_range` or `device_requires_mse` when
+only Media Source Extensions may play it, `preferred` when the preferred path plays every stream,
+`only_path_that_plays` when the other path does not, and `committed` when the engine chose the path and none of those
+rules leads to it.
+
+## `LuxDecodingProbe`
+
+Answer of the browser's `MediaCapabilities.decodingInfo` for one stream of a selected track, on the output path the
+player committed to.
+
+## `LuxDecodingProbe.type`
+
+Whether the stream is `audio` or `video`.
+
+## `LuxDecodingProbe.contentType`
+
+MIME type with codec parameters that the browser was asked about.
+
+## `LuxDecodingProbe.supported`
+
+Whether the browser can play the stream on the committed output path.
+
+## `LuxDecodingProbe.smooth`
+
+Whether the browser expects to play the stream without dropping frames.
+
+## `LuxDecodingProbe.powerEfficient`
+
+Whether the browser expects to decode the stream power-efficiently.
+
 ## `LuxOutputCommittedDetail`
 
 Payload of the `outputcommitted` event.
@@ -736,6 +925,14 @@ Always `outputcommitted`.
 ## `LuxOutputCommittedDetail.path`
 
 Output path the player committed to for the loaded presentation.
+
+## `LuxDecodingProbesChangeDetail`
+
+Payload of the `decodingprobeschange` event.
+
+## `LuxDecodingProbesChangeDetail.type`
+
+Always `decodingprobeschange`.
 
 ## `LuxPlayerCreateOptions`
 
@@ -863,6 +1060,74 @@ Failure reported by a binding call.
 
 Status returned by the underlying binding.
 
+## `LuxThemeDiagnostic`
+
+One finding from validating, registering or selecting a theme.
+
+## `LuxThemeDiagnostic.severity`
+
+Whether the finding refused the theme (`error`) or only advises (`warning`).
+
+## `LuxThemeDiagnostic.rule`
+
+Stable name of the rule that produced the finding, such as `theme.registry.digest`.
+
+## `LuxThemeDiagnostic.file`
+
+File of the bundle that the finding concerns, or an empty string.
+
+## `LuxThemeDiagnostic.member`
+
+Member of that file that the finding concerns, or an empty string.
+
+## `LuxThemeDiagnostic.message`
+
+Explanation of the finding in English, for developers.
+
+## `LuxThemeReport`
+
+Outcome of the player's latest theme registration or selection.
+
+## `LuxThemeReport.operation`
+
+Whether the report describes a registration or a selection.
+
+## `LuxThemeReport.registered`
+
+Whether the player now holds the bundle. Present for a registration.
+
+## `LuxThemeReport.version`
+
+Version of the bundle, or an empty string when the bundle could not be read. Present for a registration.
+
+## `LuxThemeReport.applied`
+
+Whether this operation attached the theme to the player's UI. A selection that fails keeps the theme that was drawn before, and a refused registration reports false even when an earlier bundle of the same identifier is still drawn.
+
+## `LuxThemeReport.id`
+
+Identifier of the theme that was registered or selected, or an empty string when the bundle could not be read.
+
+## `LuxThemeReport.diagnostics`
+
+Findings of the operation, in the order in which they were found.
+
+## `LuxThemeRegistrationOptions`
+
+Choices for `LuxPlayer.registerTheme`.
+
+## `LuxThemeRegistrationOptions.digest`
+
+SHA-256 digest that the bundle must have, as 64 hexadecimal digits. A bundle with another digest is refused.
+
+## `LuxThemeRegistrationOptions.allowDowngrade`
+
+Lets the bundle replace a registered theme of a higher version.
+
+## `LuxThemeRegistrationOptions.allowPublisherChange`
+
+Lets the bundle replace a theme of the build under the same identifier. Bundles are not signed yet, so one registered bundle may replace another without this choice.
+
 ## `LuxMediaError`
 
 Media failure with an HTML media error code and optional Lux diagnostics.
@@ -948,6 +1213,11 @@ Event names accepted by the player and the payload type associated with each nam
 
 Raised once the player commits to an output path for the loaded presentation. The payload names the path.
 
+## `LuxPlayerEventMap.decodingprobeschange`
+
+Raised when the browser answers a decoding probe for a track of the loaded presentation, so `decodingProbes` may have
+changed.
+
 ## `LuxPlayer`
 
 Playback controller shaped like an HTML media element. Dispose the controller when the application finishes with it.
@@ -960,6 +1230,16 @@ Creates a player from an initialised Wasm module, optionally attaching an HTML m
 
 Output path the player committed to for the loaded presentation, or null before it commits.
 
+## `LuxPlayer.committedOutputReason`
+
+Rule behind `committedOutput`, or null before the player commits.
+
+## `LuxPlayer.decodingProbes`
+
+Answers of the browser's `MediaCapabilities.decodingInfo` for the selected video track and the enabled audio track of
+the loaded presentation, on the committed output path. The list is empty before the player commits, while a probe is
+pending, after a probe fails and in a browser without `decodingInfo`.
+
 ## `LuxPlayer.addEventListener`
 
 Registers a listener whose event payload matches the selected event name.
@@ -970,7 +1250,8 @@ Removes a previously registered listener for the selected event name.
 
 ## `LuxPlayer.src`
 
-URL of the current media resource. Assign a URL to select a new resource.
+URL of the current media resource. Assign a URL to select a new resource. A relative URL is resolved against the
+document base URL, as `<video>` does, and reading the property returns the absolute URL.
 
 ## `LuxPlayer.currentTime`
 
@@ -1006,11 +1287,13 @@ Whether the playhead is at the live edge. False when the presentation is not liv
 
 ## `LuxPlayer.liveLatency`
 
-Distance in seconds from the playhead to the live edge. `NaN` when the presentation is not live.
+Distance in seconds from the playhead to the live edge. For a DASH stream whose segments can be fetched before they
+are complete, the distance is measured from the synchronised wall clock. `NaN` when the presentation is not live.
 
 ## `LuxPlayer.targetLatency`
 
-Distance in seconds from the live position to the live edge. `NaN` when the presentation is not live. Read-only; the
+Distance in seconds from the live position to the live edge, or to the synchronised wall clock where `liveLatency` is
+measured from it. `NaN` when the presentation is not live. Read-only; the
 `live.target_latency_ms` setting changes it for the next load.
 
 ## `LuxPlayer.contentTime`
@@ -1275,22 +1558,26 @@ Reads the ad break that contains the playhead, or `null` outside a break.
 ## `LuxPlayer.setStitchedAdBreaks`
 
 Replaces the server-stitched ad breaks of the current source. Returns false, and keeps the previous breaks, when the
-player rejects the list, for example for overlapping breaks or non-finite times. An empty list clears the breaks, and
-loading a new source clears them too.
+player rejects the list, for example for overlapping breaks, non-finite times or a load committed to another ad
+model. Before output selection, all three break setters return true for valid lists. Only lists for the first
+signalled model can take effect, and only if the output supports it. An empty list clears the stitched breaks,
+and loading a new source clears them too.
 
 ## `LuxPlayer.setServerGuidedAdBreaks`
 
 Replaces the server-guided ad breaks of the current source, given in content time. `currentTime`, `duration`,
 `seekable` and seeks then use content time. Returns false, and keeps the previous breaks, when the player rejects the
-list, for example for overlapping breaks or non-finite times. A non-empty list replaces stitched and client-side
-breaks, an empty list clears the breaks, and loading a new source clears them too.
+list, for example for overlapping breaks or non-finite times. Once the output is selected, the URL player and
+loads committed to another ad model refuse a non-empty list. An empty list clears the server-guided breaks.
+Loading a new source clears them too.
 
 ## `LuxPlayer.setClientSideAdBreaks`
 
 Replaces the client-side ad breaks of the current source, given in content time, so `getAdBreaks` lists them for seek
 bar markers. The content clock is unchanged. Returns false, and keeps the previous breaks, for a negative or NaN time
-or a repeated identifier. A non-empty list replaces stitched and server-guided breaks, an empty list clears the
-breaks, and loading a new source clears them too.
+or a repeated identifier. Once the output is selected, the URL player and loads committed to another ad model refuse
+a non-empty list.
+An empty list clears the client-side breaks. Loading a new source clears them too.
 
 ## `LuxPlayer.reportClientSideAdBreak`
 
@@ -1307,7 +1594,8 @@ Reports that the playing client-side break has finished, so `getCurrentAdBreak` 
 Sets the time mapping of an ad provider that maps the stream itself, or `null` to remove it. While it reports a
 mapping, its content times and previous break win over the stitched break table for `contentTime`,
 `getCurrentAdBreak` and `currentAdBreakTime`. Loading a new source removes it. An exception that a method throws is
-reported and counts as no answer.
+reported and counts as no answer. The method returns false for a mapping on a load committed to another ad model.
+It returns true when the player accepts a mapping or clears it.
 
 ## `LuxPlayer.canSkipAdBreak`
 
@@ -1352,7 +1640,11 @@ Adds an application-created text track with the specified purpose, label and lan
 
 ## `LuxPlayer.addTextTrackFromUrl`
 
-Adds a text track and loads its cues from the supplied URL.
+Adds a text track and loads its cues from the supplied URL. A relative URL is resolved against the page, as for `src`.
+
+## `LuxPlayer.removeTextTrack`
+
+Removes a text track that the application added with `addTextTrack` or `addTextTrackFromUrl`, and its captions from the picture. An added track otherwise stays when `src` changes. A download that is still running for the track has no further effect. Throws a `LuxBindingError` with the invalid-argument status for a track of the stream or one that is already removed, and a `TypeError` for a track of another player. Dispose the `LuxTextTrack` afterwards as usual.
 
 ## `LuxPlayer.getSetting`
 
@@ -1369,6 +1661,14 @@ Sets the app-layer value of a setting. The key determines the required type of t
 ## `LuxPlayer.resetUserSetting`
 
 Clears the user-layer value of a setting, so that the latest app value, the port default or the compiled default applies again.
+
+## `LuxPlayer.registerTheme`
+
+Registers a theme bundle with the player, beside the themes that the build embeds, and returns the report of the registration. The bundle is the bytes of a `.lux` file. `registered` in the report says whether the player now holds the bundle, and `diagnostics` gives the reasons when it does not. The `ui.theme.id` setting selects a registered theme by its identifier. A build without the runtime theme loader, which includes the published package, registers nothing and reports the rule `theme.registry.unavailable`. Throws a `LuxBindingError` with the unsupported status when the module has no theme registration at all.
+
+## `LuxPlayer.getThemeReport`
+
+Returns the report of the player's latest theme registration or selection, or null before the first one and in a module without theme reports. A selection happens when the player's UI is created and whenever `ui.theme.id`, `ui.theme.options` or `ui.theme.signature` changes while the player has a UI.
 
 ## `LuxSettingValues`
 

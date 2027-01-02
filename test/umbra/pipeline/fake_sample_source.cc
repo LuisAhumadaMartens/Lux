@@ -275,6 +275,10 @@ VideoReplacement FakeSampleSource::VideoReplacementBelow(int32_t height) {
                                           : control_->video_replacement;
 }
 
+void FakeSampleSource::OnOutputConditionsChanged() {
+  ++control_->output_condition_changes;
+}
+
 std::string FakeSampleSource::SelectedAudioTrackId() const {
   const auto selected = std::ranges::find_if(
       control_->description.audio_tracks,
@@ -307,6 +311,14 @@ std::optional<absl::Time> FakeSampleSource::DateAt(
 
 std::optional<absl::Time> FakeSampleSource::TimelineStartDate() const {
   return control_->timeline_start;
+}
+
+void FakeSampleSource::SetMediaLoading(bool enabled) {
+  control_->media_loading.push_back(enabled);
+  if (enabled && control_->media_resume_error.has_value()) {
+    const auto sink = control_->sink;
+    sink->OnSourceError(*control_->media_resume_error);
+  }
 }
 
 void FakeSampleSource::Close() { control_->closed = true; }

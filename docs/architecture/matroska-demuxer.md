@@ -50,8 +50,8 @@ file entries, duplicate filename, media type or data fields, and unrelated files
 ## Tracks and codecs
 
 Tracks come from `TrackEntry` elements. The stream's `track_id` is the Matroska track number, and the `time_base` is
-`TimestampScale` nanoseconds per tick (1/1000 by default), except for Opus, which uses 1/48000 so that `CodecDelay`,
-packet durations and trimming are exact.
+`TimestampScale` nanoseconds per tick (1/1000 by default). Opus uses 1/48000 so that `CodecDelay`, packet durations
+and trimming are exact. PCM and ALAC use one tick per audio frame.
 
 | `CodecID` | Stream | `codec_config` | Parsed by |
 |-----------|--------|----------------|-----------|
@@ -65,20 +65,42 @@ packet durations and trimming are exact.
 | `A_OPUS` | Opus | `CodecPrivate` (the `OpusHead` header) | `ParseOpusHead` |
 | `A_AAC` | AAC | `CodecPrivate` (the `AudioSpecificConfig`) | `ParseAudioSpecificConfig` |
 | `A_FLAC` | FLAC | `CodecPrivate` (`fLaC` and the metadata blocks) | `ParseFlacStreamInfo` |
+| `A_PCM/INT/LIT`, `A_PCM/INT/BIG`, `A_PCM/FLOAT/IEEE` | PCM | empty | The audio element gives the rate, channel count, and bit depth |
+| `A_ALAC` | ALAC | The validated `ALACSpecificConfig` with four zero version and flag bytes prepended | `FindAlacSpecificConfig`, `ParseAlacSpecificConfig` |
 | `A_AC3`, `A_EAC3` | AC-3, E-AC-3 | empty | The audio element gives rate and channels |
 | `A_MPEG/L3`, `A_MPEG/L2` | MP3 | empty | The audio element gives rate and channels |
 | `S_TEXT/UTF8` | SubRip | empty | Text samples are emitted unchanged for signature-based parsing |
 | `S_TEXT/ASS`, `S_TEXT/SSA` | ASS, SSA | `CodecPrivate` (script header and style/event formats) | `AssParser::ParseMatroskaEvent` consumes block event fields with sample timing |
-| `S_TEXT/WEBVTT` | WebVTT | empty | Text samples are emitted unchanged for WebVTT parsing |
+| `S_TEXT/WEBVTT` | WebVTT | `CodecPrivate` (the blocks before the first cue, such as `STYLE` and `REGION`) | Each sample is rewritten to the identifier line, the settings line and the cue text |
+| `D_WEBVTT/SUBTITLES`, `CAPTIONS`, `DESCRIPTIONS`, `METADATA` | WebVTT as [WebM stores it](https://www.webmproject.org/docs/container/) | empty | Samples are emitted unchanged: identifier line, settings line, cue text |
 
 `codec_config` is the record as the container stores it, as for ISO-BMFF, except for VP8, which needs no record, and VP9, where Matroska has no
 `vpcC`, so the demuxer builds the same record an MP4 file carries. Vorbis and Theora retain their validated Xiph-laced headers for the decoder. Without a level in the `CodecPrivate` the VP9
 level comes from the picture size. Video dimensions, the sample aspect ratio from `DisplayWidth` and `DisplayHeight`,
-the colour description from `Colour` and the frame rate from `DefaultDuration` fill the `VideoInfo`.
+the colour description from `Colour` and the frame rate from `DefaultDuration` fill the `VideoInfo`. A rectangular
+`Projection` with no yaw and no pitch gives `VideoInfo::rotation` from its `ProjectionPoseRoll`: the roll turns the
+picture anticlockwise, so a roll of -90 is a rotation of 90 degrees ([video rotation](port-contract.md#video-rotation)).
+A roll that is not a quarter turn, another projection type or a malformed `Projection` leaves the picture unrotated.
+
+PCM follows the [Matroska codec mappings](https://www.matroska.org/technical/codec_specs.html) for the stored
+layout and [ADR-0085](../adr/0085-carry-pcm-across-the-port-boundary-in-one-layout.md) for the bytes passed to the port.
+The demuxer converts each lace to canonical little-endian PCM after restoring any stripped header. It trims partial
+audio frames, skips empty laces and derives each lace's duration from the number of whole audio frames.
+ALAC lace durations use the sample count in the packet header or the frame length in its codec configuration.
+
+The two WebVTT mappings differ, and the player reads one layout. [Matroska](https://www.matroska.org/technical/subtitles.html)
+keeps only the cue text in the block, with the settings and then the identifier in the `BlockAdditional` whose
+`BlockAddID` is 1, so the demuxer puts the identifier and settings lines in front of the text. A missing or damaged
+`BlockAdditions` element leaves both lines empty. WebM, and FFmpeg for Matroska files too, writes `D_WEBVTT` blocks
+that already have this layout. The `D_WEBVTT` kind gives the text track its kind: subtitles, captions, descriptions or
+metadata. Metadata cue text is kept as written; the other kinds are parsed as WebVTT cue text. A `D_WEBVTT` track may
+use the subtitle or metadata track type.
 
 A track is **skipped and counted** (`MatroskaDemuxerStats::skipped_tracks`) when it is not audio, video or one of
 the text subtitle tracks above, when its codec is not in the table, or when its `ContentEncodings` are not
-supported. A codec in the table with a broken configuration fails the file with `DataLoss`.
+supported. A skipped audio or video track logs a `demux` warning with its track number, codec identifier, and
+reason. Invalid PCM layouts and ALAC codec configurations also cause the demuxer to skip the affected track.
+Other broken configurations still fail the file with `DataLoss`.
 
 | `ContentEncoding` | Behaviour |
 |-------------------|-----------|
@@ -170,9 +192,11 @@ A damaged or truncated recording can have unreadable bytes inside the segment. W
 header that cannot be valid (an identifier longer than four bytes, a size longer than eight), an element that extends
 beyond its cluster or segment, an unknown size on an element that cannot have one, or an element above its buffering
 limit, it counts a resynchronisation (`MatroskaDemuxerStats::resyncs`), drops the rest of the cluster and scans
-forward for the next four-byte level-one identifier. The scan is bounded to 16 MiB; beyond that the file fails with
-`DataLoss`. Damage before the segment (in the EBML header) fails at once. Errors inside a buffered element, such as
-`Tracks`, are not resynchronised.
+forward for the next four-byte level-one identifier. If the scan reaches the end of input or exceeds 16 MiB, the
+demuxer reports `DataLoss`. It also reports truncation if the input ends at an element boundary inside a cluster
+or segment with bytes still due according to its declared size. The progressive player can then end at the last
+complete sample and issue a warning. Damage before the segment (in the EBML header) fails at once. Errors inside a
+buffered element, such as `Tracks`, are not resynchronised.
 
 ## Not supported
 
@@ -184,7 +208,7 @@ forward for the next four-byte level-one identifier. The scan is bounded to 16 M
 | Chapters and tags | Skipped by size. | |
 | Ordered chapters and linked segments | The physical segment plays in storage order. | ADR-0025 |
 | Encryption | The track is not offered. | #236 |
-| `BlockAdditions`, `EncryptedBlock`, `SilentTracks`, `Position` | Ignored. | |
+| `BlockAdditions` other than the `S_TEXT/WEBVTT` cue settings and identifier, `EncryptedBlock`, `SilentTracks`, `Position` | Ignored. | |
 | Caption extraction from H.264 and HEVC samples | Not done by this demuxer. | #136 |
 | Decode time from reordered H.264 and HEVC | Derived from the reorder depth of the SPS; see below. | |
 | Frame durations from codec parsers | Unknown when the container has none. | |
@@ -196,7 +220,7 @@ forward for the next four-byte level-one identifier. The scan is bounded to 16 M
 | `ebml_test` | Variable-length integers of every length, reserved all-ones values, header lengths, truncated and oversized elements, and the value readers. |
 | `mkv_block_test` | Block headers and Xiph, EBML and fixed lacing, including sizes that exceed the block, negative sizes and truncated lace headers. |
 | `mkv_demuxer_test` | Streams and codec descriptions, exact timestamps, key frames, `BlockGroup`, `DiscardPadding`, lacing through the whole demuxer, unknown-size clusters and segments, cues before and after the clusters, the two seeks to far cues, seeking with and without cues, `SeekPreRoll`, header stripping, skipped tracks, `DocType` checks, scale, a changed initialisation segment, `Reset` with bare clusters, resynchronisation, one-byte feeding, the step budget, and that every truncation and every corrupted byte gives samples or an error. |
-| `mkv_golden_test` | Generated clips (`test/umbra/demux/fixtures/generate_matroska.sh`, FFmpeg, bit-exact) compared with `ffprobe -show_packets`: a VP9 and Opus WebM file with cues, the same file with unknown-size clusters and no cues, and a Matroska file with H.264, HEVC, VP9, AV1, AAC, FLAC, MP3, AC-3, E-AC-3 and Opus. |
+| `mkv_golden_test` | Generated clips (`test/umbra/demux/fixtures/generate_matroska.sh`, FFmpeg, bit-exact) compared with `ffprobe -show_packets`: a VP9 and Opus WebM file with cues, the same file with unknown-size clusters and no cues, and a Matroska file with H.264, HEVC, VP9, AV1, AAC, FLAC, MP3, AC-3, E-AC-3 and Opus. A clip FFmpeg wrote with a `-90` degree display rotation is reported as a 90 degree clockwise rotation. |
 | `mkv_demuxer_fuzzer` | The whole demuxer under libFuzzer, with seeds that include unknown sizes, lacing, damaged data and a changed initialisation segment. |
 
 The golden files use `ffprobe` output formatted by `fixtures/make_golden.py`. The comparison covers the `pts` in
@@ -213,6 +237,9 @@ ffmpeg -v error -i test/umbra/demux/fixtures/progressive_faststart.mp4 -map 0:v:
   -map_metadata -1 -fflags +bitexact -flags:v +bitexact -flags:a +bitexact \
   test/umbra/demux/fixtures/cli_h264_aac.mkv
 ```
+
+`webm_webvtt.webm`, written by `fixtures/generate_matroska.sh`, holds an Opus track and a `D_WEBVTT/SUBTITLES` track
+and checks that the player lists and fills the text track.
 
 The eight files of the Matroska test suite were checked by hand with the same comparison, outside CI, because they
 are about 200 MB and their licence is not in the conformance manifest. `test1` to `test3` and `test5` to `test8`

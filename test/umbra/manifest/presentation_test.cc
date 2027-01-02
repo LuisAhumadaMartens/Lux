@@ -1,10 +1,14 @@
 #include "umbra/manifest/presentation.h"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
+#include <fstream>
+#include <iterator>
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -17,6 +21,8 @@
 #include "penumbra/interface/stream_info.h"
 #include "test_util.h"
 #include "umbra/codec/codec_string.h"
+#include "umbra/manifest/dash_mpd_parser.h"
+#include "umbra/manifest/hls_parser.h"
 #include "umbra/manifest/ids.h"
 #include "umbra/manifest/refresh.h"
 #include "umbra/manifest/segment_index.h"
@@ -42,6 +48,13 @@ Period MutablePeriod(const Presentation& presentation, std::size_t index) {
 
 SwitchingSet MutableSet(const Period& period, std::size_t index) {
   return *period.switching_sets[index];
+}
+
+std::string ReadFixture(std::string_view name) {
+  std::ifstream file(std::string(LUX_MANIFEST_FIXTURE_DIR) + "/" +
+                     std::string(name));
+  return {std::istreambuf_iterator<char>(file),
+          std::istreambuf_iterator<char>()};
 }
 
 template <typename Edit>
@@ -634,6 +647,50 @@ TEST(EquivalentTest, HlsAndDashModelsOfTheSameContentAreEquivalent) {
   EXPECT_FALSE(SameContent(hls, dash));
   EXPECT_TRUE(Equivalent(hls, dash));
   EXPECT_TRUE(Equivalent(dash, hls));
+}
+
+TEST(EquivalentTest, ParsedVodManifestsAgreeOnTrackAndSegmentTimeline) {
+  auto hls = ParseHlsPlaylist(ReadFixture("equivalent-master.m3u8"));
+  ASSERT_TRUE(hls.ok()) << hls.status();
+  ASSERT_EQ(hls->periods.size(), 1U);
+  Period period = MutablePeriod(*hls, 0);
+  ASSERT_EQ(period.switching_sets.size(), 1U);
+  SwitchingSet set = MutableSet(period, 0);
+  ASSERT_EQ(set.tracks.size(), 1U);
+  Track track = *set.tracks.front();
+  ASSERT_TRUE(track.segments.Location().has_value());
+  EXPECT_EQ(track.segments.Location()->uri, "equivalent-media.m3u8");
+
+  const auto media = ParseHlsMediaPlaylistWithPresentation(
+      ReadFixture("equivalent-media.m3u8"));
+  ASSERT_TRUE(media.ok()) << media.status();
+  ASSERT_EQ(media->presentation.type, PresentationType::kStatic);
+  ASSERT_EQ(media->presentation.duration, Delta(8));
+  const absl::Status type_status = SetHlsPresentationTypeFromMediaPlaylists(
+      *hls, std::array{media->presentation.type});
+  ASSERT_TRUE(type_status.ok()) << type_status;
+  hls->duration = media->presentation.duration;
+  period.duration = media->presentation.duration;
+  track.segments = track.segments.WithIndex(media->index);
+  set.tracks.front() = Freeze(std::move(track));
+  period.switching_sets.front() = Freeze(std::move(set));
+  hls->periods.front() = Freeze(std::move(period));
+  const absl::Status hls_status = ValidatePresentation(*hls);
+  ASSERT_TRUE(hls_status.ok()) << hls_status;
+
+  const auto dash = ParseDashMpd(ReadFixture("equivalent-vod.mpd"));
+  ASSERT_TRUE(dash.ok()) << dash.status();
+  const absl::Status dash_status = ValidatePresentation(*dash);
+  ASSERT_TRUE(dash_status.ok()) << dash_status;
+  EXPECT_TRUE(Equivalent(*hls, *dash));
+  EXPECT_TRUE(Equivalent(*dash, *hls));
+
+  const auto shifted = ParseDashMpd(ReadFixture("shifted-boundary-vod.mpd"));
+  ASSERT_TRUE(shifted.ok()) << shifted.status();
+  const absl::Status shifted_status = ValidatePresentation(*shifted);
+  ASSERT_TRUE(shifted_status.ok()) << shifted_status;
+  EXPECT_EQ(dash->duration, shifted->duration);
+  EXPECT_FALSE(Equivalent(*hls, *shifted));
 }
 
 TEST(EquivalentTest, ADifferenceInContentBreaksTheEquivalence) {

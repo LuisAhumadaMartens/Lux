@@ -57,6 +57,35 @@ class GeneratorTest(unittest.TestCase):
         self.assertEqual(record["media_error"], 3)
         self.assertEqual(record["canonical"], "Unavailable")
 
+    def test_ad_model_unavailable_code(self):
+        records = generate.load(generate.ROOT / "errors/catalogue.toml")
+        record = next(r for r in records if r["name"] == "AdModelUnavailable")
+        self.assertEqual(record["code"], 7002)
+        self.assertEqual(record["category"], "ads")
+        self.assertEqual(record["severity"], "fatal")
+        self.assertFalse(record["retryable"])
+        self.assertEqual(record["media_error"], 4)
+        self.assertEqual(record["canonical"], "FailedPrecondition")
+
+    def test_notes_follow_the_table(self):
+        records = generate.load(generate.ROOT / "errors/catalogue.toml")
+        docs = generate.render(records)["docs/reference/error-catalogue.md"]
+        table_end = docs.index("| 8006 |")
+        notes = docs.index("## Notes")
+        self.assertLess(table_end, notes)
+        self.assertIn("### 3001 MediaCorrupt", docs[notes:])
+        self.assertIn("playable_duration_ms", docs[notes:])
+
+    def test_rejects_empty_notes(self):
+        source = (generate.ROOT / "errors/catalogue.toml").read_text()
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "notes.toml"
+            path.write_text(source.replace(
+                'description = "Network request timed out"',
+                'description = "Network request timed out"\nnotes = " "', 1))
+            with self.assertRaises(ValueError):
+                generate.load(path)
+
     def test_rejects_invalid_catalogue(self):
         source = (generate.ROOT / "errors/catalogue.toml").read_text()
         for invalid in (

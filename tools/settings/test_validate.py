@@ -282,6 +282,19 @@ class ValidatorTest(unittest.TestCase):
             with self.subTest(key=key), self.assertRaisesRegex(
                     validate.ValidationError, "only UI settings"):
                 validate.validate_setting(dict(record, key=key, themeable="optional"), release)
+        validate.validate_setting(dict(record, key="text.caption_style.id", themeable="optional"), release)
+
+    def test_only_a_themeable_setting_can_be_owned_by_the_theme(self):
+        release = (0, 1, 0)
+        record = dict(self.records[4], key="ui.layout.desktop")
+        validate.validate_setting(
+            dict(record, themeable="optional", theme_owned=True), release)
+        validate.validate_setting(dict(record, theme_owned=False), release)
+        with self.assertRaisesRegex(validate.ValidationError, "owned by the theme"):
+            validate.validate_setting(dict(record, theme_owned=True), release)
+        with self.assertRaisesRegex(validate.ValidationError, "must be a boolean"):
+            validate.validate_setting(
+                dict(record, themeable="optional", theme_owned="yes"), release)
 
     def test_logical_pixel_unit_matches_px_suffix(self):
         record = dict(self.records[1], key="ui.progress.proximity_px", unit="px")
@@ -504,6 +517,16 @@ class ValidatorTest(unittest.TestCase):
             self.assertEqual(records[key]["apply"], "live")
         self.assertNotIn("playback.stall.timeout_ms", records)
         self.assertNotIn("playback.gap_jump.max_gap_ms", records)
+
+    def test_unsupported_ad_model_policy(self):
+        _, records, _ = validate.validate_documents(
+            validate.read_directory(validate.ROOT / "settings/schema"))
+        policy = records["ads.unsupported_model"]
+        self.assertEqual(policy["type"], "enum")
+        self.assertEqual(policy["default"], "play_content")
+        self.assertEqual(policy["apply"], "next_load")
+        self.assertEqual({entry["value"] for entry in policy["values"]},
+                         {"play_content", "fail"})
 
     def test_ima_settings_contract(self):
         _, records, _ = validate.validate_documents(

@@ -12,11 +12,13 @@
 #include "penumbra/desktop/video/ambient_fill.h"
 #include "penumbra/desktop/video/color_conversion.h"
 #include "penumbra/desktop/video/gpu_presenter.h"
+#include "penumbra/desktop/video/overlay_frame.h"
 #include "penumbra/desktop/video/presenter.h"
 #include "penumbra/desktop/video/video_geometry.h"
 #include "penumbra/interface/decoded_frame.h"
 #include "penumbra/interface/media_time.h"
 #include "penumbra/interface/port_types.h"
+#include "penumbra/interface/rational.h"
 #include "penumbra/interface/stream_info.h"
 #include "test_frames.h"
 
@@ -162,6 +164,82 @@ TEST_P(AmbientGoldenTest, TheLetterboxFadesFromSolidToTheCroppedPicture) {
   ExpectNear(At(60, kPictureRow), 255, 255, 0, "the picture is on top");
 }
 
+TEST_P(AmbientGoldenTest, ThePictureAndAmbientCropTurnWithTheAcceptedFrame) {
+  const TestFrame frame =
+      testing::MakeColourBarFrame(PixelFormat::kI420, kFrameWidth, kFrameHeight,
+                                  Bt709(), MatrixStandard::kBt709);
+  PresentRequest request;
+  request.frame = &frame.Frame();
+  request.rotation = VideoRotation::k90;
+  request.fill = {.mode = VideoFillMode::kAmbient, .colour = kFill};
+  request.source = 1;
+  ASSERT_TRUE(presenter_->Get().Present(request).ok());
+  const auto expect_rotated = [this] {
+    ExpectNear(At(20, kLetterboxRow), 0, 255, 0, "green beside the top");
+    ExpectNear(At(300, kBoxHeight - kLetterboxRow), 255, 0, 255,
+               "magenta beside the bottom");
+    ExpectNear(At(160, 30), 255, 255, 0, "yellow in the picture");
+  };
+  request.frame = nullptr;
+  request.rotation = VideoRotation::kNone;
+  request.sample_aspect_ratio = Rational::Of(2, 1);
+  Advance(kAmbientFadeInNs);
+  ASSERT_TRUE(presenter_->Get().Present(request).ok());
+  expect_rotated();
+
+  DecodedVideoFrame refused;
+  refused.format = PixelFormat::kOpaque;
+  refused.width = kFrameWidth;
+  refused.height = kFrameHeight;
+  request.frame = &refused;
+  ASSERT_FALSE(presenter_->Get().Present(request).ok());
+  request.frame = nullptr;
+  request.fill.mode = VideoFillMode::kSolid;
+  ASSERT_TRUE(presenter_->Get().Present(request).ok());
+  request.fill.mode = VideoFillMode::kAmbient;
+  ASSERT_TRUE(presenter_->Get().Present(request).ok());
+  Advance(kAmbientFadeInNs);
+  ASSERT_TRUE(presenter_->Get().Present(request).ok());
+  expect_rotated();
+
+  request.frame = &frame.Frame();
+  request.sample_aspect_ratio = Rational::Of(1, 1);
+  ASSERT_TRUE(presenter_->Get().Present(request).ok());
+  ExpectSolid("the previous orientation is discarded");
+  request.frame = nullptr;
+  Advance(kAmbientFadeInNs);
+  ASSERT_TRUE(presenter_->Get().Present(request).ok());
+  ExpectNear(At(70, kLetterboxRow), 0, 255, 255, "cyan above the new picture");
+  ExpectNear(At(60, kPictureRow), 255, 255, 0, "yellow in the new picture");
+}
+
+TEST_P(AmbientGoldenTest, AnExtendedRangeTargetShowsTheSameFill) {
+  constexpr double kTolerance = 3.0 / 255.0;
+  OffscreenOptions options;
+  options.logical_size = testing::Size(kBoxWidth, kBoxHeight);
+  options.display_gamut = OverlayGamut::kDisplayP3;
+  options.ambient.conditions = [this] { return conditions_; };
+  options.ambient.clock_ns = [this] { return now_ns_; };
+  presenter_ = CreateOffscreenPresenter(GetParam(), options);
+  if (presenter_ == nullptr ||
+      presenter_->Get().Capabilities().overlay_gamut == OverlayGamut::kSrgb) {
+    GTEST_SKIP() << "No extended-range target";
+  }
+  const TestFrame white = MakeGreyFrame(kWhiteCode, 0);
+  Settle(white, 1);
+  const absl::StatusOr<testing::ExtendedPixels> image =
+      presenter_->ReadbackExtendedTarget();
+  ASSERT_TRUE(image.ok()) << image.status();
+  const size_t offset = ((static_cast<size_t>(kLetterboxRow) *
+                          static_cast<size_t>(image->size.width)) +
+                         static_cast<size_t>(kColumn)) *
+                        4;
+  for (size_t channel = 0; channel < 3; ++channel) {
+    EXPECT_NEAR(image->rgba.at(offset + channel), 1.0, kTolerance)
+        << "channel " << channel;
+  }
+}
+
 TEST_P(AmbientGoldenTest, ANewSampleCrossFadesFromTheLastOne) {
   const TestFrame white = MakeGreyFrame(kWhiteCode, 0);
   const TestFrame black = MakeGreyFrame(kBlackCode, 1);
@@ -229,7 +307,7 @@ INSTANTIATE_TEST_SUITE_P(Backends, AmbientGoldenTest,
 constexpr uint8_t kBt2020Code = 9;
 constexpr uint8_t kPqCode = 16;
 
-TestFrame MakeBrightPqFrame() {
+TestFrame MakeBrightPqFrame(uint16_t luma = 940) {
   ColorSpace color;
   color.primaries = kBt2020Code;
   color.matrix = kBt2020Code;
@@ -237,7 +315,7 @@ TestFrame MakeBrightPqFrame() {
   TestFrame frame(PixelFormat::kP010, kFrameWidth, kFrameHeight, color);
   for (int32_t y = 0; y < kFrameHeight; ++y) {
     for (int32_t x = 0; x < kFrameWidth; ++x) {
-      frame.SetLuma(x, y, 940);
+      frame.SetLuma(x, y, luma);
     }
   }
   for (int32_t y = 0; y < frame.Layout().chroma_height; ++y) {
@@ -246,6 +324,34 @@ TestFrame MakeBrightPqFrame() {
     }
   }
   return frame;
+}
+
+TEST_P(AmbientGoldenTest, ResamplingARetainedHdrFrameKeepsItsSourceRange) {
+  const TestFrame frame = MakeBrightPqFrame(720);
+  PresentRequest request;
+  request.frame = &frame.Frame();
+  request.source = 1;
+  request.fill = {.mode = VideoFillMode::kAmbient, .colour = kFill};
+  request.hdr_static_metadata.max_content_light_level = 4000;
+  ASSERT_TRUE(presenter_->Get().Present(request).ok());
+  request.frame = nullptr;
+  Advance(kAmbientFadeInNs);
+  ASSERT_TRUE(presenter_->Get().Present(request).ok());
+  const Pixel expected = Letterbox();
+  EXPECT_NE(expected.green, static_cast<int>(kFill.green));
+
+  request.frame = &frame.Frame();
+  request.source = 2;
+  request.fill.mode = VideoFillMode::kSolid;
+  ASSERT_TRUE(presenter_->Get().Present(request).ok());
+  request.frame = nullptr;
+  request.hdr_static_metadata = {};
+  request.fill.mode = VideoFillMode::kAmbient;
+  ASSERT_TRUE(presenter_->Get().Present(request).ok());
+  Advance(kAmbientFadeInNs);
+  ASSERT_TRUE(presenter_->Get().Present(request).ok());
+  ExpectNear(Letterbox(), expected.red, expected.green, expected.blue,
+             "resampled HDR frame");
 }
 
 class AmbientHdrTest : public GpuTest {

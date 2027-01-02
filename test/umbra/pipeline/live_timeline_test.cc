@@ -5,6 +5,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 
 #include "absl/status/status.h"
@@ -52,16 +53,24 @@ manifest::Presentation HlsLive(std::int64_t start_s, std::int64_t end_s) {
 }
 
 std::shared_ptr<const manifest::Presentation> DashLive(
-    absl::Time now, absl::Duration utc_offset = absl::ZeroDuration()) {
-  const std::string xml =
+    absl::Time now, absl::Duration utc_offset = absl::ZeroDuration(),
+    std::string_view availability_time_offset = {}, bool low_latency = true) {
+  std::string xml =
       "<MPD type='dynamic' availabilityStartTime='1970-01-01T00:00:00Z' "
       "publishTime='1970-01-01T00:00:00Z' timeShiftBufferDepth='PT20S' "
       "suggestedPresentationDelay='PT6S' minimumUpdatePeriod='PT2S'>"
       "<Period start='PT0S'><AdaptationSet id='v' mimeType='video/mp4'>"
       "<Representation id='r' bandwidth='100'><SegmentTemplate timescale='1' "
-      "startNumber='1' media='s-$Number$.m4s' duration='2'/>"
-      "</Representation></AdaptationSet></Period></MPD>";
-  auto parsed = manifest::ParseDashMpd(xml);
+      "startNumber='1' media='s-$Number$.m4s' duration='2'";
+  if (!availability_time_offset.empty()) {
+    xml += " availabilityTimeOffset='";
+    xml += availability_time_offset;
+    xml += "'";
+  }
+  xml += "/></Representation></AdaptationSet></Period></MPD>";
+  manifest::DashParseOptions options;
+  options.low_latency = low_latency;
+  auto parsed = manifest::ParseDashMpd(xml, std::string_view(), options);
   EXPECT_TRUE(parsed.ok()) << parsed.status();
   if (!parsed.ok()) {
     return nullptr;
@@ -87,7 +96,8 @@ LiveTimeline Timeline(std::int64_t start_s, std::int64_t edge_s,
           .min_rate = 0.97,
           .max_rate = 1.03,
           .edge_step = TimeDelta::FromSeconds(step_s),
-          .segment_duration = TimeDelta::FromSeconds(step_s)};
+          .segment_duration = TimeDelta::FromSeconds(step_s),
+          .clock_position = std::nullopt};
 }
 
 manifest::Presentation LowLatencyHls() {
@@ -139,6 +149,41 @@ TEST(LiveTimelineTest, DisablingLowLatencyTargetsTheHoldBack) {
   EXPECT_EQ(timeline->target_latency, TimeDelta::FromSeconds(12));
 }
 
+TEST(LiveTimelineTest, DisablingLiveLowLatencyTargetsTheHlsHoldBack) {
+  const settings::Snapshot regular = SnapshotWith([](settings::Store& store) {
+    EXPECT_TRUE(store
+                    .Set(settings::Layer::kIntegrator,
+                         settings::kLiveLowLatencyEnabled, false)
+                    .ok());
+  });
+  const std::optional<LiveTimeline> timeline =
+      HlsLiveTimeline(LowLatencyHls(), regular);
+  ASSERT_TRUE(timeline.has_value());
+  EXPECT_EQ(timeline->target_latency, TimeDelta::FromSeconds(12));
+}
+
+TEST(LiveTimelineTest, DashLowLatencyNeedsBothSwitches) {
+  EXPECT_TRUE(DashLowLatencyEnabled(std::nullopt));
+  EXPECT_TRUE(DashLowLatencyEnabled(Defaults()));
+  for (const bool live : {true, false}) {
+    for (const bool dash : {true, false}) {
+      SCOPED_TRACE(testing::Message() << live << " " << dash);
+      const settings::Snapshot snapshot =
+          SnapshotWith([live, dash](settings::Store& store) {
+            EXPECT_TRUE(store
+                            .Set(settings::Layer::kIntegrator,
+                                 settings::kLiveLowLatencyEnabled, live)
+                            .ok());
+            EXPECT_TRUE(store
+                            .Set(settings::Layer::kIntegrator,
+                                 settings::kDashLlEnabled, dash)
+                            .ok());
+          });
+      EXPECT_EQ(DashLowLatencyEnabled(snapshot), live && dash);
+    }
+  }
+}
+
 TEST(LiveTimelineTest, AFailedServerProfileTargetsTheHoldBack) {
   manifest::Presentation presentation = LowLatencyHls();
   presentation.hls->can_block_reload = false;
@@ -146,6 +191,62 @@ TEST(LiveTimelineTest, AFailedServerProfileTargetsTheHoldBack) {
       HlsLiveTimeline(presentation, Defaults());
   ASSERT_TRUE(timeline.has_value());
   EXPECT_EQ(timeline->target_latency, TimeDelta::FromSeconds(12));
+}
+
+TEST(LiveTimelineTest, HlsEventClassificationComesFromThePlaylistType) {
+  constexpr std::string_view kEvent =
+      "#EXTM3U\n#EXT-X-TARGETDURATION:10\n#EXT-X-PLAYLIST-TYPE:EVENT\n"
+      "#EXTINF:10,\na.ts\n";
+  const auto parsed = manifest::ParseHlsPlaylist(kEvent);
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  const auto timeline = HlsLiveTimeline(*parsed, Defaults());
+  ASSERT_TRUE(timeline.has_value());
+  EXPECT_TRUE(timeline->growing_window);
+  EXPECT_FALSE(HlsLiveTimeline(HlsLive(0, 10), Defaults())->growing_window);
+}
+
+TEST(LiveTimelineTest, AYoungDashSlidingWindowDoesNotLookLikeAnEvent) {
+  const absl::Time now = At(16);
+  const auto limited = DashLive(now);
+  ASSERT_NE(limited, nullptr);
+  const auto sliding =
+      DashLiveTimeline(*limited, now, absl::ZeroDuration(), Defaults());
+  ASSERT_TRUE(sliding.has_value());
+  EXPECT_EQ(sliding->window_start, MediaTime::Zero());
+  EXPECT_FALSE(sliding->growing_window);
+
+  manifest::Presentation unlimited = *limited;
+  ASSERT_TRUE(unlimited.live.has_value());
+  unlimited.live->time_shift_depth.reset();
+  const auto growing =
+      DashLiveTimeline(unlimited, now, absl::ZeroDuration(), Defaults());
+  ASSERT_TRUE(growing.has_value());
+  EXPECT_TRUE(growing->growing_window);
+}
+
+TEST(LiveTimelineTest, DashChecksRetentionFromTheFirstPeriodStart) {
+  for (const bool retains_start : {true, false}) {
+    SCOPED_TRACE(retains_start);
+    std::string xml =
+        "<MPD type='dynamic' availabilityStartTime='1970-01-01T00:00:00Z'>"
+        "<Period start='PT10S'><AdaptationSet mimeType='video/mp4'>"
+        "<Representation id='v' bandwidth='100'><SegmentTemplate timescale='1' "
+        "media='s-$Time$.m4s'><SegmentTimeline>";
+    xml += retains_start ? "<S t='0' d='10' r='11'/>"
+                         : "<S t='10' d='10' r='10'/>";
+    xml +=
+        "</SegmentTimeline></SegmentTemplate></Representation></AdaptationSet>"
+        "</Period></MPD>";
+    const auto parsed = manifest::ParseDashMpd(xml);
+    ASSERT_TRUE(parsed.ok()) << parsed.status();
+    const auto timeline =
+        DashLiveTimeline(*parsed, At(130), absl::ZeroDuration(), Defaults());
+    ASSERT_TRUE(timeline.has_value());
+    EXPECT_EQ(timeline->window_start,
+              MediaTime::FromSeconds(retains_start ? 10 : 20));
+    EXPECT_EQ(timeline->edge, MediaTime::FromSeconds(130));
+    EXPECT_EQ(timeline->growing_window, retains_start);
+  }
 }
 
 TEST(LiveTimelineTest, HlsUsesThePlaylistWindowAndThreeTargetDurations) {
@@ -252,7 +353,108 @@ TEST(LiveTimelineTest, DashUsesTheAvailabilityWindowAtTheSynchronisedClock) {
   EXPECT_EQ(timeline->window_start, MediaTime::FromSeconds(80));
   EXPECT_EQ(timeline->target_latency, TimeDelta::FromSeconds(6));
   EXPECT_EQ(timeline->edge_step, TimeDelta::FromSeconds(2));
+  EXPECT_FALSE(timeline->clock_position.has_value());
   EXPECT_EQ(LivePosition(*timeline), MediaTime::FromSeconds(94));
+}
+
+TEST(LiveTimelineTest, DashPublishesTheClockWhenSegmentsAreAvailableEarly) {
+  const absl::Time now = At(100) + absl::Milliseconds(500);
+  const auto presentation = DashLive(now, {}, "1.8");
+  ASSERT_NE(presentation, nullptr);
+  const std::optional<LiveTimeline> timeline =
+      DashLiveTimeline(*presentation, now, {}, Defaults());
+  ASSERT_TRUE(timeline.has_value());
+  EXPECT_EQ(timeline->edge, MediaTime::FromSeconds(102));
+  EXPECT_EQ(timeline->window_start, MediaTime::FromSeconds(82));
+  EXPECT_EQ(timeline->clock_position, MediaTime::FromMilliseconds(100'500));
+  EXPECT_EQ(LivePosition(*timeline), MediaTime::FromMilliseconds(94'500));
+  EXPECT_EQ(LiveLatency(*timeline, MediaTime::FromMilliseconds(94'500)),
+            TimeDelta::FromSeconds(6));
+}
+
+TEST(LiveTimelineTest, DashClockFollowsTheUtcOffsetOfAWrongDeviceClock) {
+  const absl::Time device = At(130) + absl::Milliseconds(500);
+  const auto presentation = DashLive(device, absl::Seconds(-30), "1.8");
+  ASSERT_NE(presentation, nullptr);
+  const std::optional<LiveTimeline> timeline =
+      DashLiveTimeline(*presentation, device, absl::Seconds(-30), Defaults());
+  ASSERT_TRUE(timeline.has_value());
+  EXPECT_EQ(timeline->edge, MediaTime::FromSeconds(102));
+  EXPECT_EQ(timeline->clock_position, MediaTime::FromMilliseconds(100'500));
+}
+
+TEST(LiveTimelineTest, DashClockIsHeldOneStepPastAnEdgeThatStoppedMoving) {
+  const auto presentation = DashLive(At(100), {}, "1.8");
+  ASSERT_NE(presentation, nullptr);
+  const std::optional<LiveTimeline> timeline =
+      DashLiveTimeline(*presentation, At(130), {}, Defaults());
+  ASSERT_TRUE(timeline.has_value());
+  EXPECT_EQ(timeline->edge, MediaTime::FromSeconds(100));
+  EXPECT_EQ(timeline->clock_position, MediaTime::FromSeconds(102));
+  EXPECT_EQ(LivePosition(*timeline), MediaTime::FromSeconds(96));
+}
+
+TEST(LiveTimelineTest, DashWithAnUnboundedOffsetPublishesTheClock) {
+  const auto presentation = DashLive(At(100), {}, "INF");
+  ASSERT_NE(presentation, nullptr);
+  const std::optional<LiveTimeline> timeline =
+      DashLiveTimeline(*presentation, At(100), {}, Defaults());
+  ASSERT_TRUE(timeline.has_value());
+  ASSERT_TRUE(timeline->clock_position.has_value());
+  EXPECT_LE(*timeline->clock_position, timeline->edge + timeline->edge_step);
+  EXPECT_GE(*timeline->clock_position, timeline->window_start);
+}
+
+TEST(LiveTimelineTest, DashPublishesTheClockBehindTheEdgeOfARegularTrack) {
+  constexpr std::string_view kXml =
+      "<MPD type='dynamic' availabilityStartTime='1970-01-01T00:00:00Z' "
+      "publishTime='1970-01-01T00:00:00Z' timeShiftBufferDepth='PT20S' "
+      "suggestedPresentationDelay='PT6S' minimumUpdatePeriod='PT2S'>"
+      "<Period start='PT0S'><AdaptationSet id='v' mimeType='video/mp4'>"
+      "<Representation id='r' bandwidth='100'><SegmentTemplate timescale='1' "
+      "startNumber='1' media='v-$Number$.m4s' duration='2' "
+      "availabilityTimeOffset='1.8'/></Representation></AdaptationSet>"
+      "<AdaptationSet id='a' mimeType='audio/mp4'>"
+      "<Representation id='s' bandwidth='10'><SegmentTemplate timescale='1' "
+      "startNumber='1' media='a-$Number$.m4s' duration='2'/>"
+      "</Representation></AdaptationSet></Period></MPD>";
+  manifest::DashParseOptions options;
+  options.low_latency = true;
+  auto parsed = manifest::ParseDashMpd(kXml, std::string_view(), options);
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  const absl::Time now = At(100) + absl::Milliseconds(500);
+  const auto presentation = manifest::ExtendDashLiveIndexes(
+      std::make_shared<const manifest::Presentation>(*std::move(parsed)), now,
+      absl::ZeroDuration());
+  ASSERT_TRUE(presentation.ok()) << presentation.status();
+  const std::optional<LiveTimeline> timeline =
+      DashLiveTimeline(**presentation, now, {}, Defaults());
+  ASSERT_TRUE(timeline.has_value());
+  EXPECT_EQ(timeline->edge, MediaTime::FromSeconds(100));
+  EXPECT_EQ(timeline->clock_position, MediaTime::FromMilliseconds(100'500));
+  EXPECT_EQ(LivePosition(*timeline), MediaTime::FromMilliseconds(94'500));
+  LiveTimeline close = *timeline;
+  close.target_latency = TimeDelta::FromMilliseconds(200);
+  EXPECT_EQ(LivePosition(close), MediaTime::FromSeconds(100));
+}
+
+TEST(LiveTimelineTest, DashAtRegularLatencyPublishesNoClock) {
+  const absl::Time now = At(100) + absl::Milliseconds(500);
+  const auto presentation = DashLive(now, {}, "1.8", false);
+  ASSERT_NE(presentation, nullptr);
+  const std::optional<LiveTimeline> timeline =
+      DashLiveTimeline(*presentation, now, {}, Defaults());
+  ASSERT_TRUE(timeline.has_value());
+  EXPECT_EQ(timeline->edge, MediaTime::FromSeconds(100));
+  EXPECT_FALSE(timeline->clock_position.has_value());
+  EXPECT_EQ(LivePosition(*timeline), MediaTime::FromSeconds(94));
+}
+
+TEST(LiveTimelineTest, HlsPublishesNoClock) {
+  const std::optional<LiveTimeline> timeline =
+      HlsLiveTimeline(HlsLive(40, 100), Defaults());
+  ASSERT_TRUE(timeline.has_value());
+  EXPECT_FALSE(timeline->clock_position.has_value());
 }
 
 TEST(LiveTimelineTest, DashEdgeStepsWhenTheNextSegmentBecomesAvailable) {
@@ -478,10 +680,87 @@ TEST(LivePolicyTest, RecoveryNeverPassesTheLivePosition) {
 
 TEST(LivePolicyTest, LatencyIsTheEdgeMinusThePlayhead) {
   const LiveTimeline timeline = Timeline(40, 100, 12, 4);
+  EXPECT_EQ(LiveLatencyOrigin(timeline), MediaTime::FromSeconds(100));
   EXPECT_EQ(LiveLatency(timeline, MediaTime::FromSeconds(88)),
             TimeDelta::FromSeconds(12));
   EXPECT_EQ(LiveLatency(timeline, MediaTime::FromSeconds(60)),
             TimeDelta::FromSeconds(40));
+}
+
+LiveTimeline ClockTimeline(std::int64_t start_s, std::int64_t edge_s,
+                           std::int64_t target_s, std::int64_t step_s,
+                           std::int64_t clock_ms) {
+  LiveTimeline timeline = Timeline(start_s, edge_s, target_s, step_s);
+  timeline.clock_position = MediaTime::FromMilliseconds(clock_ms);
+  return timeline;
+}
+
+TEST(LivePolicyTest, LatencyIsTheClockMinusThePlayheadWhenTheClockIsKnown) {
+  const LiveTimeline timeline = ClockTimeline(40, 100, 12, 4, 96'500);
+  EXPECT_EQ(LiveLatencyOrigin(timeline), MediaTime::FromMilliseconds(96'500));
+  EXPECT_EQ(LiveLatency(timeline, MediaTime::FromMilliseconds(84'500)),
+            TimeDelta::FromSeconds(12));
+  EXPECT_EQ(LiveLatency(timeline, MediaTime::FromSeconds(88)),
+            TimeDelta::FromMilliseconds(8'500));
+}
+
+TEST(LivePolicyTest, TheLivePositionIsTheTargetBehindTheClock) {
+  EXPECT_EQ(LivePosition(ClockTimeline(40, 100, 12, 4, 96'500)),
+            MediaTime::FromMilliseconds(84'500));
+  EXPECT_EQ(LivePosition(ClockTimeline(90, 100, 12, 4, 96'500)),
+            MediaTime::FromSeconds(90));
+}
+
+TEST(LivePolicyTest, TheLivePositionNeverPassesTheEdge) {
+  EXPECT_EQ(LivePosition(ClockTimeline(40, 100, 1, 4, 103'000)),
+            MediaTime::FromSeconds(100));
+  EXPECT_EQ(LivePosition(ClockTimeline(40, 100, 1, 4, 100'500)),
+            MediaTime::FromMilliseconds(99'500));
+}
+
+TEST(LivePolicyTest, TheLiveRulesFollowTheLivePositionBehindTheClock) {
+  const LiveTimeline timeline = ClockTimeline(40, 100, 12, 4, 96'500);
+  LivePolicy policy;
+  EXPECT_TRUE(
+      IsAtLiveEdge(timeline, policy, MediaTime::FromMilliseconds(75'500)));
+  EXPECT_FALSE(
+      IsAtLiveEdge(timeline, policy, MediaTime::FromMilliseconds(75'499)));
+  policy.recovery = LiveBehindWindowRecovery::kSeekToLive;
+  EXPECT_EQ(BehindWindowDestination(timeline, policy),
+            MediaTime::FromMilliseconds(84'500));
+  policy.dvr_enabled = false;
+  EXPECT_EQ(LiveSeekableRange(timeline, policy),
+            (penumbra::TimeRange{.start = MediaTime::FromMilliseconds(75'500),
+                                 .end = MediaTime::FromSeconds(100)}));
+}
+
+TEST(LivePolicyTest, TheSmoothedLatencyAddsTheTimeSinceTheEdgeMoved) {
+  const LiveTimeline timeline = Timeline(40, 100, 12, 4);
+  const MediaTime playhead = MediaTime::FromSeconds(88);
+  EXPECT_EQ(SmoothedLiveLatency(timeline, playhead, TimeDelta::Zero()),
+            TimeDelta::FromSeconds(12));
+  EXPECT_EQ(SmoothedLiveLatency(timeline, playhead,
+                                TimeDelta::FromMilliseconds(1'500)),
+            TimeDelta::FromMilliseconds(13'500));
+  EXPECT_EQ(SmoothedLiveLatency(timeline, playhead, TimeDelta::FromSeconds(30)),
+            TimeDelta::FromSeconds(16));
+  EXPECT_EQ(SmoothedLiveLatency(timeline, playhead, TimeDelta::FromSeconds(-3)),
+            TimeDelta::FromSeconds(12));
+}
+
+TEST(LivePolicyTest, TheSmoothedLatencyAdvancesTheClockToOneStepPastTheEdge) {
+  const LiveTimeline timeline = ClockTimeline(40, 100, 12, 4, 98'200);
+  const MediaTime playhead = MediaTime::FromMilliseconds(86'200);
+  EXPECT_EQ(SmoothedLiveLatency(timeline, playhead, TimeDelta::Zero()),
+            TimeDelta::FromSeconds(12));
+  EXPECT_EQ(SmoothedLiveLatency(timeline, playhead,
+                                TimeDelta::FromMilliseconds(1'500)),
+            TimeDelta::FromMilliseconds(13'500));
+  EXPECT_EQ(SmoothedLiveLatency(timeline, playhead, TimeDelta::FromSeconds(30)),
+            TimeDelta::FromMilliseconds(16'000));
+  const LiveTimeline late = ClockTimeline(40, 100, 12, 4, 102'000);
+  EXPECT_EQ(SmoothedLiveLatency(late, playhead, TimeDelta::FromSeconds(3)),
+            TimeDelta::FromMilliseconds(17'800));
 }
 
 }

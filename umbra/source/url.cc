@@ -8,6 +8,7 @@
 
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
+#include "absl/strings/match.h"
 
 namespace umbra::source {
 namespace {
@@ -294,6 +295,13 @@ UrlReference UrlReference::WithoutUserInfo() const {
   UrlReference copy = *this;
   copy.userinfo.reset();
   return copy;
+}
+
+bool NamesLocalFileFromNetwork(std::string_view base,
+                               std::string_view reference) {
+  return (absl::StartsWithIgnoreCase(base, "http:") ||
+          absl::StartsWithIgnoreCase(base, "https:")) &&
+         absl::StartsWithIgnoreCase(reference, "file:");
 }
 
 std::string RemoveDotSegments(std::string_view path) {

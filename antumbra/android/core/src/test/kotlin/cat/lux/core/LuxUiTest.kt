@@ -15,6 +15,8 @@ import cat.lux.LuxUiPresentation
 import cat.lux.LuxUiScheme
 import cat.lux.LuxUiSection
 import cat.lux.LuxUiSlot
+import cat.lux.core.renderer.LuxRendererContext
+import cat.lux.settings.LuxSettings
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
@@ -39,9 +41,11 @@ private class FakeUiBindings : LuxUiBindings {
     var videoFillColor = ""
     var themePalette = "srgb"
     var themeVersion = 1
+    var pictureAspectRatio = ""
     var time = 5_000_000L
     var destroyed = 0
     var failingSection = -1
+    var onDispatch: () -> Unit = {}
 
     override fun create(player: Long, layout: Int, rightToLeft: Boolean): Long {
         calls.add("create $player $layout $rightToLeft")
@@ -54,15 +58,21 @@ private class FakeUiBindings : LuxUiBindings {
 
     override fun dispatch(ui: Long, kind: Int, argument: Int, value: Double) {
         calls.add("dispatch $kind $argument $value")
+        onDispatch()
     }
 
     override fun dispatchKey(ui: Long, key: ByteArray): Boolean {
         calls.add("key ${key.text()}")
+        onDispatch()
         return key.text() == "Space"
     }
 
     override fun notifyPresentation(ui: Long, presentation: Int) {
         calls.add("presentation $presentation")
+    }
+
+    override fun reportPresentationAvailable(ui: Long, presentation: Int, available: Boolean) {
+        calls.add("available $presentation $available")
     }
 
     override fun reportGamut(ui: Long, gamut: Int) {
@@ -151,7 +161,8 @@ private class FakeUiBindings : LuxUiBindings {
                     """"countdown_seconds":0,"pod_index":0,"pod_size":0},"presentation":"inline",""" +
                     """"pip":{"suspended":false,"held":false,"restore":"inline","captions_mirrored":false},""" +
                     """"layout":"mobile","rtl":true,"video_fit":"contain",""" +
-                    """"video_fill_mode":"$videoFillMode","video_fill_color":"$videoFillColor"}"""
+                    """"video_fill_mode":"$videoFillMode","video_fill_color":"$videoFillColor"""" +
+                    "$pictureAspectRatio}"
         }
 }
 
@@ -163,6 +174,48 @@ class LuxUiTest {
     private var nanos = 1_000_000_000L
 
     private fun ui(): LuxUi = LuxUi(player, bindings, LuxUiLayout.Mobile, true) { nanos }
+
+    @Test
+    fun pausingThroughTheUiCountsAsAPauseRequest() {
+        val ui = ui()
+        val before = player.pauseRequestCount
+
+        ui.send(LuxUiIntent.Play)
+        assertEquals(before, player.pauseRequestCount)
+        ui.send(LuxUiIntent.Pause)
+
+        assertEquals(before + 1, player.pauseRequestCount)
+    }
+
+    @Test
+    fun aToggleThatPausesCountsAsAPauseRequest() {
+        val ui = ui()
+        bindings.onDispatch = { fixture.bindings.paused = !fixture.bindings.paused }
+        fixture.bindings.paused = false
+        val before = player.pauseRequestCount
+
+        ui.send(LuxUiIntent.TogglePlay)
+        ui.send(LuxUiIntent.TogglePlay)
+        ui.dispatchKey("Space")
+        ui.dispatchKey("Space")
+
+        assertEquals(before + 2, player.pauseRequestCount)
+    }
+
+    @Test
+    fun settingsReadThroughTheUiAreThoseOfThePlayer() {
+        val ui = ui()
+
+        player.setSetting(LuxSettings.UI_DOUBLE_TAP_SEEK_DEVICES, listOf("phone", "desktop"))
+        assertEquals(listOf("phone", "desktop"), ui.getSetting(LuxSettings.UI_DOUBLE_TAP_SEEK_DEVICES))
+        player.setSetting(LuxSettings.UI_DOUBLE_TAP_SEEK_DEVICES, emptyList())
+        assertEquals(emptyList<String>(), ui.getSetting(LuxSettings.UI_DOUBLE_TAP_SEEK_DEVICES))
+
+        ui.close()
+        assertThrows(IllegalStateException::class.java) {
+            ui.getSetting(LuxSettings.UI_DOUBLE_TAP_SEEK_DEVICES)
+        }
+    }
 
     @Test
     fun creationReadsEverySectionOnce() {
@@ -214,6 +267,11 @@ class LuxUiTest {
         val ui = ui()
         bindings.calls.clear()
 
+        ui.reportPresentationAvailable(LuxUiPresentation.PictureInPicture, true)
+        ui.reportPresentationAvailable(LuxUiPresentation.Fullscreen, false)
+        assertThrows(IllegalArgumentException::class.java) {
+            ui.reportPresentationAvailable(LuxUiPresentation.Inline, true)
+        }
         ui.reportGamut(LuxUiGamut.DisplayP3)
         ui.reportContexts(LuxUiContexts())
         ui.reportContexts(
@@ -239,12 +297,39 @@ class LuxUiTest {
 
         assertEquals(
             listOf(
+                "available 2 true",
+                "available 1 false",
                 "gamut 1",
                 "contexts 0 0 1 0 0",
                 "contexts 1 1 3 1 1",
                 "ad 0 0 0 1 NaN NaN",
                 "ad 2 5 1 3 0.5 5.0",
             ),
+            bindings.calls,
+        )
+    }
+
+    @Test
+    @OptIn(LuxRendererContext::class)
+    fun rendererMotionAppliesBeforeHostContextsReachTheEngine() {
+        val ui = ui()
+        val renderer = Any()
+        val host = LuxUiContexts(
+            scheme = LuxUiScheme.Light,
+            contrast = LuxUiContrast.High,
+            density = LuxUiDensity.Tv,
+            dynamicRange = LuxUiDynamicRange.Hdr,
+        )
+        bindings.calls.clear()
+
+        ui.reportRendererMotion(renderer, LuxUiMotion.Reduced)
+        ui.reportContexts(host)
+        assertEquals(host.copy(motion = LuxUiMotion.Reduced), ui.contexts)
+        ui.reportRendererMotion(renderer, null)
+        assertEquals(host, ui.contexts)
+
+        assertEquals(
+            listOf("contexts 0 0 1 1 0", "contexts 1 1 3 1 1", "contexts 1 1 3 0 1"),
             bindings.calls,
         )
     }
@@ -261,6 +346,9 @@ class LuxUiTest {
             ui.reportAdEvent(LuxUiProviderAdEvent(LuxUiAdEvent.AdStart, podSize = -1))
         }
         ui.close()
+        assertThrows(IllegalStateException::class.java) {
+            ui.reportPresentationAvailable(LuxUiPresentation.PictureInPicture, true)
+        }
         assertThrows(IllegalStateException::class.java) { ui.reportGamut(LuxUiGamut.Srgb) }
         assertThrows(IllegalStateException::class.java) { ui.reportContexts(LuxUiContexts()) }
         assertThrows(IllegalStateException::class.java) {
@@ -279,6 +367,22 @@ class LuxUiTest {
 
         assertEquals(LuxUiVideoFillMode.Ambient, modes.videoFillMode)
         assertEquals("#102030", modes.videoFillColor)
+    }
+
+    @Test
+    fun theModesCarryTheAspectRatioOfThePictureShown() {
+        assertEquals(null, ui().modes.value.pictureAspectRatio)
+
+        bindings.pictureAspectRatio = ""","picture_aspect_ratio":null"""
+        assertEquals(null, ui().modes.value.pictureAspectRatio)
+
+        bindings.pictureAspectRatio = ""","picture_aspect_ratio":{"width":9,"height":16}"""
+        assertEquals(LuxUiAspectRatio(9, 16), ui().modes.value.pictureAspectRatio)
+    }
+
+    @Test
+    fun aSectionWithoutTheWarningMemberCarriesNoWarning() {
+        assertEquals(null, ui().modes.value.warning)
     }
 
     @Test
@@ -308,6 +412,26 @@ class LuxUiTest {
         player.drain()
 
         assertEquals(LuxUiPhase.Buffering, ui.modes.value.phase)
+    }
+
+    @Test
+    fun registrationReturnsItsReportWhenAnEffectRegistersAnotherTheme() {
+        val ui = ui()
+        val themes = fixture.bindings.themes
+        themes.reportAfterRegistration =
+            """{"operation":"registration","registered":true,"applied":true,"id":"first","diagnostics":[]}"""
+        ui.listener =
+            LuxUiEffectListener {
+                themes.reportAfterRegistration =
+                    """{"operation":"registration","registered":true,"applied":true,"id":"second","diagnostics":[]}"""
+                player.registerTheme(byteArrayOf(2))
+            }
+        bindings.queueEffect(LuxUiEffect.CustomAction, 1, "theme")
+
+        val first = player.registerTheme(byteArrayOf(1))
+
+        assertEquals("first", first.id)
+        assertEquals("second", player.themeReport?.id)
     }
 
     @Test

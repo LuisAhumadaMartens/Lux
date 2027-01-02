@@ -1,29 +1,43 @@
+import { SharedAudioRing } from "./audio_output.mjs";
+
 class LuxAudioOutputProcessor extends AudioWorkletProcessor {
   #channelCount;
   #epoch;
-  #lowWatermark = Math.ceil(sampleRate / 10);
-  #targetFrames = Math.ceil(sampleRate / 5);
+  #lowWatermark;
+  #targetFrames;
   #queue;
+  #ring = null;
   #readOffset = 0;
   #framesQueued = 0;
   #framesWanted = 0;
   #underrunFrames = 0;
   #paused = true;
 
-  constructor({ processorOptions: { channelCount, epoch = 0 } }) {
+  constructor({ processorOptions: { channelCount, epoch = 0, queueFrames, deviceFrames, sharedBuffer } }) {
     super();
     this.#channelCount = channelCount;
     this.#epoch = epoch;
-    this.#queue = new Float32Array(this.#targetFrames * channelCount);
+    this.#targetFrames = queueFrames;
+    this.#lowWatermark = Math.min(queueFrames, Math.ceil(queueFrames / 2) + deviceFrames);
+    if (sharedBuffer) {
+      this.#ring = new SharedAudioRing(sharedBuffer, channelCount);
+      this.#queue = this.#ring.samples;
+    } else {
+      this.#queue = new Float32Array(queueFrames * channelCount);
+    }
     this.port.onmessage = ({ data }) => this.#receive(data);
   }
 
-  #receive({ type, epoch, samples }) {
+  #receive({ type, epoch, samples, sharedBuffer }) {
     if (type === "pause" || type === "resume") {
       this.#paused = type === "pause";
       return;
     }
     if (type === "discard" && epoch > this.#epoch) {
+      if (this.#ring) {
+        this.#ring = new SharedAudioRing(sharedBuffer, this.#channelCount);
+        this.#queue = this.#ring.samples;
+      }
       this.#epoch = epoch;
       this.#readOffset = 0;
       this.#framesQueued = 0;
@@ -31,7 +45,7 @@ class LuxAudioOutputProcessor extends AudioWorkletProcessor {
       this.#underrunFrames = 0;
       return;
     }
-    if (type !== "samples" || epoch !== this.#epoch || this.#framesWanted === 0 ||
+    if (this.#ring || type !== "samples" || epoch !== this.#epoch || this.#framesWanted === 0 ||
         !(samples instanceof Float32Array) || samples.length % this.#channelCount !== 0) {
       return;
     }
@@ -53,9 +67,14 @@ class LuxAudioOutputProcessor extends AudioWorkletProcessor {
     }
 
     const quantum = output[0].length;
-    const frames = this.#paused ? 0 : Math.min(quantum, this.#framesQueued);
+    const ring = this.#ring;
+    if (ring && this.#framesWanted !== 0 && ring.takeAcknowledgement()) {
+      this.#framesWanted = 0;
+    }
+    const queued = ring?.framesQueued ?? this.#framesQueued;
+    const frames = this.#paused || ring?.discarded ? 0 : Math.min(quantum, queued);
     const channels = Math.min(output.length, this.#channelCount);
-    let readOffset = this.#readOffset;
+    let readOffset = ring?.readOffset ?? this.#readOffset;
     for (let frame = 0; frame < frames; ++frame) {
       for (let channel = 0; channel < channels; ++channel) {
         output[channel][frame] = this.#queue[readOffset + channel];
@@ -65,21 +84,27 @@ class LuxAudioOutputProcessor extends AudioWorkletProcessor {
         readOffset = 0;
       }
     }
+    const discarded = ring?.discarded;
     for (let channel = 0; channel < output.length; ++channel) {
-      output[channel].fill(0, channel < channels ? frames : 0);
+      output[channel].fill(0, !discarded && channel < channels ? frames : 0);
     }
-    if (this.#paused) return true;
-    this.#readOffset = readOffset;
-    this.#framesQueued -= frames;
+    if (this.#paused || discarded) return true;
+    const remaining = queued - frames;
+    if (ring) {
+      ring.readOffset = readOffset;
+    } else {
+      this.#readOffset = readOffset;
+      this.#framesQueued = remaining;
+    }
     this.#underrunFrames += quantum - frames;
 
-    if (this.#framesWanted === 0 && this.#framesQueued < this.#lowWatermark) {
-      this.#framesWanted = this.#targetFrames - this.#framesQueued;
+    if (this.#framesWanted === 0 && remaining < this.#lowWatermark) {
+      this.#framesWanted = this.#targetFrames - remaining;
       this.port.postMessage({
         type: "demand",
         epoch: this.#epoch,
         framesWanted: this.#framesWanted,
-        framesQueued: this.#framesQueued,
+        framesQueued: remaining,
         contextTime: currentTime + quantum / sampleRate,
         underrunFrames: this.#underrunFrames,
       });

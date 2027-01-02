@@ -3,6 +3,7 @@ import { EventEmitter } from "node:events";
 import { createServer } from "node:http";
 import { after, before, test } from "node:test";
 
+import { assertMsePlayback, describeMsePlayback, observeMsePlayback, waitForMseReadiness } from "./mse-conformance.mjs";
 import {
   ReplaceableSession, WebDriverError, WebDriverPage, WebDriverSession, launchWebDriver, pageErrorScript, waitForWebDriver,
 } from "./webdriver.mjs";
@@ -83,6 +84,16 @@ async function open() {
   const session = await WebDriverSession.create(endpoint, { browserName: "safari" });
   return { session, page: new WebDriverPage(session) };
 }
+
+test("a WebDriver command uses its configured deadline", async (context) => {
+  const session = await WebDriverSession.create(endpoint, { browserName: "firefox" }, { commandTimeout: 25000 });
+  const timeout = new DOMException("driver stopped answering", "TimeoutError");
+  context.mock.method(AbortSignal, "timeout", (milliseconds) => {
+    assert.equal(milliseconds, 25000);
+    return AbortSignal.abort(timeout);
+  });
+  await assert.rejects(session.navigate("http://127.0.0.1/"), { name: "TimeoutError" });
+});
 
 test("driver readiness retries HTTP failures and successful replies that report busy", async () => {
   statusReplies = [
@@ -261,6 +272,19 @@ test("evaluate rejects with the page error", async () => {
   const { page } = await open();
   await assert.rejects(page.evaluate(() => { throw new Error("boom"); }), /boom/);
   await assert.rejects(page.evaluate(async () => { throw new Error("late"); }), /late/);
+  await assert.rejects(page.evaluate(() => {
+    throw Object.assign(new Error("missing fixture"), { stack: "traceMsePlayback@http://127.0.0.1/:6:46" });
+  }), /missing fixture\ntraceMsePlayback/);
+});
+
+test("evaluate reads and writes the page window from a separate script global", async (context) => {
+  const { page } = await open();
+  globalThis.window = { luxFixture: { source: "progressive.mp4" } };
+  context.after(() => { delete globalThis.window; });
+  assert.equal(await page.evaluate(() => globalThis.luxFixture.source), "progressive.mp4");
+  await page.evaluate((events) => { globalThis.luxFixture.events = events; }, ["playing"]);
+  assert.deepEqual(await page.evaluate(() => globalThis.luxFixture.events), ["playing"]);
+  assert.equal(globalThis.luxFixture, undefined);
 });
 
 test("waitForFunction polls until the function is truthy", async () => {
@@ -283,6 +307,162 @@ test("waitForFunction stops at its deadline", async () => {
     now: () => clock,
     sleep: async (milliseconds) => { clock += milliseconds * 10; },
   }), /Timed out after 1000 ms/);
+});
+
+function mseFixture(context) {
+  const video = Object.assign(new EventTarget(), { readyState: 0, error: null });
+  const player = Object.assign(new EventTarget(), { error: null });
+  globalThis.HTMLMediaElement = { HAVE_FUTURE_DATA: 3 };
+  globalThis.fixture = { element: { videoElement: video }, player };
+  context.after(() => {
+    delete globalThis.HTMLMediaElement;
+    delete globalThis.fixture;
+  });
+  return { video, player };
+}
+
+test("MSE readiness waits inside one WebDriver command", async (context) => {
+  const { page } = await open();
+  const { video } = mseFixture(context);
+  const subscribe = video.addEventListener.bind(video);
+  context.mock.method(video, "addEventListener", (type, listener, options) => {
+    subscribe(type, listener, options);
+    if (type === "canplay") {
+      queueMicrotask(() => {
+        video.readyState = 3;
+        video.dispatchEvent(new Event("canplay"));
+      });
+    }
+  });
+  await page.evaluate(waitForMseReadiness, 15000);
+  assert.equal(requests.filter(({ path }) => path.endsWith("/execute/async")).length, 1);
+});
+
+test("MSE readiness observes a player error during the wait", async (context) => {
+  const { player } = mseFixture(context);
+  const waiting = waitForMseReadiness(15000);
+  player.error = new Error("fixture error");
+  player.dispatchEvent(new Event("error"));
+  await waiting;
+});
+
+test("MSE readiness accepts already buffered video", async (context) => {
+  const { video } = mseFixture(context);
+  video.readyState = 3;
+  await waitForMseReadiness(15000);
+});
+
+test("MSE readiness rejects if reading the player state throws during the wait", async (context) => {
+  const { player } = mseFixture(context);
+  const failed = assert.rejects(waitForMseReadiness(15000), /player is closed/);
+  Object.defineProperty(player, "error", {
+    get() {
+      throw new Error("player is closed");
+    },
+  });
+  player.dispatchEvent(new Event("error"));
+  await failed;
+});
+
+test("MSE readiness still fails when no media arrives before the page deadline", async (context) => {
+  mseFixture(context);
+  context.mock.timers.enable({ apis: ["setTimeout"] });
+  const failed = assert.rejects(waitForMseReadiness(15000), /15000 ms.*readyState=0/);
+  context.mock.timers.tick(15000);
+  await failed;
+});
+
+test("an MSE playback timeout reports the element, player and event state", async (context) => {
+  const { video, player } = mseFixture(context);
+  const ranges = { length: 1, start: () => 0, end: () => 2 };
+  Object.assign(video, { muted: false, paused: true, readyState: 3, currentTime: 0, buffered: ranges, played: ranges });
+  Object.assign(player, { buffered: [{ start: 0, end: 2 }], readyState: 1, paused: true });
+  Object.assign(globalThis.fixture, { errors: [], playbackEvents: [] });
+  globalThis.playCalls = [];
+  globalThis.mediaSources = [Object.assign(new EventTarget(), { readyState: "open", duration: 2 })];
+  globalThis.sourceBuffers = [{ type: "audio/mp4", buffer: { updating: false, buffered: ranges } }];
+  context.after(() => {
+    delete globalThis.playCalls;
+    delete globalThis.mediaSources;
+    delete globalThis.sourceBuffers;
+  });
+  const page = {
+    evaluate: async (inspect, argument) => inspect(argument),
+    waitForFunction: async () => {
+      video.dispatchEvent(new Event("waiting"));
+      player.dispatchEvent(new Event("loadedmetadata"));
+      throw new Error("Timeout 15000ms exceeded.");
+    },
+  };
+  await assert.rejects(
+    assertMsePlayback(page, { source: "/audio", video: false, audio: true }, context, { click: async () => {} }),
+    (error) => {
+      const [message, report] = error.message.split("\nPlayback state at the timeout: ");
+      const state = JSON.parse(report);
+      assert.equal(message, "Timeout 15000ms exceeded.");
+      assert.equal(state.media.readyState, 3);
+      assert.deepEqual(state.media.buffered, [[0, 2]]);
+      assert.deepEqual(state.player.buffered, [[0, 2]]);
+      assert.deepEqual(state.sources, [{ readyState: "open", duration: 2 }]);
+      assert.deepEqual(state.sourceBuffers, [{ type: "audio/mp4", updating: false, buffered: [[0, 2]] }]);
+      assert.match(state.trace.join("\n"), /media waiting media=0\.000\/3 player=1\/paused/);
+      assert.match(state.trace.join("\n"), /player loadedmetadata /);
+      assert.equal(error.cause.message, "Timeout 15000ms exceeded.");
+      return true;
+    });
+});
+
+test("an MSE timeout report lists each append with its size and duration", async (context) => {
+  mseFixture(context);
+  const ranges = { length: 0 };
+  class Buffer extends EventTarget {
+    updating = false;
+    buffered = ranges;
+    appendBuffer() {}
+  }
+  class Source extends EventTarget {
+    readyState = "open";
+    duration = 0;
+    addSourceBuffer() {
+      return new Buffer();
+    }
+  }
+  const saved = ["MediaSource", "document", "HTMLMediaElement"].map((name) =>
+    [name, Object.getOwnPropertyDescriptor(globalThis, name)]);
+  context.after(() => {
+    for (const [name, descriptor] of saved) {
+      if (descriptor) {
+        Object.defineProperty(globalThis, name, descriptor);
+      } else {
+        delete globalThis[name];
+      }
+    }
+    delete globalThis.playCalls;
+    delete globalThis.mediaSources;
+    delete globalThis.sourceBuffers;
+  });
+  Object.assign(globalThis, {
+    MediaSource: Source,
+    document: new EventTarget(),
+    HTMLMediaElement: class { play() {} },
+  });
+  observeMsePlayback();
+  const buffer = new globalThis.MediaSource().addSourceBuffer("audio/mp4");
+  let now = 100;
+  context.mock.method(performance, "now", () => now);
+  globalThis.fixture.mseTraceStart = 40;
+  buffer.appendBuffer(new Uint8Array(554));
+  now = 130;
+  buffer.dispatchEvent(new Event("updateend"));
+  for (let index = 0; index < 64; index += 1) {
+    buffer.appendBuffer(new Uint8Array(496));
+  }
+
+  const [{ appends }] = describeMsePlayback().sourceBuffers;
+  assert.equal(appends.count, 65);
+  assert.equal(appends.bytes, 554 + (64 * 496));
+  assert.equal(appends.recent.length, 64);
+  assert.deepEqual(appends.recent[0], [90, 496, null]);
 });
 
 function fakeDocument(box) {
@@ -337,6 +517,20 @@ test("pressEnter sends the WebDriver Enter key to a shadow element", async () =>
   }]);
 });
 
+test("clickElement leaves geometry to WebDriver when the shadow button can move", async () => {
+  const { page } = await open();
+  globalThis.document = fakeDocument();
+  try {
+    await page.clickElement(["lux-player", "[data-control=play_pause]"]);
+    await assert.rejects(page.clickElement(["lux-player", "[data-control=missing]"]), /No element/);
+  } finally {
+    delete globalThis.document;
+  }
+  assert.deepEqual(requests.filter(({ path }) => path.endsWith("/click") || path.endsWith("/actions")), [{
+    method: "POST", path: "/session/abc/element/play%2Fbutton/click", body: {},
+  }]);
+});
+
 test("the error collector records script errors and unhandled rejections", async () => {
   const listeners = new Map();
   globalThis.addEventListener = (type, listener) => listeners.set(type, listener);
@@ -385,6 +579,17 @@ test("a replaceable session opens once and keeps its session for later tasks", a
   await sessions.close();
   assert.equal(ended(), 1);
   assert.deepEqual(opened[0].driver.signals, [undefined]);
+});
+
+test("closing a replaceable session invokes its process cleanup after ending the session", async () => {
+  const calls = [];
+  const sessions = new ReplaceableSession(async () => ({
+    session: { end: async () => { calls.push("end"); } },
+    stopDriver: () => { calls.push("stop"); },
+  }));
+  await sessions.start();
+  await sessions.close();
+  assert.deepEqual(calls, ["end", "stop"]);
 });
 
 test("a failure on a session that still responds is not repeated", async () => {

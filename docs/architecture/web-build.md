@@ -1,13 +1,19 @@
 # Web build size checks
 
-The WASM job builds both `wasm-release` and `wasm-threaded` and publishes `wasm-size-report`. It measures the
-production `lux_web_bindings.wasm` and its generated JavaScript glue, not the GoogleTest smoke binary. The report
-includes raw, gzip and Brotli bytes, and the 30 largest functions by binary bytes as reported by Binaryen
+The WASM job builds both `wasm-release` and `wasm-threaded` and publishes `wasm-size-report`. The bundle size
+budget covers the production `lux_web_bindings.wasm` and its generated JavaScript glue. The report includes
+raw, gzip and Brotli bytes, and the 30 largest functions by binary bytes as reported by Binaryen
 `wasm-opt --func-metrics`. The release link emits an Emscripten `lux_web_bindings.mjs.symbols` sidecar for each
 variant. The report uses Binaryen's function map to match each code size to the compiled symbol at the same
 WebAssembly function index, including when the module imports functions. The published artefact includes
 tab-separated size and symbol lists and records the function indices in `sizes.json`. The sidecars stay in
 the build directory, and the shipped modules remain stripped.
+
+The release checker emits its own symbol map. For each module, `themeRuntime` in `sizes.json` adds the code
+bytes of every function whose symbol starts with `umbra::theme::`. Embedded theme data and work inlined into
+other functions contribute to the whole-bundle totals. The `themeChecker` entry measures the complete
+`lux_theme_check.wasm` and its loader, including their dependencies. The playground loads this separate module
+to validate and resolve source theme folders. Only the player bundles are subject to `size-budgets.json`.
 
 Both release builds use the pinned Emscripten SDK's Terser to shorten local names in the linked JavaScript.
 Function and class names remain available in stack traces. Object property names stay intact across the
@@ -17,6 +23,7 @@ boundary between the generated module and its callers. The release builds compil
 To reproduce the size check, source the Emscripten environment, configure and build both presets, then run:
 
 ```sh
+cmake --build --preset wasm-release --target lux_theme_check
 node --test tools/wasm/size-report.test.mjs
 node tools/wasm/size-report.mjs build build/wasm-size-report
 node tools/wasm/size-report.mjs build build/wasm-size-report ../base/build
@@ -29,6 +36,31 @@ baseline build root with the same artefact layout; missing baseline artefacts fa
 shows signed current-minus-baseline byte deltas, and each variant in `sizes.json` adds `baseline` and `delta` objects
 alongside the existing `sizes` and `functions`. Both builds use the same compression settings. Only the current
 build supplies function symbols and is checked against the budgets.
+
+To measure a build option, use the same source revision and toolchain for both builds. For example, this
+compares the runtime theme loader with the default compiled theme store in both player variants. Run it
+in a separate checkout because both preset build directories finish with the runtime loader enabled.
+
+```sh
+(
+  set -e
+  for preset in wasm-release wasm-threaded; do
+    cmake --preset "$preset" -DLUX_THEME_RUNTIME_LOADER=OFF -DLUX_THEME_FONTS=OFF
+    cmake --build --preset "$preset" --target lux_web_bindings
+    mkdir -p "build/theme-size-baseline/$preset/web"
+    cp "build/$preset/web/lux_web_bindings.wasm" "build/$preset/web/lux_web_bindings.mjs" \
+      "build/theme-size-baseline/$preset/web/"
+    cmake --preset "$preset" -DLUX_THEME_RUNTIME_LOADER=ON -DLUX_THEME_FONTS=OFF
+    cmake --build --preset "$preset" --target lux_web_bindings
+  done
+  cmake --build --preset wasm-release --target lux_theme_check
+  "$EMSDK_NODE" tools/wasm/size-report.mjs build build/theme-size-report build/theme-size-baseline
+)
+```
+
+The player deltas capture data and inlined code as part of the full cost of changing the store.
+If the candidate exceeds a budget, the command exits with status 1 after writing the measurements and failures
+to `build/theme-size-report/sizes.md`.
 
 On every pull request, the WASM job checks out the target base SHA separately and builds both release variants
 using the same installed SDK and vcpkg toolchain as the current checkout. Other events produce the original
@@ -107,8 +139,8 @@ about 2% above those measurements.
 | Single-threaded | WASM gzip | 1080874 | 1103000 |
 | Threaded | WASM raw | 2819327 | 2876000 |
 | Threaded | WASM gzip | 1080109 | 1103000 |
-| Single-threaded | WASM Brotli | 808437 | 826000 |
-| Threaded | WASM Brotli | 809224 | 826000 |
+| Single-threaded | WASM Brotli | 808437 | 1000000 |
+| Threaded | WASM Brotli | 809224 | 1000000 |
 
 Compiled themes raised both Brotli limits from 826000 to 840000 bytes for a time, and the npm tarball limit from
 5400000 to 5600000 bytes. A compiled theme holds its layouts and a variant for every context that a renderer reports,
@@ -117,9 +149,18 @@ official themes, and the rest is the code that reads it.
 
 The Brotli limits are back at 826000 bytes, because the web bindings and every library that they link are now built
 without [exception support](#exception-support). On macOS arm64 with Emscripten 6.0.13 this took the single-threaded
-module to 816189 Brotli bytes and the threaded module from 839321 to 818121. The tarball limit stays at 5600000 bytes:
-most of the package is the two source maps and the Lux sources that each of them carries, so it grows with the source
-whatever the modules weigh.
+module to 816189 Brotli bytes and the threaded module from 839321 to 818121.
+
+Decision 274 raised both Brotli limits to 840000 bytes again for PCM and Apple Lossless audio in MP4 and QuickTime files
+(#2238). The PCM layout conversion, the ALAC configuration parser and the PCM sample entries in the shared demuxer add
+about 5.4 KB to each module, which took the threaded module over 826000 bytes.
+
+Both Brotli limits are 1000000 bytes for the rest of development, a temporary allowance under decision 267. They
+come back to a measured budget before 1.0 (#2336).
+
+The two source maps in the npm tarball retain source paths and line mappings. Removing their embedded source text
+reduced the package size. The Linux x64 Wasm CI job enforces the 4,250,000-byte
+[tarball limit](performance-budgets.md#web-sdk-tarball-size).
 
 ## Exception support
 
@@ -131,8 +172,9 @@ presets that the GoogleTest executables need. `-fno-exceptions` cannot be used a
 still hold `throw` expressions. `tools/wasm/size-report.mjs` fails a build whose symbol map names one of the wrappers.
 
 The WASM job also publishes `wasm-startup-report`, which measures both bundles in headless Chromium.
-On pull requests, the debug build and conformance suites run when the changed paths select WASM and the
-pull request carries `full-ci`. Each startup sample uses a fresh browser context, a local HTTP server
+Every pull request compares both release variants with its base. The debug build and conformance suites run
+when the changed paths select WASM and the pull request targets `main` or carries `full-ci`. Each startup sample
+uses a fresh browser context, a local HTTP server
 with caching disabled and an `application/wasm` response. The builds are sampled in alternating order. The
 report records five samples, their median and range for streaming instantiation and for the complete module
 factory call. The latter excludes importing the JavaScript glue and includes the streaming operation.
@@ -145,7 +187,11 @@ LUX_WASM_STARTUP_REPORT_DIR=build/wasm-startup-report node --test tools/site/scr
 ```
 
 The pull request report also measures the checked-out base revision. It uses the same Chromium instance and
-playback fixture for both revisions. Each revision serves its own SDK and bindings.
+playback fixture for both revisions. Each revision serves its own SDK and bindings. If the exact tested and
+base trees differ only in Markdown under `docs/`, `README.md` or `CONTRIBUTING.md`, an ordinary documentation
+pull request measures the same bundles on both sides. Its timing deltas show variation between samples of the
+same build. Both report artefacts include `revisions.json` with the pull request head, tested merge, base and
+whether they shared bundles.
 For each build and workload, the report measures the two revisions back to back and alternates which one
 runs first. The artefact records both commit hashes, all samples, and the median and range for each metric.
 Each change is the tested revision minus the base. To reproduce the comparison, pass a base checkout with
@@ -210,21 +256,43 @@ and [#263](https://github.com/LuisAhumadaMartens/Lux/issues/263). The byte limit
 
 ## Release optimisation experiments
 
-The release presets use `-Oz` with SIMD to keep the WebCodecs reference player within the module size
-budgets. Both compile `umbra/pipeline/adaptive_source.cc` with `-Os`. With the player wired in, the
-single-threaded bundle measured 2,139,541 raw, 891,555 gzip and 699,840 Brotli bytes on macOS arm64 with
-Emscripten 6.0.13, and the threaded bundle 2,159,503, 895,092 and 703,386. The JavaScript glue measured 35,439 and
-47,917 raw bytes. Every limit keeps the value it had for the `-O3` build. The module limits can be rebased about 2%
-above the first Linux runner measurement of the `-Oz` build.
+The release presets use `-Oz` with SIMD and link-time optimisation (`-flto`) to keep the WebCodecs reference
+player within the module size budgets. The flag applies to the Lux objects and the final link; the vcpkg
+dependencies keep their release defaults.
+
+Link-time optimisation was added when the threaded module outgrew its gzip limit
+([#2779](https://github.com/LuisAhumadaMartens/Lux/issues/2779)). Measured on macOS arm64 with Emscripten
+6.0.13 at commit `cf7ad0f0`:
+
+| Module | Flag | Raw bytes | Gzip bytes | Brotli bytes |
+|---|---|---:|---:|---:|
+| Single-threaded | without | 2764010 | 1097923 | 847671 |
+| Single-threaded | with | 2627054 | 1047869 | 816567 |
+| Threaded | without | 2796628 | 1103535 | 849928 |
+| Threaded | with | 2659413 | 1051269 | 819492 |
+
+The JavaScript glue grows by about 450 gzip bytes and stays within its limits. All play-throughs of the
+Chromium playback comparison below completed for the single-threaded module, with a lower median first-frame
+time than the build without the flag in the desktop, mobile and TV profiles. An earlier `-O3 -flto` candidate
+failed during playback, so repeat the browser tests after changing the optimisation level.
+
+Using `-Oz` for the adaptive source reduced the threaded module from 837,608 to 824,616 Brotli
+bytes on macOS arm64 with Emscripten 6.0.13. The threaded JavaScript glue measured 12,555 Brotli bytes
+before and after the change.
+
+An earlier build with `-Os` on the adaptive source measured 2,139,541 raw, 891,555 gzip and 699,840 Brotli
+bytes for the single-threaded module on macOS arm64 with Emscripten 6.0.13. The threaded module measured
+2,159,503, 895,092 and 703,386 bytes. The JavaScript glue measured 35,439 and 47,917 raw bytes respectively.
 
 Release links also pass `-sBINARYEN_EXTRA_PASSES=--converge`, which repeats Binaryen's passes until the
 module stops shrinking. It changes link time only. Measured on macOS arm64 with Emscripten 6.0.13 at commit
 `41666899`, it took the single-threaded module from 838,460 to 834,753 Brotli bytes and the threaded module
 from 842,043 to 838,645, which brought the threaded module back under its 840,000-byte limit.
 
-The experiment below rebuilt the single-threaded `lux_web_bindings` target from an `-O3` baseline
-at `91e3932949b5` on macOS arm64 (Apple M5 Max) with Emscripten 6.0.13. Each candidate started from the same
-release configuration. The vcpkg dependencies kept their release defaults.
+The experiment below predates link-time optimisation in the preset. It rebuilt the single-threaded
+`lux_web_bindings` target from an `-O3` baseline at `91e3932949b5` on macOS arm64 (Apple M5 Max) with Emscripten
+6.0.13. Each candidate started from the same release configuration. The vcpkg dependencies kept their release
+defaults.
 
 - **Size optimisation.** Set both `CMAKE_C_FLAGS_RELEASE` and `CMAKE_CXX_FLAGS_RELEASE` to `-Oz -DNDEBUG`.
   The C++ release flags also apply at the final link.
@@ -262,8 +330,25 @@ cmake --build build/wasm-oz --target lux_web_bindings
 module and the glue. The extra Binaryen pass saves 43,996 raw bytes and 234 Brotli bytes. Turning off the
 filesystem leaves the glue size unchanged and adds 268 Brotli bytes to the module.
 
-The binding already uses a C ABI. Reducing RTTI and splitting TTML out of the core module remain
-unmeasured. The FFmpeg add-on has its own scope and budget in #358.
+The binding already uses a C ABI. Splitting TTML out of the core module remains unmeasured. The FFmpeg
+add-on has its own scope and budget in #358.
+
+### Run-time type information and number formatting
+
+Release WebAssembly builds compile with `-fno-rtti`, and no code that they link formats a `double` with
+`std::to_chars`. Both rules hold the module about 80 KB smaller after gzip.
+
+| Module | Raw bytes before | Raw bytes after | Gzip bytes before | Gzip bytes after | Brotli bytes before | Brotli bytes after |
+|---|---:|---:|---:|---:|---:|---:|
+| `wasm-release` | 2736963 | 2476826 | 1096176 | 1012384 | 863765 | 794531 |
+| `wasm-threaded` | 2771915 | 2506220 | 1100569 | 1019568 | 865053 | 800200 |
+
+- Without run-time type information a release build rejects `dynamic_cast` and `typeid`. An interface that a
+  caller has to discover offers a virtual query, as described in the [port contract](port-contract.md).
+- libc++ links its fixed and precise conversion tables, about 115 KB before compression, when any code
+  formats a `double` with `std::to_chars`, in any format and with or without a precision. Use
+  `umbra/base/number_format.h`, whose functions write the same text from exact integer arithmetic. A new
+  caller of `std::to_chars` for a floating-point value brings the tables back.
 
 ### Chromium playback comparison
 
@@ -312,6 +397,10 @@ A fixture records `passed` after its playback assertions and browser page cleanu
 browser launch failure. The workflow uploads available results even when a test fails. Playback
 failures retain Playwright traces with screenshots and DOM snapshots in `mse-desktop-traces` or
 `mse-android-traces`.
+
+When a playback wait times out, the failure message also prints the state of the media element, the Lux
+player, each `MediaSource` and `SourceBuffer`, and a log of their events. A one-second heartbeat in the
+log counts the animation frames, so a gap between heartbeats shows that the page's main thread stalled.
 
 Set `LUX_MSE_RESULT_DIR` with an explicit `LUX_BROWSER` when running
 `tools/site/scripts/player-element-engine.browser.test.mjs` locally to write the same report.

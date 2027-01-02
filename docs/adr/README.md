@@ -13,7 +13,7 @@ Settled decisions. Open questions live in
 | [0005](0005-drm-scope.md) | DRM in stages: ClearKey/CENC, then platform DRM | Accepted |
 | [0006](0006-platform-order.md) | Platform order: Desktop → Web → Android/Google TV → Apple (platform scope superseded in part by [0031](0031-windows-support-scope-and-toolchain.md)) | Accepted |
 | [0007](0007-ui-architecture.md) | UI: design tokens + headless UI state machine + native renderers | Accepted |
-| [0008](0008-ads-architecture.md) | Ads: vendor-neutral AdManager, IMA per platform, built-in VAST/VMAP | Accepted |
+| [0008](0008-ads-architecture.md) | Ads: vendor-neutral AdManager, IMA per platform, built-in VAST/VMAP (ad model names fixed by the [glossary](../architecture/ad-insertion-models.md)) | Accepted |
 | [0009](0009-toolchain.md) | Toolchain: C++20, CMake presets, vcpkg, Google style, GoogleTest, Abseil (language standard superseded by [0013](0013-cpp-language-standard.md)) | Accepted |
 | [0010](0010-license-and-visibility.md) | Public, Apache-2.0, LGPL/permissive-only dependencies | Accepted |
 | [0011](0011-sources-open-network-stream.md) | Accept any typed source URL (VLC "Open Network Stream") | Accepted |
@@ -23,7 +23,7 @@ Settled decisions. Open questions live in
 | [0015](0015-threading-and-task-runners.md) | Order engine work on sequenced task runners | Accepted |
 | [0016](0016-penumbra-port-contract.md) | Define the port contract as a push-model player with a shared reference implementation | Accepted |
 | [0017](0017-settings-schema-and-configuration.md) | Define settings in a TOML schema with layered, validated, generated access (precedence extended with a theme layer by [0069](0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md)) | Accepted |
-| [0018](0018-error-model-and-recovery.md) | Carry errors as `absl::Status` with a public catalogue and one recovery ladder | Accepted; URL redaction refined by [0020](0020-observability-logging-tracing-qoe-metrics.md) |
+| [0018](0018-error-model-and-recovery.md) | Carry errors as `absl::Status` with a public catalogue and one recovery ladder | Accepted; URL redaction refined by [0020](0020-observability-logging-tracing-qoe-metrics.md); HTTP 425 retry rule superseded in part by [0094](0094-retry-a-media-segment-request-answered-with-425-too-early.md) |
 | [0019](0019-design-tokens.md) | Generate design tokens from pure DTCG sources with wide-gamut and HDR support | Accepted; generated colour rules updated by [0068](0068-author-token-colours-in-oklch-and-map-gamuts-in-the-generator.md); runtime themes and generated token values superseded by [0069](0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md) |
 | [0020](0020-observability-logging-tracing-qoe-metrics.md) | Build a platform-neutral observability facade for playback | Accepted |
 | [0021](0021-testing-strategy.md) | Use deterministic in-process testing with mandatory real-port conformance | Accepted on merge |
@@ -48,13 +48,13 @@ Settled decisions. Open questions live in
 | [0040](0040-fullscreen-and-picture-in-picture.md) | Use element or pseudo-fullscreen, and hand off to picture-in-picture by suspending and restoring the UI | Accepted |
 | [0041](0041-releases-and-package-publication.md) | Publish nothing before 1.0.0, release by tag and keep package names provisional | Accepted |
 | [0042](0042-keep-player-chrome-off-the-ad-and-reduce-it-to-an-ad-band.md) | Keep player chrome off the ad and reduce it to an ad band during ad breaks | Accepted |
-| [0043](0043-normalise-ads-in-one-ad-manager-with-capability-negotiating-providers.md) | Normalise ads in one AdManager with capability-negotiating providers | Accepted |
+| [0043](0043-normalise-ads-in-one-ad-manager-with-capability-negotiating-providers.md) | Normalise ads in one AdManager with capability-negotiating providers (model of a load chosen by [0086](0086-commit-one-ad-model-per-load-from-explicit-offers.md)) | Accepted |
 | [0044](0044-use-surfaceview-java-mediacodec-and-audiotrack-on-android.md) | Use SurfaceView, Java MediaCodec and AudioTrack on Android, with opt-in tunnelling | Accepted |
 | [0045](0045-render-apple-playback-from-sample-buffers-with-an-avplayer-capability-in-m7.md) | Render Apple playback from sample buffers and build an AVPlayer capability in M7 | Accepted |
-| [0046](0046-hold-live-latency-with-one-controller-and-a-narrow-catch-up-rate-band.md) | Hold live latency with one controller and a narrow catch-up rate band (behind-window error class amended by [0060](0060-publish-one-live-timeline-from-the-source-and-decide-live-state-in-the-state-machine.md)) | Accepted |
+| [0046](0046-hold-live-latency-with-one-controller-and-a-narrow-catch-up-rate-band.md) | Hold live latency with one controller and a narrow catch-up rate band (behind-window error class amended by [0060](0060-publish-one-live-timeline-from-the-source-and-decide-live-state-in-the-state-machine.md); DASH latency with early availability defined by [0084](0084-measure-dash-latency-from-the-clock-when-segments-are-available-early.md)) | Accepted |
 | [0047](0047-shape-drm-like-eme-and-ship-playready-on-edge-and-android-tv.md) | Shape DRM like EME and ship PlayReady on Edge and Android TV | Accepted |
-| [0048](0048-map-ad-timelines-explicitly-and-split-current-time-by-ad-model.md) | Map ad timelines explicitly and split `currentTime` by ad model | Accepted |
-| [0049](0049-report-port-readiness-and-starvation-and-keep-the-forward-buffer-in-umbra.md) | Report port readiness and starvation, pace decoding by decoded output and keep the forward buffer in Umbra | Accepted |
+| [0048](0048-map-ad-timelines-explicitly-and-split-current-time-by-ad-model.md) | Map ad timelines explicitly and split `currentTime` by ad model (model of a load chosen by [0086](0086-commit-one-ad-model-per-load-from-explicit-offers.md)) | Accepted |
+| [0049](0049-report-port-readiness-and-starvation-and-keep-the-forward-buffer-in-umbra.md) | Report port readiness and starvation, pace decoding by decoded output and keep the forward buffer in Umbra (ports that wait for every stream excepted by [0092](0092-let-a-port-that-waits-for-every-stream-starve-on-any-of-them.md)) | Accepted |
 | [0050](0050-import-hardware-frames-in-the-presenter-and-build-the-native-metal-presenter.md) | Import hardware frames in the presenter and build the native Metal presenter | Accepted |
 | [0051](0051-drive-the-headless-ui-from-one-shared-driver-and-project-it-over-the-c-abi.md) | Drive the headless UI from one shared driver and project it to renderers as versioned sections over the C ABI | Accepted |
 | [0052](0052-record-what-a-player-presents-in-one-log-and-check-it-with-one-tool.md) | Record what a player presents in one log, identify frames by a stamp and check every port with one tool | Accepted |
@@ -63,19 +63,19 @@ Settled decisions. Open questions live in
 | [0055](0055-make-each-seek-generation-self-describing.md) | Make each seek generation self-describing: a configuration on every sample, a timeline for element ports and a recreate budget refilled by progress (reset order superseded in part by [0058](0058-seek-the-element-before-clearing-buffers-that-do-not-hold-the-destination.md)) | Accepted |
 | [0056](0056-measure-the-link-calibrate-the-policy-and-let-one-window-own-forward-depth.md) | Measure the link, calibrate the policy, and let one window own forward depth | Accepted |
 | [0057](0057-play-the-webcodecs-path-through-the-reference-player.md) | Play the WebCodecs path through the reference player, with browser-backed decoders and sinks (switching-set rule superseded by [0061](0061-commit-one-output-mode-per-load-and-filter-every-rendition-against-it.md), decoder in-flight count superseded by [0063](0063-count-a-webcodecs-chunk-as-in-flight-until-its-frame-comes-out.md)) | Accepted |
-| [0058](0058-seek-the-element-before-clearing-buffers-that-do-not-hold-the-destination.md) | Seek the element before clearing its buffers when no old media holds the destination | Accepted |
+| [0058](0058-seek-the-element-before-clearing-buffers-that-do-not-hold-the-destination.md) | Seek the element before clearing its buffers when no old media holds the destination (start of the removals superseded by [0081](0081-empty-the-buffers-of-a-seek-ahead-only-after-the-element-announces-the-seek.md)) | Accepted |
 | [0059](0059-justify-each-dependency-against-an-internal-implementation.md) | Justify each dependency against an internal implementation, or as actively and continuously improved | Accepted |
-| [0060](0060-publish-one-live-timeline-from-the-source-and-decide-live-state-in-the-state-machine.md) | Publish one live timeline from the source and decide live state in the state machine | Accepted |
+| [0060](0060-publish-one-live-timeline-from-the-source-and-decide-live-state-in-the-state-machine.md) | Publish one live timeline from the source and decide live state in the state machine (latency origin for DASH with early availability amended by [0084](0084-measure-dash-latency-from-the-clock-when-segments-are-available-early.md)) | Accepted |
 | [0061](0061-commit-one-output-mode-per-load-and-filter-every-rendition-against-it.md) | Commit one output mode per load and filter every rendition against it | Accepted |
 | [0062](0062-deliver-ll-hls-parts-as-chunks-of-their-parent-segment.md) | Deliver LL-HLS parts as chunks of their parent segment | Accepted |
 | [0063](0063-count-a-webcodecs-chunk-as-in-flight-until-its-frame-comes-out.md) | Count a WebCodecs chunk as in flight until its frame comes out | Accepted |
 | [0064](0064-hold-play-promises-until-a-port-that-can-refuse-to-start-presents.md) | Hold play promises until a port that can refuse to start presents | Accepted |
 | [0065](0065-draw-learn-more-in-the-ad-band-and-keep-the-click-through-url-with-the-provider.md) | Draw Learn more in the ad band and keep the click-through URL with the provider | Accepted |
 | [0066](0066-compute-rtsp-digest-hashes-through-the-crypto-provider.md) | Compute RTSP Digest hashes through the crypto provider | Accepted |
-| [0067](0067-play-apple-sample-buffers-through-a-port-owned-player-that-reuses-the-presentation-controller.md) | Play Apple sample buffers through a port-owned player that reuses the presentation controller | Accepted |
+| [0067](0067-play-apple-sample-buffers-through-a-port-owned-player-that-reuses-the-presentation-controller.md) | Play Apple sample buffers through a port-owned player that reuses the presentation controller (recovery of the software fallback amended by [0089](0089-host-the-bundled-video-decoder-inside-the-apple-sample-buffer-player.md)) | Accepted |
 | [0068](0068-author-token-colours-in-oklch-and-map-gamuts-in-the-generator.md) | Author token colours in OKLCH and map gamuts in the generator | Accepted |
-| [0069](0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md) | Load every look from a theme folder through one resolver in Umbra | Accepted |
-| [0070](0070-size-the-player-from-a-preferred-aspect-ratio-and-fill-the-frame-through-bounded-filter-stacks.md) | Size the player from a preferred aspect ratio and fill the frame through bounded filter stacks | Accepted |
+| [0069](0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md) | Load every look from a theme folder through one resolver in Umbra | Accepted. Presentation ownership refined by [0106](0106-keep-player-policy-in-settings-and-presentation-in-the-theme.md) |
+| [0070](0070-size-the-player-from-a-preferred-aspect-ratio-and-fill-the-frame-through-bounded-filter-stacks.md) | Size the player from a preferred aspect ratio and fill the frame through bounded filter stacks (native fit on every platform superseded in part by [0090](0090-publish-the-shape-of-the-picture-for-renderers-that-do-not-draw-it.md)) | Accepted |
 | [0071](0071-replay-the-api-conformance-traces-through-each-sdk-with-a-test-only-c-driver.md) | Replay the API conformance traces through each SDK with a test-only C driver | Accepted |
 | [0072](0072-hand-one-output-between-the-content-and-a-creative-state-machine.md) | Hand one output between the content and a creative state machine | Accepted |
 | [0073](0073-route-ad-band-playback-to-the-provider.md) | Route ad band playback to the provider | Proposed |
@@ -85,5 +85,32 @@ Settled decisions. Open questions live in
 | [0077](0077-report-provider-ad-events-to-the-ui-over-the-c-abi.md) | Report provider ad events to the UI over the C ABI | Accepted |
 | [0078](0078-let-an-application-supply-the-http-transport-through-the-c-abi.md) | Let an application supply the HTTP transport through the C ABI | Accepted |
 | [0079](0079-integrate-apple-system-playback-in-the-swift-sdk.md) | Integrate Apple system playback in the Swift SDK, over the public player API | Accepted |
+| [0080](0080-register-run-time-themes-with-the-player-and-follow-the-theme-settings-live.md) | Register run-time themes with the player and follow the theme settings live | Accepted |
+| [0081](0081-empty-the-buffers-of-a-seek-ahead-only-after-the-element-announces-the-seek.md) | Empty the buffers of a seek ahead only after the element announces the seek | Accepted |
+| [0082](0082-composite-the-desktop-overlay-in-extended-srgb-and-let-each-target-offer-its-gamut.md) | Composite the desktop overlay in extended sRGB and let each target offer its gamut | Accepted on merge |
+| [0083](0083-register-native-video-effects-per-renderer-and-draw-them-as-the-final-pass.md) | Register native video effects per renderer and draw them as the final pass | Accepted |
+| [0084](0084-measure-dash-latency-from-the-clock-when-segments-are-available-early.md) | Measure DASH latency from the clock when segments are available early | Accepted |
+| [0085](0085-carry-pcm-across-the-port-boundary-in-one-layout.md) | Carry PCM across the port boundary in one layout, and skip a track the device cannot decode | Accepted on merge |
+| [0086](0086-commit-one-ad-model-per-load-from-explicit-offers.md) | Commit one ad model per load from explicit offers and report the choice | Accepted |
+| [0087](0087-move-captions-around-visible-ui.md) | Move captions around visible UI | Accepted on merge |
+| [0088](0088-prefer-native-video-fullscreen-on-phones-without-element-fullscreen.md) | Prefer native video fullscreen on phones | Accepted on merge |
+| [0089](0089-host-the-bundled-video-decoder-inside-the-apple-sample-buffer-player.md) | Host the bundled video decoder inside the Apple sample-buffer player | Accepted on merge |
+| [0090](0090-publish-the-shape-of-the-picture-for-renderers-that-do-not-draw-it.md) | Publish the shape of the picture for renderers that do not draw it | Accepted on merge |
+| [0091](0091-pass-audio-output-settings-in-the-player-config-under-platform-neutral-keys.md) | Pass audio output settings in the player config under platform-neutral keys | Accepted on merge |
+| [0092](0092-let-a-port-that-waits-for-every-stream-starve-on-any-of-them.md) | Let a port whose platform waits for every stream starve on any of them | Accepted on merge |
+| [0093](0093-attach-caption-styles-apart-from-themes-and-resolve-them-beneath-author-styling.md) | Attach caption styles apart from themes and resolve them beneath author styling | Accepted on merge |
+| [0094](0094-retry-a-media-segment-request-answered-with-425-too-early.md) | Retry a media segment request that the server answers with 425 Too Early | Accepted on merge |
+| [0095](0095-play-a-host-providers-ad-media-through-linear-ad-calls-on-the-player.md) | Play a host provider's ad media through linear ad calls on the player | Accepted on merge |
+| [0096](0096-offer-learn-more-for-a-host-reported-ad-with-a-click-through.md) | Offer Learn more for a host-reported ad with a click-through | Accepted on merge |
+| [0098](0098-render-plug-in-panels-with-the-settings-menu.md) | Render plug-in panels with the settings menu | Accepted on merge |
+| [0099](0099-project-replay-as-a-built-in-centre-control.md) | Project Replay as a built-in centre control | Accepted on merge |
+| [0100](0100-project-live-rewind-in-the-shared-controls.md) | Project live rewind in the shared controls | Accepted |
+| [0103](0103-time-playback-notices-in-the-shared-ui.md) | Time playback notices in the shared UI | Accepted on merge |
+| [0104](0104-open-statistics-with-a-hidden-hold-and-code.md) | Open statistics with a hidden hold and code | Accepted on merge |
+| [0106](0106-keep-player-policy-in-settings-and-presentation-in-the-theme.md) | Keep player policy in settings and presentation in the theme | Accepted on merge |
+| [0107](0107-slide-the-picture-to-change-fullscreen.md) | Slide the picture to enter and leave fullscreen | Accepted on merge |
+| [0108](0108-select-ordered-content-sources-within-one-load.md) | Select ordered content sources within one load | Accepted on merge |
+| [0109](0109-take-chapters-from-a-text-track-and-ad-progress-from-provider-events.md) | Take chapters from a text track and ad progress from provider events | Accepted on merge |
+| [0110](0110-group-the-quality-menu-by-resolution-and-keep-variant-choice-in-settings.md) | Group the quality menu by resolution and keep the variant choice in settings | Accepted on merge |
 
 New ADRs start from [0000-template.md](0000-template.md).

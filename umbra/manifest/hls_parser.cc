@@ -24,6 +24,7 @@
 #include "absl/strings/match.h"
 #include "absl/strings/numbers.h"
 #include "absl/strings/str_cat.h"
+#include "absl/strings/str_join.h"
 #include "absl/time/time.h"
 #include "penumbra/interface/media_time.h"
 #include "penumbra/interface/rational.h"
@@ -38,6 +39,7 @@
 #include "umbra/manifest/segment_index.h"
 #include "umbra/manifest/validate.h"
 #include "umbra/observability/log.h"
+#include "umbra/source/url.h"
 
 namespace umbra::manifest {
 namespace {
@@ -183,6 +185,20 @@ std::string_view Trim(std::string_view value) {
     value.remove_suffix(1);
   }
   return value;
+}
+
+std::vector<std::string> SplitCharacteristics(std::string_view list) {
+  std::vector<std::string> values;
+  std::size_t begin = 0;
+  while (begin <= list.size()) {
+    const std::size_t end = std::min(list.find(',', begin), list.size());
+    const std::string_view value = Trim(list.substr(begin, end - begin));
+    if (!value.empty()) {
+      values.emplace_back(value);
+    }
+    begin = end + 1;
+  }
+  return values;
 }
 
 absl::Status Failure(std::size_t line, std::string_view tag,
@@ -461,6 +477,9 @@ class HlsParser {
     if (has_hls_metadata_) {
       result_.hls = std::move(hls_);
     }
+    if (names_local_file_) {
+      return InvalidManifest("a network playlist cannot name a local file");
+    }
     const auto built = BuildPresentation(result_);
     if (!built.ok()) {
       return built.status();
@@ -591,6 +610,12 @@ class HlsParser {
     return absl::OkStatus();
   }
 
+  std::string ResolveChild(std::string_view reference) const {
+    names_local_file_ |=
+        source::NamesLocalFileFromNetwork(options_.base_uri, reference);
+    return Resolve(options_.base_uri, reference);
+  }
+
   absl::StatusOr<AttributeMap> ParseAttributes(std::string_view line,
                                                std::string_view prefix) const {
     return AttributeMapOf(line.substr(prefix.size()), line_number_, prefix);
@@ -662,16 +687,10 @@ class HlsParser {
       return Failure(line_number_, "EXT-X-STREAM-INF",
                      "CODECS must be a quoted string");
     }
-    PlaylistVariant variant;
-    variant.attributes = *parsed;
-    variant.line = line_number_;
-    for (const auto& [name, value] : variant.attributes) {
-      static_cast<void>(value);
-      if (name.starts_with("REQ-")) {
-        variant.ignored = true;
-      }
-    }
-    pending_variant_ = std::move(variant);
+    pending_variant_ = PlaylistVariant{.attributes = *parsed,
+                                       .uri = {},
+                                       .ignored = IsUnplayable(*parsed),
+                                       .line = line_number_};
     return absl::OkStatus();
   }
 
@@ -699,20 +718,8 @@ class HlsParser {
       record.is_default = IsYes(*parsed, "DEFAULT");
       record.autoselect = IsYes(*parsed, "AUTOSELECT");
       record.forced = IsYes(*parsed, "FORCED");
-      const auto characteristics = Get(*parsed, "CHARACTERISTICS");
-      if (characteristics) {
-        std::size_t begin = 0;
-        while (begin < characteristics->size()) {
-          const std::size_t end = characteristics->find(',', begin);
-          record.characteristics.push_back(characteristics->substr(
-              begin,
-              end == std::string::npos ? std::string::npos : end - begin));
-          if (end == std::string::npos) {
-            break;
-          }
-          begin = end + 1;
-        }
-      }
+      record.characteristics =
+          SplitCharacteristics(Get(*parsed, "CHARACTERISTICS").value_or(""));
       hls_.renditions.push_back(std::move(record));
       has_hls_metadata_ = true;
     }
@@ -733,11 +740,15 @@ class HlsParser {
       return Failure(line_number_, "EXT-X-I-FRAME-STREAM-INF",
                      expanded.status().message());
     }
-    iframe_variants_.push_back(
-        PlaylistVariant{.attributes = *parsed,
-                        .uri = Resolve(options_.base_uri, *expanded),
-                        .ignored = HasRequiredUnknown(*parsed),
-                        .line = line_number_});
+    if (Get(*parsed, "CODECS") &&
+        !AttributeIsQuoted(line, "#EXT-X-I-FRAME-STREAM-INF:", "CODECS")) {
+      return Failure(line_number_, "EXT-X-I-FRAME-STREAM-INF",
+                     "CODECS must be a quoted string");
+    }
+    iframe_variants_.push_back(PlaylistVariant{.attributes = *parsed,
+                                               .uri = ResolveChild(*expanded),
+                                               .ignored = IsUnplayable(*parsed),
+                                               .line = line_number_});
     return absl::OkStatus();
   }
 
@@ -745,6 +756,18 @@ class HlsParser {
     return std::ranges::any_of(attributes, [](const auto& attribute) {
       return attribute.first.starts_with("REQ-");
     });
+  }
+
+  [[nodiscard]] static bool HasUnrecognisedValue(
+      const AttributeMap& attributes) {
+    const auto range = Get(attributes, "VIDEO-RANGE");
+    const auto hdcp = Get(attributes, "HDCP-LEVEL");
+    return (range && range != "SDR" && range != "PQ" && range != "HLG") ||
+           (hdcp && hdcp != "NONE" && hdcp != "TYPE-0" && hdcp != "TYPE-1");
+  }
+
+  [[nodiscard]] static bool IsUnplayable(const AttributeMap& attributes) {
+    return HasRequiredUnknown(attributes) || HasUnrecognisedValue(attributes);
   }
 
   absl::Status HandleSessionData(std::string_view line) {
@@ -769,7 +792,7 @@ class HlsParser {
         return Failure(line_number_, "EXT-X-SESSION-DATA",
                        expanded.status().message());
       }
-      data.uri = Resolve(options_.base_uri, *expanded);
+      data.uri = ResolveChild(*expanded);
     }
     hls_.session_data.push_back(std::move(data));
     has_hls_metadata_ = true;
@@ -814,7 +837,7 @@ class HlsParser {
     if (!expanded.ok()) {
       return Failure(line_number_, tag, expanded.status().message());
     }
-    key.uri = Resolve(options_.base_uri, *expanded);
+    key.uri = ResolveChild(*expanded);
     key.key_format = Get(attributes, "KEYFORMAT").value_or("identity");
     key.key_format_versions =
         Get(attributes, "KEYFORMATVERSIONS").value_or("1");
@@ -902,7 +925,7 @@ class HlsParser {
                      expanded.status().message());
     }
     hls_.content_steering =
-        HlsContentSteering{.server_uri = Resolve(options_.base_uri, *expanded),
+        HlsContentSteering{.server_uri = ResolveChild(*expanded),
                            .pathway_id = Get(*parsed, "PATHWAY-ID")};
     has_hls_metadata_ = true;
     return absl::OkStatus();
@@ -991,6 +1014,7 @@ class HlsParser {
     result_.type =
         type == "VOD" ? PresentationType::kStatic : PresentationType::kDynamic;
     vod_ = type == "VOD";
+    live_.growing_window = type == "EVENT";
     return absl::OkStatus();
   }
 
@@ -1051,7 +1075,7 @@ class HlsParser {
       return Failure(line_number_, "EXT-X-MAP", expanded.status().message());
     }
     InitSection section;
-    section.uri = Resolve(options_.base_uri, *expanded);
+    section.uri = ResolveChild(*expanded);
     section.key_index = active_key_index_;
     const auto range = Get(*parsed, "BYTERANGE");
     if (range) {
@@ -1240,7 +1264,7 @@ class HlsParser {
       }
       return std::nullopt;
     }
-    return Resolve(options_.base_uri, *expanded);
+    return ResolveChild(*expanded);
   }
 
   static std::vector<std::string_view> InterstitialTokens(
@@ -1643,7 +1667,7 @@ class HlsParser {
       return Failure(line_number_, "EXT-X-PART", "invalid URI or DURATION");
     }
     HlsPart part;
-    part.uri = Resolve(options_.base_uri, *expanded);
+    part.uri = ResolveChild(*expanded);
     part.duration = penumbra::TimeDelta::FromMicroseconds(
         MicrosecondsFromSeconds(*seconds));
     part.independent = IsYes(*parsed, "INDEPENDENT");
@@ -1720,7 +1744,7 @@ class HlsParser {
     }
     HlsPreloadHint hint;
     hint.type = *type;
-    hint.uri = Resolve(options_.base_uri, *expanded);
+    hint.uri = ResolveChild(*expanded);
     absl::Status range_status =
         ReadOptionalInteger(*parsed, "BYTERANGE-START", hint.byte_range_start,
                             "EXT-X-PRELOAD-HINT");
@@ -1765,7 +1789,7 @@ class HlsParser {
                      expanded.status().message());
     }
     HlsRenditionReport report;
-    report.uri = Resolve(options_.base_uri, *expanded);
+    report.uri = ResolveChild(*expanded);
     absl::Status msn_status = ReadOptionalInteger(
         *parsed, "LAST-MSN", report.last_msn, "EXT-X-RENDITION-REPORT");
     if (!msn_status.ok()) {
@@ -1900,7 +1924,7 @@ class HlsParser {
         MicrosecondsFromSeconds(*pending_duration_);
     segment.start = penumbra::MediaTime::FromMicroseconds(cursor_us_);
     segment.duration = penumbra::TimeDelta::FromMicroseconds(duration_us);
-    segment.uri = Resolve(options_.base_uri, *expanded);
+    segment.uri = ResolveChild(*expanded);
     segment.byte_range = pending_range_;
     segment.discontinuity_sequence = current_discontinuity_;
     segment.gap = pending_gap_;
@@ -1938,7 +1962,7 @@ class HlsParser {
     if (!expanded.ok()) {
       return Failure(line_number_, "URI", expanded.status().message());
     }
-    pending_variant_->uri = Resolve(options_.base_uri, *expanded);
+    pending_variant_->uri = ResolveChild(*expanded);
     variants_.push_back(std::move(*pending_variant_));
     pending_variant_.reset();
     return absl::OkStatus();
@@ -2096,6 +2120,13 @@ class HlsParser {
   }
 
   absl::Status BuildMaster() {
+    if (!variants_.empty() &&
+        std::ranges::all_of(variants_, &PlaylistVariant::ignored)) {
+      return Failure(variants_.front().line, "EXT-X-STREAM-INF",
+                     "no variant can be played: every one has an unknown "
+                     "required attribute or an unrecognised VIDEO-RANGE or "
+                     "HDCP-LEVEL value");
+    }
     result_.type = PresentationType::kDynamic;
     result_.live = LiveInfo{};
     Period period;
@@ -2105,7 +2136,9 @@ class HlsParser {
     if (!variant_status.ok()) {
       return variant_status;
     }
-    BuildIframeTracks(period);
+    if (absl::Status status = BuildIframeTracks(period); !status.ok()) {
+      return status;
+    }
     ApplySessionProtection(period);
     result_.periods.push_back(Freeze(std::move(period)));
     return absl::OkStatus();
@@ -2231,13 +2264,14 @@ class HlsParser {
   void AddRenditionSet(Period& period, const PlaylistRendition& rendition,
                        RenditionType kind, std::string_view group,
                        std::string_view name) {
+    std::vector<std::string> characteristics = SplitCharacteristics(
+        Get(rendition.attributes, "CHARACTERISTICS").value_or(""));
     HlsRenditionKey const key{
         .type = kind,
         .group_id = std::string(group),
         .name = std::string(name),
         .language = Get(rendition.attributes, "LANGUAGE").value_or(""),
-        .characteristics =
-            Get(rendition.attributes, "CHARACTERISTICS").value_or("")};
+        .characteristics = absl::StrJoin(characteristics, ",")};
     SwitchingSet set;
     set.id = HlsRenditionSwitchingSetId(key);
     set.type = kind == RenditionType::kAudio ? penumbra::StreamType::kAudio
@@ -2247,22 +2281,20 @@ class HlsParser {
     set.is_default = IsYes(rendition.attributes, "DEFAULT");
     set.autoselect = IsYes(rendition.attributes, "AUTOSELECT");
     set.forced = IsYes(rendition.attributes, "FORCED");
-    const std::string characteristics =
-        Get(rendition.attributes, "CHARACTERISTICS").value_or("");
     AddRoles(set, characteristics);
     const auto channel_value = Get(rendition.attributes, "CHANNELS");
     if (!SetChannels(set, channel_value)) {
       return;
     }
-    Track track = BuildRenditionTrack(key, rendition, set.type, characteristics,
-                                      channel_value);
+    Track track = BuildRenditionTrack(
+        key, rendition, set.type, std::move(characteristics), channel_value);
     const auto uri = Get(rendition.attributes, "URI");
     if (uri) {
       const auto expanded = Expand(*uri, variables_);
       if (expanded.ok()) {
         IndexLocation location;
         location.source = IndexLocation::Source::kHlsMediaPlaylist;
-        location.uri = Resolve(options_.base_uri, *expanded);
+        location.uri = ResolveChild(*expanded);
         track.segments = SegmentIndexProvider::Deferred(std::move(location));
       }
     } else if (kind != RenditionType::kAudio) {
@@ -2307,22 +2339,13 @@ class HlsParser {
     *existing = Freeze(std::move(combined));
   }
 
-  static void AddRoles(SwitchingSet& set, std::string_view characteristics) {
-    std::size_t begin = 0;
-    while (begin < characteristics.size()) {
-      const std::size_t end = characteristics.find(',', begin);
-      const std::string_view value = characteristics.substr(
-          begin,
-          end == std::string_view::npos ? std::string_view::npos : end - begin);
+  static void AddRoles(SwitchingSet& set,
+                       std::span<const std::string> characteristics) {
+    for (const std::string& value : characteristics) {
       const Role role = RoleForCharacteristic(value);
-      if (!value.empty() &&
-          std::ranges::find(set.roles, role) == set.roles.end()) {
+      if (std::ranges::find(set.roles, role) == set.roles.end()) {
         set.roles.push_back(role);
       }
-      if (end == std::string_view::npos) {
-        return;
-      }
-      begin = end + 1;
     }
   }
 
@@ -2346,7 +2369,7 @@ class HlsParser {
 
   static Track BuildRenditionTrack(
       const HlsRenditionKey& key, const PlaylistRendition& rendition,
-      penumbra::StreamType type, std::string_view characteristics,
+      penumbra::StreamType type, std::vector<std::string> characteristics,
       const std::optional<std::string>& channel_value) {
     Track track;
     track.id = HlsRenditionTrackId(key);
@@ -2360,17 +2383,7 @@ class HlsParser {
     extension->associated_language =
         Get(rendition.attributes, "ASSOC-LANGUAGE");
     extension->in_stream_id = Get(rendition.attributes, "INSTREAM-ID");
-    std::size_t begin = 0;
-    while (begin < characteristics.size()) {
-      const std::size_t end = characteristics.find(',', begin);
-      extension->characteristics.emplace_back(characteristics.substr(
-          begin, end == std::string_view::npos ? std::string_view::npos
-                                               : end - begin));
-      if (end == std::string_view::npos) {
-        break;
-      }
-      begin = end + 1;
-    }
+    extension->characteristics = std::move(characteristics);
     if (channel_value) {
       extension->channels.push_back(*channel_value);
     }
@@ -2427,6 +2440,57 @@ class HlsParser {
     return absl::OkStatus();
   }
 
+  struct StreamDescription {
+    HlsVariantKey key;
+    Track track;
+  };
+
+  static absl::StatusOr<StreamDescription> DescribeStream(
+      const PlaylistVariant& variant, std::string_view tag) {
+    StreamDescription description;
+    HlsVariantKey& key = description.key;
+    Track& track = description.track;
+    key.codecs = Get(variant.attributes, "CODECS").value_or("");
+    auto codecs = codec::ParseCodecList(key.codecs);
+    if (!codecs.ok()) {
+      return Failure(variant.line, tag, "invalid CODECS");
+    }
+    if (absl::Status status =
+            SetResolution(variant.attributes, key, variant.line, tag);
+        !status.ok()) {
+      return status;
+    }
+    key.video_range = Get(variant.attributes, "VIDEO-RANGE").value_or("");
+    const auto average_bandwidth = Get(variant.attributes, "AVERAGE-BANDWIDTH");
+    if (average_bandwidth) {
+      std::int64_t parsed_average = 0;
+      if (!Integer(*average_bandwidth, &parsed_average) ||
+          parsed_average <= 0) {
+        return Failure(variant.line, tag, "invalid AVERAGE-BANDWIDTH");
+      }
+      track.average_bandwidth_bps = parsed_average;
+    }
+    track.codecs = std::move(*codecs);
+    track.format = MakeVideoFormat(variant.attributes, key);
+    auto extension =
+        MakeVariantExtension(variant.attributes, variant.line, tag);
+    if (!extension.ok()) {
+      return extension.status();
+    }
+    ApplyDolbyVisionCodec(track);
+    if (absl::Status status =
+            ApplySupplementalCodecs(track, *extension, variant.line, tag);
+        !status.ok()) {
+      return status;
+    }
+    track.extension = std::move(*extension);
+    IndexLocation location;
+    location.source = IndexLocation::Source::kHlsMediaPlaylist;
+    location.uri = variant.uri;
+    track.segments = SegmentIndexProvider::Deferred(std::move(location));
+    return description;
+  }
+
   absl::StatusOr<Track> MakeVariantTrack(
       const PlaylistVariant& variant,
       std::map<std::string, std::uint32_t, std::less<>>& ordinals) const {
@@ -2436,22 +2500,14 @@ class HlsParser {
         bandwidth <= 0) {
       return Failure(variant.line, "EXT-X-STREAM-INF", "invalid BANDWIDTH");
     }
-    const std::string codecs_text =
-        Get(variant.attributes, "CODECS").value_or("");
-    auto codecs = codec::ParseCodecList(codecs_text);
-    if (!codecs.ok()) {
-      return Failure(variant.line, "EXT-X-STREAM-INF", "invalid CODECS");
+    auto description = DescribeStream(variant, "EXT-X-STREAM-INF");
+    if (!description.ok()) {
+      return description.status();
     }
-    HlsVariantKey key;
+    HlsVariantKey& key = description->key;
+    Track& track = description->track;
     key.bandwidth = bandwidth;
-    key.codecs = codecs_text;
-    absl::Status resolution_status =
-        SetResolution(variant.attributes, key, variant.line);
-    if (!resolution_status.ok()) {
-      return resolution_status;
-    }
     key.frame_rate = Get(variant.attributes, "FRAME-RATE").value_or("");
-    key.video_range = Get(variant.attributes, "VIDEO-RANGE").value_or("");
     const auto frame_rate = Get(variant.attributes, "FRAME-RATE");
     if (frame_rate) {
       const auto parsed_rate = Decimal(*frame_rate, false);
@@ -2460,46 +2516,20 @@ class HlsParser {
         return Failure(variant.line, "EXT-X-STREAM-INF", "invalid FRAME-RATE");
       }
     }
-    if (!key.video_range.empty() && key.video_range != "SDR" &&
-        key.video_range != "PQ" && key.video_range != "HLG") {
-      return Failure(variant.line, "EXT-X-STREAM-INF", "invalid VIDEO-RANGE");
-    }
-    const std::string ordinal_key =
-        absl::StrCat(bandwidth, "/", key.width, "/", key.height, "/",
-                     key.frame_rate, "/", key.video_range, "/", key.codecs);
-    key.ordinal = ordinals[ordinal_key]++;
-    Track track;
+    AssignOrdinal(key, ordinals);
     track.id = HlsVariantTrackId(key);
     track.bandwidth_bps = bandwidth;
-    const auto average_bandwidth = Get(variant.attributes, "AVERAGE-BANDWIDTH");
-    if (average_bandwidth) {
-      std::int64_t parsed_average = 0;
-      if (!Integer(*average_bandwidth, &parsed_average) ||
-          parsed_average <= 0) {
-        return Failure(variant.line, "EXT-X-STREAM-INF",
-                       "invalid AVERAGE-BANDWIDTH");
-      }
-      track.average_bandwidth_bps = parsed_average;
-    }
-    track.codecs = std::move(*codecs);
-    track.format = MakeVideoFormat(variant.attributes, key);
-    auto extension = MakeVariantExtension(variant.attributes, variant.line);
-    if (!extension.ok()) {
-      return extension.status();
-    }
-    ApplyDolbyVisionCodec(track);
-    if (absl::Status status =
-            ApplySupplementalCodecs(track, *extension, variant.line);
-        !status.ok()) {
-      return status;
-    }
-    track.extension = std::move(*extension);
     SetAllowedAudio(track);
-    IndexLocation location;
-    location.source = IndexLocation::Source::kHlsMediaPlaylist;
-    location.uri = variant.uri;
-    track.segments = SegmentIndexProvider::Deferred(std::move(location));
-    return track;
+    return std::move(track);
+  }
+
+  static void AssignOrdinal(
+      HlsVariantKey& key,
+      std::map<std::string, std::uint32_t, std::less<>>& ordinals) {
+    const std::string ordinal_key =
+        absl::StrCat(key.bandwidth, "/", key.width, "/", key.height, "/",
+                     key.frame_rate, "/", key.video_range, "/", key.codecs);
+    key.ordinal = ordinals[ordinal_key]++;
   }
 
   static void ApplyDolbyVisionCodec(Track& track) {
@@ -2516,14 +2546,15 @@ class HlsParser {
   }
 
   static absl::Status ApplySupplementalCodecs(
-      Track& track, const HlsTrackExtension& extension, std::size_t line) {
+      Track& track, const HlsTrackExtension& extension, std::size_t line,
+      std::string_view tag) {
     if (!extension.supplemental_codecs.has_value()) {
       return absl::OkStatus();
     }
     const auto supplemental =
         codec::ParseSupplementalCodecList(*extension.supplemental_codecs);
     if (!supplemental.ok()) {
-      return Failure(line, "EXT-X-STREAM-INF", "invalid SUPPLEMENTAL-CODECS");
+      return Failure(line, tag, "invalid SUPPLEMENTAL-CODECS");
     }
     auto& format = std::get<VideoTrackFormat>(track.format);
     for (const auto& description : *supplemental) {
@@ -2537,7 +2568,7 @@ class HlsParser {
             return !std::holds_alternative<codec::DolbyVisionCodec>(base) &&
                    codec::CodecIdOf(base) == base_id;
           })) {
-        return Failure(line, "EXT-X-STREAM-INF",
+        return Failure(line, tag,
                        "missing supplemental Dolby Vision base codec");
       }
       if (!format.dolby_vision.has_value()) {
@@ -2551,7 +2582,8 @@ class HlsParser {
   }
 
   static absl::Status SetResolution(const AttributeMap& attributes,
-                                    HlsVariantKey& key, std::size_t line) {
+                                    HlsVariantKey& key, std::size_t line,
+                                    std::string_view tag) {
     const auto value = Get(attributes, "RESOLUTION");
     if (!value) {
       return absl::OkStatus();
@@ -2561,7 +2593,7 @@ class HlsParser {
         !Integer(std::string_view(*value).substr(0, separator), &key.width) ||
         !Integer(std::string_view(*value).substr(separator + 1), &key.height) ||
         key.width <= 0 || key.height <= 0) {
-      return Failure(line, "EXT-X-STREAM-INF", "invalid RESOLUTION");
+      return Failure(line, tag, "invalid RESOLUTION");
     }
     return absl::OkStatus();
   }
@@ -2595,7 +2627,7 @@ class HlsParser {
   }
 
   [[nodiscard]] static absl::StatusOr<HlsTrackExtension> MakeVariantExtension(
-      const AttributeMap& attributes, std::size_t line) {
+      const AttributeMap& attributes, std::size_t line, std::string_view tag) {
     HlsTrackExtension extension;
     extension.video_group = Get(attributes, "VIDEO");
     extension.audio_group = Get(attributes, "AUDIO");
@@ -2608,7 +2640,7 @@ class HlsParser {
     if (score) {
       extension.score = Decimal(*score, false);
       if (!extension.score) {
-        return Failure(line, "EXT-X-STREAM-INF", "invalid SCORE");
+        return Failure(line, tag, "invalid SCORE");
       }
     }
     const auto hdcp = Get(attributes, "HDCP-LEVEL");
@@ -2618,8 +2650,6 @@ class HlsParser {
       extension.hdcp_level = HdcpLevel::kType0;
     } else if (hdcp == "TYPE-1") {
       extension.hdcp_level = HdcpLevel::kType1;
-    } else if (hdcp) {
-      return Failure(line, "EXT-X-STREAM-INF", "invalid HDCP-LEVEL");
     }
     return extension;
   }
@@ -2635,44 +2665,40 @@ class HlsParser {
     }
   }
 
-  void BuildIframeTracks(Period& period) const {
+  absl::Status BuildIframeTracks(Period& period) const {
+    std::map<std::string, std::uint32_t, std::less<>> ordinals;
     for (const PlaylistVariant& variant : iframe_variants_) {
       if (variant.ignored) {
         continue;
       }
-      Track track;
-      track.id = HlsTrickPlayTrackId(VariantKeyForIframe(variant));
+      auto description = DescribeStream(variant, "EXT-X-I-FRAME-STREAM-INF");
+      if (!description.ok()) {
+        return description.status();
+      }
+      HlsVariantKey& key = description->key;
+      Track& track = description->track;
       const auto bandwidth = Get(variant.attributes, "BANDWIDTH");
       std::int64_t parsed_bandwidth = 0;
       if (bandwidth && Integer(*bandwidth, &parsed_bandwidth)) {
+        key.bandwidth = parsed_bandwidth;
         track.bandwidth_bps = parsed_bandwidth;
-      } else {
-        track.bandwidth_bps.reset();
       }
-      track.format = VideoTrackFormat{};
-      const HlsTrackExtension extension;
-      track.extension = extension;
-      IndexLocation location;
-      location.source = IndexLocation::Source::kHlsMediaPlaylist;
-      location.uri = variant.uri;
-      track.segments = SegmentIndexProvider::Deferred(std::move(location));
+      std::get<VideoTrackFormat>(track.format).frame_rate.reset();
+      auto& extension = std::get<HlsTrackExtension>(track.extension);
+      extension.audio_group.reset();
+      extension.subtitle_group.reset();
+      extension.closed_captions_group.reset();
+      extension.i_frames_only = true;
+      AssignOrdinal(key, ordinals);
+      track.id = HlsTrickPlayTrackId(key);
       period.trick_play.push_back(Freeze(std::move(track)));
     }
-  }
-
-  [[nodiscard]] static HlsVariantKey VariantKeyForIframe(
-      const PlaylistVariant& variant) {
-    HlsVariantKey key;
-    const auto bandwidth = Get(variant.attributes, "BANDWIDTH");
-    if (bandwidth) {
-      Integer(*bandwidth, &key.bandwidth);
-    }
-    key.codecs = Get(variant.attributes, "CODECS").value_or("");
-    return key;
+    return absl::OkStatus();
   }
 
   std::string_view input_;
   HlsParserOptions options_;
+  mutable bool names_local_file_ = false;
   std::shared_ptr<const SegmentIndex> media_index_;
   std::map<std::string, std::string, std::less<>> variables_;
   Presentation result_;
@@ -2796,6 +2822,20 @@ absl::Status SetHlsPresentationTypeFromMediaPlaylists(
     master.live = LiveInfo{};
   }
   return absl::OkStatus();
+}
+
+absl::StatusOr<std::shared_ptr<const SegmentIndex>> ParseHlsMediaPlaylistIndex(
+    std::string_view input, std::string_view url) {
+  auto playlist = ParseHlsMediaPlaylist(input, {.base_uri = std::string(url),
+                                                .query_parameters = {},
+                                                .imported_variables = {},
+                                                .strict = false,
+                                                .interstitial_asset = false,
+                                                .warning_sink = {}});
+  if (!playlist.ok()) {
+    return playlist.status();
+  }
+  return std::move(playlist->index);
 }
 
 }

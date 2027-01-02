@@ -15,10 +15,16 @@ using a stream there.
 
 ## `sdl3`
 
-Copy of vcpkg's `sdl3` 3.4.18. The only change is that the `x11` feature also sets `SDL_X11_XRANDR=ON`. The stock
+Copy of vcpkg's `sdl3` 3.4.18 with two changes. The first is that the `x11` feature also sets `SDL_X11_XRANDR=ON`. The stock
 port forces XRandR off, and without it SDL's X11 backend reports one generic display with no refresh rate, which the
 desktop video output needs ([ADR-0030](../../docs/adr/0030-desktop-graphics-audio-and-ui-renderer.md)). Building it
 needs the `libxrandr-dev` system package on Linux.
+
+The second is `fix-vulkan-framebuffer-lock-order.patch`. SDL's Vulkan backend locks its disposal mutex before its
+framebuffer mutex when it destroys released textures, but in the opposite order when it removes the framebuffers of a
+texture view, as swapchain recreation does. Two threads on one device could deadlock, and ThreadSanitizer reports the
+inversion (#2502). The patch takes the disposal mutex first on both paths. Drop it once the pinned SDL orders them the
+same way.
 
 ## `sdl3-shadercross`
 
@@ -30,7 +36,10 @@ three ports (DXC 2026-05-27, SDL 3.4.18 and SPIRV-Cross 1.4.363.0) are newer tha
 
 ## `openssl`
 
-Copy of the vcpkg OpenSSL 3.5 recipe with its source pin updated to 3.5.10 for security fixes.
+The OpenSSL 3.5 overlay pins a SHA512-verified archive of the maintenance branch at
+[`202b9ba`](https://github.com/openssl/openssl/commit/202b9ba448aa67eb528fc0cdfbf6695cdb0f6d1e).
+It identifies the source as `3.5.11-dev` and includes the upstream fix for CVE-2026-72896.
+Return to the 3.5 release tag once OpenSSL publishes the fix in a release.
 DTLS negotiation and version-specific methods are disabled as a mitigation for CVE-2026-95690; the
 [advisory review](../../docs/native-dependency-advisories.md) records the limits of the verified configuration.
 The pinned baseline carries OpenSSL 3.6.5, whose support ended on 2026-11-01, and [ADR-0026](../../docs/adr/0026-network-stack-and-http-transport.md)
@@ -45,11 +54,14 @@ The FFmpeg overlay narrows the build to the components and licence conditions re
 [ADR-0014](../../docs/adr/0014-dependency-and-licensing-policy.md). Its source pin and the host-only `ffmpeg-bin2c`
 overlay both use FFmpeg 9.1; the host tool follows the baseline vcpkg recipe. Keep their source pins aligned.
 
-`0052-enforce-max-pixels-in-h264-and-hevc-sps.patch` is the one change to FFmpeg's decoding behaviour. It makes the
-H.264 and HEVC sequence parameter set parsers honour `AVCodecContext::max_pixels`. Stock FFmpeg checks that limit
-only when a frame buffer is requested, after it has sized its per-picture tables from the declared picture, so the
-limit alone does not bound memory ([FFmpeg decoders](../../docs/architecture/ffmpeg-decoders.md)). Drop the patch
-when an FFmpeg release enforces `max_pixels` in both parsers, and keep it when updating the source pin until then.
+No patch of the overlay changes how FFmpeg decodes. Eleven are the build and packaging fixes of the vcpkg recipe
+(`configure`, assembler syntax, Windows headers and the prebuilt `bin2c`), and
+`0040-ffmpeg-add-av_stream_get_first_dts-for-chromium.patch`, also from the recipe, adds one accessor to libavformat.
+Keep it that way: Lux bounds decoder memory in its own code, with the
+[picture guard](../../docs/architecture/ffmpeg-decoders.md#picture-guard) in front of the H.264 and HEVC decoders,
+instead of patching FFmpeg. That guard depends on how FFmpeg's H.264 and HEVC decoders split and parse parameter
+sets, so repeat its audit of those source files, and run `ffmpeg_decoder_memory_test`, whenever the source pin
+changes.
 
 ## `curl`
 

@@ -1,3 +1,4 @@
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -25,9 +26,19 @@ constexpr uint32_t kCueFlags =
 constexpr uint32_t kRunFlags =
     LUX_STYLED_RUN_HAS_TIMESTAMP | LUX_STYLED_RUN_BOLD | LUX_STYLED_RUN_ITALIC |
     LUX_STYLED_RUN_UNDERLINE | LUX_STYLED_RUN_HAS_FOREGROUND_COLOR |
-    LUX_STYLED_RUN_HAS_BACKGROUND_COLOR;
+    LUX_STYLED_RUN_HAS_BACKGROUND_COLOR | LUX_STYLED_RUN_HAS_EMPHASIS_COLOR;
+constexpr std::size_t kCueSizeBeforeShear =
+    offsetof(lux_styled_cue, shear_percent);
+constexpr std::size_t kRunSizeBeforeEmphasis =
+    offsetof(lux_styled_run, emphasis_style);
+constexpr double kMaxShearPercent = 100.0;
 constexpr uint32_t kBitmapFlags =
     LUX_BITMAP_CUE_HAS_REGION | LUX_BITMAP_CUE_ASSIGN_ID;
+
+std::size_t RunRecordSize(std::size_t stride) {
+  return stride >= sizeof(lux_styled_run) ? sizeof(lux_styled_run)
+                                          : kRunSizeBeforeEmphasis;
+}
 
 uint32_t Flag(bool value, uint32_t flag) { return value ? flag : 0U; }
 
@@ -107,6 +118,9 @@ class SizeCounter {
 bool DecodeRun(const lux_styled_run& input, DataReader& reader,
                umbra::player::StyledTextRun* output) {
   if ((input.flags & ~kRunFlags) != 0 || input.reserved != 0 ||
+      input.emphasis_style > LUX_TEXT_EMPHASIS_STYLE_OPEN ||
+      input.emphasis_symbol > LUX_TEXT_EMPHASIS_SYMBOL_SESAME ||
+      input.emphasis_position > LUX_TEXT_EMPHASIS_POSITION_AFTER ||
       !reader.ReadString(input.text_size, &output->text) ||
       !reader.ReadString(input.voice_size, &output->voice) ||
       !reader.ReadString(input.language_size, &output->language) ||
@@ -133,6 +147,15 @@ bool DecodeRun(const lux_styled_run& input, DataReader& reader,
   output->background_argb = input.background_argb;
   output->has_background_color =
       (input.flags & LUX_STYLED_RUN_HAS_BACKGROUND_COLOR) != 0;
+  output->emphasis.style =
+      static_cast<umbra::player::TextEmphasisStyle>(input.emphasis_style);
+  output->emphasis.symbol =
+      static_cast<umbra::player::TextEmphasisSymbol>(input.emphasis_symbol);
+  output->emphasis.position =
+      static_cast<umbra::player::TextEmphasisPosition>(input.emphasis_position);
+  output->emphasis.color_argb = input.emphasis_argb;
+  output->emphasis.has_color =
+      (input.flags & LUX_STYLED_RUN_HAS_EMPHASIS_COLOR) != 0;
   return true;
 }
 
@@ -159,8 +182,9 @@ bool DecodeCue(const lux_styled_cue& input, const lux_styled_run* runs,
                                              stride * input.run_count);
     for (uint32_t index = 0; index < input.run_count; ++index) {
       lux_styled_run run{};
-      std::memcpy(&run, records.subspan(stride * index, sizeof(run)).data(),
-                  sizeof(run));
+      const std::size_t record_size = RunRecordSize(stride);
+      std::memcpy(&run, records.subspan(stride * index, record_size).data(),
+                  record_size);
       umbra::player::StyledTextRun value;
       if (!DecodeRun(run, reader, &value)) {
         return false;
@@ -192,6 +216,13 @@ bool DecodeCue(const lux_styled_cue& input, const lux_styled_run* runs,
   output->ass_script_height = input.ass_script_height;
   output->constrain_size_to_anchor =
       (input.flags & LUX_STYLED_CUE_CONSTRAIN_SIZE_TO_ANCHOR) != 0;
+  if (input.struct_size >= sizeof(input)) {
+    if (!std::isfinite(input.shear_percent) ||
+        std::abs(input.shear_percent) > kMaxShearPercent) {
+      return false;
+    }
+    output->shear_percent = input.shear_percent;
+  }
   return true;
 }
 
@@ -249,6 +280,9 @@ void EncodeHeader(const umbra::player::TextCue& cue, lux_styled_cue* output) {
       static_cast<uint32_t>(cue.line_alignment.size());
   output->ruby_annotation_size =
       static_cast<uint32_t>(cue.ruby_annotation.size());
+  if (output->struct_size >= sizeof(*output)) {
+    output->shear_percent = cue.shear_percent;
+  }
 }
 
 lux_styled_run EncodeRun(const umbra::player::StyledTextRun& run) {
@@ -259,7 +293,12 @@ lux_styled_run EncodeRun(const umbra::player::StyledTextRun& run) {
       Flag(run.italic, LUX_STYLED_RUN_ITALIC) |
       Flag(run.underline, LUX_STYLED_RUN_UNDERLINE) |
       Flag(run.has_foreground_color, LUX_STYLED_RUN_HAS_FOREGROUND_COLOR) |
-      Flag(run.has_background_color, LUX_STYLED_RUN_HAS_BACKGROUND_COLOR);
+      Flag(run.has_background_color, LUX_STYLED_RUN_HAS_BACKGROUND_COLOR) |
+      Flag(run.emphasis.has_color, LUX_STYLED_RUN_HAS_EMPHASIS_COLOR);
+  output.emphasis_style = static_cast<uint32_t>(run.emphasis.style);
+  output.emphasis_symbol = static_cast<uint32_t>(run.emphasis.symbol);
+  output.emphasis_position = static_cast<uint32_t>(run.emphasis.position);
+  output.emphasis_argb = run.emphasis.color_argb;
   output.foreground_argb = run.foreground_argb;
   output.background_argb = run.background_argb;
   output.timestamp = run.timestamp;
@@ -289,9 +328,13 @@ void EncodeBody(const umbra::player::TextCue& cue, std::size_t stride,
   const std::span<std::byte> records(bytes.data(), stride * cue.runs.size());
   for (std::size_t index = 0; index < cue.runs.size(); ++index) {
     const umbra::player::StyledTextRun& run = cue.runs[index];
-    const lux_styled_run record = EncodeRun(run);
-    std::memcpy(records.subspan(stride * index, sizeof(record)).data(), &record,
-                sizeof(record));
+    lux_styled_run record = EncodeRun(run);
+    const std::size_t record_size = RunRecordSize(stride);
+    if (record_size < sizeof(record)) {
+      record.flags &= ~static_cast<uint32_t>(LUX_STYLED_RUN_HAS_EMPHASIS_COLOR);
+    }
+    std::memcpy(records.subspan(stride * index, record_size).data(), &record,
+                record_size);
     writer.WriteString(run.text);
     writer.WriteString(run.voice);
     writer.WriteString(run.language);
@@ -340,11 +383,11 @@ lux_status lux_text_track_cue_at(lux_track_handle track, size_t index,
       status != LUX_STATUS_OK) {
     return status;
   }
-  if (cue == nullptr || cue->struct_size < sizeof(lux_styled_cue) ||
+  if (cue == nullptr || cue->struct_size < kCueSizeBeforeShear ||
       run_capacity == nullptr || data_size == nullptr ||
       (runs == nullptr && *run_capacity != 0) ||
       (data == nullptr && *data_size != 0) ||
-      (*run_capacity != 0 && cue->run_struct_size < sizeof(lux_styled_run))) {
+      (*run_capacity != 0 && cue->run_struct_size < kRunSizeBeforeEmphasis)) {
     return LUX_STATUS_INVALID_ARGUMENT;
   }
   const umbra::player::TextCue* found = value->CueAt(index);
@@ -380,11 +423,11 @@ lux_status lux_text_track_add_cue(lux_track_handle track,
     return status;
   }
   if (cue == nullptr || added == nullptr ||
-      cue->struct_size < sizeof(lux_styled_cue) ||
+      cue->struct_size < kCueSizeBeforeShear ||
       (cue->flags & ~kCueFlags) != 0 ||
       cue->ass_placement > LUX_ASS_CUE_PLACEMENT_POSITIONED ||
       (cue->run_count != 0 &&
-       (runs == nullptr || cue->run_struct_size < sizeof(lux_styled_run))) ||
+       (runs == nullptr || cue->run_struct_size < kRunSizeBeforeEmphasis)) ||
       (data == nullptr && data_size != 0)) {
     return LUX_STATUS_INVALID_ARGUMENT;
   }

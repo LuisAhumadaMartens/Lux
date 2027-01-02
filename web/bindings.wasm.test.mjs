@@ -1,15 +1,17 @@
 import assert from "node:assert/strict";
 import { pathToFileURL } from "node:url";
 import { runInNewContext } from "node:vm";
-import { setFlagsFromString } from "node:v8";
+import { getHeapSpaceStatistics, setFlagsFromString } from "node:v8";
 
 import { LuxPlayer } from "./lux.mjs";
 import { LuxCaptions } from "./lux_captions.mjs";
-import { LuxUi, LuxUiEffect, LuxUiPresentation, luxUiSectionNames } from "./lux_ui.mjs";
+import { LuxUi, LuxUiEffect, LuxUiPresentation, LuxUiSizeSection, luxUiSectionNames } from "./lux_ui.mjs";
 import { validateSection } from "./lux_ui_schema.mjs";
+import { useTheme } from "./samples/theme_guide_sample.mjs";
 
 const { default: createModule } = await import(pathToFileURL(process.argv[2]));
 const module = await createModule();
+const runtimeThemeLoader = process.argv[3] === "1";
 assert.doesNotThrow(() => module._lux_web_codec_event(1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0));
 assert.doesNotThrow(() => module._lux_web_canvas_event(1, 0, 0, 0));
 const baseline = LuxPlayer.instances.size;
@@ -19,6 +21,41 @@ if (wrappedExports) {
   setFlagsFromString("--no-maglev-inlining");
 }
 const boxedDoubleBytesPerCall = 16;
+
+{
+  const player = LuxPlayer.create(module);
+  try {
+    assert.equal(player.setAdTimeMapping({
+      contentTimeForStreamTime: (time) => time + 5,
+      streamTimeForContentTime: (time) => time - 5,
+      previousBreakForStreamTime: () => null
+    }), true);
+    assert.equal(player.contentTime, 5);
+    assert.equal(player.setAdTimeMapping(null), true);
+    assert.equal(player.contentTime, 0);
+  } finally {
+    player.dispose();
+  }
+}
+
+{
+  const player = LuxPlayer.create(module);
+  const other = LuxPlayer.create(module);
+  const key = "ui.double_tap_seek.devices";
+  try {
+    assert.deepEqual(player.getSetting(key), ["touch"]);
+    player.setAppSetting(key, ["phone", "desktop"]);
+    assert.deepEqual(player.getSetting(key), ["phone", "desktop"]);
+    assert.throws(() => player.setAppSetting(key, ["unknown"]));
+    assert.deepEqual(player.getSetting(key), ["phone", "desktop"]);
+    player.setAppSetting(key, []);
+    assert.deepEqual(player.getSetting(key), []);
+    assert.deepEqual(other.getSetting(key), ["touch"]);
+  } finally {
+    player.dispose();
+    other.dispose();
+  }
+}
 
 {
   const player = LuxPlayer.create(module);
@@ -103,12 +140,14 @@ const boxedDoubleBytesPerCall = 16;
         text: "Hé\0llo 🎬", voice: "Ada", language: "fr", classes: ["loud", "", "a.b"], timestamp: 1.5,
         hasTimestamp: true, bold: true, italic: false, underline: true, fontFamily: "Lux Sans", fontSize: 1.25,
         foregroundArgb: 0x80ff0001, hasForegroundColor: true, backgroundArgb: 0x40102030,
-      hasBackgroundColor: true, color: "#ff0001"
+        hasBackgroundColor: true, color: "#ff0001", emphasisStyle: 2, emphasisSymbol: 1, emphasisPosition: 2,
+        emphasisArgb: 0x80123456, hasEmphasisColor: true
       },
       {
         text: " world", voice: "", language: "", classes: [], timestamp: 0, hasTimestamp: false, bold: false,
         italic: true, underline: false, fontFamily: "", fontSize: 0, foregroundArgb: 0xffffffff,
-        hasForegroundColor: false, backgroundArgb: 0, hasBackgroundColor: false, color: ""
+        hasForegroundColor: false, backgroundArgb: 0, hasBackgroundColor: false, color: "", emphasisStyle: 0,
+        emphasisSymbol: 0, emphasisPosition: 0, emphasisArgb: 0, hasEmphasisColor: false
       }
     ],
     region: "bottom",
@@ -129,7 +168,8 @@ const boxedDoubleBytesPerCall = 16;
     rubyAnnotation: "ふりがな",
     assPlacement: 2,
     assScriptHeight: 288,
-    constrainSizeToAnchor: true
+    constrainSizeToAnchor: true,
+    shearPercent: 64.333
   };
   assert.equal(track.addCue(rich), rich.id);
   assert.equal(track.addCue(rich), null);
@@ -202,11 +242,15 @@ function heapInUse() {
 setFlagsFromString("--expose-gc");
 const collectGarbage = runInNewContext("gc");
 
+function youngGenerationBytes() {
+  return getHeapSpaceStatistics().find((space) => space.space_name === "new_space").space_used_size;
+}
+
 function allocatedBytes(work) {
   collectGarbage();
-  const before = process.memoryUsage().heapUsed;
+  const before = youngGenerationBytes();
   work();
-  return process.memoryUsage().heapUsed - before;
+  return youngGenerationBytes() - before;
 }
 
 const allocationRounds = 11;
@@ -360,10 +404,31 @@ assert.equal(LuxPlayer.instances.size, baseline);
 
 {
   const player = LuxPlayer.create(module);
+  player.setSetting("ui.theme.id", "cat.example.theme.nowhere");
+  player.setSetting("ui.theme.options", ["accent=amber"]);
+  const ui = LuxUi.create(player, { layout: "desktop", drawsThemeLayout: true, requestFrame: null });
+  ui.takeFrame();
+  assert.equal(ui.section("theme_palette").theme, "cat.lux.theme.dawn");
+  assert.equal(player.getThemeReport().applied, false);
+  ui.dispose();
+  player.dispose();
+}
+
+{
+  const player = LuxPlayer.create(module);
   const ui = LuxUi.create(player, { layout: "desktop", drawsThemeLayout: true, requestFrame: null });
   ui.takeFrame();
   assert.equal(ui.section("layout").active, true);
-  assert.equal(ui.section("layout").name, "two_row");
+  assert.equal(ui.section("layout").name, "two_rows");
+  player.setSetting("ui.time.mode", "remaining");
+  ui.takeFrame();
+  assert.equal(ui.section("progress").time_mode, "elapsed_total");
+  ui.dispatch("CYCLE_TIME_MODE");
+  ui.takeFrame();
+  assert.equal(ui.section("progress").time_mode, "elapsed_remaining");
+  player.setSetting("ui.theme.id", "cat.lux.theme.meridian");
+  ui.takeFrame();
+  assert.equal(ui.section("progress").time_mode, "split_remaining");
   ui.dispose();
   player.dispose();
 }
@@ -372,13 +437,13 @@ assert.equal(LuxPlayer.instances.size, baseline);
   const player = LuxPlayer.create(module);
   const ui = LuxUi.create(player, { layout: "desktop", requestFrame: null });
   const frame = ui.takeFrame();
-  assert.equal(frame.changed, 0b111111111111111);
-  assert.equal(frame.versions.length, 15);
+  assert.equal(frame.changed, 0b1111111111111111);
+  assert.equal(frame.versions.length, 16);
   for (const name of luxUiSectionNames) {
     assert.deepEqual(validateSection(name, ui.section(name)), [], name);
   }
   assert.equal(ui.section("layout").active, false);
-  assert.equal(ui.section("progress").rest, "buffered");
+  assert.equal(ui.section("progress").rest, "line");
   ui.reportContexts({ scheme: "light", contrast: "high", density: "phone", motion: "reduced", dynamicRange: "hdr" });
   assert.equal(ui.section("modes").phase, "idle");
   assert.equal(ui.section("modes").layout, "desktop");
@@ -395,6 +460,23 @@ assert.equal(LuxPlayer.instances.size, baseline);
   assert.equal(ui.dispatchKey({ key: "f" }), true);
   assert.equal(ui.dispatchKey({ key: "F13" }), false);
   assert.throws(() => LuxUi.create(player), { status: 1 });
+  ui.dispose();
+  player.dispose();
+}
+
+{
+  const player = LuxPlayer.create(module);
+  player.setSetting("ui.size.mode", "dynamic");
+  player.setSetting("ui.size.aspect_ratio", "4:3");
+  const ui = LuxUi.create(player, { requestFrame: null });
+  ui.takeFrame();
+  const { version, ...size } = ui.section("size");
+  assert.deepEqual(size, { active: true, mode: "dynamic", latched: false, aspect_ratio: { width: 4, height: 3 } });
+  ui.notifyPresentation("FULLSCREEN");
+  const bit = 1 << LuxUiSizeSection.SIZE;
+  assert.equal(ui.takeFrame().changed & bit, bit);
+  assert.equal(ui.section("size").active, false);
+  assert.ok(ui.section("size").version > version);
   ui.dispose();
   player.dispose();
 }
@@ -500,11 +582,12 @@ assert.equal(LuxPlayer.instances.size, baseline);
   ui.takeFrame();
   const controlNames = () => ui.section("controls").items.map((control) => control.name);
   assert.ok(controlNames().includes("mute"));
+  assert.ok(!controlNames().includes("volume"));
   player.setSetting("ui.controls.hidden", ["mute"]);
   const changed = ui.takeFrame();
   assert.equal(changed.changed & (1 << luxUiSectionNames.indexOf("controls")), 1 << luxUiSectionNames.indexOf("controls"));
   assert.ok(!controlNames().includes("mute"));
-  assert.ok(controlNames().includes("volume"));
+  assert.ok(!controlNames().includes("volume"));
   assert.equal(ui.section("modes").layout, "tv");
   player.setSetting("ui.controls.hidden", []);
   ui.takeFrame();
@@ -523,6 +606,38 @@ assert.equal(LuxPlayer.instances.size, baseline);
   assert.throws(() => ui.dispatch("PLAY"), { status: 2 });
   assert.doesNotThrow(() => ui.dispose());
   assert.equal(module._lux_ui_destroy(ui.handle), 2);
+}
+
+{
+  const player = LuxPlayer.create(module);
+  assert.equal(player.getThemeReport(), null);
+  const refused = player.registerTheme(new Uint8Array([1, 2, 3]), { digest: "00", allowDowngrade: true });
+  assert.equal(refused.operation, "registration");
+  assert.equal(refused.registered, false);
+  assert.equal(refused.applied, false);
+  assert.deepEqual(refused.diagnostics.map(({ severity, rule }) => [severity, rule]), [["error", runtimeThemeLoader ? "theme.registry.digest" : "theme.registry.unavailable"]]);
+  assert.deepEqual(player.getThemeReport(), refused);
+  assert.equal(useTheme(player, new Uint8Array([1, 2, 3])).registered, false);
+  assert.throws(() => player.registerTheme(new Uint8Array(0)), { status: 1 });
+  const ui = LuxUi.create(player, { layout: "desktop", drawsThemeLayout: true, requestFrame: null });
+  ui.takeFrame();
+  const { diagnostics: first, ...created } = player.getThemeReport();
+  assert.deepEqual(created, { operation: "selection", applied: true, id: "cat.lux.theme.dawn" });
+  assert.ok(first.every(({ severity }) => severity === "warning"));
+  player.setSetting("ui.theme.id", "cat.lux.theme.laser");
+  const { diagnostics: second, ...switched } = player.getThemeReport();
+  assert.deepEqual(switched, { operation: "selection", applied: true, id: "cat.lux.theme.laser" });
+  assert.ok(second.every(({ severity }) => severity === "warning"));
+  assert.notEqual(ui.takeFrame().changed, 0);
+  player.setSetting("ui.theme.id", "cat.example.theme.nowhere");
+  const missing = player.getThemeReport();
+  assert.equal(missing.applied, false);
+  assert.equal(missing.id, "cat.example.theme.nowhere");
+  assert.ok(missing.diagnostics.some(({ severity }) => severity === "error"));
+  player.setSetting("ui.theme.id", "cat.lux.theme.daylight");
+  assert.equal(player.getThemeReport().applied, true);
+  ui.dispose();
+  player.dispose();
 }
 
 assert.equal(LuxPlayer.instances.size, baseline);

@@ -1,6 +1,7 @@
 #include "penumbra/web/mse/mp4_fragment_muxer.h"
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <fstream>
@@ -100,7 +101,8 @@ StreamInfo VideoStream(CodecId codec = CodecId::kH264,
                             .frame_rate = Rational::Of(30, 1),
                             .color = {},
                             .hdr_static_metadata = {},
-                            .dolby_vision = std::nullopt};
+                            .dolby_vision = std::nullopt,
+                            .rotation = VideoRotation::kNone};
   return stream;
 }
 
@@ -255,6 +257,120 @@ TEST(Mp4FragmentMuxerTest, VideoRoundTripsThroughTheDemuxer) {
   EXPECT_EQ(media->end, MediaTime::FromMicroseconds(166667));
   EXPECT_THAT(media->random_access_points,
               ElementsAre(MediaTime::FromMicroseconds(66667)));
+}
+
+std::array<uint32_t, 9> TrackMatrix(std::span<const uint8_t> init) {
+  constexpr std::array<uint8_t, 4> kTkhd = {'t', 'k', 'h', 'd'};
+  constexpr size_t kMatrixOffset = 44;
+  const auto found = std::ranges::search(init, kTkhd);
+  std::array<uint32_t, 9> matrix{};
+  const size_t start =
+      static_cast<size_t>(found.begin() - init.begin()) + kMatrixOffset;
+  if (found.empty() || init.size() < start + (matrix.size() * 4)) {
+    ADD_FAILURE() << "the initialisation segment has no whole tkhd box";
+    return matrix;
+  }
+  for (size_t term = 0; term < matrix.size(); ++term) {
+    const std::span<const uint8_t> word = init.subspan(start + (term * 4), 4);
+    matrix.at(term) = (static_cast<uint32_t>(word[0]) << 24) |
+                      (static_cast<uint32_t>(word[1]) << 16) |
+                      (static_cast<uint32_t>(word[2]) << 8) |
+                      static_cast<uint32_t>(word[3]);
+  }
+  return matrix;
+}
+
+TEST(Mp4FragmentMuxerTest, TheTrackMatrixCarriesTheRotation) {
+  for (const VideoRotation rotation :
+       {VideoRotation::kNone, VideoRotation::k90, VideoRotation::k180,
+        VideoRotation::k270}) {
+    SCOPED_TRACE(VideoRotationDegrees(rotation));
+    StreamInfo stream = VideoStream();
+    std::get<VideoInfo>(stream.format).rotation = rotation;
+    auto muxer = MakeMuxer(stream);
+    ASSERT_NE(muxer, nullptr);
+    std::vector<EncodedSample> samples = {
+        Sample(stream, 0, 0, 3000, true, AnnexB({{0x65, 1, 2, 3}}))};
+    auto init = muxer->InitializationSegment();
+    ASSERT_TRUE(init.ok()) << init.status();
+    auto media = muxer->MediaSegment(samples);
+    ASSERT_TRUE(media.ok()) << media.status();
+    Collector output;
+    Demux(Concatenate({*init, media->bytes}), output);
+    ASSERT_EQ(output.streams.size(), 1U);
+    const auto& video = std::get<VideoInfo>(output.streams[0].format);
+    EXPECT_EQ(video.rotation, rotation);
+    EXPECT_EQ(video.display_width, 1920);
+    EXPECT_EQ(video.display_height, 1080);
+  }
+}
+
+TEST(Mp4FragmentMuxerTest, ARotatedTrackMatrixKeepsThePictureInView) {
+  constexpr uint32_t kOne = 0x00010000;
+  constexpr uint32_t kMinusOne = 0xFFFF0000;
+  constexpr uint32_t kWidth = uint32_t{1920} << 16;
+  constexpr uint32_t kHeight = uint32_t{1080} << 16;
+  constexpr uint32_t kUnit = 0x40000000;
+  const auto matrix_of = [](VideoRotation rotation) {
+    StreamInfo stream = VideoStream();
+    std::get<VideoInfo>(stream.format).rotation = rotation;
+    auto muxer = MakeMuxer(stream);
+    auto init = muxer->InitializationSegment();
+    EXPECT_TRUE(init.ok()) << init.status();
+    return init.ok() ? TrackMatrix(init->span()) : std::array<uint32_t, 9>{};
+  };
+  EXPECT_THAT(matrix_of(VideoRotation::kNone),
+              ElementsAre(kOne, 0, 0, 0, kOne, 0, 0, 0, kUnit));
+  EXPECT_THAT(matrix_of(VideoRotation::k90),
+              ElementsAre(0, kOne, 0, kMinusOne, 0, 0, kHeight, 0, kUnit));
+  EXPECT_THAT(
+      matrix_of(VideoRotation::k180),
+      ElementsAre(kMinusOne, 0, 0, 0, kMinusOne, 0, kWidth, kHeight, kUnit));
+  EXPECT_THAT(matrix_of(VideoRotation::k270),
+              ElementsAre(0, kMinusOne, 0, kOne, 0, 0, 0, kWidth, kUnit));
+}
+
+TEST(Mp4FragmentMuxerTest, ChecksEachAxisAgainstItsTrackHeaderField) {
+  const auto factory = CreateMp4FragmentMuxerFactory();
+  const auto create = [&](VideoRotation rotation, int32_t width,
+                          int32_t height) {
+    StreamInfo stream = VideoStream();
+    auto& video = std::get<VideoInfo>(stream.format);
+    video.rotation = rotation;
+    video.display_width = width;
+    video.display_height = height;
+    return factory->Create(
+        {.stream = stream, .decode_bias = TimeDelta::Zero()});
+  };
+  const auto boundary = create(VideoRotation::k180, 32767, 32767);
+  ASSERT_TRUE(boundary.ok()) << boundary.status();
+  const auto init = (*boundary)->InitializationSegment();
+  ASSERT_TRUE(init.ok()) << init.status();
+  const auto matrix = TrackMatrix(init->span());
+  EXPECT_EQ(matrix[6], 0x7FFF0000U);
+  EXPECT_EQ(matrix[7], 0x7FFF0000U);
+
+  constexpr auto kInvalid = absl::StatusCode::kInvalidArgument;
+  EXPECT_EQ(create(VideoRotation::k180, 32768, 1).status().code(), kInvalid);
+  EXPECT_EQ(create(VideoRotation::k180, 1, 32768).status().code(), kInvalid);
+  EXPECT_EQ(create(VideoRotation::k90, 1, 32768).status().code(), kInvalid);
+  EXPECT_EQ(create(VideoRotation::k270, 32768, 1).status().code(), kInvalid);
+  EXPECT_TRUE(create(VideoRotation::k90, 65535, 32767).ok());
+  EXPECT_TRUE(create(VideoRotation::k270, 32767, 65535).ok());
+  EXPECT_TRUE(create(VideoRotation::kNone, 65535, 65535).ok());
+  EXPECT_EQ(create(VideoRotation::kNone, 65536, 1).status().code(), kInvalid);
+  EXPECT_EQ(create(VideoRotation::kNone, 1, 65536).status().code(), kInvalid);
+
+  StreamInfo stream = VideoStream();
+  auto& video = std::get<VideoInfo>(stream.format);
+  video.rotation = VideoRotation::k270;
+  video.display_width = 0;
+  video.coded_width = 32768;
+  EXPECT_EQ(
+      factory->Create({.stream = stream, .decode_bias = TimeDelta::Zero()})
+          .status()
+          .code(),
+      kInvalid);
 }
 
 TEST(Mp4FragmentMuxerTest, LengthPrefixedSamplesPassThroughUnchanged) {
@@ -595,11 +711,45 @@ TEST(Mp4FragmentMuxerTest, MissingDurationsComeFromTheNextSample) {
   auto media = muxer->MediaSegment(std::vector<EncodedSample>{first, second});
   ASSERT_TRUE(media.ok()) << media.status();
   EXPECT_EQ(media->end, MediaTime::FromMicroseconds(66667));
-  EncodedSample alone = Sample(stream, 0, 0, 0, true, data);
-  alone.duration = {};
-  EXPECT_EQ(
-      muxer->MediaSegment(std::vector<EncodedSample>{alone}).status().code(),
-      absl::StatusCode::kInvalidArgument);
+}
+
+TEST(Mp4FragmentMuxerTest, EstimatesTheDurationOfAnIsolatedVideoFrame) {
+  StreamInfo stream = VideoStream();
+  for (const auto& [rate, duration] :
+       {std::pair{Rational::Of(24, 1), 3750}, std::pair{Rational{}, 3000},
+        std::pair{Rational::Of(1'000'000, 1), 1},
+        std::pair{Rational::Of(1, 1'000'000), 3000}}) {
+    std::get<VideoInfo>(stream.format).frame_rate = rate;
+    auto muxer = MakeMuxer(stream);
+    EncodedSample sample = Sample(stream, 0, 0, 0, true, AnnexB({{0x65}}));
+    sample.duration = {};
+    auto media = muxer->MediaSegment(std::vector<EncodedSample>{sample});
+    ASSERT_TRUE(media.ok()) << media.status();
+    auto init = muxer->InitializationSegment();
+    ASSERT_TRUE(init.ok()) << init.status();
+    Collector output;
+    Demux(Concatenate({*init, media->bytes}), output);
+    ASSERT_EQ(output.samples.size(), 1U);
+    EXPECT_EQ(output.samples[0].duration.value, duration);
+    EXPECT_EQ(media->end, ToMediaTime({.value = duration, .time_base = kTicks},
+                                      Rounding::kNearest));
+  }
+}
+
+TEST(Mp4FragmentMuxerTest, EstimatesTheDurationOfAnIsolatedAudioPacket) {
+  const StreamInfo stream = AudioStream();
+  auto muxer = MakeMuxer(stream);
+  EncodedSample sample = Sample(stream, 0, 0, 0, true, Adts({1, 2, 3}));
+  sample.duration = {};
+  auto media = muxer->MediaSegment(std::vector<EncodedSample>{sample});
+  ASSERT_TRUE(media.ok()) << media.status();
+  auto init = muxer->InitializationSegment();
+  ASSERT_TRUE(init.ok()) << init.status();
+  Collector output;
+  Demux(Concatenate({*init, media->bytes}), output);
+  ASSERT_EQ(output.samples.size(), 1U);
+  EXPECT_EQ(output.samples[0].duration.value, 1058);
+  EXPECT_EQ(media->end, MediaTime::FromMicroseconds(23991));
 }
 
 TEST(Mp4FragmentMuxerTest, RejectsSamplesItCannotCarry) {

@@ -41,6 +41,7 @@ struct MkvBlockInput {
   bool has_reference = false;
   std::optional<uint64_t> duration;
   std::optional<int64_t> discard_padding_ns;
+  EbmlBytes additions;
 };
 
 struct MkvFramePlan {
@@ -55,10 +56,14 @@ struct MkvFramePlan {
 
 class MatroskaDemuxer final : public Demuxer {
  public:
+  [[nodiscard]] source::SourceType Type() const override {
+    return source::SourceType::kMatroska;
+  }
   explicit MatroskaDemuxer(DemuxerOutput& output);
 
   void SetSourceInfo(std::optional<uint64_t> size, bool seekable) override;
   [[nodiscard]] uint64_t NextOffset() const override;
+  [[nodiscard]] bool LeftOutVideo() const override { return left_out_video_; }
   [[nodiscard]] absl::Status Append(uint64_t offset,
                                     penumbra::SharedBytes bytes) override;
   void EndOfInput() override;
@@ -122,6 +127,7 @@ class MatroskaDemuxer final : public Demuxer {
   void EmitSeekMap(std::vector<SeekPoint> points, bool verified);
   void EmitCueMap();
   void AddScanPoint(uint64_t ticks, uint64_t offset);
+  void PublishScannedSeekMap();
   absl::Status EmitBlock(const MkvBlockInput& input);
   absl::Status EmitFrames(Track& track, const MkvBlockInput& input,
                           const MkvBlock& block, int64_t first_pts);
@@ -134,6 +140,7 @@ class MatroskaDemuxer final : public Demuxer {
 
   DemuxerOutput& output_;
   MatroskaDemuxerStats stats_;
+  bool left_out_video_ = false;
   ByteQueue queue_;
   std::optional<uint64_t> source_size_;
   bool seekable_ = true;

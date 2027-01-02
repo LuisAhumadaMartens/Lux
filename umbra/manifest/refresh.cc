@@ -134,9 +134,8 @@ absl::Status ValidateHlsMediaDiscontinuities(const Presentation& previous,
 
 absl::StatusOr<std::shared_ptr<const SegmentIndex>> RebaseDashTimeIndex(
     const SegmentIndex& before, std::shared_ptr<const SegmentIndex> next) {
-  const auto* old_template = dynamic_cast<const TemplateSegmentIndex*>(&before);
-  const auto* new_template =
-      dynamic_cast<const TemplateSegmentIndex*>(next.get());
+  const auto* old_template = before.AsTemplate();
+  const auto* new_template = next == nullptr ? nullptr : next->AsTemplate();
   if (old_template == nullptr || new_template == nullptr ||
       !old_template->UsesTimeOnly() || !new_template->UsesTimeOnly() ||
       old_template->empty() || new_template->empty()) {

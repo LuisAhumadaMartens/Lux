@@ -20,11 +20,13 @@ add_library(umbra_pipeline STATIC
   playback_state_machine.cc
   sample_store.cc
   stream_configuration.cc
+  video_variants.cc
   track_switch.cc
   url_player_emulation.cc)
-if(CMAKE_SYSTEM_NAME STREQUAL "Emscripten")
-  set_property(SOURCE adaptive_source.cc APPEND PROPERTY
-    COMPILE_OPTIONS "$<$<CONFIG:Release>:-Os>")
+if(CMAKE_SYSTEM_NAME MATCHES "^(Emscripten|Android|iOS|tvOS)$")
+  target_sources(umbra_pipeline PRIVATE fallback_source_none.cc)
+else()
+  target_sources(umbra_pipeline PRIVATE fallback_source.cc)
 endif()
 add_library(umbra::pipeline ALIAS umbra_pipeline)
 set_target_properties(umbra_pipeline PROPERTIES EXPORT_NAME "umbra::pipeline")
@@ -38,7 +40,7 @@ target_link_libraries(umbra_pipeline
     umbra::demux
     umbra::source
     umbra::fetch
-    umbra::manifest
+    umbra::manifest_model
     umbra::settings
     umbra::abr
     absl::status

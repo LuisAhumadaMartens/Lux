@@ -1,6 +1,7 @@
 #include "penumbra/desktop/desktop_port.h"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -104,13 +105,17 @@ class TestByteStreamCallbacks final : public ByteStreamCallbacks {
                                [this] { return ends_ != 0; });
   }
 
-  void ExpectOnlyError(absl::StatusCode code) {
+  void ExpectOnlyError(absl::StatusCode code,
+                       std::optional<int> http_status = std::nullopt) {
     const std::scoped_lock lock(mutex_);
     EXPECT_EQ(opens_, 0);
     EXPECT_EQ(chunks_, 0);
     EXPECT_EQ(ends_, 0);
     ASSERT_EQ(errors_.size(), 1U);
     EXPECT_EQ(errors_[0].code(), code);
+    if (http_status.has_value()) {
+      EXPECT_EQ(HttpStatusOf(errors_[0]), http_status);
+    }
   }
 
   void ExpectSuccess() {
@@ -235,7 +240,7 @@ TEST(DesktopPortTest, HttpErrorStopsBodyWhileStreamIsRetained) {
     }
     stop = true;
     (*server)->Stop();
-    callbacks->ExpectOnlyError(code);
+    callbacks->ExpectOnlyError(code, status);
   }
 }
 
@@ -790,6 +795,20 @@ TEST(DesktopPortTest, CaptureClockStartsWhenTheFirstAudioWindowIsRead) {
   EXPECT_EQ(capture.AudioStartMediaTime(100.0), MediaTime::Zero());
   EXPECT_EQ(capture.AudioStartMediaTime(170.0),
             MediaTime::FromMilliseconds(100));
+}
+
+TEST(DesktopPortTest, CaptureProbeMeasuresRightChannelAcrossWindows) {
+  AvSyncCapture capture(1.0, true);
+  const std::array<float, 4> first{1.0F, 0.125F, -1.0F, 0.125F};
+  const std::array<float, 4> second{1.0F, -0.125F, -1.0F, -0.125F};
+  capture.RecordAudio(0, first, 2, 10.0);
+  capture.RecordAudio(2, second, 2, 20.0);
+  const auto audio = capture.Audio();
+  ASSERT_EQ(audio.size(), 2U);
+  EXPECT_EQ(audio.front().frame_count, 2U);
+  EXPECT_DOUBLE_EQ(audio.front().probe_level, 0.125);
+  EXPECT_DOUBLE_EQ(audio.front().probe_max_step, 0);
+  EXPECT_DOUBLE_EQ(audio.back().probe_max_step, 0.25);
 }
 
 TEST(DesktopPortTest, CapturePreciseSleepNeverReturnsBeforeTheDeadline) {

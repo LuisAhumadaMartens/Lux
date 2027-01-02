@@ -8,8 +8,8 @@ dependency graph.
 
 ## Inventory and scans
 
-The dependency scan workflow runs on a schedule, on changes to its dependency
-inputs, and on matching pull requests labelled `full-ci`.
+The dependency scan workflow is a tier 3 check: it runs daily and weekly, on
+manual dispatch and from the release checks, never on a pull request.
 It downloads a version-pinned OSV-Scanner binary and verifies its checksum before
 use. The workflow retains its CycloneDX inventory and raw scan results as an
 artefact. Scan errors and high, critical, or unscored findings fail the job.
@@ -71,8 +71,7 @@ tool coverage.
 
 The cross-triplet jobs install the core Apple iOS and tvOS device and simulator
 slices, Linux x64 desktop with tests, Windows x64 clang-cl with tests, and both
-WASM variants with tests. An extended matrix runs weekly, on dependency-input
-pushes, manual runs and `full-ci` pull requests. It adds macOS x64 desktop with
+WASM variants with tests. An extended matrix runs weekly and on manual runs. It adds macOS x64 desktop with
 patent-free FFmpeg, macOS arm64 ASan desktop, Linux arm64 desktop, Linux x64
 ASan decoder fuzzing, Linux x64 TSan desktop and Windows x64 desktop. Desktop
 and fuzz configurations also enable tests.
@@ -83,7 +82,7 @@ and attempts to verify and scan upstream commits. The plan is not evidence of
 installed source or licences, and unsupported or unverifiable source remains
 unscanned. Git commit scan inputs are deduplicated within each installed
 closure, but independently installed triplets are not presumed to have the
-same sources or licences. Ordinary pull requests do not run these jobs.
+same sources or licences. Pull requests do not run these jobs.
 Provenance checks send the workflow's read-only token to the GitHub API on every
 event, and wait out short rate limits using `Retry-After` or `X-RateLimit-Reset`.
 API lookups and source downloads that answer 429, 502, 503 or 504 without saying

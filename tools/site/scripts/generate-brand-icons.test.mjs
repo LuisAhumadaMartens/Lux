@@ -34,10 +34,11 @@ test('generate platform resources from the brand vectors', async t => {
     assert.deepEqual(dimensions(await read('web/apple-touch-icon.png')), [180, 180]);
   });
 
-  await t.test('publish the outlined cat mark as a transparent favicon', async () => {
+  await t.test('export the same adaptive favicon as the site and brand kit', async () => {
     const favicon = await read('web/favicon.svg');
-    const mark = await readFile(new URL('../../../brand/lux-mark-light-outline.svg', import.meta.url));
-    assert.deepEqual(favicon, mark);
+    for (const source of ['../public/favicon.svg', '../public/brand/favicon.svg']) {
+      assert.deepEqual(favicon, await readFile(new URL(source, import.meta.url)));
+    }
     assert.doesNotMatch(favicon.toString('utf8'), /<(?:circle|ellipse|rect)\b/);
   });
 
@@ -54,6 +55,14 @@ test('generate platform resources from the brand vectors', async t => {
       assert.deepEqual(dimensions(image), [size, size]);
       assert.deepEqual(image, await read(`linux/hicolor/${size}x${size}/apps/lux.png`));
     }
+  });
+
+  await t.test('embed the 64 px desktop icon PNG in the C++ source data', async () => {
+    const source = await read('desktop/window_icon.inc');
+    const bytes = Buffer.from([...source.toString().matchAll(/0x([a-f0-9]{2})/g)]
+      .map(match => Number.parseInt(match[1], 16)));
+    assert.deepEqual(bytes, await read('linux/hicolor/64x64/apps/lux.png'));
+    assert.deepEqual(dimensions(bytes), [64, 64]);
   });
 
   await t.test('generate a 32-bit Google Play listing icon within the size limit', async () => {
@@ -111,9 +120,10 @@ test('generate platform resources from the brand vectors', async t => {
     const { layers } = await readJSON(stack + '/Contents.json');
     assert.deepEqual(layers.map(layer => layer.filename), ['Foreground.imagestacklayer', 'Background.imagestacklayer']);
     for (const [index, layer] of layers.entries()) {
-      const png = await read(`${stack}/${layer.filename}/Content.imageset/image@2x.png`);
-      assert.deepEqual(dimensions(png), [800, 480]);
-      assert.equal(png[25], index === 0 ? 6 : 2);
+      const svg = (await read(`${stack}/${layer.filename}/Content.imageset/image.svg`)).toString('utf8');
+      assert.match(svg, /^<svg [^>]*width="400" height="240" viewBox="0 0 400 240">/);
+      assert.equal(svg.includes('<rect '), index === 1);
+      assert.equal(svg.includes('<polygon '), index === 0);
     }
   });
 

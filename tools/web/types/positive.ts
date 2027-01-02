@@ -4,6 +4,7 @@ import type {
   LuxAdTimeMapping,
   LuxMappedAdBreak,
   LuxAudioTrack,
+  LuxDecodingProbe,
   LuxEventData,
   LuxPlayer,
   LuxPlayerEventMap,
@@ -20,7 +21,7 @@ import { defineLuxPlayer } from "../../../web/lux_player_element.mjs";
 import type { LuxPlayerElement } from "../../../web/lux_player_element.mjs";
 import { formatMessage, uiString } from "../../../web/ui_format.mjs";
 import { LuxUi, LuxUiEffect, LuxUiIntent, LuxUiSection, LuxUiSlot } from "../../../web/lux_ui.mjs";
-import type { LuxUiEffectDetail, LuxUiFrame, LuxUiModesSection, LuxUiSectionName } from "../../../web/lux_ui.mjs";
+import type { LuxUiAspectRatio, LuxUiEffectDetail, LuxUiFrame, LuxUiModesSection, LuxUiSectionName, LuxUiSizeSectionData, LuxUiWarning } from "../../../web/lux_ui.mjs";
 import { LuxCaptions } from "../../../web/lux_captions.mjs";
 import { IMA_DAI_SDK_URL, LuxImaDaiError, LuxImaDaiStream, loadImaDaiSdk } from "../../../web/lux_ima_dai.mjs";
 import type { LuxImaDaiCuePoint, LuxImaDaiLoadedStream, LuxImaDaiSeekPlan } from "../../../web/lux_ima_dai.mjs";
@@ -96,7 +97,8 @@ const timeMapping: LuxAdTimeMapping = {
   streamTimeForContentTime: (contentTime: number) => contentTime,
   previousBreakForStreamTime: (streamTime: number) => (streamTime < mappedBreak.start ? null : mappedBreak)
 };
-player.setAdTimeMapping(timeMapping);
+const mappingAccepted: boolean = player.setAdTimeMapping(timeMapping);
+void mappingAccepted;
 player.setAdTimeMapping(null);
 const skipOffset: number | undefined = adBreaks[0]?.skipControlOffset;
 const restrictJump: boolean | undefined = currentAdBreak?.restrictJump;
@@ -197,6 +199,8 @@ void panelModel.applyTo(player, { restart: true });
 renderSettingsPanel(panelModel, container).dispose();
 
 const element: LuxPlayerElement = document.createElement("lux-player");
+const elementMappingAccepted: boolean = element.setAdTimeMapping(null);
+void elementMappingAccepted;
 element.player = player;
 element.uiFactory = (target, options) => LuxUi.create(target, options);
 element.addEventListener("uieffect", (event) => { void event.detail.kind; });
@@ -214,6 +218,15 @@ void element.exitFullscreen();
 const elementControlId: number | null = element.registerControl({ name: "share", labelKey: "control.share" });
 void elementControlId;
 element.updateControl("share", { enabled: false });
+const effectStatus: "registered" | "invalid_name" | "invalid_parameters" | "unsupported_passes" | "missing_shader" =
+  element.registerVideoEffect({
+    name: "cat.lux.effect.glow",
+    fragment: "#version 300 es\nvoid main() {}",
+    parameters: [{ name: "strength", value: 0.5 }, { name: "spread" }],
+    blur: true,
+    passes: 1,
+  });
+void effectStatus;
 element.addEventListener("presentationresize", (event) => {
   const size: number = event.detail.width + event.detail.height;
   void size;
@@ -256,6 +269,13 @@ ui.addEventListener("frame", (event) => {
     void fillMode;
     const fillColor: string | undefined = modes.video_fill_color;
     void fillColor;
+    const pictureRatio: LuxUiAspectRatio | null | undefined = modes.picture_aspect_ratio;
+    void pictureRatio;
+    const warning: LuxUiWarning | null | undefined = modes.warning;
+    const severity: "recoverable" | "degraded" | "fatal" | undefined = warning?.severity;
+    void severity;
+    const presented: number = warning?.sequence ?? 0;
+    void presented;
   }
 });
 const sectionName: LuxUiSectionName = "seek_bar";
@@ -267,6 +287,9 @@ const rootLabel: string | undefined = ui.section("menu").root?.label_key;
 void rootLabel;
 const bar: number = ui.section("seek_bar").playhead.anchor_us - ui.now();
 void bar;
+const size: LuxUiSizeSectionData = ui.section("size");
+const preferred: LuxUiAspectRatio = size.aspect_ratio;
+void (preferred.width / preferred.height);
 ui.dispose();
 
 const captions: LuxCaptions = LuxCaptions.create(player);
@@ -379,6 +402,19 @@ void committed;
 player.addEventListener("outputcommitted", (event) => {
   const path: "mse" | "webcodecs" = event.detail.path;
   void path;
+});
+const decodingProbes: readonly LuxDecodingProbe[] = player.decodingProbes;
+for (const probe of decodingProbes) {
+  const probedType: "audio" | "video" = probe.type;
+  const probedContentType: string = probe.contentType;
+  const probeAnswer: [boolean, boolean, boolean] = [probe.supported, probe.smooth, probe.powerEfficient];
+  void probedType;
+  void probedContentType;
+  void probeAnswer;
+}
+player.addEventListener("decodingprobeschange", (event) => {
+  const changed: "decodingprobeschange" = event.detail.type;
+  void changed;
 });
 const adContainerElement: HTMLElement = element.adContainer;
 void adContainerElement;

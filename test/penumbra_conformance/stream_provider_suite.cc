@@ -17,6 +17,7 @@
 #include "absl/time/time.h"
 #include "gtest/gtest.h"
 #include "penumbra/interface/encoded_sample.h"
+#include "penumbra/interface/http_transport.h"
 #include "penumbra/interface/stream_info.h"
 #include "penumbra/interface/stream_provider.h"
 #include "penumbra_conformance/conformance.h"
@@ -163,7 +164,11 @@ bool WaitForByteTerminal(ByteRecorder& recorder, PortHarness& harness,
     if (harness.StepByteStream(1) != 0) {
       continue;
     }
-    if (stepped || !recorder.WaitForChange(record.events.size(), deadline)) {
+    if (stepped) {
+      return false;
+    }
+    if (!harness.YieldToHost() &&
+        !recorder.WaitForChange(record.events.size(), deadline)) {
       return false;
     }
   }
@@ -259,7 +264,8 @@ bool WaitForElementaryTerminal(ElementaryRecorder& recorder,
       if (harness.StepElementaryStream(1) == 0) {
         return false;
       }
-    } else if (!recorder.WaitForChange(record.events.size(), deadline)) {
+    } else if (!harness.YieldToHost() &&
+               !recorder.WaitForChange(record.events.size(), deadline)) {
       return false;
     }
   }
@@ -570,6 +576,9 @@ TEST_P(StreamProviderConformance, ByteStreamReportsMissingFixtureOnce) {
   }
   ASSERT_TRUE(record.error.has_value());
   EXPECT_EQ(record.error->code(), absl::StatusCode::kNotFound);
+  if (url->starts_with("http:") || url->starts_with("https:")) {
+    EXPECT_EQ(HttpStatusOf(*record.error), 404);
+  }
   EXPECT_TRUE(record.bytes.empty());
 }
 

@@ -54,6 +54,7 @@ class AdTimeline {
       std::vector<StreamBreak> breaks);
   [[nodiscard]] static absl::StatusOr<AdTimeline> FromLiveStreamBreaks(
       std::vector<StreamBreak> breaks);
+  void UseLiveStreamTime();
 
   [[nodiscard]] penumbra::MediaTime ContentTimeForStreamTime(
       penumbra::MediaTime stream_time) const;
@@ -74,9 +75,8 @@ class AdTimeline {
   [[nodiscard]] penumbra::TimeDelta TotalAdDuration() const;
 
  private:
-  AdTimeline(std::vector<TimelineBreak> breaks, bool content_equals_stream)
-      : breaks_(std::move(breaks)),
-        content_equals_stream_(content_equals_stream) {}
+  explicit AdTimeline(std::vector<TimelineBreak> breaks)
+      : breaks_(std::move(breaks)) {}
 
   std::vector<TimelineBreak> breaks_;
   bool content_equals_stream_ = false;

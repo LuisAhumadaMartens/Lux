@@ -15,18 +15,20 @@ export class WebDriverSession {
   #endpoint;
   #id;
   #capabilities;
+  #commandTimeout;
 
-  constructor(endpoint, id, capabilities) {
+  constructor(endpoint, id, capabilities, commandTimeout) {
     this.#endpoint = endpoint;
     this.#id = id;
     this.#capabilities = capabilities;
+    this.#commandTimeout = commandTimeout;
   }
 
-  static async create(endpoint, alwaysMatch, { attempts = 1, onRetry } = {}) {
+  static async create(endpoint, alwaysMatch, { attempts = 1, onRetry, commandTimeout } = {}) {
     for (let attempt = 1; ; attempt += 1) {
       try {
         const response = await request(endpoint, "POST", "/session", { capabilities: { alwaysMatch } });
-        return new WebDriverSession(endpoint, response.sessionId, response.capabilities ?? {});
+        return new WebDriverSession(endpoint, response.sessionId, response.capabilities ?? {}, commandTimeout);
       } catch (error) {
         if (attempt >= attempts || error?.code !== "session not created") {
           throw error;
@@ -49,7 +51,8 @@ export class WebDriverSession {
   }
 
   command(method, path, body) {
-    return request(this.#endpoint, method, `/session/${this.#id}${path}`, body);
+    const signal = this.#commandTimeout === undefined ? undefined : AbortSignal.timeout(this.#commandTimeout);
+    return request(this.#endpoint, method, `/session/${this.#id}${path}`, body, signal);
   }
 
   navigate(url) {
@@ -147,7 +150,11 @@ export class ReplaceableSession {
     } catch (error) {
       console.log(`WebDriver session did not end cleanly: ${error.code ?? error.name}`);
     } finally {
-      current.driver?.kill();
+      if (current.stopDriver) {
+        current.stopDriver();
+      } else {
+        current.driver?.kill();
+      }
     }
   }
 }
@@ -226,14 +233,22 @@ export async function launchWebDriver(start, { attempts = 1, onRetry, ...readine
   }
 }
 
-const settle = `
-  const done = arguments[arguments.length - 1];
-  const [source, argument] = arguments;
-  Promise.resolve()
-    .then(() => (0, eval)("(" + source + ")")(argument))
-    .then((value) => done({ ok: true, value: value === undefined ? null : value }),
-      (error) => done({ ok: false, message: String(error && error.stack || error) }));
-`;
+function settle(script) {
+  return `
+    const [argument, done] = arguments;
+    const page = typeof window === "object" ? window : globalThis;
+    const run = (globalThis) => (${Function.prototype.toString.call(script)})(argument);
+    Promise.resolve()
+      .then(() => run(page))
+      .then((value) => done({ ok: true, value: value === undefined ? null : value }),
+        (error) => {
+          const message = String(error);
+          const stack = typeof error?.stack === "string" ? error.stack : "";
+          const details = stack && !stack.includes(message) ? message + "\\n" + stack : stack || message;
+          done({ ok: false, message: details });
+        });
+  `;
+}
 
 export class WebDriverPage {
   #session;
@@ -254,7 +269,7 @@ export class WebDriverPage {
     if (typeof script !== "function") {
       throw new TypeError("WebDriverPage runs functions, not source strings");
     }
-    const outcome = await this.#session.executeAsync(settle, [script.toString(), argument ?? null]);
+    const outcome = await this.#session.executeAsync(settle(script), [argument ?? null]);
     if (!outcome.ok) {
       throw new Error(outcome.message);
     }
@@ -295,7 +310,7 @@ export class WebDriverPage {
     await this.#session.click(rect.x, rect.y);
   }
 
-  async pressEnter(selector) {
+  async #elementPath(selector) {
     const find = (path) => path.reduce(
       (root, part) => (root?.shadowRoot ?? root)?.querySelector(part), document,
     );
@@ -307,7 +322,15 @@ export class WebDriverPage {
     if (typeof id !== "string" || id.length === 0) {
       throw new Error(`No element for ${selector.join(" >> ")}`);
     }
-    await this.#session.command("POST", `/element/${encodeURIComponent(id)}/value`, { text: "\uE007" });
+    return `/element/${encodeURIComponent(id)}`;
+  }
+
+  async clickElement(selector) {
+    await this.#session.command("POST", `${await this.#elementPath(selector)}/click`, {});
+  }
+
+  async pressEnter(selector) {
+    await this.#session.command("POST", `${await this.#elementPath(selector)}/value`, { text: "\uE007" });
   }
 
   async pageErrors() {

@@ -110,6 +110,28 @@ TEST_F(VideoDecoderTest, ConfiguresTheCodecWithParameterSetsAndGrants) {
   EXPECT_EQ(Grants()[0].max_samples, AndroidVideoDecoder::kGrantSamples);
 }
 
+class VideoDecoderRotationTest
+    : public VideoDecoderTest,
+      public ::testing::WithParamInterface<std::pair<VideoRotation, int32_t>> {
+};
+
+TEST_P(VideoDecoderRotationTest, ConfiguresSurfaceRotationWithCodedDimensions) {
+  const auto [rotation, degrees] = GetParam();
+  StreamConfig config = H264Stream();
+  std::get<VideoInfo>(config.info.format).rotation = rotation;
+  Create(config);
+  EXPECT_EQ(Codec().setup.rotation_degrees, degrees);
+  EXPECT_EQ(Codec().setup.width, 640);
+  EXPECT_EQ(Codec().setup.height, 360);
+}
+
+INSTANTIATE_TEST_SUITE_P(QuarterTurns, VideoDecoderRotationTest,
+                         ::testing::Values(std::pair{VideoRotation::kNone, 0},
+                                           std::pair{VideoRotation::k90, 90},
+                                           std::pair{VideoRotation::k180, 180},
+                                           std::pair{VideoRotation::k270,
+                                                     270}));
+
 TEST_F(VideoDecoderTest, FeedsAnnexBSamplesAsInputBuffersArrive) {
   Create();
   ASSERT_TRUE(Write({Sample(0, true), Sample(1)}).ok());

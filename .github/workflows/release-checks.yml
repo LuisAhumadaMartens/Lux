@@ -1,0 +1,47 @@
+name: Release checks
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch to check before tagging a release from it
+        type: string
+        default: main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-checks-${{ github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  dispatch:
+    name: Start the tier 3 checks
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - name: Start every tier 3 workflow on the release commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          REF: ${{ inputs.ref }}
+        run: |
+          gh workflow run ci.yml --ref "$REF"
+          gh workflow run fuzz-continuous.yml --ref "$REF"
+          gh workflow run dependency-scan.yml --ref "$REF"
+          gh workflow run av-sync-full.yml --ref "$REF" -f playback_rates=true
+          gh workflow run android.yml --ref "$REF"
+          {
+            echo "### Tier 3 checks started on \`$REF\`"
+            echo
+            echo "Tag the release only after each of these runs passes:"
+            echo
+            for workflow in ci.yml fuzz-continuous.yml dependency-scan.yml av-sync-full.yml android.yml; do
+              echo "- \`$workflow\`: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/workflows/$workflow"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"

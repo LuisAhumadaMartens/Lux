@@ -3,6 +3,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -16,6 +17,7 @@
 #include "penumbra/interface/shared_bytes.h"
 #include "penumbra/interface/stream_info.h"
 #include "umbra/codec/pssh.h"
+#include "umbra/source/source_type.h"
 
 namespace umbra::demux {
 
@@ -172,6 +174,8 @@ class DemuxerOutput {
       const ProducerReferenceTime& reference) = 0;
 };
 
+using StreamAdmission = std::function<bool(const penumbra::StreamInfo&)>;
+
 class Demuxer {
  public:
   Demuxer() = default;
@@ -179,6 +183,7 @@ class Demuxer {
   Demuxer& operator=(const Demuxer&) = delete;
   virtual ~Demuxer() = default;
 
+  [[nodiscard]] virtual source::SourceType Type() const = 0;
   virtual void SetSourceInfo(std::optional<uint64_t> size, bool seekable) = 0;
 
   [[nodiscard]] virtual uint64_t NextOffset() const = 0;
@@ -191,6 +196,10 @@ class Demuxer {
       const SeekPoint& point) = 0;
   virtual void Reset(uint64_t offset) = 0;
 
+  virtual void SetStreamAdmission(const StreamAdmission& admission) {
+    static_cast<void>(admission);
+  }
+
   [[nodiscard]] virtual penumbra::Timestamp ContainerTimestamp(
       uint32_t track_id, penumbra::Timestamp stamped) const {
     static_cast<void>(track_id);
@@ -200,6 +209,8 @@ class Demuxer {
   [[nodiscard]] virtual penumbra::TimeDelta SharedTrackDelay() const {
     return penumbra::TimeDelta::Zero();
   }
+
+  [[nodiscard]] virtual bool LeftOutVideo() const { return false; }
 };
 
 }

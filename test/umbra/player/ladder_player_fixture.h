@@ -40,7 +40,6 @@ class LadderPlayerTest : public PlayerFixture {
       config.clock = &env_.clock();
       config.jitter = std::make_shared<fetch::SeededJitter>(1);
       config.fetch.max_concurrent_requests = 1;
-      config.buffer.forward_goal_ms = 60'000;
       config.settings = resolved_settings_.back();
       auto created = pipeline::AdaptiveSource::Create(std::move(config));
       EXPECT_TRUE(created.ok());
@@ -49,6 +48,10 @@ class LadderPlayerTest : public PlayerFixture {
                  : nullptr;
     };
     Create();
+    Do([this] {
+      ASSERT_FALSE(player_->settings().Set("buffer.forward_goal_ms",
+                                           std::int64_t{60'000}));
+    });
   }
 
   virtual std::vector<uint8_t> SegmentBody() {

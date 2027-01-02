@@ -1,0 +1,13 @@
+{
+  "duration_seconds": 600,
+  "position_seconds": 300,
+  "buffered_seconds": 420,
+  "volume_percent": 70,
+  "caption": "Captions stay on over the picture",
+  "schemes": ["dark", "light"],
+  "frames": {
+    "desktop": { "width": 640, "height": 360, "density": "desktop" },
+    "mobile": { "width": 384, "height": 216, "density": "phone" },
+    "tv": { "width": 960, "height": 540, "density": "tv" }
+  }
+}

@@ -1,6 +1,7 @@
 #include <jni.h>
 
 #include <array>
+#include <bit>
 #include <cstddef>
 #include <cstdint>
 #include <iterator>
@@ -16,14 +17,14 @@ namespace antumbra::android {
 namespace {
 
 constexpr jsize kAudioTrackIntCount = 5;
-constexpr jsize kVideoTrackLongCount = 8;
+constexpr jsize kVideoTrackLongCount = 13;
 constexpr jsize kTextTrackIntCount = 2;
 constexpr jsize kActiveCueLongCount = 1;
 constexpr jsize kActiveCueDoubleCount = 2;
 constexpr jsize kCueSizeCount = 2;
 constexpr jsize kCueLongCount = 8;
-constexpr jsize kCueDoubleCount = 8;
-constexpr jsize kRunLongCount = 9;
+constexpr jsize kCueDoubleCount = 9;
+constexpr jsize kRunLongCount = 13;
 constexpr jsize kRunDoubleCount = 2;
 constexpr jsize kBitmapLongCount = 4;
 constexpr jsize kBitmapDoubleCount = 6;
@@ -148,7 +149,12 @@ jbyteArray VideoTrack(JNIEnv* env, jclass, jlong handle, jint index,
       static_cast<jlong>(track.id_size),
       static_cast<jlong>(track.label_size),
       static_cast<jlong>(track.language_size),
-      static_cast<jlong>(track.codec_size)};
+      static_cast<jlong>(track.codec_size),
+      static_cast<jlong>(track.width),
+      static_cast<jlong>(track.codec_family),
+      std::bit_cast<jlong>(track.frame_rate),
+      static_cast<jlong>(track.dynamic_range),
+      static_cast<jlong>(track.playable)};
   env->SetLongArrayRegion(longs, 0, kVideoTrackLongCount, values.data());
   return strings;
 }
@@ -256,6 +262,13 @@ jint AddTextTrackFromUrl(JNIEnv* env, jclass, jlong handle, jint kind,
     return 0;
   }
   return AddedTextTrackIndex(env, handle, track);
+}
+
+void RemoveTextTrack(JNIEnv* env, jclass, jlong handle, jint index) {
+  const ScopedTextTrack track(env, handle, index);
+  if (track.Valid()) {
+    Check(env, lux_player_remove_text_track(ToHandle(handle), track.get()));
+  }
 }
 
 jint ActiveCueCount(JNIEnv* env, jclass, jlong handle, jint index) {
@@ -380,7 +393,8 @@ jbyteArray ReadCue(JNIEnv* env, jclass, jlong handle, jint index,
       cue.size,
       cue.fade_in_seconds,
       cue.fade_out_seconds,
-      cue.ass_script_height};
+      cue.ass_script_height,
+      cue.shear_percent};
   env->SetLongArrayRegion(longs, 0, kCueLongCount, long_values.data());
   env->SetDoubleArrayRegion(doubles, 0, kCueDoubleCount, double_values.data());
   for (std::size_t run = 0; run < run_count; ++run) {
@@ -394,7 +408,11 @@ jbyteArray ReadCue(JNIEnv* env, jclass, jlong handle, jint index,
         static_cast<jlong>(value.language_size),
         static_cast<jlong>(value.font_family_size),
         static_cast<jlong>(value.color_size),
-        static_cast<jlong>(value.class_count)};
+        static_cast<jlong>(value.class_count),
+        static_cast<jlong>(value.emphasis_style),
+        static_cast<jlong>(value.emphasis_symbol),
+        static_cast<jlong>(value.emphasis_position),
+        static_cast<jlong>(value.emphasis_argb)};
     const std::array<jdouble, kRunDoubleCount> run_double_values = {
         value.timestamp, value.font_size};
     const auto position = static_cast<jsize>(run);
@@ -443,6 +461,10 @@ jlongArray AddCue(JNIEnv* env, jclass, jlong handle, jint index,
     value.font_family_size = static_cast<uint32_t>(run_long_values[6]);
     value.color_size = static_cast<uint32_t>(run_long_values[7]);
     value.class_count = static_cast<uint32_t>(run_long_values[8]);
+    value.emphasis_style = static_cast<uint32_t>(run_long_values[9]);
+    value.emphasis_symbol = static_cast<uint32_t>(run_long_values[10]);
+    value.emphasis_position = static_cast<uint32_t>(run_long_values[11]);
+    value.emphasis_argb = static_cast<uint32_t>(run_long_values[12]);
     value.timestamp = run_double_values[0];
     value.font_size = run_double_values[1];
   }
@@ -468,6 +490,7 @@ jlongArray AddCue(JNIEnv* env, jclass, jlong handle, jint index,
   cue.fade_in_seconds = double_values[5];
   cue.fade_out_seconds = double_values[6];
   cue.ass_script_height = double_values[7];
+  cue.shear_percent = double_values[8];
   cue.run_struct_size = sizeof(lux_styled_run);
   cue.run_count = static_cast<uint32_t>(runs.size());
   uint64_t id = 0;
@@ -559,6 +582,7 @@ bool RegisterTrackBindings(JNIEnv* env) {
       {"addTextTrack", "(JI[B[B)I", reinterpret_cast<void*>(&AddTextTrack)},
       {"addTextTrackFromUrl", "(JI[B[B[B)I",
        reinterpret_cast<void*>(&AddTextTrackFromUrl)},
+      {"removeTextTrack", "(JI)V", reinterpret_cast<void*>(&RemoveTextTrack)},
       {"activeCueCount", "(JI)I", reinterpret_cast<void*>(&ActiveCueCount)},
       {"activeCue", "(JII[J[D)[B", reinterpret_cast<void*>(&ActiveCue)},
       {"cueCount", "(JI)I", reinterpret_cast<void*>(&CueCount)},

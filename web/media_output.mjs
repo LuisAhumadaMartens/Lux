@@ -1,9 +1,12 @@
+import { CapabilitySession, reportCapabilityProbe } from "./capability_probes.mjs";
 import {
   MediaSourceController,
+  checkMediaSourceClaims,
+  mediaSourceClaimRefuted,
   mediaSourceSupports,
   sourceBufferSupportsChangeType,
 } from "./media_source_driver.mjs";
-import { reportOutputCommit } from "./output_commit.mjs";
+import { reportOutputCommit, reportOutputSelection } from "./output_commit.mjs";
 import { offerFrameOutput } from "./webcodecs_decoder.mjs";
 
 function allocateString(module, value) {
@@ -38,7 +41,8 @@ function createSink(module, core) {
       snapshot.readyState, snapshot.advancing ? 1 : 0, snapshot.seeking ? 1 : 0,
       snapshot.ended ? 1 : 0, snapshot.totalVideoFrames,
       snapshot.droppedVideoFrames, snapshot.corruptedVideoFrames,
-      snapshot.displayWidth, snapshot.displayHeight, snapshot.videoHeight),
+      snapshot.displayWidth, snapshot.displayHeight, snapshot.videoHeight,
+      snapshot.seekPending ? 1 : 0),
     buffered: (trackId, ranges, trimmedEnd = NaN) => withRanges(
       module, ranges,
       (pointer, count) => module._lux_web_mse_buffered(
@@ -55,12 +59,17 @@ function createSink(module, core) {
   };
 }
 
+checkMediaSourceClaims();
+
 export function createMediaOutputs(module, api = globalThis) {
   let pending = null;
   let nextOutput = 1;
   const outputs = new Map();
   const controllers = new Map();
   const buffers = new Map();
+  const capabilities = new CapabilitySession(api);
+  offerFrameOutput(module, api).attachSession(capabilities);
+  checkMediaSourceClaims(api);
 
   const output = (id) => {
     const entry = outputs.get(id);
@@ -97,13 +106,29 @@ export function createMediaOutputs(module, api = globalThis) {
       outputs.delete(id);
     },
     isTypeSupported(id, mimeType) {
-      return mediaSourceSupports(api, output(id).mediaSource, mimeType);
+      return !mediaSourceClaimRefuted(api, mimeType)
+        && mediaSourceSupports(api, output(id).mediaSource, mimeType);
     },
-    supportsChangeType() {
-      return sourceBufferSupportsChangeType(api);
+    supportsChangeType(id) {
+      return sourceBufferSupportsChangeType(api, output(id).mediaSource);
     },
     preferredOutputPath(id) {
       return output(id).preferredOutputPath;
+    },
+    reportSelection(id, path, reason) {
+      reportOutputSelection(output(id).element, path, reason);
+    },
+    probe(id, trackId, video, mimeType, codec, width, height, bitrate, frameRate, channels, sampleRate) {
+      reportCapabilityProbe(output(id).element, capabilities, trackId, video
+        ? { type: "video", codec, mimeType, width, height, bitrate, frameRate }
+        : {
+          type: "audio",
+          codec,
+          mimeType,
+          ...(channels > 0 && { channels }),
+          ...(bitrate > 0 && { bitrate }),
+          ...(sampleRate > 0 && { sampleRate }),
+        });
     },
     deviceRequiresMse() {
       return typeof api.MediaSource !== "function" && typeof api.ManagedMediaSource === "function";
@@ -129,8 +154,8 @@ export function createMediaOutputs(module, api = globalThis) {
     open(core, epoch, timestampOffset) {
       controller(core).open({ epoch, buffers: buffers.get(core), timestampOffset });
     },
-    append: (core, operation, trackId, bytes) =>
-      controller(core).append(operation, trackId, bytes),
+    append: (core, operation, trackId, bytes, geometry) =>
+      controller(core).append(operation, trackId, bytes, geometry),
     remove: (core, operation, trackId, start, end) =>
       controller(core).remove(operation, trackId, start, end),
     changeType: (core, trackId, mimeType) =>
@@ -186,6 +211,22 @@ const preferenceKeys = Object.freeze({
 
 export function applyMediaOutputSetting(options, key, value) {
   preferenceKeys[key]?.(options, value);
+}
+
+export function resolveSourceUrl(source, base) {
+  if (typeof source !== "string" || source.trim() === "") {
+    return source;
+  }
+  try {
+    new URL(source);
+    return source;
+  } catch {
+    try {
+      return new URL(source, base).href;
+    } catch {
+      return source;
+    }
+  }
 }
 
 export function alternateSourceFor(source, base) {

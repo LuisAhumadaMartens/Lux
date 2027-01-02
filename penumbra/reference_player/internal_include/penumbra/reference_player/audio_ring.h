@@ -4,8 +4,10 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -21,6 +23,7 @@ struct AudioReadRecord {
   int64_t frames = 0;
   int64_t observed_at_us = 0;
   double media_rate = 0.0;
+  int64_t rate_change_at_us = 0;
 };
 
 struct AudioRecording {
@@ -38,9 +41,13 @@ class AudioRing final : public AudioSource {
 
   size_t Push(std::span<const float> samples, MediaTime start,
               double media_microseconds_per_frame, uint64_t ticket = 0,
-              bool silence = false) noexcept;
+              bool silence = false);
   size_t Read(std::span<uint8_t> destination) noexcept override;
   void Clear() noexcept;
+  [[nodiscard]] std::optional<MediaTime> TruncateFrom(MediaTime from) noexcept;
+  [[nodiscard]] static double FramesBefore(
+      double boundary_us, double start_us,
+      double microseconds_per_frame) noexcept;
   void SetPaused(bool paused) noexcept;
   void SetRecordsUnderruns(bool records) noexcept;
 
@@ -75,25 +82,43 @@ class AudioRing final : public AudioSource {
     bool valid = false;
   };
 
+  struct Written {
+    int64_t start_frame = 0;
+    int64_t media_us = 0;
+    double microseconds_per_frame = 0.0;
+    uint64_t ticket = 0;
+    bool silence = false;
+  };
+
+  static void Store(Segment& segment, const Written& written) noexcept;
+  [[nodiscard]] size_t ReadUnread(std::span<uint8_t> destination) noexcept;
+  [[nodiscard]] std::optional<MediaTime> CutUnread(MediaTime from) noexcept;
+  void RestoreSegments(uint64_t segment_head) noexcept;
   [[nodiscard]] int64_t NowMicros() const noexcept;
   [[nodiscard]] Located Locate(int64_t frame) noexcept;
+  [[nodiscard]] Located SegmentAt(uint64_t index) const noexcept;
+  [[nodiscard]] Located LastRateRun(const Located& first,
+                                    int64_t end) const noexcept;
+  [[nodiscard]] double RateOf(const Located& located) const noexcept;
   [[nodiscard]] static MediaTime TimeIn(const Located& located,
                                         int64_t frame) noexcept;
+  [[nodiscard]] static MediaTime TimeAfter(int64_t media_us,
+                                           double microseconds_per_frame,
+                                           int64_t frames) noexcept;
   [[nodiscard]] MediaTime MediaTimeAt(int64_t frame) noexcept;
   void RecordRead(int64_t first_frame, size_t count, size_t wanted,
                   bool paused) noexcept;
-  [[nodiscard]] double MediaRateAt(int64_t frame) noexcept;
-  void Publish(MediaTime media_time, int64_t frames, int64_t observed_at_us,
-               double media_rate) noexcept;
+  void Publish(const AudioReadRecord& record) noexcept;
 
   size_t channels_;
   int32_t sample_rate_;
   size_t capacity_frames_;
   size_t fade_frames_;
   std::function<int64_t()> monotonic_micros_;
-  std::vector<float> samples_;
+  std::vector<std::atomic<float>> samples_;
   std::vector<Segment> segments_;
   AudioRecording recording_;
+  std::deque<Written> written_;
 
   std::atomic<uint64_t> head_{0};
   std::atomic<uint64_t> tail_{0};
@@ -103,13 +128,17 @@ class AudioRing final : public AudioSource {
   std::atomic<bool> paused_{false};
   std::atomic<bool> starved_{false};
   std::atomic<bool> records_underruns_{true};
+  std::atomic<bool> reading_{false};
+  std::atomic<bool> truncating_{false};
 
   std::atomic<uint64_t> record_sequence_{0};
   std::atomic<int64_t> record_media_us_{0};
   std::atomic<int64_t> record_frames_{0};
   std::atomic<int64_t> record_observed_us_{0};
   std::atomic<double> record_media_rate_{0.0};
+  std::atomic<int64_t> record_rate_change_us_{0};
 
+  uint64_t segment_floor_ = 0;
   uint64_t segment_hint_ = 0;
   float gain_ = 1.0F;
 };

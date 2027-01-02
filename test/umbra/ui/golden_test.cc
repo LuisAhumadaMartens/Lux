@@ -114,10 +114,53 @@ void Failed(Harness& harness) {
   harness.Send(PlaybackFailed{.code = base::ErrorCode::kNetworkTimeout});
 }
 
+void Warned(Harness& harness) {
+  Playing(harness);
+  harness.Send(PlaybackWarned{.code = base::ErrorCode::kMediaCorrupt,
+                              .severity = base::ErrorSeverity::kDegraded,
+                              .retryable = false,
+                              .sequence = 1});
+}
+
+void PortraitPicture(Harness& harness) {
+  Playing(harness);
+  harness.Send(
+      PictureChanged{.geometry = PictureGeometry{.display_width = 1080,
+                                                 .display_height = 1920,
+                                                 .sar_width = 1,
+                                                 .sar_height = 1,
+                                                 .rotation_degrees = 0,
+                                                 .period = 1},
+                     .new_period = true});
+}
+
 void MenuOpen(Harness& harness) {
   harness.Send(SetMenu{.root = Menu()});
   harness.Prepare(true);
   harness.Send(Activate{.id = ControlId::kSettings});
+}
+
+void ChaptersPanel(Harness& harness) {
+  Playing(harness);
+  MenuNode page;
+  page.id = "chapters";
+  page.kind = MenuItemKind::kSubmenu;
+  page.label_key = "menu.literal";
+  page.label_args.push_back({.name = "text", .value = "Chapters"});
+  page.children = {{.id = "opening",
+                    .label_key = "menu.literal",
+                    .kind = MenuItemKind::kChoice,
+                    .selected = true,
+                    .children = {},
+                    .label_args = {{.name = "text", .value = "Opening"}}},
+                   {.id = "credits",
+                    .label_key = "menu.literal",
+                    .kind = MenuItemKind::kChoice,
+                    .selected = false,
+                    .children = {},
+                    .label_args = {{.name = "text", .value = "Credits"}}}};
+  harness.Send(OpenPluginPanel{
+      .root = std::make_shared<const MenuNode>(std::move(page))});
 }
 
 void SubmenuOpen(Harness& harness) {
@@ -374,7 +417,10 @@ const std::vector<Scenario>& Scenarios() {
       {"buffering_spinner", {}, BufferingSpinner},
       {"ended", {}, Ended},
       {"error", {}, Failed},
+      {"warning", {}, Warned},
+      {"portrait_picture", {}, PortraitPicture},
       {"menu_open", {}, MenuOpen},
+      {"chapters_panel", {}, ChaptersPanel},
       {"submenu_open", {}, SubmenuOpen},
       {"menu_choice", {}, MenuChoiceMade},
       {"captions_menu_open", {}, CaptionsMenuOpen},
@@ -443,7 +489,7 @@ INSTANTIATE_TEST_SUITE_P(Scenarios, GoldenTest,
                          });
 
 TEST(GoldenScenarios, CoverEveryRecordedScenario) {
-  EXPECT_EQ(Scenarios().size(), 41U);
+  EXPECT_EQ(Scenarios().size(), 44U);
 }
 
 }

@@ -50,11 +50,19 @@ class DecoderEventQueue final : public DecoderCallbacks {
   }
 
   std::optional<DecoderEvent> Next(
-      std::chrono::steady_clock::time_point deadline) {
+      PortHarness& harness, std::chrono::steady_clock::time_point deadline) {
     std::unique_lock lock(mutex_);
-    if (!wake_.wait_until(lock, deadline,
-                          [this] { return !events_.empty(); })) {
-      return std::nullopt;
+    while (events_.empty()) {
+      if (std::chrono::steady_clock::now() >= deadline) {
+        return std::nullopt;
+      }
+      lock.unlock();
+      const bool yielded = harness.YieldToHost();
+      lock.lock();
+      if (!yielded && !wake_.wait_until(lock, deadline,
+                                        [this] { return !events_.empty(); })) {
+        return std::nullopt;
+      }
     }
     auto event = std::move(events_.front());
     events_.pop_front();
@@ -137,7 +145,7 @@ class FixtureDecodeDriver {
         ADD_FAILURE() << "timed out waiting for decoder output";
         break;
       }
-      auto event = receiver_->Next(deadline);
+      auto event = receiver_->Next(*harness_, deadline);
       if (!event.has_value()) {
         ADD_FAILURE() << "timed out waiting for decoder output";
         break;
@@ -260,12 +268,14 @@ void CheckFixtureFrames(const DecoderVideoFixture& fixture,
     EXPECT_EQ(frame.presentation_time, fixture.presentation_times.at(i));
     ASSERT_EQ(frame.width, fixture.width);
     ASSERT_EQ(frame.height, fixture.height);
-    ASSERT_EQ(frame.format, PixelFormat::kI420);
+    ASSERT_EQ(frame.format, fixture.format);
     ASSERT_NE(frame.storage, nullptr);
-    for (size_t plane = 0; plane < frame.planes.size(); ++plane) {
-      ASSERT_NE(frame.planes.at(plane).data, nullptr);
-      ASSERT_GE(frame.planes.at(plane).stride,
-                plane == 0 ? fixture.width : (fixture.width + 1) / 2);
+    if (frame.format == PixelFormat::kI420) {
+      for (size_t plane = 0; plane < frame.planes.size(); ++plane) {
+        ASSERT_NE(frame.planes.at(plane).data, nullptr);
+        ASSERT_GE(frame.planes.at(plane).stride,
+                  plane == 0 ? fixture.width : (fixture.width + 1) / 2);
+      }
     }
     if (!fixture.frame_digests.empty()) {
       EXPECT_EQ(fixture.digest_frame(frame), fixture.frame_digests.at(i))
@@ -626,8 +636,10 @@ TEST_P(ComponentConformance, DecoderProducesFixtureVideo) {
   });
   ASSERT_TRUE(ended);
   ASSERT_NO_FATAL_FAILURE(CheckFixtureFrames(*fixture, frames));
-  ASSERT_TRUE(first_pixel.has_value());
-  EXPECT_EQ(*frames.front().planes[0].data, *first_pixel);
+  if (fixture->format == PixelFormat::kI420) {
+    ASSERT_TRUE(first_pixel.has_value());
+    EXPECT_EQ(*frames.front().planes[0].data, *first_pixel);
+  }
 }
 
 TEST_P(ComponentConformance, DecoderProducesFixtureAudio) {

@@ -40,7 +40,8 @@ ui.dispose();
 | `dispatch(kind, { argument, value })` | Writes one reused `lux_ui_intent` and calls `lux_ui_dispatch`. `kind` is a `LuxUiIntent` name or value. A name or value that is not an intent, an `argument` that is not a 32-bit integer and a non-numeric `value` throw `TypeError` before the module is called. |
 | `dispatchKey(event)` | Maps `KeyboardEvent.key` to the shared key names (`" "` becomes `Space`, Shift with Tab becomes `Shift+Tab`) and returns whether the map handled the key. An event with Control, Alt or Meta held is not passed on and returns `false`, so browser shortcuts keep working. A renderer calls `preventDefault()` when the result is `true`. |
 | `notifyPresentation(mode)` | Reports the mode the platform is in, by `LuxUiPresentation` name or value. A renderer calls it for every change, including one the user caused with Escape. |
-| `reportAdEvent(event)` | Reports one ad provider event: `type` is `adbreakstart`, `adstart`, `adprogress`, `adskippablestatechange`, `adpause`, `adresume`, `adbreakend` or `alladscompleted`, with `currentTime`, `skipOffset`, `podPosition`, `podSize`, `skippable`, `providerRendersUi` and `providerOwnsSkip`. A module built without `lux_ui_report_ad_event` throws status 3. |
+| `reportAdEvent(event)` | Reports one ad provider event: `type` is `adbreakstart`, `adstart`, `adprogress`, `adskippablestatechange`, `adpause`, `adresume`, `adbreakend` or `alladscompleted`, with `currentTime`, `skipOffset`, `podPosition`, `podSize`, `skippable`, `providerRendersUi`, `providerOwnsSkip` and `clickThrough`. A module built without `lux_ui_report_ad_event` throws status 3. |
+| `reportPresentationAvailable(mode, available)` | Reports whether the host can enter one presentation mode, by `LuxUiPresentation` name (`FULLSCREEN` or `PICTURE_IN_PICTURE`) or value. The `pip` control is shown only after a report of `true`, and the `fullscreen` control is hidden after a report of `false`. A module built without `lux_ui_report_presentation_available` throws status 3. |
 | `reportGamut(gamut)` | Reports the widest colour gamut that the display and the renderer show, by `LuxUiGamut` name (`SRGB`, `DISPLAY_P3` or `REC2020`) or value. A renderer calls it again when the display changes. A module built without `lux_ui_report_gamut` throws status 3. |
 
 Every one of them first lets the machine run, then drains the host effects, then schedules a frame.
@@ -64,8 +65,8 @@ calls `takeFrame()`, and when at least one section changed it raises one `frame`
 returned `{ changed, versions, now }`.
 
 - `changed` is the bit mask of `lux_ui_frame.changed_sections`. Bit `LuxUiSection.MODES` is set when the modes
-  section changed. The first frame sets the bits of the six view model sections and of the `layout` and `progress`
-  sections (`LuxUiViewSection`).
+  section changed. The first frame sets the bits of the six view model sections, of the `layout`, `progress` and
+  `animation` sections (`LuxUiViewSection`) and of the size section (`LuxUiSizeSection.SIZE`).
 - `versions` holds one version for each section number and `now` the machine clock at the take, in microseconds. The
   theme sections (`LuxUiThemeSection`) stay at version zero until a theme is attached. A binding built against fewer
   sections works unchanged: the C ABI writes only the versions that fit.
@@ -79,9 +80,10 @@ returned `{ changed, versions, now }`.
 `lux_ui_report_contexts`. A member that is left out takes its zero value: dark, standard, desktop, full and SDR.
 
 `section(name)` returns the parsed section of the last taken frame, for the six view model names, `layout`,
-`progress` and the theme section names, such as `theme_tokens`. The result is cached per version, so a section that
-did not change is not read or parsed again, and the same object comes back. Treat it as read-only. A read
-before the first `takeFrame` throws with status 1.
+`progress`, `animation`, `size` and the theme section names, such as `theme_tokens`. The result is cached per version,
+so a section that did not change is not read or parsed again, and the same object comes back. Treat it as read-only. A
+read before the first `takeFrame` throws with status 1. `section("size")` reads the preferred aspect ratio of the
+[size section](ui-projection.md#size-section).
 
 `now()` returns the machine's clock in microseconds without calling the module. The UI reads `lux_ui_get_time` once
 at creation and keeps the difference to `performance.now()`, as [UI projection](ui-projection.md#playhead) asks. A
@@ -89,10 +91,12 @@ renderer computes the playhead between frames from `section("seek_bar").playhead
 
 ## Types and the constant tables
 
-`web/lux_ui.d.mts` declares those sections, the frame, the effect detail, and the options. The sections are written
+`web/lux_ui.d.mts` declares those sections, the size section, the frame, the effect detail, and the options. The sections are written
 by hand from the section documents in [UI projection](ui-projection.md#section-documents).
 Menus use `modes.rtl`. Controls and sliders use `modes.control_bar_rtl`, which is absent from older sections
 whose control bars always ran left to right. `modes.video_fit` is absent from older sections too and means `contain`.
+`modes.warning` is `null` or a `LuxUiWarning`; it is absent from older sections, which means `null`, and the element
+does not present it yet (#2322).
 The element sets `data-fit` on its root from it, and the stylesheet gives the `video`, the `canvas` and the poster
 `object-fit` of `contain`, `cover` or `fill` to match. The element also sets the custom property `--lux-video-fill`
 on its root from `modes.video_fill_color`: a token reference becomes the style variable of the token, so
@@ -109,9 +113,18 @@ the surface, which is what shows where the picture does not cover the box.
 | Suite | What it holds |
 | --- | --- |
 | `web_ui_test` (`web/lux_ui.test.mjs`) | The class against a fake module: creation, argument checks, intent bytes, effect order and text growth, keys, frames and their scheduling, section caching, the clock, both disposal orders, 200 create and dispose cycles, every golden fixture against the section schemas, and negative schema cases |
-| `web_bindings_wasm_test` (`web/bindings.wasm.test.mjs`) | The real wasm module under Node (`wasm-release` for the budget, `wasm-debug` with the scoping below): the first frame with six changed sections that all match their schema, effects and presentation, 1,000 scrub moves with no growth of the WASM heap and no JavaScript allocation beyond the engine's own 64-bit handle conversion, 500 create and dispose cycles, and disposing the player first |
+| `web_bindings_wasm_test` (`web/bindings.wasm.test.mjs`) | The real wasm module under Node (`wasm-release` for the budget, `wasm-debug` with the scoping below): the first frame with its six view model sections that all match their schema and the size section, effects and presentation, 1,000 scrub moves with no growth of the WASM heap and no JavaScript allocation beyond the engine's own 64-bit handle conversion, 500 create and dispose cycles, and disposing the player first |
+| `web_theme_fonts_wasm_test` | The public player and UI bindings open an embedded OFL face, register the same theme at run time with the sanitiser disabled, and switch back to the embedded bytes. |
 | `web_type_declarations_test` | A consumer of `LuxUi` that must compile and two misuses that must not |
 | `tools/site/scripts/ui-binding.browser.test.mjs` | Fullscreen from the effect listener inside a click and a key press, and scheduled frames in a browser |
+
+The font test uses the packed corpus theme in `test/fixtures/theme_fonts/font.lux`. Its face comes from the
+Noto Sans Hebrew subset in `test/antumbra/desktop_ui/captions` and its licence is in the bundle. To refresh
+the compiled fixture, run this command from the repository root.
+
+```sh
+lux-theme compile -o test/fixtures/theme_fonts/font.luxc test/fixtures/theme_fonts/font.lux
+```
 
 A call that passes a 64-bit handle to WebAssembly allocates a small amount in V8 each time, whatever the binding
 does. The real-module test therefore compares `dispatch` with the same two calls made directly on the player's guarded

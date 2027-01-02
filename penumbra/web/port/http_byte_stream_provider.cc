@@ -100,13 +100,16 @@ class ByteStreamAdapter final : public HttpTransportCallbacks {
       terminal_ = true;
       const std::string message =
           absl::StrCat("HTTP byte stream returned ", head.status);
-      return callbacks_->OnError(head.status == 404 || head.status == 410
-                                     ? absl::NotFoundError(message)
-                                     : absl::UnavailableError(message));
+      return callbacks_->OnError(
+          WithHttpStatus(head.status == 404 || head.status == 410
+                             ? absl::NotFoundError(message)
+                             : absl::UnavailableError(message),
+                         head.status));
     }
-    if (const std::string* encoding =
-            FindHeader(head.headers, "content-encoding");
-        encoding != nullptr && !absl::EqualsIgnoreCase(*encoding, "identity")) {
+    const std::string* encoding = FindHeader(head.headers, "content-encoding");
+    const bool encoded =
+        encoding != nullptr && !absl::EqualsIgnoreCase(*encoding, "identity");
+    if (encoded && (!head.body_may_be_decoded || head.status == 206)) {
       return Invalid("HTTP byte stream response has a content encoding");
     }
     ByteStreamInfo info;
@@ -117,12 +120,12 @@ class ByteStreamAdapter final : public HttpTransportCallbacks {
     const std::string* accept = FindHeader(head.headers, "accept-ranges");
     const std::string* declared_length =
         FindHeader(head.headers, "content-length");
-    const bool length_trusted =
-        declared_length != nullptr && IsNeverContentEncoded(info.content_type);
     info.seekable =
         head.status == 206 ||
         (accept != nullptr && absl::EqualsIgnoreCase(*accept, "bytes")) ||
-        (accept == nullptr && !range_sent_ && length_trusted);
+        (accept == nullptr && !range_sent_ && !encoded &&
+         declared_length != nullptr &&
+         IsNeverContentEncoded(info.content_type));
     if (head.status == 206) {
       if (absl::Status status = ValidatePartial(head, info); !status.ok()) {
         return status;
@@ -130,7 +133,12 @@ class ByteStreamAdapter final : public HttpTransportCallbacks {
     } else {
       to_skip_ = offset_;
       uint64_t size = 0;
-      if (length_trusted && ParseNumber(*declared_length, size)) {
+      const bool length_trusted =
+          !encoded && (!head.body_may_be_decoded ||
+                       (!info.content_type.empty() &&
+                        IsNeverContentEncoded(info.content_type)));
+      if (length_trusted && declared_length != nullptr &&
+          ParseNumber(*declared_length, size)) {
         info.size = size;
       }
     }

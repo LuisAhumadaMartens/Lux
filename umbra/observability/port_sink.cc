@@ -1,12 +1,17 @@
 #include "umbra/observability/port_sink.h"
 
 #include <atomic>
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <string_view>
 #include <type_traits>
+#include <utility>
 #include <variant>
 
+#include "absl/status/status.h"
+#include "absl/time/time.h"
+#include "penumbra/interface/callback_dispatcher.h"
 #include "penumbra/interface/log_sink.h"
 #include "penumbra/interface/port_types.h"
 #include "umbra/observability/category.h"
@@ -85,6 +90,15 @@ void AppendValue(const FieldValue& value, std::string& text) {
       value);
 }
 
+void Deliver(const std::weak_ptr<penumbra::LogSink>& port,
+             penumbra::LogLevel level, const std::string& line,
+             std::atomic<std::uint64_t>& rejected) {
+  const std::shared_ptr<penumbra::LogSink> sink = port.lock();
+  if (sink == nullptr || !sink->Log(level, line).ok()) {
+    rejected.fetch_add(1, std::memory_order_relaxed);
+  }
+}
+
 }
 
 std::string FormatRecord(const LogRecord& record) {
@@ -102,10 +116,24 @@ std::string FormatRecord(const LogRecord& record) {
 }
 
 void PortSink::Write(const LogRecord& record) {
-  const std::shared_ptr<penumbra::LogSink> port = port_.lock();
-  if (port == nullptr ||
-      !port->Log(ToPortLevel(record.level), FormatRecord(record)).ok()) {
-    rejected_.fetch_add(1, std::memory_order_relaxed);
+  const penumbra::LogLevel level = ToPortLevel(record.level);
+  std::string line = FormatRecord(record);
+  if (control_ == nullptr || !penumbra::CallbackScope::IsActive()) {
+    Deliver(port_, level, line, *rejected_);
+    return;
+  }
+  const absl::Status posted = control_->PostTask(
+      [port = port_, level, line = std::move(line), rejected = rejected_,
+       alive = std::weak_ptr<const bool>(alive_)] {
+        if (alive.expired()) {
+          rejected->fetch_add(1, std::memory_order_relaxed);
+          return;
+        }
+        Deliver(port, level, line, *rejected);
+      },
+      absl::ZeroDuration());
+  if (!posted.ok()) {
+    rejected_->fetch_add(1, std::memory_order_relaxed);
   }
 }
 

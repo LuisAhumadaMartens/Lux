@@ -69,13 +69,24 @@ Each available destination runs the package's `LuxConsumer-Package` XCTest schem
 JUnit XML conversion, including on test failure. `tools/apple/xcresult_junit.py` converts the test-results JSON
 from `xcresulttool`; the original bundle remains the authoritative diagnostic artefact. Conversion errors fail
 the job without preventing bundle upload. The upload step fails if XCTest produces no result files.
-No XCUITest target exists yet. The separate iPhone Address Sanitizer and Thread Sanitizer runs instrument the
-Swift test build; the shared release XCFramework is not sanitizer-instrumented, so these runs do not provide
-full native engine sanitizer coverage. The workflow shares slice build products as an artefact, not a persistent build
-cache. It restores the vcpkg binary cache but does not save it for the configured events.
+The separate iPhone Address Sanitizer and Thread Sanitizer runs each link an instrumented iOS Simulator
+XCFramework. The package job checks sanitizer references in the Umbra player, C ABI, and Apple port
+archives before prelinking. Each simulator job checks the selected framework again before building the Swift
+tests and requires `testLifecycleLoop` to pass. The ordinary simulator jobs and the release ZIP use the
+release XCFramework. The job keeps the XCTest result bundle and the build and test log with sanitizer
+diagnostics.
+
+The iOS Simulator Address Sanitizer runtime does not support LeakSanitizer. Its lifecycle test instead
+records the sanitizer allocator's live bytes after 100 warm-up iterations and again after 1,000 create,
+load, and destroy iterations. Each iteration drains its autorelease pool and yields so cancelled tasks can
+retire. The check allows 64 KiB for process-wide allocation variation and fails on growth beyond that amount.
+The result bundle records both measurements. Small leaks and allocations outside the sanitizer's allocator
+can escape this check.
+
+The workflow shares slice build products as artefacts and restores the vcpkg binary cache.
 
 Simulators cannot validate hardware decode, Picture in Picture, AirPlay, or FairPlay. Those require the device
-testing in #216. See [Protection for main](../process.md#protection-for-main) for the checks to verify before
+testing in #216. See [Protection for `main` and `staging`](../process.md#protection-for-main-and-staging) for the checks to verify before
 requiring `apple-ok` in the branch ruleset.
 
 The Apple build selects only the manifest's core dependencies: Abseil, SheenBidi and libunibreak. It does not
@@ -97,6 +108,58 @@ xcrun xcresulttool get test-results tests --path apple-canary-results/Tests.xcre
 ```
 
 Look for the seeded test and its message in the result bundle and in `apple-canary-results/junit.xml`.
+
+## Stream conformance on the simulators
+
+The newest-runtime iPhone, iPad and Apple TV legs without a sanitizer also play the Apple conformance set through
+the sample app. The set is every unprotected remote or downloadable stream of the
+[conformance manifest](../../test/conformance/manifest.yaml) that the app lists.
+`antumbra/apps/apple-sample/UITests/ConformanceTests.swift` holds one XCUITest per stream, and
+`python3 tools/apple/conformance.py check` fails on every pull request when the tests and the set differ.
+
+A stream passes when it starts playing within 45 seconds, has a selected video track unless it is audio only, reports
+no error and advances five seconds. This does not inspect the pictures or the sound, so it cannot show that frames
+reach the screen.
+
+`tools/apple/conformance.py report` reads the result bundle and writes `conformance.json` in the
+[shared result format](../../tools/compatibility/README.md#conformance-results), with the platform
+`iOS, iPadOS, tvOS`. The job fails when a stream fails or does not run. A failed stream that the runner itself cannot
+fetch is recorded as `unavailable` instead, and the run still fails if no stream passes. The job summary lists every
+stream. When Xcode produces `Conformance.xcresult` and the upload succeeds, the summary links directly to the
+artefact containing the bundle, including when conformance fails.
+
+The workflow waits for the simulator to finish booting before running the set. If Xcode times out launching
+the sample app, the workflow runs the affected cases once more on a fresh simulator of the same model and
+OS version. It uploads `ConformanceLaunchRetry.xcresult` alongside the first bundle and uses the new result
+for each retried case that completed. A launch timeout still fails the run if it recurs or no retry result is
+available. The report uses the first result for playback failures.
+
+A known failure is an entry in `tools/apple/conformance_known_failures.json` with the stream ID, the tracking issue,
+the device family (`iPhone` or `iPad`), the major OS version and whether the failure is intermittent. The stream still
+runs and is recorded as failed, but does not fail the job. The job fails once a stream that is not marked intermittent
+passes, so that the entry is removed. An intermittent entry has to be removed by whoever closes its issue.
+
+To run the set locally, build the slices and prepare the app as its
+[README](../../antumbra/apps/apple-sample/README.md) describes, then:
+
+```sh
+xcodebuild test -project antumbra/apps/apple-sample/LuxSample.xcodeproj -scheme LuxSample \
+  -destination "platform=iOS Simulator,name=<simulator>" ARCHS=arm64 \
+  -only-testing:LuxSampleUITests/ConformanceTests -resultBundlePath build/apple/results/Conformance.xcresult
+python3 tools/apple/conformance.py report --xcresult build/apple/results/Conformance.xcresult \
+  --output build/apple/results/conformance.json --commit "$(git rev-parse HEAD)" --run-id 1 --run-attempt 1 \
+  --toolchain "$(xcodebuild -version | head -n 1)" --artefact local
+```
+
+Use `platform=tvOS Simulator` in the destination for Apple TV. The streams are hosted by third parties, so the run
+needs the network.
+
+The sample app's `SmokeTests` serve a fixture over loopback. On iPhone and iPad the test runner inserts a
+simulator-only row and opens it from the catalogue. The flow plays the fixture and seeks. It changes audio
+and caption tracks before returning to the catalogue. On iPad it also enters Picture in Picture before
+leaving the player. A separate test opens the fixture through the address field.
+CI waits for each fresh simulator to finish booting before it starts these tests, so that they do not compete with
+first-boot work such as data migration.
 
 ## Exported symbols
 
@@ -135,7 +198,7 @@ The repository forbids comments in source, so the public Swift symbols are docum
 
 `tools/settings/generate.py` writes `LuxSettings`, a typed key for every setting that applies to iOS, iPadOS or tvOS, to `LuxSettings.swift`, and a test that reads and writes each key to `LuxSettingsCases.swift`. Both are committed and checked for drift with the other settings outputs. Their extension files are not committed: `swift_docc.py` renders them from the settings schema into a temporary copy of the catalogue, so a new setting is documented without a new file.
 
-The Apple package workflow runs `tools/apple/swift_docc.py` against the built iOS Simulator consumer. The script extracts the symbol graph, converts the catalogue with `docc` and treats every warning, including an unresolved link, as an error. It then reads the DocC coverage report and fails when a public symbol has no abstract. Operators and members that the compiler synthesises from standard-library protocols, such as `localizedDescription` and `!=`, are excluded because their documentation comes from the standard library. The workflow uploads the archive as `swift-sdk-docc.tar` in the `swift-sdk-docc` artefact, because DocC names operator pages such as `!=(_:_:).json` with characters that artefact paths cannot contain. Publishing the archive follows the documentation site decision (D-33) and is not part of this check.
+The Apple package workflow runs `tools/apple/swift_docc.py` against the built iOS Simulator consumer. The script extracts the symbol graph, converts the catalogue with `docc` and treats every warning, including an unresolved link, as an error. It then reads the DocC coverage report and fails when a public symbol has no abstract. Operators and members that the compiler synthesises from standard-library protocols, such as `localizedDescription` and `!=`, are excluded because their documentation comes from the standard library. Xcode 27 also lists two inherited `RawRepresentable` attachment conversion members from CoreVideo. The check recognises these by their synthesised symbol identifiers so authored members with the same names still require abstracts. The workflow uploads the archive as `swift-sdk-docc.tar` in the `swift-sdk-docc` artefact, because DocC names operator pages such as `!=(_:_:).json` with characters that artefact paths cannot contain. Publishing the archive follows the documentation site decision (D-33) and is not part of this check.
 
 The same job runs `tools/apple/swift_api_digester.py check`, which compares the module with the committed baseline `tools/apple/swift-api/LuxConsumer.api.json` using `swift-api-digester`. Any breaking change fails the job unless `tools/apple/swift-api/breakage-allowlist.txt` lists it. After reviewing an intended change, regenerate the baseline from a built consumer:
 

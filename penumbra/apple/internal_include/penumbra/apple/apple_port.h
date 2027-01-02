@@ -6,15 +6,16 @@
 #include <functional>
 #include <memory>
 #include <string_view>
+#include <vector>
 
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "penumbra/apple/audio_session_attachment.h"
 #include "penumbra/apple/capability_provider.h"
 #include "penumbra/apple/caption_preferences.h"
-#include "penumbra/apple/http_byte_stream_provider.h"
 #include "penumbra/apple/sample_buffer_player.h"
 #include "penumbra/apple/sample_buffer_session.h"
+#include "penumbra/http_stream/http_byte_stream_provider.h"
 #include "penumbra/interface/http_transport.h"
 #include "penumbra/interface/player.h"
 #include "penumbra/interface/port.h"
@@ -30,8 +31,14 @@ using ApplePortLog = std::function<void(LogLevel, std::string_view)>;
 using OutputChangeObserverFactory =
     std::function<std::shared_ptr<void>(std::function<void()> changed)>;
 
+struct SoftwareVideoDecoding {
+  std::vector<CodecId> codecs;
+  SoftwareVideoDecoderFactory factory;
+};
+
 struct ApplePortOptions {
   SampleBufferSessionFactory session_factory;
+  SoftwareVideoDecoding software_video;
   AudioSessionFactory audio_session_factory;
   std::shared_ptr<HttpTransport> transport;
   std::shared_ptr<const PlatformProbe> probe;

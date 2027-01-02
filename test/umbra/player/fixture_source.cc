@@ -67,7 +67,12 @@ pipeline::SourceDescription FixtureSourceDescription(int64_t duration_ms) {
                                .selected = true,
                                .height = 360,
                                .bitrate_bps = 500000,
-                               .codec = "avc1.64001f"},
+                               .codec = "avc1.64001f",
+                               .width = 640,
+                               .frame_rate = 30,
+                               .codec_family = VideoCodecFamily::kH264,
+                               .dynamic_range = VideoDynamicRange::kSdr,
+                               .playable = true},
                               {.id = "video-high",
                                .kind = VideoTrackKind::kAlternative,
                                .label = "720p",
@@ -75,7 +80,12 @@ pipeline::SourceDescription FixtureSourceDescription(int64_t duration_ms) {
                                .selected = false,
                                .height = 720,
                                .bitrate_bps = 1500000,
-                               .codec = "avc1.64001f"}};
+                               .codec = "avc1.64001f",
+                               .width = 1280,
+                               .frame_rate = 30,
+                               .codec_family = VideoCodecFamily::kH264,
+                               .dynamic_range = VideoDynamicRange::kSdr,
+                               .playable = true}};
   description.duration = penumbra::MediaTime::FromMilliseconds(duration_ms);
   return description;
 }

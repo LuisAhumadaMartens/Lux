@@ -1,0 +1,67 @@
+{
+  "$schema": "https://www.designtokens.org/schemas/2025.10/format.json",
+  "color": {
+    "night": {
+      "$type": "color",
+      "$value": "{color.high.surface}",
+      "$description": "Darkest surface when more contrast is requested."
+    },
+    "panel": {
+      "$type": "color",
+      "$value": "{color.high.surface}",
+      "$description": "Panel when more contrast is requested."
+    },
+    "panel_clear": {
+      "$type": "color",
+      "$value": "{color.high.surface}",
+      "$description": "Panel over the picture when more contrast is requested."
+    },
+    "solid": {
+      "$type": "color",
+      "$value": "{color.high.surface}",
+      "$description": "Control surface when more contrast is requested."
+    },
+    "clear": {
+      "$type": "color",
+      "$value": "{color.high.surface}",
+      "$description": "A control gets a solid surface when more contrast is requested."
+    },
+    "highlight": {
+      "$type": "color",
+      "$value": "{color.high.highlight}",
+      "$description": "Highlight when more contrast is requested."
+    },
+    "pressed": {
+      "$type": "color",
+      "$value": "{color.high.pressed}",
+      "$description": "Pressed control when more contrast is requested."
+    },
+    "shade": {
+      "$type": "color",
+      "$value": "{color.high.shade}",
+      "$description": "Bottom shade when more contrast is requested."
+    },
+    "line": {
+      "$type": "color",
+      "$value": "{color.white}",
+      "$description": "Outline when more contrast is requested."
+    },
+    "muted": {
+      "$type": "color",
+      "$value": "{color.white}",
+      "$description": "Second level of text when more contrast is requested."
+    },
+    "focus": {
+      "$type": "color",
+      "$value": "{color.high.focus}",
+      "$description": "Focus ring when more contrast is requested."
+    },
+    "theme": {
+      "track": {
+        "$type": "color",
+        "$value": "{color.high.track}",
+        "$description": "Unplayed part of the bar when more contrast is requested."
+      }
+    }
+  }
+}

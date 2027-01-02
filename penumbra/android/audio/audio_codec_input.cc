@@ -12,7 +12,9 @@
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "penumbra/android/audio_platform.h"
+#include "penumbra/android/pcm_audio_codec.h"
 #include "penumbra/interface/stream_info.h"
+#include "umbra/codec/alac.h"
 #include "umbra/codec/flac.h"
 #include "umbra/codec/opus.h"
 
@@ -23,10 +25,11 @@ constexpr std::string_view kOpusHeadMagic = "OpusHead";
 constexpr std::string_view kFlacMarker = "fLaC";
 constexpr std::array<uint8_t, 4> kLastStreamInfoHeader = {
     0x80, 0x00, 0x00, static_cast<uint8_t>(umbra::codec::kFlacStreamInfoSize)};
-constexpr size_t kDfLaStreamInfoOffset = 8;
 constexpr uint64_t kOpusClockRate = 48'000;
 constexpr uint64_t kNanosecondsPerSecond = 1'000'000'000;
 constexpr uint64_t kOpusSeekPreRollNanoseconds = 80'000'000;
+constexpr uint32_t kAndroidMaskShift = 2;
+constexpr uint32_t kSpeakerBits = 11;
 
 bool StartsWith(std::span<const uint8_t> data, std::string_view prefix) {
   if (data.size() < prefix.size()) {
@@ -88,24 +91,29 @@ absl::StatusOr<std::vector<std::vector<uint8_t>>> OpusData(
 
 absl::StatusOr<std::vector<std::vector<uint8_t>>> FlacData(
     std::span<const uint8_t> config) {
-  std::span<const uint8_t> stream_info = config;
-  if (config.size() == umbra::codec::kFlacStreamInfoSize) {
-    if (const auto parsed = umbra::codec::ParseFlacStreamInfo(config);
-        !parsed.ok()) {
-      return parsed.status();
-    }
-  } else {
-    if (const auto parsed = umbra::codec::ParseDfLa(config); !parsed.ok()) {
-      return parsed.status();
-    }
-    stream_info = config.subspan(kDfLaStreamInfoOffset,
-                                 umbra::codec::kFlacStreamInfoSize);
+  const auto stream_info = umbra::codec::FindFlacStreamInfo(config);
+  if (!stream_info.ok()) {
+    return stream_info.status();
   }
   std::vector<uint8_t> data(kFlacMarker.begin(), kFlacMarker.end());
   data.insert(data.end(), kLastStreamInfoHeader.begin(),
               kLastStreamInfoHeader.end());
-  data.insert(data.end(), stream_info.begin(), stream_info.end());
+  data.insert(data.end(), stream_info->begin(), stream_info->end());
   return std::vector<std::vector<uint8_t>>{std::move(data)};
+}
+
+absl::StatusOr<std::vector<std::vector<uint8_t>>> AlacData(
+    std::span<const uint8_t> config) {
+  const auto record = umbra::codec::FindAlacSpecificConfig(config);
+  if (!record.ok()) {
+    return record.status();
+  }
+  if (const auto parsed = umbra::codec::ParseAlacSpecificConfig(*record);
+      !parsed.ok()) {
+    return parsed.status();
+  }
+  return std::vector<std::vector<uint8_t>>{
+      std::vector<uint8_t>(record->begin(), record->end())};
 }
 
 }
@@ -151,6 +159,26 @@ absl::StatusOr<AudioCodecSetup> DescribeAudioInput(const StreamInfo& info) {
       setup.codec_specific_data = *std::move(data);
       return setup;
     }
+    case CodecId::kAlac: {
+      setup.mime = "audio/alac";
+      auto data = AlacData(config);
+      if (!data.ok()) {
+        return data.status();
+      }
+      setup.codec_specific_data = *std::move(data);
+      return setup;
+    }
+    case CodecId::kPcm:
+      if (!IsInterleavedPcm(audio->sample_format)) {
+        return absl::UnimplementedError("PCM needs an interleaved format");
+      }
+      setup.mime = kPcmMimeType;
+      setup.sample_format = audio->sample_format;
+      if ((audio->channel_mask >> kSpeakerBits) == 0) {
+        setup.channel_mask = static_cast<uint32_t>(audio->channel_mask)
+                             << kAndroidMaskShift;
+      }
+      return setup;
     case CodecId::kMp3:
       setup.mime = "audio/mpeg";
       return setup;

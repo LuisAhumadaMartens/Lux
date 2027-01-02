@@ -14,7 +14,7 @@ import token_fixture
 import token_model
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-TOKENS = ROOT / "themes/classic/tokens"
+TOKENS = ROOT / "tools/design/tokens"
 DESCRIPTION = "Fixture token used by the generator tests."
 
 
@@ -29,7 +29,7 @@ class Fixture:
     def __init__(self):
         self.directory = tempfile.TemporaryDirectory()
         self.base = pathlib.Path(self.directory.name)
-        self.root = self.base / "themes/classic/tokens"
+        self.root = self.base / "tools/design/tokens"
         token_fixture.copy_sources(self.base)
 
     def edit(self, name, change):
@@ -63,6 +63,23 @@ class NamingTest(unittest.TestCase):
     def setUpClass(cls):
         cls.catalogue = token_model.load(TOKENS)
         cls.outputs = generate_tokens.render(cls.catalogue)
+
+    def test_tv_error_header_values_match_generator_source(self):
+        header = self.outputs[generate_tokens.error_defaults.HEADER_PATH]
+        expected = (
+            "kTvErrorRetryOpacity = 0.26F",
+            "kTvErrorPillScale = 1.07F",
+            "kTvErrorIconScale = 1.1F",
+            "kTvErrorBackSpread = 5",
+            "kTvErrorExitSpread = 8",
+            "kTvErrorFocusShadowOffset = 4",
+            "kTvErrorFocusShadowSigma = 8",
+            "kTvErrorExitShadowSigma = 9",
+            "kTvErrorFocusShadowOpacity = 0.35F",
+        )
+        for declaration in expected:
+            with self.subTest(declaration=declaration):
+                self.assertIn(declaration, header)
 
     def test_cpp_resolver_value_initializes_tokens(self):
         self.assertIn("  Tokens tokens{};\n", self.outputs[token_model.CPP_PATH])
@@ -296,7 +313,7 @@ class FixtureTest(unittest.TestCase):
         self.assertIn(
             "@media (color-gamut: rec2020) {\n  @supports (color: oklch(0 0 0)) {\n    :root,\n"
             "    :host {\n      --lux-color-wide-grey: oklch(63.8021% 0 0);\n"
-            "      --lux-color-wide-rec: oklch(72.5515% 0.340911 158.246 / 50%);\n", css)
+            "      --lux-color-wide-rec: oklch(72.5515% 0.3409 158.246 / 50%);\n", css)
         self.assertNotIn("color(rec2020", css)
         self.assertEqual(golden_tokens.check_css(catalogue, css), [])
         verbatim = css.replace(
@@ -387,12 +404,12 @@ class FixtureTest(unittest.TestCase):
             "      --lux-color-oklch-beyond: color(display-p3 1 0.54579 0);\n", css)
         self.assertIn(
             "@media (color-gamut: rec2020) {\n  @supports (color: oklch(0 0 0)) {\n    :root,\n"
-            "    :host {\n      --lux-color-oklch-beyond: oklch(76.1276% 0.215524 55.799);\n"
-            "      --lux-color-oklch-cyan: oklch(75.4779% 0.218499 215.762);\n"
+            "    :host {\n      --lux-color-oklch-beyond: oklch(76.1276% 0.2155 55.799);\n"
+            "      --lux-color-oklch-cyan: oklch(75.4779% 0.2185 215.762);\n"
             "      --lux-color-oklch-green: oklch(65% 0.27 150);\n", css)
         self.assertIn(
-            "--lux-shadow-mixed: 0px 1px 2px 0px oklch(76.1276% 0.215524 55.799), "
-            "0px 2px 4px 0px oklch(72.5515% 0.340911 158.246);", css)
+            "--lux-shadow-mixed: 0px 1px 2px 0px oklch(76.1276% 0.2155 55.799), "
+            "0px 2px 4px 0px oklch(72.5515% 0.3409 158.246);", css)
         self.assertLess(
             css.index("--lux-color-oklch-beyond: color(display-p3"),
             css.index("--lux-color-oklch-beyond: oklch("))
@@ -418,7 +435,7 @@ class FixtureTest(unittest.TestCase):
                          "0px 1px 2px 0px " + properties["--lux-color-oklch-cyan"] + ", "
                          + ", ".join(["0px 2px 4px 0px rgb(42.371% 53.214% 91.765%)"] * 2))
         self.assertTrue(properties["--lux-color-oklch-cyan"].startswith("color(display-p3 "))
-        mapped = "--lux-color-oklch-cyan: oklch(75.4779% 0.218499 215.762);"
+        mapped = "--lux-color-oklch-cyan: oklch(75.4779% 0.2185 215.762);"
         self.assertIn(mapped, css)
         swapped = css.replace(mapped, "--lux-color-oklch-cyan: oklch(76% 0.27 220);")
         self.assertTrue(golden_tokens.check_css(catalogue, swapped))
@@ -662,6 +679,14 @@ class OklchTest(unittest.TestCase):
             "color.neutral.1000": "#000000", "color.blue.500": "#0096ff",
             "color.blue.600": "#0284c7", "color.blue.700": "#0369a1",
             "color.scrim.media": "#000000", "color.scheme.high.focus": "#ffff00",
+            "player.live.badge.outline": "#ffffff",
+            "player.live.badge.foreground": "#ffffff",
+            "player.live.badge.dot": "#ffffff",
+            "player.live.badge.edge_foreground": "#0c1020",
+            "player.live.badge.edge_dot": "#f0314a",
+            "player.live.clock.elapsed": "#ffffff",
+            "player.live.clock.separator": "#ffffff",
+            "player.live.clock.shadow.color": "#000000",
         }
         catalogue = token_model.load(TOKENS)
         literal = {

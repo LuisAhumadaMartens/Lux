@@ -22,6 +22,7 @@ internal object LuxUiDecoder {
             path = section.list("path").map { (it as Double).toInt() },
             highlighted = section.int("highlighted"),
             root = section["root"]?.let { menuNode(it.members()) },
+            plugin = if ("plugin" in section) section.flag("plugin") else false,
         )
     }
 
@@ -43,7 +44,12 @@ internal object LuxUiDecoder {
                 section["scrub"]?.members()?.let {
                     LuxUiScrub(it.number("fraction"), it.long("position_us"))
                 },
-        )
+            chapters =
+                if ("chapters" in section) section.list("chapters").map { chapter(it.members()) } else emptyList(),
+            ad = section["ad"]?.let { adPlayback(it.members()) },
+        ).also { bar ->
+            bar.liveOffsetUs = section["live_offset_us"]?.let { section.long("live_offset_us") }
+        }
     }
 
     fun focus(json: Any?): LuxUiFocus {
@@ -108,6 +114,23 @@ internal object LuxUiDecoder {
             videoFit = section.named("video_fit", LuxUiVideoFit.entries) { it.wireName },
             videoFillMode = section.named("video_fill_mode", LuxUiVideoFillMode.entries) { it.wireName },
             videoFillColor = section.text("video_fill_color"),
+            warning =
+                section["warning"]?.members()?.let {
+                    LuxUiWarning(
+                        code = it.int("code"),
+                        severity = it.named("severity", LuxUiSeverity.entries) { severity -> severity.wireName },
+                        retryable = it.flag("retryable"),
+                        sequence = it.long("sequence"),
+                    )
+                },
+            pictureAspectRatio =
+                section["picture_aspect_ratio"]?.members()?.let {
+                    LuxUiAspectRatio(width = it.long("width"), height = it.long("height"))
+                },
+            notice =
+                section["notice"]?.members()?.let {
+                    LuxUiNotice(code = it.int("code"), sequence = it.long("sequence"))
+                },
         )
     }
 
@@ -143,6 +166,28 @@ internal object LuxUiDecoder {
             kind = node.named("kind", LuxUiMenuNodeKind.entries) { it.wireName },
             selected = node.flag("selected"),
             children = node.list("children").map { menuNode(it.members()) },
+            video = node["video"]?.let { menuVideo(it.members()) },
+        )
+
+    private fun menuVideo(video: Map<String, Any?>): LuxUiMenuVideo =
+        LuxUiMenuVideo(
+            width = video.int("width"),
+            height = video.int("height"),
+            frameRate = video.number("frame_rate"),
+            codec = video.text("codec"),
+            range = video.text("range"),
+            bitrateBitsPerSecond = video.long("bitrate_bps"),
+        )
+
+    private fun chapter(chapter: Map<String, Any?>): LuxUiChapter =
+        LuxUiChapter(chapter.long("start_us"), chapter.long("end_us"), chapter.text("title"))
+
+    private fun adPlayback(ad: Map<String, Any?>): LuxUiAdPlayback =
+        LuxUiAdPlayback(
+            positionUs = ad.long("position_us"),
+            rate = ad.number("rate"),
+            anchorUs = ad.long("anchor_us"),
+            durationUs = ad["duration_us"]?.let { ad.long("duration_us") },
         )
 
     private fun adMarker(marker: Map<String, Any?>): LuxUiAdMarker =

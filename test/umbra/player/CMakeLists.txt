@@ -20,6 +20,8 @@ if(LUX_PORT STREQUAL "desktop")
   target_link_libraries(umbra_player_test_support PUBLIC penumbra::desktop_port)
 elseif(LUX_PORT STREQUAL "apple")
   target_link_libraries(umbra_player_test_support PUBLIC penumbra::apple_port)
+elseif(EMSCRIPTEN)
+  target_link_libraries(umbra_player_test_support PUBLIC penumbra::web_default)
 endif()
 lux_target_options(umbra_player_test_support)
 lux_disable_exceptions(umbra_player_test_support)
@@ -49,10 +51,15 @@ add_executable(umbra_player_unittests
   timed_metadata_player_test.cc
   video_output_player_test.cc
   adaptation_limits_player_test.cc
+  buffer_goal_player_test.cc
   can_play_type_test.cc
+  hls_audio_round_trip_test.cc
   hls_text_refresher_test.cc
   delivery_statistics_player_test.cc
+  playback_history_player_test.cc
   drm_events_player_test.cc
+  host_failover_player_test.cc
+  manifest_not_found_player_test.cc
   ass_parser_test.cc
   events_test.cc
   language_preferences_test.cc
@@ -60,26 +67,34 @@ add_executable(umbra_player_unittests
   output_limits_statistics_player_test.cc
   player_evidence_test.cc
   player_caption_preferences_test.cc
+  player_text_settings_test.cc
+  player_log_output_test.cc
   player_test.cc
   player_url_test.cc
   single_byte_encoding_test.cc
   srt_parser_test.cc
+  standing_warning_test.cc
   caption_conformance_test.cc
   dash_text_loader_test.cc
   source_router_capabilities_test.cc
   source_router_elementary_test.cc
+  source_router_fallback_test.cc
+  source_router_local_file_test.cc
   source_router_open_retry_test.cc
   source_router_test.cc
   text_track_test.cc
   text_track_routing_test.cc
+  url_interstitials_test.cc
   url_text_tracks_test.cc
   webvtt_cue_style_test.cc
+  webvtt_cue_text_test.cc
   webvtt_test.cc
   webvtt_wpt_test.cc
+  webvtt_mp4_sidecar_test.cc
   value_types_test.cc)
 target_link_libraries(umbra_player_unittests PRIVATE
   lux_test::player_fixture umbra_caption_conformance_fixture
-  penumbra::subtitle_charset GTest::gtest_main)
+  penumbra::reference_player penumbra::subtitle_charset GTest::gtest_main)
 target_include_directories(umbra_player_unittests PRIVATE
   "${PROJECT_SOURCE_DIR}/test/umbra/pipeline"
   "${PROJECT_SOURCE_DIR}/test/umbra/source"
@@ -87,8 +102,13 @@ target_include_directories(umbra_player_unittests PRIVATE
   "${PROJECT_SOURCE_DIR}/umbra/text/internal_include")
 target_compile_definitions(umbra_player_unittests PRIVATE
   LUX_ROUTER_FIXTURE_DIR="${PROJECT_SOURCE_DIR}/test/umbra/manifest/fixtures"
+  LUX_HOST_FAILOVER_FIXTURE_DIR="${PROJECT_SOURCE_DIR}/test/fixtures/web/hls_switch"
   LUX_ADAPTIVE_FIXTURE_DIR="${PROJECT_SOURCE_DIR}/test/umbra/demux/fixtures"
-  LUX_PROGRESSIVE_FIXTURE_DIR="${PROJECT_SOURCE_DIR}/test/umbra/demux/fixtures")
+  LUX_PROGRESSIVE_FIXTURE_DIR="${PROJECT_SOURCE_DIR}/test/umbra/demux/fixtures"
+  LUX_FALLBACK_FIXTURE_DIR="${PROJECT_SOURCE_DIR}/test/fixtures/fallback_demux"
+  LUX_MEDIA_ERROR_CODES="${PROJECT_SOURCE_DIR}/test/fixtures/media_error_codes.txt"
+  LUX_WEBVTT_CUE_TEXT_DIR="${CMAKE_CURRENT_SOURCE_DIR}/webvtt_cue_text"
+  LUX_WEBVTT_CUE_TEXT_EXPECTATIONS="${CMAKE_CURRENT_SOURCE_DIR}/webvtt_cue_text_expectations.toml")
 if(LUX_PORT STREQUAL "desktop")
   target_compile_definitions(umbra_player_unittests PRIVATE
     LUX_PLAYER_DESKTOP_E2E=1

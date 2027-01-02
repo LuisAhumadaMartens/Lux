@@ -98,6 +98,80 @@
       "name": "open_external",
       "id": "OpenExternal",
       "path": "M 12 4 L 20 4 L 20 12 L 17 9 L 11 15 L 9 13 L 15 7 Z M 4 6 L 10 6 L 10 8 L 6 8 L 6 18 L 16 18 L 16 14 L 18 14 L 18 20 L 4 20 Z"
+    },
+    {
+      "name": "replay",
+      "id": "Replay",
+      "fixed": true,
+      "path": "M 5.7 3.3 L 5.7 6.7 C 5.7 6.9209 5.8791 7.1 6.1 7.1 L 9.5 7.1 C 10.0523 7.1 10.5 7.5477 10.5 8.1 C 10.5 8.6523 10.0523 9.1 9.5 9.1 L 6.1 9.1 C 4.7745 9.1 3.7 8.0255 3.7 6.7 L 3.7 3.3 C 3.7 2.7477 4.1477 2.3 4.7 2.3 C 5.2523 2.3 5.7 2.7477 5.7 3.3 Z M 4.6667 7.1471 C 7.0743 3.5185 11.7739 2.1964 15.7202 4.0376 C 19.6666 5.8788 21.6728 10.3295 20.4389 14.5058 C 19.205 18.6821 15.1021 21.3278 10.7888 20.7287 C 6.4754 20.1295 3.249 16.4657 3.2001 12.1112 C 3.1939 11.559 3.6365 11.1063 4.1888 11.1001 C 4.741 11.0939 5.1937 11.5365 5.1999 12.0888 C 5.2377 15.4536 7.7309 18.2847 11.0639 18.7477 C 14.397 19.2107 17.5674 17.1662 18.5208 13.9391 C 19.4743 10.712 17.924 7.2728 14.8746 5.8501 C 11.8251 4.4273 8.1937 5.4489 6.3333 8.2529 C 6.0279 8.7131 5.4073 8.8386 4.9471 8.5333 C 4.4869 8.2279 4.3614 7.6073 4.6667 7.1471 Z"
+    },
+    {
+      "name": "captions_on",
+      "id": "CaptionsOn",
+      "svg": "<path d=\"M7.2 4H16.8A5.2 5.2 0 0 1 22 9.2V14.8A5.2 5.2 0 0 1 16.8 20H7.2A5.2 5.2 0 0 1 2 14.8V9.2A5.2 5.2 0 0 1 7.2 4ZM6.8 13.75H11.2A1.05 1.05 0 0 1 11.2 15.85H6.8A1.05 1.05 0 0 1 6.8 13.75ZM14.6 13.75H17.2A1.05 1.05 0 0 1 17.2 15.85H14.6A1.05 1.05 0 0 1 14.6 13.75ZM6.8 9.35H9.2A1.05 1.05 0 0 1 9.2 11.45H6.8A1.05 1.05 0 0 1 6.8 9.35ZM12.6 9.35H17.2A1.05 1.05 0 0 1 17.2 11.45H12.6A1.05 1.05 0 0 1 12.6 9.35Z\" fill=\"currentColor\" fill-rule=\"evenodd\"/>"
+    },
+    {
+      "name": "stats",
+      "id": "Stats",
+      "legacyPath": "M 4 12 L 8 12 L 8 20 L 4 20 Z M 10 4 L 14 4 L 14 20 L 10 20 Z M 16 9 L 20 9 L 20 20 L 16 20 Z",
+      "svg": "<path d=\"M6 19v-4.5M12 19V5M18 19v-8.5\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>"
+    },
+    {
+      "name": "copy",
+      "id": "Copy",
+      "svg": "<path d=\"M11 8.5h6.5a2.5 2.5 0 0 1 2.5 2.5v6.500a2.500 2.500 0 0 1-2.500 2.500H11a2.500 2.500 0 0 1-2.500-2.500V11A2.500 2.500 0 0 1 11 8.500zM5.600 15.300A2.300 2.300 0 0 1 4 13V6.500A2.500 2.500 0 0 1 6.500 4H13a2.300 2.300 0 0 1 2.300 1.600\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>"
+    },
+    {
+      "name": "arrow_up",
+      "id": "ArrowUp",
+      "svg": "<path d=\"M12 19V5.6M6 11.2l4.9-5a1.5 1.5 0 0 1 2.2 0l4.9 5\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>"
+    },
+    {
+      "name": "arrow_right",
+      "id": "ArrowRight",
+      "svg": "<path d=\"M5 12h13.4M12.8 6l5 4.9a1.5 1.5 0 0 1 0 2.2l-5 4.9\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>"
+    },
+    {
+      "name": "arrow_down",
+      "id": "ArrowDown",
+      "svg": "<path d=\"M12 5v13.4M18 12.8l-4.9 5a1.5 1.5 0 0 1-2.2 0l-4.9-5\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>"
+    },
+    {
+      "name": "arrow_left",
+      "id": "ArrowLeft",
+      "svg": "<path d=\"M19 12H5.6M11.2 18l-5-4.9a1.5 1.5 0 0 1 0-2.2l5-4.9\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>"
+    },
+    {
+      "name": "check",
+      "id": "Check",
+      "svg": "<path d=\"M5.4 12.6l3.5 3.5a1.4 1.4 0 0 0 2 0l7.7-8.3\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>"
+    },
+    {
+      "name": "chevron",
+      "id": "Chevron",
+      "svg": "<path d=\"M9.5 6.2l4.8 4.8a1.4 1.4 0 0 1 0 2l-4.8 4.8\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>"
+    },
+    {
+      "name": "back",
+      "id": "Back",
+      "svg": "<path d=\"M14.5 6.2 9.7 11a1.4 1.4 0 0 0 0 2l4.8 4.8\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>"
+    },
+    {
+      "name": "close",
+      "id": "Close",
+      "svg": "<path d=\"M6.5 6.5l11 11M17.5 6.5l-11 11\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>"
+    }
+  ],
+  "strokes": [
+    {
+      "name": "skip_ring_forward",
+      "arc": "M17.5 6.7A8.6 8.6 0 1 1 12 4.7",
+      "tip": "M11.6 2.5v4.4l3.5-2.2z"
+    },
+    {
+      "name": "skip_ring_back",
+      "arc": "M6.5 6.7A8.6 8.6 0 1 0 12 4.7",
+      "tip": "M12.4 2.5v4.4l-3.5-2.2z"
     }
   ]
 }

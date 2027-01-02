@@ -94,6 +94,22 @@ std::vector<uint8_t> Eac3DependentFrame() {
   return {0x0b, 0x77, 0x40, 0x03, 0x00, 0x58, 0x00, 0x00};
 }
 
+std::vector<uint8_t> LongEac3Frame(std::vector<uint8_t> header, size_t size) {
+  const size_t word = (size / 2) - 1;
+  header[2] = static_cast<uint8_t>((header[2] & 0xf8U) | (word >> 8U));
+  header[3] = static_cast<uint8_t>(word & 0xffU);
+  header.resize(size, 0);
+  return header;
+}
+
+std::vector<uint8_t> LongAdtsFrame(size_t size) {
+  std::vector<uint8_t> frame = AdtsFrame();
+  frame[4] = static_cast<uint8_t>(size >> 3U);
+  frame[5] = static_cast<uint8_t>(((size & 0x07U) << 5U) | 0x1fU);
+  frame.resize(size, 0);
+  return frame;
+}
+
 std::vector<uint8_t> XingFrame() {
   std::vector<uint8_t> frame = Mp3Frame();
   frame[36] = 'X';
@@ -169,6 +185,45 @@ void Feed(Demuxer& demuxer, const std::vector<uint8_t>& file, size_t until) {
       return;
     }
   }
+}
+
+size_t DriveAsAsked(Demuxer& demuxer, const std::vector<uint8_t>& file) {
+  size_t requests = 0;
+  while (true) {
+    const absl::StatusOr<StepResult> step = demuxer.Step();
+    if (!step.ok()) {
+      ADD_FAILURE() << step.status();
+      return requests;
+    }
+    if (step->kind == StepKind::kEndOfStream) {
+      return requests;
+    }
+    if (step->kind != StepKind::kNeedMoreData) {
+      continue;
+    }
+    const auto offset = static_cast<size_t>(step->byte_offset);
+    if (offset >= file.size()) {
+      demuxer.EndOfInput();
+      continue;
+    }
+    ++requests;
+    const size_t count =
+        std::min(static_cast<size_t>(step->wanted_bytes), file.size() - offset);
+    const absl::Status appended = demuxer.Append(
+        offset,
+        penumbra::SharedBytes::Copy(std::span(file).subspan(offset, count)));
+    if (!appended.ok()) {
+      ADD_FAILURE() << appended;
+      return requests;
+    }
+  }
+}
+
+using MakeDemuxer = std::unique_ptr<Demuxer> (*)(DemuxerOutput&);
+
+template <typename Kind>
+std::unique_ptr<Demuxer> MakeAs(DemuxerOutput& output) {
+  return std::make_unique<Kind>(output);
 }
 
 std::string Render(const test::RecordingOutput& output) {
@@ -385,6 +440,62 @@ TEST(PackedAudioDemuxerTest, Eac3DependentFramesChangeTheDecoderConfiguration) {
   ASSERT_EQ(grouped_output.streams.size(), 1U);
   EXPECT_NE(plain_output.streams.front().codec_config.size(),
             grouped_output.streams.front().codec_config.size());
+}
+
+TEST(PackedAudioDemuxerTest, GroupsEac3DependentFramesLongerThanTheirHeader) {
+  const std::vector<uint8_t> independent = LongEac3Frame(Eac3Frame(), 384);
+  const std::vector<uint8_t> dependent =
+      LongEac3Frame(Eac3DependentFrame(), 256);
+  std::vector<uint8_t> bytes;
+  for (int unit = 0; unit < 3; ++unit) {
+    Append(bytes, independent);
+    Append(bytes, dependent);
+  }
+  test::RecordingOutput output;
+  Eac3Demuxer demuxer(output);
+  Feed(demuxer, bytes, independent.size() + (2 * dependent.size()));
+  ASSERT_EQ(output.samples.size(), 1U);
+  EXPECT_EQ(output.samples.front().data.size(), 640U);
+
+  test::RecordingOutput whole_output;
+  Eac3Demuxer whole(whole_output);
+  ASSERT_TRUE(test::DriveBytes(whole, bytes, bytes.size()).status.ok());
+  ASSERT_EQ(whole_output.samples.size(), 3U);
+  for (const penumbra::EncodedSample& sample : whole_output.samples) {
+    EXPECT_EQ(sample.data.size(), 640U);
+  }
+}
+
+TEST(PackedAudioDemuxerTest, AsksForTheBytesItLacksRatherThanOneAtATime) {
+  constexpr size_t kFrames = 12;
+  constexpr size_t kRequestsPerFrame = 5;
+  struct Case {
+    MakeDemuxer make;
+    std::vector<uint8_t> unit;
+  };
+  std::vector<uint8_t> grouped = LongEac3Frame(Eac3Frame(), 384);
+  Append(grouped, LongEac3Frame(Eac3DependentFrame(), 256));
+  const std::array<Case, 5> cases = {
+      {{.make = MakeAs<AdtsDemuxer>, .unit = LongAdtsFrame(200)},
+       {.make = MakeAs<Ac3Demuxer>, .unit = Ac3Frame()},
+       {.make = MakeAs<Eac3Demuxer>, .unit = LongEac3Frame(Eac3Frame(), 384)},
+       {.make = MakeAs<Eac3Demuxer>, .unit = grouped},
+       {.make = MakeAs<Mp3Demuxer>, .unit = Mp3Frame()}}};
+  for (size_t index = 0; index < cases.size(); ++index) {
+    SCOPED_TRACE(index);
+    std::vector<uint8_t> file;
+    for (size_t frame = 0; frame < kFrames; ++frame) {
+      Append(file, cases.at(index).unit);
+    }
+    test::RecordingOutput output;
+    const std::unique_ptr<Demuxer> demuxer = cases.at(index).make(output);
+    const size_t requests = DriveAsAsked(*demuxer, file);
+    ASSERT_EQ(output.samples.size(), kFrames);
+    for (const penumbra::EncodedSample& sample : output.samples) {
+      EXPECT_EQ(sample.data.size(), cases.at(index).unit.size());
+    }
+    EXPECT_LE(requests, kFrames * kRequestsPerFrame);
+  }
 }
 
 TEST(PackedAudioDemuxerTest, DropsALeadingEac3DependentFrame) {

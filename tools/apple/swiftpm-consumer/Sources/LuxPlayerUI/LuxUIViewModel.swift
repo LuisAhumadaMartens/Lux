@@ -87,6 +87,21 @@ public struct LuxUIControls: Sendable, Equatable, Decodable {
     }
 }
 
+public struct LuxUIMenuVideo: Sendable, Equatable, Decodable {
+    public let width: Int
+    public let height: Int
+    public let frameRate: Double
+    public let codec: String
+    public let range: String
+    public let bitrateBitsPerSecond: Int64
+
+    private enum CodingKeys: String, CodingKey {
+        case width, height, codec, range
+        case frameRate = "frame_rate"
+        case bitrateBitsPerSecond = "bitrate_bps"
+    }
+}
+
 public struct LuxUIMenuNode: Sendable, Equatable, Decodable, Identifiable {
     public let id: String
     public let labelKey: String
@@ -94,9 +109,10 @@ public struct LuxUIMenuNode: Sendable, Equatable, Decodable, Identifiable {
     public let selected: Bool
     public let labelArgs: [String: LuxUITextArgument]
     public let children: [LuxUIMenuNode]
+    public let video: LuxUIMenuVideo?
 
     private enum CodingKeys: String, CodingKey {
-        case id, kind, selected, children
+        case id, kind, selected, children, video
         case labelKey = "label_key"
         case labelArgs = "label_args"
     }
@@ -109,6 +125,7 @@ public struct LuxUIMenuNode: Sendable, Equatable, Decodable, Identifiable {
         selected = try container.decode(Bool.self, forKey: .selected)
         labelArgs = try container.decodeIfPresent([String: LuxUITextArgument].self, forKey: .labelArgs) ?? [:]
         children = try container.decode([LuxUIMenuNode].self, forKey: .children)
+        video = try container.decodeIfPresent(LuxUIMenuVideo.self, forKey: .video)
     }
 }
 
@@ -175,6 +192,32 @@ public struct LuxUIAdMarker: Sendable, Equatable, Decodable {
     }
 }
 
+public struct LuxUIChapter: Sendable, Equatable, Decodable {
+    public let startMicroseconds: Int64
+    public let endMicroseconds: Int64
+    public let title: String
+
+    private enum CodingKeys: String, CodingKey {
+        case startMicroseconds = "start_us"
+        case endMicroseconds = "end_us"
+        case title
+    }
+}
+
+public struct LuxUIAdPlayback: Sendable, Equatable, Decodable {
+    public let positionMicroseconds: Int64
+    public let rate: Double
+    public let anchorMicroseconds: Int64
+    public let durationMicroseconds: Int64?
+
+    private enum CodingKeys: String, CodingKey {
+        case positionMicroseconds = "position_us"
+        case rate
+        case anchorMicroseconds = "anchor_us"
+        case durationMicroseconds = "duration_us"
+    }
+}
+
 public struct LuxUISeekBar: Sendable, Equatable, Decodable {
     public let version: UInt64
     public let playhead: LuxUIPlayhead
@@ -186,6 +229,8 @@ public struct LuxUISeekBar: Sendable, Equatable, Decodable {
     public let bufferedMicroseconds: [[Int64]]
     public let adMarkers: [LuxUIAdMarker]
     public let scrub: LuxUIScrub?
+    public internal(set) var chapters: [LuxUIChapter]?
+    public internal(set) var ad: LuxUIAdPlayback?
 
     public static let empty = LuxUISeekBar(
         version: 0,
@@ -194,7 +239,7 @@ public struct LuxUISeekBar: Sendable, Equatable, Decodable {
         windowMicroseconds: [0, 0], bufferedMicroseconds: [], adMarkers: [], scrub: nil)
 
     private enum CodingKeys: String, CodingKey {
-        case version, playhead, live, scrub
+        case version, playhead, live, scrub, chapters, ad
         case durationMicroseconds = "duration_us"
         case durationKnown = "duration_known"
         case atLiveEdge = "at_live_edge"
@@ -316,6 +361,9 @@ public struct LuxUIModes: Sendable, Equatable, Decodable {
     public let pip: LuxUIPictureInPictureState
     public let layout: String
     public let rtl: Bool
+    public let videoFit: String?
+    public let videoFillMode: String?
+    public let videoFillColor: String?
     private let projectedControlBarDirection: Bool?
 
     public var controlBarRightToLeft: Bool { projectedControlBarDirection ?? false }
@@ -328,11 +376,15 @@ public struct LuxUIModes: Sendable, Equatable, Decodable {
             countdownSeconds: 0, podIndex: 0, podSize: 0),
         presentation: "inline",
         pip: LuxUIPictureInPictureState(suspended: false, held: false, restore: "inline", captionsMirrored: false),
-        layout: "mobile", rtl: false, projectedControlBarDirection: false)
+        layout: "mobile", rtl: false, videoFit: nil, videoFillMode: nil, videoFillColor: nil,
+        projectedControlBarDirection: false)
 
     private enum CodingKeys: String, CodingKey {
         case version, phase, spinner, error, ad, presentation, pip, layout, rtl
         case chromeVisible = "chrome_visible"
+        case videoFit = "video_fit"
+        case videoFillMode = "video_fill_mode"
+        case videoFillColor = "video_fill_color"
         case projectedControlBarDirection = "control_bar_rtl"
     }
 }
@@ -344,6 +396,12 @@ public struct LuxUIViewModel: Sendable, Equatable {
     public var focus = LuxUIFocus.empty
     public var announcements = LuxUIAnnouncements.empty
     public var modes = LuxUIModes.empty
+    public var theme = LuxUIResolvedTheme()
+    public var layout = LuxUIThemeLayout.empty
+    public var progress = LuxUIProgress.empty
+    public var size = LuxUISize.empty
+    var animationPlayback = LuxUIAnimationPlayback()
+    var animationDefinitions: [String: LuxUISpinnerAnimation] = [:]
 
     public init() {}
 
