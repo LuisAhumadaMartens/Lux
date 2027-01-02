@@ -72,8 +72,8 @@ import cat.lux.core.LuxUiSeekBar
 import cat.lux.core.LuxUiSkip
 import cat.lux.designtokens.Tokens
 
-private const val SEEK_BAR = "seek_bar"
-private const val VOLUME = "volume"
+internal const val SEEK_BAR = "seek_bar"
+internal const val VOLUME = "volume"
 private const val PRIMARY_CONTROL = "play_pause"
 private const val CENTRE_REPLAY = "replay_centre"
 private val AD_CONTROLS = setOf("skip_ad", "ad_learn_more")
@@ -91,7 +91,20 @@ public fun LuxPlayerChrome(
     tokens: Tokens? = null,
 ) {
     CompositionLocalProvider(LocalCaptionBounds provides captionLayout) {
-        LuxPlayerChrome(state, modifier, tokens)
+        ChromeContent(state, modifier, tokens, null)
+    }
+}
+
+@Composable
+public fun LuxPlayerChrome(
+    state: LuxChromeState,
+    captionLayout: LuxCaptionLayoutState,
+    title: String?,
+    modifier: Modifier = Modifier,
+    tokens: Tokens? = null,
+) {
+    CompositionLocalProvider(LocalCaptionBounds provides captionLayout) {
+        ChromeContent(state, modifier, tokens, title)
     }
 }
 
@@ -101,7 +114,28 @@ public fun LuxPlayerChrome(
     modifier: Modifier = Modifier,
     tokens: Tokens? = null,
 ) {
+    ChromeContent(state, modifier, tokens, null)
+}
+
+@Composable
+public fun LuxPlayerChrome(
+    state: LuxChromeState,
+    title: String?,
+    modifier: Modifier = Modifier,
+    tokens: Tokens? = null,
+) {
+    ChromeContent(state, modifier, tokens, title)
+}
+
+@Composable
+private fun ChromeContent(
+    state: LuxChromeState,
+    modifier: Modifier,
+    tokens: Tokens?,
+    title: String?,
+) {
     val modes = state.modes.value
+    val layout = state.themeLayout.value
     val style = remember(tokens, modes.layout) { LuxStyle(tokens ?: luxTokens(modes.layout)) }
     val resources = LocalResources.current
     val configuration = LocalConfiguration.current
@@ -178,6 +212,32 @@ public fun LuxPlayerChrome(
                 modes.error?.let { error ->
                     LuxErrorPanel(style, strings, error.code, Modifier.align(Alignment.Center).captionObstacle())
                 }
+                if (layout.active) {
+                    layout.region(LUX_REGION_TOP)?.let { region ->
+                        LuxLayoutOverlay(
+                            state,
+                            style,
+                            strings,
+                            modes,
+                            region,
+                            keyboardNavigation,
+                            title,
+                            Modifier.align(Alignment.TopCenter),
+                        )
+                    }
+                    layout.region(LUX_REGION_CENTRE)?.let { region ->
+                        LuxLayoutOverlay(
+                            state,
+                            style,
+                            strings,
+                            modes,
+                            region,
+                            keyboardNavigation,
+                            title,
+                            Modifier.align(Alignment.Center),
+                        )
+                    }
+                }
                 Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.Bottom) {
                     if (menuOpen) {
                         LuxMenuPanel(
@@ -196,7 +256,11 @@ public fun LuxPlayerChrome(
                         enter = fadeIn(tween(style.motionMillis)),
                         exit = fadeOut(tween(style.motionMillis)),
                     ) {
-                        LuxControlBar(state, style, strings, modes, keyboardNavigation)
+                        if (layout.active) {
+                            LuxLayoutBar(state, style, strings, modes, layout, keyboardNavigation, title)
+                        } else {
+                            LuxControlBar(state, style, strings, modes, keyboardNavigation)
+                        }
                     }
                 }
             }
@@ -219,7 +283,7 @@ private fun luxTelevisionFocusMissing(state: LuxChromeState): Boolean {
     return primary?.focusable ?: controls.any { it.focusable }
 }
 
-private fun direction(rightToLeft: Boolean): LayoutDirection =
+internal fun direction(rightToLeft: Boolean): LayoutDirection =
     if (rightToLeft) LayoutDirection.Rtl else LayoutDirection.Ltr
 
 @Composable
@@ -281,7 +345,7 @@ private fun LuxControlBar(
 }
 
 @Composable
-private fun LuxBarControl(
+internal fun LuxBarControl(
     state: LuxChromeState,
     style: LuxStyle,
     strings: LuxStrings,
@@ -321,7 +385,7 @@ internal fun luxTimeText(
 }
 
 @Composable
-private fun LuxTimeText(
+internal fun LuxTimeText(
     state: LuxChromeState,
     style: LuxStyle,
     strings: LuxStrings,

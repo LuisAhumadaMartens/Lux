@@ -34,7 +34,18 @@ public fun LuxPlayerView(
     tokens: Tokens? = null,
     onSurface: ((Surface?) -> Unit)? = null,
 ) {
-    PlayerViewContent(ui, modifier, tokens, onSurface, null)
+    PlayerViewContent(ui, modifier, tokens, null, onSurface, null)
+}
+
+@Composable
+public fun LuxPlayerView(
+    ui: LuxUi,
+    title: String?,
+    modifier: Modifier = Modifier,
+    tokens: Tokens? = null,
+    onSurface: ((Surface?) -> Unit)? = null,
+) {
+    PlayerViewContent(ui, modifier, tokens, title, onSurface, null)
 }
 
 @Composable
@@ -45,7 +56,19 @@ public fun LuxPlayerView(
     tokens: Tokens? = null,
     onSurface: ((Surface?) -> Unit)? = null,
 ) {
-    PlayerViewContent(ui, modifier, tokens, onSurface, captions)
+    PlayerViewContent(ui, modifier, tokens, null, onSurface, captions)
+}
+
+@Composable
+public fun LuxPlayerView(
+    ui: LuxUi,
+    captions: @Composable BoxScope.(LuxCaptionLayoutState) -> Unit,
+    title: String?,
+    modifier: Modifier = Modifier,
+    tokens: Tokens? = null,
+    onSurface: ((Surface?) -> Unit)? = null,
+) {
+    PlayerViewContent(ui, modifier, tokens, title, onSurface, captions)
 }
 
 @Composable
@@ -53,12 +76,13 @@ private fun PlayerViewContent(
     ui: LuxUi,
     modifier: Modifier,
     tokens: Tokens?,
+    title: String?,
     onSurface: ((Surface?) -> Unit)?,
     captions: (@Composable BoxScope.(LuxCaptionLayoutState) -> Unit)?,
 ) {
     val state = rememberLuxChromeState(ui)
     LuxPictureInPictureReport(ui)
-    PlayerViewContent(state, modifier, tokens, onSurface, captions)
+    PlayerViewContent(state, modifier, tokens, title, onSurface, captions)
 }
 
 @Composable
@@ -66,6 +90,7 @@ internal fun PlayerViewContent(
     state: LuxChromeState,
     modifier: Modifier,
     tokens: Tokens?,
+    title: String?,
     onSurface: ((Surface?) -> Unit)?,
     captions: (@Composable BoxScope.(LuxCaptionLayoutState) -> Unit)?,
 ) {
@@ -82,7 +107,7 @@ internal fun PlayerViewContent(
             }
         }
         if (captions == null) {
-            LuxPlayerChrome(state, Modifier.fillMaxSize(), tokens)
+            LuxPlayerChrome(state, title, Modifier.fillMaxSize(), tokens)
         } else {
             val layout = remember(state) { LuxCaptionLayoutState() }
             val modes = state.modes.value
@@ -91,7 +116,7 @@ internal fun PlayerViewContent(
             if (!suspended || pictureInPicture.captionsMirrored) {
                 captions(layout)
             }
-            LuxPlayerChrome(state, layout, Modifier.fillMaxSize(), tokens)
+            LuxPlayerChrome(state, layout, title, Modifier.fillMaxSize(), tokens)
         }
     }
 }
@@ -180,10 +205,12 @@ public class LuxPlayerComposeView
 
         public var tokens: Tokens? by mutableStateOf(null)
 
+        public var title: String? by mutableStateOf(null)
+
         public var onSurface: ((Surface?) -> Unit)? by mutableStateOf(null)
 
         @Composable
         override fun Content() {
-            ui?.let { LuxPlayerView(it, tokens = tokens, onSurface = onSurface) }
+            ui?.let { LuxPlayerView(it, tokens = tokens, title = title, onSurface = onSurface) }
         }
     }

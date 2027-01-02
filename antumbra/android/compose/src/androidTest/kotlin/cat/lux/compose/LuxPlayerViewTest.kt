@@ -5,10 +5,12 @@ import android.graphics.Color
 import android.os.Handler
 import android.os.HandlerThread
 import android.view.PixelCopy
+import android.view.Surface
 import android.view.SurfaceView
 import android.view.View
 import android.view.ViewGroup
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -95,6 +97,34 @@ class LuxPlayerViewTest {
         compose.waitUntil(TIMEOUT_MILLIS) { received.lastOrNull() === machines[0] }
         compose.runOnUiThread { shown = machines[1] }
         compose.waitUntil(TIMEOUT_MILLIS) { received.lastOrNull() === machines[1] }
+
+        compose.runOnUiThread {
+            machines.forEach { it.close() }
+            players.forEach { it.close() }
+        }
+    }
+
+    @Test
+    fun aSurfaceCallbackStaysTheArgumentAfterTheTokens() {
+        val received = mutableListOf<String>()
+        val players = compose.runOnUiThread { List(4) { LuxPlayer(headless = true) } }
+        val machines = compose.runOnUiThread { players.map { LuxUi(it) } }
+        fun record(name: String): (Surface?) -> Unit = { surface -> if (surface != null) received.add(name) }
+        val positional = record("positional")
+        val trailing = record("trailing")
+        val captioned = record("captioned")
+        val titled = record("titled")
+        compose.setContent {
+            val box = Modifier.size(360.dp, 100.dp)
+            Column {
+                LuxPlayerView(machines[0], box, null, positional)
+                LuxPlayerView(machines[1], box) { surface -> trailing(surface) }
+                LuxPlayerView(machines[2], {}, box, null, captioned)
+                LuxPlayerView(machines[3], "Title", box, null, titled)
+            }
+        }
+
+        compose.waitUntil(TIMEOUT_MILLIS) { received.toSet().size == machines.size }
 
         compose.runOnUiThread {
             machines.forEach { it.close() }
@@ -249,6 +279,7 @@ class LuxPlayerViewTest {
                 state = fixture.state,
                 modifier = Modifier.size(256.dp, 128.dp).testTag("player-box"),
                 tokens = null,
+                title = null,
                 onSurface = {},
                 captions = null,
             )

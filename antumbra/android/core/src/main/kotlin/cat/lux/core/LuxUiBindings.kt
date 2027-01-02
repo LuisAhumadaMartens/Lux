@@ -1,7 +1,7 @@
 package cat.lux.core
 
 internal object LuxUiNative {
-    @JvmStatic external fun create(player: Long, layout: Int, rightToLeft: Boolean): Long
+    @JvmStatic external fun create(player: Long, layout: Int, rightToLeft: Boolean, drawsThemeLayout: Boolean): Long
     @JvmStatic external fun destroy(ui: Long)
     @JvmStatic external fun dispatch(ui: Long, kind: Int, argument: Int, value: Double)
     @JvmStatic external fun dispatchKey(ui: Long, key: ByteArray): Boolean
@@ -40,7 +40,7 @@ internal object LuxUiNative {
 }
 
 internal interface LuxUiBindings {
-    fun create(player: Long, layout: Int, rightToLeft: Boolean): Long
+    fun create(player: Long, layout: Int, rightToLeft: Boolean, drawsThemeLayout: Boolean): Long
     fun destroy(ui: Long)
     fun dispatch(ui: Long, kind: Int, argument: Int, value: Double)
     fun dispatchKey(ui: Long, key: ByteArray): Boolean
@@ -66,8 +66,8 @@ internal interface LuxUiBindings {
 }
 
 internal object NativeUiBindings : LuxUiBindings {
-    override fun create(player: Long, layout: Int, rightToLeft: Boolean): Long =
-        LuxUiNative.create(player, layout, rightToLeft)
+    override fun create(player: Long, layout: Int, rightToLeft: Boolean, drawsThemeLayout: Boolean): Long =
+        LuxUiNative.create(player, layout, rightToLeft, drawsThemeLayout)
 
     override fun destroy(ui: Long) = LuxUiNative.destroy(ui)
 

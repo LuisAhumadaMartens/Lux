@@ -2163,6 +2163,8 @@ public final class cat/lux/core/LuxUi : java/lang/AutoCloseable {
 	public fun <init> (Lcat/lux/core/LuxPlayer;Lcat/lux/LuxUiLayout;)V
 	public fun <init> (Lcat/lux/core/LuxPlayer;Lcat/lux/LuxUiLayout;Z)V
 	public synthetic fun <init> (Lcat/lux/core/LuxPlayer;Lcat/lux/LuxUiLayout;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Lcat/lux/core/LuxPlayer;Lcat/lux/LuxUiLayout;ZZ)V
+	public synthetic fun <init> (Lcat/lux/core/LuxPlayer;Lcat/lux/LuxUiLayout;ZZILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun close ()V
 	public final fun dispatchKey (Ljava/lang/String;)Z
 	public final fun getAnnouncements ()Lkotlinx/coroutines/flow/StateFlow;
@@ -2175,6 +2177,7 @@ public final class cat/lux/core/LuxUi : java/lang/AutoCloseable {
 	public final fun getModes ()Lkotlinx/coroutines/flow/StateFlow;
 	public final fun getSeekBar ()Lkotlinx/coroutines/flow/StateFlow;
 	public final fun getSetting (Lcat/lux/core/LuxSettingKey;)Ljava/lang/Object;
+	public final fun getThemeLayout ()Lkotlinx/coroutines/flow/StateFlow;
 	public final fun isClosed ()Z
 	public final fun notifyPresentation (Lcat/lux/LuxUiPresentation;)V
 	public final fun nowUs ()J
@@ -2496,6 +2499,50 @@ public final class cat/lux/core/LuxUiHostEffect {
 	public final fun getPresentation ()Lcat/lux/LuxUiPresentation;
 	public final fun getSequence ()J
 	public final fun getText ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cat/lux/core/LuxUiLayoutItem {
+	public fun <init> (Lcat/lux/core/LuxUiLayoutItemKind;ZLjava/lang/String;Ljava/util/List;)V
+	public final fun component1 ()Lcat/lux/core/LuxUiLayoutItemKind;
+	public final fun component2 ()Z
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/util/List;
+	public final fun copy (Lcat/lux/core/LuxUiLayoutItemKind;ZLjava/lang/String;Ljava/util/List;)Lcat/lux/core/LuxUiLayoutItem;
+	public static synthetic fun copy$default (Lcat/lux/core/LuxUiLayoutItem;Lcat/lux/core/LuxUiLayoutItemKind;ZLjava/lang/String;Ljava/util/List;ILjava/lang/Object;)Lcat/lux/core/LuxUiLayoutItem;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getControls ()Ljava/util/List;
+	public final fun getGrow ()Z
+	public final fun getKind ()Lcat/lux/core/LuxUiLayoutItemKind;
+	public final fun getSlot ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cat/lux/core/LuxUiLayoutItemKind : java/lang/Enum {
+	public static final field Progress Lcat/lux/core/LuxUiLayoutItemKind;
+	public static final field Slot Lcat/lux/core/LuxUiLayoutItemKind;
+	public static final field Spacer Lcat/lux/core/LuxUiLayoutItemKind;
+	public static final field TimePrimary Lcat/lux/core/LuxUiLayoutItemKind;
+	public static final field TimeSecondary Lcat/lux/core/LuxUiLayoutItemKind;
+	public static final field Title Lcat/lux/core/LuxUiLayoutItemKind;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcat/lux/core/LuxUiLayoutItemKind;
+	public static fun values ()[Lcat/lux/core/LuxUiLayoutItemKind;
+}
+
+public final class cat/lux/core/LuxUiLayoutRegion {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/util/List;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/util/List;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/util/List;)Lcat/lux/core/LuxUiLayoutRegion;
+	public static synthetic fun copy$default (Lcat/lux/core/LuxUiLayoutRegion;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;ILjava/lang/Object;)Lcat/lux/core/LuxUiLayoutRegion;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getName ()Ljava/lang/String;
+	public final fun getRows ()Ljava/util/List;
+	public final fun getSurface ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -2848,6 +2895,25 @@ public final class cat/lux/core/LuxUiText {
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getArgs ()Ljava/util/Map;
 	public final fun getKey ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cat/lux/core/LuxUiThemeLayout {
+	public fun <init> (JZLjava/lang/String;Ljava/util/List;Ljava/util/List;)V
+	public final fun component1 ()J
+	public final fun component2 ()Z
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/util/List;
+	public final fun component5 ()Ljava/util/List;
+	public final fun copy (JZLjava/lang/String;Ljava/util/List;Ljava/util/List;)Lcat/lux/core/LuxUiThemeLayout;
+	public static synthetic fun copy$default (Lcat/lux/core/LuxUiThemeLayout;JZLjava/lang/String;Ljava/util/List;Ljava/util/List;ILjava/lang/Object;)Lcat/lux/core/LuxUiThemeLayout;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getActive ()Z
+	public final fun getAdBand ()Ljava/util/List;
+	public final fun getName ()Ljava/lang/String;
+	public final fun getRegions ()Ljava/util/List;
+	public final fun getVersion ()J
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }

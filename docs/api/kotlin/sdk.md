@@ -1622,7 +1622,8 @@ The frame as JSON.
 ## `core.LuxUi`
 
 The state of the player controls for a renderer, from the headless UI state machine. It follows the thread of its
-player, and a player has at most one.
+player, and a player has at most one. Pass `drawsThemeLayout = true` to place controls from `themeLayout`.
+The original constructor and an explicit `false` use the built-in slot arrangement and its focus order.
 
 ## `core.LuxUi.listener`
 
@@ -1651,6 +1652,11 @@ Messages for a screen reader.
 ## `core.LuxUi.modes`
 
 Phase, visibility, error, advertising, presentation and layout state.
+
+## `core.LuxUi.themeLayout`
+
+The layout that the theme selected for the layout class, with every control placed. The focus graph follows it.
+The layout is active only when the renderer opts in with `drawsThemeLayout = true`.
 
 ## `core.LuxUi.effects`
 
@@ -2435,6 +2441,95 @@ Name of the control that takes focus when the chrome returns.
 ## `core.LuxUiFocus.edges`
 
 The focus graph.
+
+## `core.LuxUiLayoutItemKind`
+
+What one item of a layout row draws.
+
+## `core.LuxUiLayoutItemKind.Progress`
+
+The progress bar.
+
+## `core.LuxUiLayoutItemKind.Spacer`
+
+Empty space.
+
+## `core.LuxUiLayoutItemKind.TimePrimary`
+
+The primary time readout.
+
+## `core.LuxUiLayoutItemKind.TimeSecondary`
+
+The secondary time readout.
+
+## `core.LuxUiLayoutItemKind.Title`
+
+The title of the media.
+
+## `core.LuxUiLayoutItemKind.Slot`
+
+The controls of one slot.
+
+## `core.LuxUiLayoutItem`
+
+One item of a layout row.
+
+## `core.LuxUiLayoutItem.kind`
+
+What the item draws.
+
+## `core.LuxUiLayoutItem.grow`
+
+Whether the item takes the spare width of its row.
+
+## `core.LuxUiLayoutItem.slot`
+
+Name of the slot, or `null` when the item is not a slot.
+
+## `core.LuxUiLayoutItem.controls`
+
+Names of the controls that the item holds, in drawing and focus order. Only a slot and the progress bar hold any.
+
+## `core.LuxUiLayoutRegion`
+
+One region of a layout: `top`, `centre`, `bottom` or `edge`.
+
+## `core.LuxUiLayoutRegion.name`
+
+Name of the region.
+
+## `core.LuxUiLayoutRegion.surface`
+
+Name of the theme surface behind the region, or `null` when it has none.
+
+## `core.LuxUiLayoutRegion.rows`
+
+The rows of the region from top to bottom, each with its items from start to end.
+
+## `core.LuxUiThemeLayout`
+
+The layout section.
+
+## `core.LuxUiThemeLayout.version`
+
+Grows when the section changes.
+
+## `core.LuxUiThemeLayout.active`
+
+Whether a theme layout applies. When it is `false` the built-in arrangement by slot applies and the other fields are
+empty.
+
+## `core.LuxUiThemeLayout.name`
+
+Name of the layout in the theme.
+
+## `core.LuxUiThemeLayout.regions`
+
+The regions of the layout in the order `top`, `centre`, `bottom`, `edge`. The focus graph follows this order.
+
+## `core.LuxUiThemeLayout.adBand`
+
+Names of the controls of the advertising band, which no layout places.
 
 ## `core.LuxUiAnnouncement`
 

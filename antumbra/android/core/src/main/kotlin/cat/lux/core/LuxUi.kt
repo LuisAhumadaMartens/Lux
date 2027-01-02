@@ -61,6 +61,7 @@ public class LuxUi internal constructor(
     private val bindings: LuxUiBindings,
     layout: LuxUiLayout,
     rightToLeft: Boolean,
+    drawsThemeLayout: Boolean,
     private val nanoTime: () -> Long,
 ) : AutoCloseable {
     @JvmOverloads
@@ -68,11 +69,19 @@ public class LuxUi internal constructor(
         player: LuxPlayer,
         layout: LuxUiLayout = LuxUiLayout.Mobile,
         rightToLeft: Boolean = false,
-    ) : this(player, NativeUiBindings, layout, rightToLeft, System::nanoTime)
+    ) : this(player, layout, rightToLeft, drawsThemeLayout = false)
+
+    public constructor(
+        player: LuxPlayer,
+        layout: LuxUiLayout,
+        rightToLeft: Boolean = false,
+        drawsThemeLayout: Boolean,
+    ) : this(player, NativeUiBindings, layout, rightToLeft, drawsThemeLayout, System::nanoTime)
 
     private val frame = LongArray(FRAME_LONG_COUNT)
     private val effectLongs = LongArray(EFFECT_LONG_COUNT)
-    private var handle: Long = bindings.create(player.nativeHandle, layout.value.toInt(), rightToLeft)
+    private var handle: Long =
+        bindings.create(player.nativeHandle, layout.value.toInt(), rightToLeft, drawsThemeLayout)
     private var updating = false
     private var stale = false
     private val clockOffsetUs: Long
@@ -99,6 +108,7 @@ public class LuxUi internal constructor(
     private val mutableFocus: MutableStateFlow<LuxUiFocus>
     private val mutableAnnouncements: MutableStateFlow<LuxUiAnnouncements>
     private val mutableModes: MutableStateFlow<LuxUiModes>
+    private val mutableThemeLayout: MutableStateFlow<LuxUiThemeLayout>
     private val mutableEffects = MutableSharedFlow<LuxUiHostEffect>(extraBufferCapacity = Int.MAX_VALUE)
 
     init {
@@ -111,6 +121,7 @@ public class LuxUi internal constructor(
             mutableFocus = MutableStateFlow(LuxUiDecoder.focus(read(LuxUiSection.Focus)))
             mutableAnnouncements = MutableStateFlow(LuxUiDecoder.announcements(read(LuxUiSection.Announcements)))
             mutableModes = MutableStateFlow(LuxUiDecoder.modes(read(LuxUiSection.Modes)))
+            mutableThemeLayout = MutableStateFlow(LuxUiDecoder.themeLayout(read(LuxUiSection.Layout)))
         } catch (failure: Throwable) {
             bindings.destroy(handle)
             throw failure
@@ -129,6 +140,8 @@ public class LuxUi internal constructor(
     public val announcements: StateFlow<LuxUiAnnouncements> = mutableAnnouncements.asStateFlow()
 
     public val modes: StateFlow<LuxUiModes> = mutableModes.asStateFlow()
+
+    public val themeLayout: StateFlow<LuxUiThemeLayout> = mutableThemeLayout.asStateFlow()
 
     public val effects: SharedFlow<LuxUiHostEffect> = mutableEffects.asSharedFlow()
 
@@ -306,12 +319,14 @@ public class LuxUi internal constructor(
         val announcements =
             changedSection(changed, LuxUiSection.Announcements)?.let { LuxUiDecoder.announcements(it) }
         val modes = changedSection(changed, LuxUiSection.Modes)?.let { LuxUiDecoder.modes(it) }
+        val themeLayout = changedSection(changed, LuxUiSection.Layout)?.let { LuxUiDecoder.themeLayout(it) }
         controls?.let { mutableControls.value = it }
         menu?.let { mutableMenu.value = it }
         seekBar?.let { mutableSeekBar.value = it }
         focus?.let { mutableFocus.value = it }
         announcements?.let { mutableAnnouncements.value = it }
         modes?.let { mutableModes.value = it }
+        themeLayout?.let { mutableThemeLayout.value = it }
     }
 
     private fun changedSection(changed: Int, section: LuxUiSection): Any? =
@@ -346,7 +361,7 @@ public class LuxUi internal constructor(
     }
 
     private companion object {
-        private const val FRAME_LONG_COUNT = 8
+        private val FRAME_LONG_COUNT = 2 + LuxUiSection.entries.size
         private const val EFFECT_LONG_COUNT = 4
         private const val NANOS_PER_MICRO = 1000L
         private const val PAUSE_KEY = "MediaPause"
