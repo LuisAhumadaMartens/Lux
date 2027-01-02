@@ -35,6 +35,7 @@
 #include "lux/desktop_ui/ad_motion.h"
 #include "lux/desktop_ui/animation.h"
 #include "lux/desktop_ui/caption_fonts.h"
+#include "lux/desktop_ui/caption_look.h"
 #include "lux/desktop_ui/caption_motion.h"
 #include "lux/desktop_ui/compose.h"
 #include "lux/desktop_ui/cursor_visibility.h"
@@ -448,6 +449,21 @@ TEST(GlyphAtlasTest, ReportsFullnessAndRecoversAfterReset) {
   atlas.Reset();
   EXPECT_EQ(atlas.GlyphCount(), 0U);
   EXPECT_TRUE(atlas.Lookup(*face, shaped.glyphs.at(1).glyph, 20.0F).ok());
+}
+
+TEST(GlyphAtlasTest, ABlurBelowTheCacheQuantumKeepsTheSharpGlyph) {
+  const std::unique_ptr<FontFace> face = *FontFace::Create(EmbeddedFontData());
+  const std::uint32_t glyph =
+      Shaper().Shape("H", TextDirection::kLeftToRight).glyphs.front().glyph;
+  const auto sharp = face->Rasterise(glyph, 16.0F);
+  ASSERT_TRUE(sharp.has_value());
+  GlyphAtlas atlas(32);
+  ASSERT_TRUE(atlas.Lookup(*face, glyph, 16.0F, 0, {}, 1e-30F).ok());
+  const auto entry = atlas.Lookup(*face, glyph, 16.0F);
+  ASSERT_TRUE(entry.ok());
+  EXPECT_EQ(entry->width, sharp->width);
+  EXPECT_EQ(entry->height, sharp->height);
+  EXPECT_EQ(atlas.GlyphCount(), 1U);
 }
 
 TEST(GlyphAtlasTest, RejectsInvalidSizesBeforeQuantisingOrRasterising) {
@@ -2473,17 +2489,27 @@ TEST_F(LayoutTest, KeepsTheLiveBadgeAndRemovesTheClockAndTrackForShortDvr) {
 }
 
 TEST_F(LayoutTest, AClockBesideTheLiveBadgeKeepsTheSeparatorSpacing) {
-  const Layout layout = Compute(testing::LiveBehind, Size{480, 300});
-  const auto* live = layout.Find(umbra::ui::ControlId::kLive);
-  ASSERT_NE(live, nullptr);
-  ASSERT_TRUE(layout.live_clock_separator.has_value());
-  ASSERT_TRUE(layout.time_box.has_value());
-  const TextBlock& separator = *layout.live_clock_separator;
-  EXPECT_EQ(separator.text, "/");
-  EXPECT_NEAR(separator.origin.x - live->hit.Right(), 8, 0.001);
-  EXPECT_NEAR(layout.time_box->x - separator.origin.x -
-                  (separator.shaped.advance * separator.font_size),
-              8, 0.001);
+  using umbra::ui::TimeSeparator;
+  for (const auto& [setting, mark] :
+       {std::pair{TimeSeparator::kSlash, "/"},
+        std::pair{TimeSeparator::kBar, "|"},
+        std::pair{TimeSeparator::kDot, "\u00b7"}}) {
+    SCOPED_TRACE(mark);
+    configure_ = [setting](umbra::ui::UiConfig& config) {
+      config.time_separator = setting;
+    };
+    const Layout layout = Compute(testing::LiveBehind, Size{480, 300});
+    const auto* live = layout.Find(umbra::ui::ControlId::kLive);
+    ASSERT_NE(live, nullptr);
+    ASSERT_TRUE(layout.live_clock_separator.has_value());
+    ASSERT_TRUE(layout.time_box.has_value());
+    const TextBlock& separator = *layout.live_clock_separator;
+    EXPECT_EQ(separator.text, mark);
+    EXPECT_NEAR(separator.origin.x - live->hit.Right(), 8, 0.001);
+    EXPECT_NEAR(layout.time_box->x - separator.origin.x -
+                    (separator.shaped.advance * separator.font_size),
+                8, 0.001);
+  }
 }
 
 TEST_F(LayoutTest, AdControlsDoNotIntersectTheProviderReservedRegion) {
@@ -4675,6 +4701,11 @@ TEST(SurfaceStyleTest, ReadsTheGlassBarOfAnOfficialTheme) {
   EXPECT_GT(bar->second.fallback.alpha, 0.0F);
 }
 
+float CaptionPaddingPx(const Style& style) {
+  return std::round(CaptionLookFor(std::nullopt, {}).padding_em *
+                    style.font_caption);
+}
+
 umbra::player::TextCue CaptionCue(std::string text) {
   umbra::player::TextCue cue;
   cue.start_time = 0;
@@ -6114,6 +6145,7 @@ TEST_F(ComposeTest, PlacesSnappedWebVttLinesFromTheTopAndBottom) {
 }
 
 TEST_F(ComposeTest, WrapsWideWebVttCuesWithoutMovingTheirAnchors) {
+  restyle_ = UseBaseTokenMetrics;
   const auto webvtt = umbra::player::WebVttParser::Parse(
       "WEBVTT\n\n"
       "00:00.000 --> 00:02.000 line:0 position:80%,line-left size:90%\n"
@@ -6130,7 +6162,7 @@ TEST_F(ComposeTest, WrapsWideWebVttCuesWithoutMovingTheirAnchors) {
   constexpr float kWidth = 480.0F;
   constexpr float kMaximumWidth = kWidth * 0.2F;
   const Style style = style_;
-  const float step = style.font_caption + (2 * style.small);
+  const float step = style.font_caption + (2 * CaptionPaddingPx(style));
   EXPECT_NEAR(boxes[0].Centre().x, kWidth * 0.9F, kTolerance);
   EXPECT_NEAR(boxes[1].Centre().x, kWidth * 0.1F, kTolerance);
   EXPECT_NEAR(boxes[2].Centre().x, kWidth * 0.1F, kTolerance);
@@ -6152,11 +6184,14 @@ TEST_F(ComposeTest, KeepsA608CaptionInTheLastColumnVisible) {
   constexpr float kViewportWidth = 480.0F;
   const Style style = style_;
   EXPECT_FLOAT_EQ(boxes[0].Right(), kViewportWidth);
-  EXPECT_NEAR(boxes[0].width,
-              (Advance("W") * style.font_caption) + (2 * style.small), 1.0F);
+  EXPECT_NEAR(
+      boxes[0].width,
+      (Advance("W") * style.font_caption) + (2 * CaptionPaddingPx(style)),
+      1.0F);
 }
 
 TEST_F(ComposeTest, MovesOverlappingWebVttBoxesInTheirSnapDirection) {
+  restyle_ = UseBaseTokenMetrics;
   const auto webvtt = umbra::player::WebVttParser::Parse(
       "WEBVTT\n\n"
       "00:00.000 --> 00:02.000 line:2 position:50%,center\nTop A\n\n"
@@ -6168,7 +6203,7 @@ TEST_F(ComposeTest, MovesOverlappingWebVttBoxesInTheirSnapDirection) {
   const auto boxes = CaptionBoxes(Captions(webvtt.cues, 1000000));
   ASSERT_EQ(boxes.size(), 5U);
   const Style style = style_;
-  const float step = style.font_caption + (2 * style.small);
+  const float step = style.font_caption + (2 * CaptionPaddingPx(style));
   constexpr float kTolerance = 1.0F;
   EXPECT_NEAR(boxes[0].y, 2 * step, kTolerance);
   EXPECT_NEAR(boxes[1].y, 3 * step, kTolerance);
@@ -6189,7 +6224,7 @@ TEST_F(ComposeTest, SnapsTheFirstLineOfMultilineWebVttCues) {
   const auto boxes = CaptionBoxes(Captions(webvtt.cues, 1000000));
   ASSERT_EQ(boxes.size(), 2U);
   const Style style = style_;
-  const float step = style.font_caption + (2 * style.small);
+  const float step = style.font_caption + (2 * CaptionPaddingPx(style));
   constexpr float kTolerance = 1.0F;
   EXPECT_NEAR(boxes[0].y, 270.0F - (3 * step), kTolerance);
   EXPECT_NEAR(boxes[1].y, 270.0F - (2 * step), kTolerance);
@@ -6358,7 +6393,7 @@ TEST_F(ComposeTest, WebVttCueLinesFollowTheSpecificationMatrix) {
   ASSERT_EQ(probe.cues.size(), 1U);
   ASSERT_EQ(CaptionBoxes(Captions(probe.cues, 1000000)).size(), 1U);
   const Style style = style_;
-  const float step = style.font_caption + (2 * style.small);
+  const float step = style.font_caption + (2 * CaptionPaddingPx(style));
   const std::vector<int> snap_lines = {0, 1, 3, 5, -1, -2, -4, -5};
   const std::vector<double> percents = {0.0, 25.0, 50.0, 75.0, 90.0};
   const std::vector<std::string> line_aligns = {"", "center", "end"};
@@ -6428,7 +6463,7 @@ TEST_F(ComposeTest, WebVttOverlapFollowsTheCueBoxesAndNotTheTextWidth) {
       "WEBVTT\n\n00:00.000 --> 00:02.000\nProbe\n");
   ASSERT_EQ(CaptionBoxes(Captions(probe.cues, 1000000)).size(), 1U);
   const Style style = style_;
-  const float step = style.font_caption + (2 * style.small);
+  const float step = style.font_caption + (2 * CaptionPaddingPx(style));
   for (std::size_t index = 0; index < pairs.size(); ++index) {
     const auto webvtt = umbra::player::WebVttParser::Parse(
         "WEBVTT\n\n00:00.000 --> 00:02.000 " + pairs[index].first +
@@ -6449,7 +6484,7 @@ TEST_F(ComposeTest, ShowsAnOverflowingWebVttCueOnceARowOpens) {
       "00:00.200 --> 00:02.000 line:-1\nC\n");
   ASSERT_EQ(webvtt.cues.size(), 3U);
   const Style style = testing::ThemeStyle();
-  const float step = style.font_caption + (2 * style.small);
+  const float step = style.font_caption + (2 * CaptionPaddingPx(style));
   const Size viewport{480, 2 * step};
   const auto drawn_glyphs = [&](std::int64_t media_time_us) {
     const auto draw = RunCaptions(webvtt.cues, media_time_us, viewport);
@@ -6475,7 +6510,7 @@ TEST_F(ComposeTest, FitsALowPositiveWebVttLineOnItsGrid) {
   const auto boxes = CaptionBoxes(Captions(webvtt.cues, 1000000));
   ASSERT_EQ(boxes.size(), 1U);
   const Style style = style_;
-  const float step = style.font_caption + (2 * style.small);
+  const float step = style.font_caption + (2 * CaptionPaddingPx(style));
   constexpr float kViewportHeight = 270.0F;
   constexpr float kTolerance = 1.0F;
   const float last_row = std::floor((kViewportHeight - boxes[0].height) / step);
@@ -7183,7 +7218,8 @@ TEST_F(ComposeTest, AvoidsActiveCaptionOverlapsAndKeepsCueIdentity) {
   EXPECT_FLOAT_EQ(boxes[0].x, (480.0F - boxes[0].width) / 2.0F);
   EXPECT_FLOAT_EQ(boxes[0].Bottom(), 270.0F);
   EXPECT_FLOAT_EQ(boxes[1].Bottom(), boxes[0].y);
-  EXPECT_FLOAT_EQ(boxes[0].height, style.font_caption + (2 * style.small));
+  EXPECT_FLOAT_EQ(boxes[0].height,
+                  style.font_caption + (2 * CaptionPaddingPx(style)));
 
   std::vector<std::uint32_t> glyphs;
   for (const DrawCommand& command : list.Commands()) {
@@ -7229,7 +7265,7 @@ TEST_F(ComposeTest, ShowsATallSnappedWebVttCueAfterTheViewportGrows) {
       "WEBVTT\n\n00:00.000 --> 00:02.000 line:-1\nA\nB\n");
   ASSERT_EQ(webvtt.cues.size(), 1U);
   const Style style = testing::ThemeStyle();
-  const float step = style.font_caption + (2 * style.small);
+  const float step = style.font_caption + (2 * CaptionPaddingPx(style));
   constexpr float kWidth = 480.0F;
   EXPECT_TRUE(RunCaptions(webvtt.cues, 500000, Size{kWidth, step}).Empty());
   const auto boxes =
@@ -7237,7 +7273,7 @@ TEST_F(ComposeTest, ShowsATallSnappedWebVttCueAfterTheViewportGrows) {
   ASSERT_EQ(boxes.size(), 1U);
   EXPECT_NEAR(boxes[0].y, step, 1.0F);
   EXPECT_FLOAT_EQ(boxes[0].height,
-                  (2 * style.font_caption) + (2 * style.small));
+                  (2 * style.font_caption) + (2 * CaptionPaddingPx(style)));
 }
 
 TEST_F(ComposeTest, ResolvedPreferencesRestyleAndHideCaptions) {
@@ -7635,7 +7671,8 @@ TEST_F(ComposeTest, WrapsLongTextWithinTheCueSize) {
   const Style style = style_;
   EXPECT_GT(boxes[0].height, 2 * style.font_caption);
   EXPECT_LE(boxes[0].Bottom(), 270.0F);
-  EXPECT_LT(270.0F - boxes[0].Bottom(), style.font_caption + (2 * style.small));
+  EXPECT_LT(270.0F - boxes[0].Bottom(),
+            style.font_caption + (2 * CaptionPaddingPx(style)));
   std::set<float> baselines;
   for (const DrawCommand& command : list.Commands()) {
     if (const auto* glyph = std::get_if<GlyphCommand>(&command)) {
@@ -9023,6 +9060,7 @@ TEST_F(CaptionsBesideMenuTest, ACaptionSlidesToTheMiddleOfTheFreeRoom) {
 }
 
 TEST_F(CaptionsBesideMenuTest, ALongCaptionWrapsInTheFreeRoom) {
+  restyle_ = UseBaseTokenMetrics;
   const std::vector cues = {BottomCue(
       "The light goes behind the ridge, and the valley waits for the "
       "first cold wind of the evening to come down from the snow above "

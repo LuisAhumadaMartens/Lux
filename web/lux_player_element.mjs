@@ -1369,8 +1369,15 @@ button[data-control="live"][data-live-edge="true"] .label::before {
 .root[data-live-time="elapsed"] .time:not(:empty) {
   color: var(--lux-player-live-clock-elapsed);
 }
-.root[data-live-time][data-live-time-combined] .time:not(:empty)::before {
-  content: "/" / "";
+.root[data-live-time][data-control-spacing] :dir(ltr):has(> button[data-control="live"]:not([hidden])) + .time[data-live-time-separator]:not(:empty) {
+  margin-left: calc(-1 * var(--control-gap));
+}
+.root[data-live-time][data-control-spacing] :dir(rtl):has(> button[data-control="live"]:not([hidden])) + .time[data-live-time-separator]:not(:empty) {
+  margin-right: calc(-1 * var(--control-gap));
+}
+.root[data-live-time] :dir(ltr):has(> button[data-control="live"]:not([hidden])) + .time[data-live-time-separator]:not(:empty)::before,
+.root[data-live-time] :dir(rtl):has(> button[data-control="live"]:not([hidden])) + .time[data-live-time-separator]:not(:empty)::after {
+  content: attr(data-live-time-separator) / "";
   color: var(--lux-player-live-clock-separator);
   margin: 0 var(--lux-player-live-clock-separator_margin);
 }
@@ -6269,9 +6276,9 @@ export class LuxPlayerElement extends HTMLElement {
     }
   }
 
-  #timeSeparator() {
+  #timeSeparator(padded = this.#sections.layout?.spacing === undefined) {
     const mark = TIME_SEPARATORS[this.#sections.progress?.time_separator] ?? TIME_SEPARATORS.slash;
-    return this.#sections.layout?.spacing === undefined ? ` ${mark} ` : mark;
+    return padded ? ` ${mark} ` : mark;
   }
 
   #writeTimecode(target, text) {
@@ -6473,7 +6480,14 @@ export class LuxPlayerElement extends HTMLElement {
     } else {
       this.#root.removeAttribute("data-live-time");
     }
-    this.#root.toggleAttribute("data-live-time-combined", range?.bar.live === true && this.#themeLayout.combinedTime);
+    const splitClock = !this.#themeLayout.combinedTime && this.#sections.progress?.time_mode?.startsWith("split");
+    const mark = this.#themeLayout.active && range?.bar.live && !splitClock
+      ? this.#timeSeparator(false)
+      : null;
+    for (const clock of [parts.time, parts.timeSecondary]) {
+      if (mark === null) clock.removeAttribute("data-live-time-separator");
+      else clock.setAttribute("data-live-time-separator", mark);
+    }
     if (range === null) {
       parts.buffered.replaceChildren();
       parts.markers.replaceChildren();
