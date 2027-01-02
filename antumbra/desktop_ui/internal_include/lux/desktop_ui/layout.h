@@ -121,6 +121,8 @@ struct ReconnectLayout {
   std::vector<TextBlock> text;
   std::vector<TextBlock> detail;
   Rect bounds;
+  Rect surface;
+  std::optional<CardStyle> style;
   std::string message;
 };
 

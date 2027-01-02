@@ -38,9 +38,16 @@ function motion() {
 
 const starts = ({ animations }) => animations.map(({ keyframes, timing }) => [keyframes[0], timing.duration, timing.delay ?? 0]);
 
-test("only a drawn style has a motion", () => {
-  assert.deepEqual(["panel", "list", "sheet", "drawer", undefined, null, "toString"].map(menuMoves),
-    [true, true, true, true, false, false, false]);
+test("each menu event requires its own declared track and a drawn style", () => {
+  const slots = ["open", "page", "choice", "close"];
+  for (const declared of slots) {
+    const animations = { [`menu.${declared}`]: {} };
+    for (const slot of slots) {
+      assert.equal(menuMoves("panel", animations, slot), declared === slot);
+      assert.equal(menuMoves("panel", undefined, slot), false);
+      assert.equal(menuMoves(null, animations, slot), false);
+    }
+  }
 });
 
 test("the panel opens from the gear and the covered controls leave", () => {
@@ -82,17 +89,17 @@ test("without a visible gear the panel opens from its middle", () => {
   assert.equal(menu.style.transformOrigin, "50% 100%");
 });
 
-test("a closing panel is inert until its motion ends, also when the browser never reports the end", () => {
-  for (const late of [false, true]) {
+test("a closing panel is inert until its motion finishes, is cancelled or is never reported", () => {
+  for (const event of ["onfinish", "oncancel", "late"]) {
     const { moves, timers } = motion();
     const menu = node();
     let done = 0;
     moves.close({ menu, style: "panel", gear: null, appeared: [], done: () => { done += 1; } });
     assert.deepEqual([moves.leaving, menu.inert, menu.attributes.has("data-leaving"), done], [true, true, true, 0]);
-    if (late) {
+    if (event === "late") {
       [...timers.values()][0].run();
     } else {
-      menu.animations[0].onfinish();
+      menu.animations[0][event]();
     }
     assert.deepEqual([moves.leaving, menu.inert, menu.attributes.has("data-leaving"), done], [false, false, false, 1]);
     assert.equal(menu.animations[0].cancelled, true);

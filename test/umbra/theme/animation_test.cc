@@ -18,8 +18,11 @@
 #include "umbra/base/json.h"
 #include "umbra/theme/colour.h"
 #include "umbra/theme/contract.h"
+#include "umbra/theme/feed.h"
 #include "umbra/theme/manifest.h"
+#include "umbra/theme/projection.h"
 #include "umbra/theme/resolver.h"
+#include "umbra/theme/section_decode.h"
 #include "umbra/theme/theme_files.h"
 
 namespace umbra::theme {
@@ -253,6 +256,43 @@ TEST_F(AnimationTest, MenuSlotsResolveOnlyWithFullMotion) {
 TEST_F(AnimationTest, AcceptsTheExampleAnimations) {
   const std::vector<Diagnostic> diagnostics = Validate();
   EXPECT_FALSE(HasErrors(diagnostics)) << Describe(diagnostics);
+}
+
+TEST_F(AnimationTest, ResolvesAndDecodesATelevisionVariant) {
+  Set("/animations/controls.show", R"({
+    "duration_ms": 250,
+    "tracks": [{"target":"region.bottom","property":"opacity",
+                "keyframes":[{"at":0,"value":0},{"at":1,"value":1}]}],
+    "reduced": {"duration_ms": 1,
+      "tracks": [{"target":"region.bottom","property":"opacity",
+                  "keyframes":[{"at":0,"value":0},{"at":1,"value":1}]}]},
+    "tv": {"duration_ms": 360,
+      "tracks": [{"target":"region.bottom","property":"translate",
+                  "bottom_height":{"extra_px":45},
+                  "keyframes":[{"at":0,"value":[0,1]},{"at":1,"value":[0,0]}]}]}
+  })");
+  Set("/requires/contract", "2");
+  Rejected("theme.animation.tv");
+  Set("/requires/contract", "3");
+  const auto theme = Resolve();
+  ASSERT_NE(theme, nullptr);
+  const auto decoded = DecodeAnimationsSection(
+      ProjectSection(*theme, ThemeSection::kAnimations));
+  ASSERT_TRUE(decoded.ok()) << decoded.status();
+  const auto& show = decoded->at("controls.show");
+  EXPECT_EQ(show.duration_ms, 250);
+  ASSERT_NE(show.tv, nullptr);
+  EXPECT_EQ(show.tv->duration_ms, 360);
+  ASSERT_EQ(show.tv->tracks.size(), 1U);
+  ASSERT_TRUE(show.tv->tracks[0].bottom_height.has_value());
+  EXPECT_DOUBLE_EQ(show.tv->tracks[0].bottom_height->extra_px, 45);
+  const auto reduced = Resolve(true);
+  ASSERT_NE(reduced, nullptr);
+  EXPECT_EQ(reduced->animations.at("controls.show").duration_ms, 1);
+  EXPECT_EQ(reduced->animations.at("controls.show").tv, nullptr);
+
+  Set("/animations/controls.show/tv/tracks/0/keyframes/1/value", "[0,1]");
+  Rejected("theme.animation.rest");
 }
 
 TEST_F(AnimationTest, MorphsNeedMatchingTopology) {

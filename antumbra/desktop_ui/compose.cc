@@ -1794,8 +1794,9 @@ CaptionDestination MoveCaption(
     constexpr double kMicrosPerMillisecond = std::kilo::num;
     const double now =
         static_cast<double>(input.now_us) / kMicrosPerMillisecond;
-    placed =
-        entry.motion.Update(box, area, obstacles, now, input.reduced_motion);
+    placed = entry.motion.Update(
+        box, area, obstacles, now,
+        input.reduced_motion || input.tv_caption_drop.has_value());
     target = entry.motion.Target(box, area);
     input.caption_motions->active |= entry.motion.Active(now);
   }
@@ -2215,6 +2216,9 @@ class Painter {
           !input_.caption_bitmaps->empty()));
     collect_occupied_ = captions && input_.caption_layout.avoid_controls;
     clip_ = {0, 0, input_.viewport.width, input_.viewport.height};
+    if (input_.animator != nullptr) {
+      bottom_region_height_ = RegionBox("bottom").height;
+    }
     UpdateThemedTrack();
     UpdateVolumeLine();
     if (view_model_->modes.reconnecting.has_value()) {
@@ -2474,9 +2478,10 @@ class Painter {
       return;
     }
     const auto [width, height] = input_.viewport;
+    const float drop =
+        input_.tv_caption_drop.value_or(input_.chrome_alpha > 0 ? 0 : 1);
     const float top =
-        height + padding -
-        (input_.chrome_alpha > 0 ? placement->shown : placement->hidden);
+        height + padding - std::lerp(placement->shown, placement->hidden, drop);
     occupied_.push_back(AsCaptionRect(Rect{0, top, width, height - top}));
     paint();
     occupied_.pop_back();
@@ -3993,7 +3998,12 @@ class Painter {
     if (input_.animator == nullptr) {
       paint();
     } else {
-      const Pose pose = input_.animator->Region(region, index, input_.now_us);
+      const float reference_height =
+          bottom_region_height_ > 0 || !BottomRegion(region)
+              ? bottom_region_height_
+              : RegionBox(region).height;
+      const Pose pose = input_.animator->Region(region, index, input_.now_us,
+                                                reference_height);
       if (pose.Still()) {
         paint();
       } else {
@@ -4130,7 +4140,9 @@ class Painter {
     const float strength =
         input_.slide_chrome_opacity *
         Animate(&ThemedChromeMotion::shade_strength, visible ? target : 0.0F,
-                visible ? show_duration : hide_duration);
+                view_model_->modes.chrome_waiting_for_tv_input ? 0
+                : visible                                      ? show_duration
+                                                               : hide_duration);
     if (strength > 0) {
       const auto size = input_.viewport;
       const bool smallest = size.width < kSmallestChromeWidth &&
@@ -4883,15 +4895,29 @@ class Painter {
   }
 
   void PaintReconnect(const ReconnectLayout& status) {
+    if (status.style.has_value() && *status.style != CardStyle::kList) {
+      const float radius = *status.style == CardStyle::kSheet
+                               ? kNoticeSheetRadius
+                               : kNoticeRadius;
+      PaintNoticeSurface(*status.style, status.surface, status.surface, radius,
+                         1);
+    }
     for (const TextBlock& line : status.text) {
-      PaintReconnectLine(line, 1);
+      PaintReconnectLine(line, 1, status.style == CardStyle::kList);
     }
     for (const TextBlock& line : status.detail) {
-      PaintReconnectLine(line, kReconnectDetailOpacity);
+      PaintReconnectLine(line, kReconnectDetailOpacity,
+                         status.style == CardStyle::kList);
     }
   }
 
-  void PaintReconnectLine(const TextBlock& line, float alpha) {
+  void PaintReconnectLine(const TextBlock& line, float alpha, bool list) {
+    if (list) {
+      PaintNoticeGlow(line, line.origin, alpha);
+      PaintText(line.shaped, line.origin, line.font_size,
+                Scaled(kNoticeText, alpha));
+      return;
+    }
     float x = line.origin.x;
     for (const ShapedGlyph& glyph : line.shaped.glyphs) {
       const Point at{x + (glyph.x_offset * line.font_size),
@@ -4913,7 +4939,8 @@ class Painter {
     const auto moved = [shift, slide](const Rect& rect) {
       return Rect{rect.x + slide, rect.y + shift, rect.width, rect.height};
     };
-    PaintNoticeSurface(notice, moved(notice.surface), alpha);
+    PaintNoticeSurface(notice.style, moved(notice.card), moved(notice.surface),
+                       notice.radius, alpha);
     if (!notice.icon.Empty()) {
       PaintIcon(moved(notice.icon), IconId::kError, kNoticeText, alpha,
                 std::nullopt);
@@ -4943,43 +4970,37 @@ class Painter {
     }
   }
 
-  void PaintNoticeSurface(const NoticeLayout& notice, const Rect& surface,
-                          float alpha) {
-    if (notice.style == CardStyle::kList) {
+  void PaintNoticeSurface(CardStyle style, const Rect& card,
+                          const Rect& surface, float radius, float alpha) {
+    if (style == CardStyle::kList) {
       PaintNoticeHalo(surface, alpha);
       return;
     }
     list_.DrawSoftShadow(
-        SoftShadowCommand{.rect = Rect{notice.card.x + input_.notice_slide,
-                                       notice.card.y + input_.notice_shift,
-                                       notice.card.width, notice.card.height},
-                          .radius = notice.radius,
+        SoftShadowCommand{.rect = card,
+                          .radius = radius,
                           .offset = kNoticeShadowOffset,
                           .sigma = kNoticeShadowBlur / 2,
                           .alpha = kNoticeShadow.alpha * alpha});
-    if (notice.style == CardStyle::kSheet) {
+    if (style == CardStyle::kSheet) {
       penumbra::VideoFilterStack filter;
       filter.operation_count = 1;
       filter.operations[0] = penumbra::VideoFilterOperation{
           .kind = penumbra::VideoFilterKind::kSaturate,
           .amount = kNoticeSheetSaturation,
           .colour = {}};
-      PaintCard(surface, notice.radius, kNoticeSheetBlur, filter,
+      PaintCard(surface, radius, kNoticeSheetBlur, filter,
                 Scaled(kNoticeSheetSurface, alpha), alpha);
-      list_.StrokeRoundedRect(surface, notice.radius, kNoticeSheetBorderWidth,
+      list_.StrokeRoundedRect(surface, radius, kNoticeSheetBorderWidth,
                               Scaled(kNoticeSheetBorder, alpha));
       return;
     }
-    if (notice.style != CardStyle::kDrawer) {
-      list_.FillRoundedRect(surface, notice.radius,
-                            Scaled(kNoticeSurface, alpha));
+    if (style != CardStyle::kDrawer) {
+      list_.FillRoundedRect(surface, radius, Scaled(kNoticeSurface, alpha));
       return;
     }
-    list_.PushClip(Rect{notice.card.x + input_.notice_slide,
-                        notice.card.y + input_.notice_shift, notice.card.width,
-                        notice.card.height});
-    list_.FillRoundedRect(surface, notice.radius,
-                          Scaled(kNoticeDrawerSurface, alpha));
+    list_.PushClip(card);
+    list_.FillRoundedRect(surface, radius, Scaled(kNoticeDrawerSurface, alpha));
     list_.PopClip();
   }
 
@@ -5363,6 +5384,7 @@ class Painter {
   Affine transform_;
   float opacity_ = 1;
   bool collect_occupied_ = false;
+  float bottom_region_height_ = 0;
   int moving_ = 0;
   std::vector<std::pair<Rect, float>> rings_;
 };

@@ -25,8 +25,8 @@ menu with categories and choices in separate columns, `sheet` for the glass shee
 the side drawer. Omit it to use `panel`. Declare `requires.contract` as `2` when using this member.
 The style applies to settings and to other panels that use the same menu roles.
 
-[Menu animation slots](animating-a-theme.md#slots) describe how the theme can animate those roles.
-The menu styles and transitions are available in the theme format while renderer support is being added.
+On web and desktop, each declared [menu animation slot](animating-a-theme.md#slots) enables the menu style's
+transition for that event. An omitted slot takes effect immediately. Reduced motion makes all four events immediate.
 
 ## Statistics
 
@@ -47,8 +47,8 @@ A player narrower than 480 pixels that is not upright uses the same plain fill f
 
 ## Error card, notice and "Up next" card
 
-The web and desktop players already take the look of the error screen, of playback notices and of the "Up next"
-card from `settingsMenu`, so a theme restyles them without code. A theme on `requires.contract` 1 keeps the centred
+The web and desktop players take the look of the error screen, playback notices and the "Up next" card from
+`settingsMenu`. A theme on `requires.contract` 1 keeps the centred
 card and the notice at the top left.
 
 | `settingsMenu` | Error | Notice | "Up next" |
@@ -58,12 +58,15 @@ card and the notice at the top left.
 | `drawer` | A drawer at the end side; a bottom sheet on an upright player | Docked to the end edge | A drawer at the end side |
 | `list` | Plain text at the end side, with a text button and no icon | Plain text with a soft halo, no icon | Plain text at the end side, with text buttons and no picture |
 
-Use `cardStyles` with `requires.contract` set to `3` to pick the error and notice styles separately from
-the menu. For example, `"cardStyles": {"error": "sheet", "notice": "list"}` uses the glass error card and
-plain notice text. Either slot can be omitted to let that card follow the settings menu.
+Contract 3 themes can set `cardStyles.error` and `cardStyles.notice` independently to `panel`, `list`, `sheet` or
+`drawer`. An omitted style follows `settingsMenu`; contract 1 themes keep the built-in error panel and notice box.
+For example, `"cardStyles": {"error": "sheet", "notice": "list"}` gives errors a glass card and notices plain text.
 
-Set `"detailed": true` in `theme.json` for a look that shows technical details: a notice about a warning carries its
-code, and "Reconnecting…" names the running attempt. A dropped connection needs nothing else from a theme.
+"Reconnecting…" appears below the spinner while playback waits for the connection. Set
+`"reconnecting": "settingsMenu"` in `theme.json` to give the label the menu's notice treatment. A panel uses a dark
+card, a sheet uses glass, a drawer uses a solid card and a list uses plain text with a glow. The default `plain` style
+uses the standard shadowed label. The web player uses the theme's regular font weight for the `settingsMenu` treatment.
+Set `"detailed": true` to add the attempt number and show the code on warning notices. Both members require contract 2.
 
 Players under 480 pixels wide centre every error and "Up next" card and use the compact notice box. Upright players
 keep the full layouts, and the "Up next" card lies along their bottom. The icons of the card are the theme's own `error` and `close` icons.
@@ -72,6 +75,13 @@ An application can also offer More details on the card, with `ui.error.details`.
 the rows open: a dark box under the buttons (`panel`), inside a taller glass card (`sheet`), further down the same
 drawer (`drawer`), or in a second column beside the message (`list`). Under 480 pixels wide they fill the player,
 and under 240 pixels the offer is hidden.
+
+## Chapters and typography
+
+A chapter-segmented seek bar shows the current chapter's title in the seek preview, including a chapter that spans the
+whole film. The time stays visible for untitled chapters.
+
+The web player measures the clock and fits the bar again when a font such as Inter becomes available after the first layout.
 
 ## Start from a copy
 

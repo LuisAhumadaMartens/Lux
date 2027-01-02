@@ -151,7 +151,7 @@ token path. It returns false when it reports an error. A warning does not change
 | Settings | `theme.settings.key` names a key that is not themeable; `theme.settings.member` rejects `ui.video.fit`, `ui.size.mode` and `ui.size.aspect_ratio` in `settings`; `theme.settings.required`, `value` and `limit`; `theme.option.*` check option names, declared values, defaults and overlays |
 | Layouts | `theme.layout.class`, `slots`, `slot`, `rest`, `region`, `item`, `control`, `unplaceable`, `limit`, `surface`, `name` and `defaults`; `theme.layout.progress` allows progress once; `theme.layout.grow` allows one growing item in a row; `theme.layout.placement` requires each declared slot and the rest slot exactly once |
 | Filter stacks | `theme.filter.length`, `operation`, `member`, `parameter`, `range`, `colour`, `name`, `limit`, `stack`; `theme.filter.blur.position` and `blur.unit`; `theme.filter.effect.stack`, `nested`, `fallback`, `name` and `parameters`; `theme.filter.unknown` and `ambient` check the stack that `ui.video.fill.filter` names, in `settings` or in an option overlay |
-| Animations | `theme.animation.slot`, `member`, `type`, `timing`, `track`, `target`, `property`, `stop`, `stagger`, `origin`, `keyframe`, `value`, `easing`, `reduced`, `source`, `topology`, `morph.limit` and `rest` check the structure, the bounds and the references of each slot's animation; the resolver adds `theme.animation.token`, `flash` and `contrast` |
+| Animations | `theme.animation.slot`, `member`, `type`, `timing`, `track`, `target`, `property`, `stop`, `stagger`, `origin`, `keyframe`, `value`, `easing`, `reduced`, `tv`, `bottom_height`, `source`, `topology`, `morph.limit` and `rest` check the structure, the bounds and the references of each slot's animation; the resolver adds `theme.animation.token`, `flash` and `contrast` |
 | Settings menu | `theme.menu.style` reports an unknown or wrongly typed `settingsMenu`. Menu transition tracks follow the slot rules below. |
 | Playback cards | `theme.card.style` reports an unknown slot or wrongly typed value in `cardStyles`. |
 | Statistics | `theme.statistics` reports an unknown or wrongly typed member of `statistics`. |
@@ -284,12 +284,20 @@ the schema cannot:
   `error`) is checked at its end only. `controls.hide`, `seek` and every loop have no end state to check, and the
   `preview` of `scrub` is not drawn before scrubbing. Colour keyframes are not checked against the target's own token,
   which depends on the renderer.
+- **Television.** Contract 3 adds a `tv` variant to playback slots. It has the timing and track rules of the base
+  animation. Each renderer looks for the variant when playback requests television motion and falls back to the base
+  animation. A bottom or edge `translate` track can share the bottom region's height using `bottom_height`.
 - **Reduced motion.** A `reduced` variant may animate `opacity`, `fill`, `stroke` and `stop_color` only. A transition
   lasts at most 200 ms and a loop at least 1000 ms.
 
+On web and desktop, `menu.open`, `menu.page`, `menu.choice` and `menu.close` enable the matching transitions for
+`settingsMenu`. When a slot is absent, its event takes effect immediately. Reduced motion disables all four menu slots.
+
 The resolver publishes `ResolvedTheme::animations` for the selection's motion context. In the `reduced` context a slot
 that has a `reduced` variant plays it, and a slot without one is absent, which means the player shows the end state or
-the static icon. Each resolved animation holds explicit values:
+the static icon. The normal motion context also stores the resolved `tv` variant when supplied. Compiled themes
+keep it in the existing animation section with the same projection schema and compiled format.
+Each resolved animation holds explicit values:
 
 | Part | Resolved form |
 |------|---------------|
@@ -486,7 +494,8 @@ clipboard, followed by the rows of the details while they are open.
 
 When the application sets `ui.error.details`, an error with recorded details also offers More details. The rows
 are the error name and reason from the catalogue, then whatever was recorded of the server reply, the server
-host, the attempts and the codec. A path, query, fragment, token or user name never reaches them.
+host, the attempts and the codec. A path, query, fragment, token or user name never reaches them. The settings-menu
+style shapes errors and playback notices by default.
 
 Contract 3 themes can choose the error and notice presentations independently in `cardStyles`. Each slot
 accepts `panel`, `list`, `sheet` or `drawer`. An omitted slot follows the settings menu style. Contract 1
@@ -503,10 +512,18 @@ moves at once when reduced motion is on. The token generator writes its default 
 
 A dropped connection has two notices of its own, one while the loaded part still plays and one when the connection is
 back. When the buffer runs out first, the picture dims and "Reconnecting…" stands under the spinner until data
-arrives or the error card takes over.
+arrives or the error card takes over. The optional `reconnecting` member defaults to `plain`. The `settingsMenu` value
+gives the label the corresponding notice treatment and sets `themed_reconnecting` in the resolved
+`theme_animations` section. The web player uses the theme's regular font weight in this treatment.
 
 A theme with `"detailed": true` adds the code to a notice about a warning and the number of the running attempt under
-"Reconnecting…". Declare `requires.contract` as `2` when using this member.
+"Reconnecting…". Both members require contract 2.
+
+### Seek previews and fonts
+
+With chapter segments enabled, the seek preview uses the title of the chapter at the pointed time, including a single
+chapter that spans the whole film. The preview shows the time alone for an untitled chapter. On web, late font loading
+triggers another measurement of the clock and control bar.
 
 ## Official themes
 

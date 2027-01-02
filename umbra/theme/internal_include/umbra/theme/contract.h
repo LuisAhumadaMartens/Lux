@@ -35,6 +35,7 @@ struct ContrastPair {
 struct AnimationSlot {
   bool is_loop = false;
   bool allows_reduced = true;
+  bool allows_tv = true;
   std::string direction;
   std::vector<std::string> icons;
   std::set<std::string> targets;
@@ -78,6 +79,7 @@ struct Contract {
   int64_t max_delay_ms = 0;
   int64_t loop_min_ms = 0;
   int64_t loop_max_ms = 0;
+  int64_t tv_animation_contract = 0;
   int64_t reduced_transition_ms = 0;
   int64_t reduced_loop_min_ms = 0;
   int64_t max_keyframes = 0;

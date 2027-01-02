@@ -1,3 +1,5 @@
+import { elementRect } from "./fullscreen_geometry.mjs";
+
 const OPEN = `.error[data-details="open"]`;
 const PAGE = `.root .error.error[data-details="open"]`;
 const FULL_SHEET = `.root[data-theme-full][data-error-style="sheet"]`;
@@ -262,13 +264,18 @@ const ERROR_MOTION_PARTS = [".error-symbol", ".error-title", ".error-message", "
 
 export class ErrorDetailsMotion {
   #animations = [];
+  #rect;
+
+  constructor({ rect = elementRect } = {}) {
+    this.#rect = rect;
+  }
 
   capture(error) {
     const body = error.querySelector(".error-body");
     const parts = ERROR_MOTION_PARTS.flatMap((selector) => [...error.querySelectorAll(selector)])
       .filter((node) => node.getClientRects().length > 0)
-      .map((node) => [node, node.getBoundingClientRect()]);
-    return { body, box: body.getBoundingClientRect(), parts };
+      .map((node) => [node, this.#rect(node)]);
+    return { body, box: this.#rect(body), parts };
   }
 
   stop() {
@@ -280,7 +287,7 @@ export class ErrorDetailsMotion {
     this.stop();
     const root = error.closest(".root");
     const width = root.clientWidth;
-    const box = before.body.getBoundingClientRect();
+    const box = this.#rect(before.body);
     if (open && width >= 240 && width < 480) {
       this.#animate(before.body, [{ opacity: 0, translate: "28px 0" }, {}], 190);
     } else if (root.hasAttribute("data-theme-full") && root.dataset.errorStyle === "sheet"
@@ -292,7 +299,7 @@ export class ErrorDetailsMotion {
     } else {
       for (const [node, old] of before.parts) {
         if (node.getClientRects().length === 0) continue;
-        const next = node.getBoundingClientRect();
+        const next = this.#rect(node);
         const dx = old.left - next.left;
         const dy = old.top - next.top;
         if (Math.abs(dx) + Math.abs(dy) > 1) {
@@ -323,9 +330,10 @@ export class ErrorDetails {
   #heading;
   #label;
   #drawn = "";
-  #motion = new ErrorDetailsMotion();
+  #motion;
 
-  constructor({ element, moreIcon, backIcon, toggle }) {
+  constructor({ element, moreIcon, backIcon, toggle, rect }) {
+    this.#motion = new ErrorDetailsMotion({ rect });
     this.#element = element;
     this.#label = element("span");
     this.more = element("button", { class: "error-more", type: "button", part: "error-details-toggle", hidden: "" },

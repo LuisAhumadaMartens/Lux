@@ -31,6 +31,7 @@ before(async () => {
     const path = request.url.split("?")[0];
     const files = new Map([
       ["/caption_layer.mjs", resolve(repositoryRoot, "web/caption_layer.mjs")],
+      ["/fullscreen_geometry.mjs", resolve(repositoryRoot, "web/fullscreen_geometry.mjs")],
       ["/tokens.css", resolve(repositoryRoot, "antumbra/generated/design-tokens.css")],
     ]);
     const file = files.get(path);

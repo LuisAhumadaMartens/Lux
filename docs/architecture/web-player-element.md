@@ -742,14 +742,16 @@ the browser cannot honour falls back to `auto`.
 
 | Mode (`fullscreenMode`) | Used when | How |
 |-------------------------|-----------|-----|
-| `element` | `auto` and the document enables the matching standard or prefixed element method; `element` | `requestFullscreen()` on the `<lux-player>` element, so the controls, captions and ad container stay in the fullscreen subtree |
-| `pseudo` | With a dialog and no element fullscreen, `auto` uses this mode on phones for canvas output, unavailable native entry, ads that need page controls, or a picture that the page turns upright. Other devices use it when the video exposes native fullscreen. The explicit preference is `pseudo`. | The frame displays the player through a slot in a native `<dialog>`. Calling `showModal()` brings the dialog into the top layer. |
-| `native-video` | Visible video on a phone without element fullscreen, or `native_video`, outside a client-side break and while the video element carries no [remaining turn](web-mse-player.md#remaining-turn) | `webkitEnterFullscreen()` on the video. The page's own controls and captions are not visible in this mode |
+| `element` | `auto` when no phone-native video mode applies and the document enables the matching standard or prefixed element method; `element` | `requestFullscreen()` on the `<lux-player>` element, so the controls, captions and ad container stay in the fullscreen subtree |
+| `pseudo` | With a dialog and no usable element or native video mode, `auto` uses this mode on phones for canvas output, unavailable native entry, ads that need page controls, or a picture that the page turns upright. Other devices use it when the video exposes native fullscreen. The explicit preference is `pseudo`. | The frame displays the player through a slot in a native `<dialog>`. Calling `showModal()` brings the dialog into the top layer. |
+| `native-video` | `auto` on a phone when the visible, unturned video exposes `webkitEnterFullscreen()`, even if element fullscreen is available or `webkitSupportsFullscreen` is still false before media is ready; or `native_video`, outside a client-side break and while the video element carries no [remaining turn](web-mse-player.md#remaining-turn) | `webkitEnterFullscreen()` on the video. Apple's controls replace the page controls; captions are mirrored to a native text track when enabled |
 | `null` | No mode is possible, as on a TV browser with no fullscreen | The fullscreen control is hidden and `requestFullscreen()` rejects with `NotSupportedError` |
 
 `fullscreenMode` reports the active mode while the player is fullscreen, and otherwise the mode the next request
 would use. `requestFullscreen(options)` and `exitFullscreen()` apply the same selection. A `fullscreenchange` event
 bubbles from the element in every mode, including `pseudo` and `native-video`.
+Native entry is called synchronously in the requesting gesture. A thrown, rejected or refused request is reported
+as `uierror` and falls back to pseudo-fullscreen when the dialog is available.
 The element reports whether `fullscreenMode` is available through `reportPresentationAvailable("FULLSCREEN", available)`.
 The shared UI uses the report to exclude an unavailable fullscreen control from the controls and focus order.
 
@@ -776,21 +778,25 @@ Under `content` the controller uses the displayed picture's dimensions. It check
 video or WebCodecs canvas reports a change in picture size while fullscreen. If the size is unknown at entry,
 it waits for the dimensions before requesting a lock. `unlock()` runs on exit.
 
-Platform limits:
+When a phone cannot lock the orientation, a wide video in page-owned pseudo-fullscreen turns the entire player
+90 degrees clockwise while the phone is upright. Turning the phone to landscape removes the CSS turn. The player
+stays upright for portrait videos, ads and the `none` setting. `auto` on an iPhone uses native video for a
+presentable video, even when element fullscreen is available; its system controls replace the page controls.
+Page fullscreen grows and turns in 280 ms in each direction, or switches immediately with reduced motion.
 
-- **iPhone Safari.** In pseudo-fullscreen, a portrait phone with a landscape video shows the `rotate-hint`
-  part when orientation is unlocked. The hint clears after 3.5 seconds, when the phone turns, or when an error
-  appears. Native video fullscreen uses system controls.
-- **Chrome for Android.** Only a page that is fullscreen may lock the orientation, so the lock follows entry into
-  element fullscreen and is dropped on exit. In pseudo-fullscreen the request is refused and the hint shows.
-- **Firefox for Android** and other browsers without the API behave like iOS Safari.
-- **Apple SDK.** The native full screen controller declares its supported orientations and requests the geometry
-  update from the same setting (ADR-0069). tvOS does not rotate.
+The `rotate-hint` can still appear for wide or square video in upright pseudo-fullscreen when the CSS turn is
+unused and orientation locking is requested. It clears after 3.5 seconds, when the device turns, or when an
+error appears. Native video fullscreen uses system controls.
+
+Only Apple's video presentation mode counts as native phone fullscreen. Other phones keep element fullscreen with the
+Lux controls. On Chrome for Android, the orientation lock follows entry into element fullscreen and is dropped on exit.
+The Apple SDK's full screen controller declares its supported orientations and requests a geometry update
+from the same setting (ADR-0069). tvOS does not rotate.
 
 ### Slide to enter and leave fullscreen
 
-`ui.fullscreen.swipe_gesture` is off by default. Enable it to slide the picture up from inline playback or down from
-page-owned fullscreen. The drag starts on the picture. The first 14 CSS pixels leave the picture in place, and
+`ui.fullscreen.swipe_gesture` is off by default and takes effect during playback. Enable it to slide the
+picture up from inline playback or down from page-owned fullscreen. The drag starts on the picture. The first 14 CSS pixels leave the picture in place, and
 the motion must be at least twice as far vertically as horizontally. Sliding in the opposite direction leaves
 page scrolling available. The seek bar, buttons, settings, statistics, messages and ads keep their own input.
 In fullscreen, the top and bottom 24 CSS pixels are reserved for system gestures. A second finger cancels the slide.
@@ -804,8 +810,10 @@ over 280 milliseconds. With reduced motion the picture stays still during the dr
 immediately. System-owned native video fullscreen uses the platform's own gestures.
 
 Some browsers refuse fullscreen after a slide because it does not count as a tap. iPad Safari is one of them.
-The player then fills the page and reports no error; the browser's own bars stay. The fullscreen button still opens
-real fullscreen. If the browser closes that fullscreen before the finger lifts, the slide ends without another request.
+The player then fills the page and reports no error; the browser's own bars stay. On iPhone, `auto` requests
+native video fullscreen directly during the release gesture when the video is presentable. The fullscreen
+button still opens real fullscreen. If the browser closes that fullscreen before the finger lifts, the slide
+ends without another request.
 See [ADR-0107](../adr/0107-slide-the-picture-to-change-fullscreen.md).
 
 On a touch-screen Mac, a finger slide can arrive as scroll events. It uses the same thresholds and ends at the
@@ -1109,8 +1117,8 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
   other devices, the rotate hint, picture-in-picture and automatic entry, and the one resize event per transition.
 - The Web MSE conformance workflow runs `tools/site/scripts/mse-playback.safari.test.mjs` in Safari on macOS and
   on the iPad and iPhone simulators. Trusted input opens and closes element fullscreen with the Lux controls and
-  a caption on macOS and iPad. On iPhone the tests check the automatic surface and verify that the explicit
-  pseudo-fullscreen dialog covers the viewport and restores the page's scroll position and styles.
+  a caption on macOS and iPad. On iPhone `auto` enters native video fullscreen; the tests also verify that the
+  explicit pseudo-fullscreen dialog covers the viewport and restores the page's scroll position and styles.
   A refused transition fails the test with Safari's error when available and the job collects the screenshot
   and element state.
 - `web/theme_values.test.mjs` (CTest `web_theme_values_test`) covers the colour and token values, the context and
@@ -1210,10 +1218,12 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
   return on exit. A separate case checks that entering PiP with an active WebVTT cue populates one native track and
   hides the inline caption. On exit Lux turns off the native track and restores one inline caption. The case
   checks the track and page overlay. Issue #354 tracks visual verification of the floating window.
-- The WebKit engine suite taps the fullscreen control in an iPhone emulation profile and checks the modal frame
-  against the viewport. The fixture supplies non-zero values for the four safe-area inputs because the emulator
-  reports zero. It then checks the player and control geometry, and verifies that exit restores the inline
-  presentation, scroll position, and scroll declarations.
+- The WebKit engine suite taps the fullscreen control in an iPhone emulation profile and checks that automatic
+  selection prefers native video even when element fullscreen is available. It also checks the modal frame against
+  the viewport for explicit pseudo-fullscreen. The fixture
+  supplies non-zero values for the four safe-area inputs because the emulator reports zero. It then checks the
+  player and control geometry, and verifies that exit restores the inline presentation, scroll position, and
+  scroll declarations.
 - In 140 px phone embeds, Chromium and WebKit tests tap to turn a sidecar WebVTT track on and off, and check that
   the caption appears and disappears. A Chromium test taps to enter native picture-in-picture, checks that playback
   continues there, and uses the restored inline Pause button after exit.

@@ -131,6 +131,10 @@ class Loader {
     ReadCardStyles(manifest);
     ReadStatistics(manifest);
     data_->detailed = AsBool(Member(manifest, "detailed")).value_or(false);
+    const std::string* reconnecting =
+        AsString(Member(manifest, "reconnecting"));
+    data_->themed_reconnecting =
+        reconnecting != nullptr && *reconnecting == "settingsMenu";
     ReadOptions(manifest);
     ReadSettings(manifest);
     ReadRouteControls(manifest);
@@ -862,6 +866,7 @@ class Resolution {
     theme->card_styles = data_->card_styles;
     theme->statistics = data_->statistics;
     theme->detailed = data_->detailed;
+    theme->themed_reconnecting = data_->themed_reconnecting;
     theme->animations = std::move(animations);
     for (const auto& [slot, animation] : data_->animations) {
       theme->animated_slots.push_back(slot);

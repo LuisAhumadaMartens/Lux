@@ -64,6 +64,7 @@ at the location where they appear.
 | `#/properties/cardStyles` | Overrides for playback card styles. An omitted card follows the settings menu style or the built-in panel. | `type` `"object"`<br>`additionalProperties` `false` |
 | `#/properties/cardStyles/properties/error` |  | `type` `"string"`<br>`enum` `["panel", "list", "sheet", "drawer"]` |
 | `#/properties/cardStyles/properties/notice` |  | `type` `"string"`<br>`enum` `["panel", "list", "sheet", "drawer"]` |
+| `#/properties/reconnecting` | Presentation of the reconnecting label. Use the plain label or give it the settings menu's notice treatment. | `type` `"string"`<br>`enum` `["plain", "settingsMenu"]`<br>`default` `"plain"` |
 | `#/properties/detailed` | Whether the theme shows technical details: the code of a notice and the number of the attempt to reconnect. | `type` `"boolean"`<br>`default` `false` |
 | `#/properties/statistics` | How the playback statistics look and where else the theme offers them. Every theme shows the same rows and graphs and opens them by holding the settings button. | `type` `"object"`<br>`additionalProperties` `false` |
 | `#/properties/statistics/properties/surface` | What the statistics panel sits on: `bare` text over a soft shade, a `box`, a `glass` panel, or a flat panel in the top left `corner`. | `type` `"string"`<br>`enum` `["bare", "box", "glass", "corner"]`<br>`default` `"box"` |
@@ -114,6 +115,7 @@ at the location where they appear.
 | `#/anyOf/2/properties/cardStyles` |  | `false` |
 | `#/anyOf/2/properties/statistics` |  | `false` |
 | `#/anyOf/2/properties/detailed` |  | `false` |
+| `#/anyOf/2/properties/reconnecting` |  | `false` |
 | `#/anyOf/2/properties/clock` |  | `false` |
 | `#/anyOf/2/properties/options` |  |  |
 | `#/anyOf/2/properties/options/additionalProperties` |  |  |
@@ -254,6 +256,7 @@ at the location where they appear.
 | --- | --- | --- |
 | `#` |  | [`transition`](#definition-transition) |
 | `#/properties/reduced` |  | `false` |
+| `#/properties/tv` |  | `false` |
 
 ### Definition `transition`
 
@@ -264,6 +267,7 @@ at the location where they appear.
 | `#/properties/delay_ms` |  | `type` `"integer"`<br>`minimum` `0`<br>`maximum` `1000` |
 | `#/properties/tracks` |  | Required<br>[`trackList`](#definition-tracklist) |
 | `#/properties/reduced` |  | [`reducedTransition`](#definition-reducedtransition) |
+| `#/properties/tv` |  | [`tvTransition`](#definition-tvtransition) |
 
 ### Definition `loop`
 
@@ -274,6 +278,31 @@ at the location where they appear.
 | `#/properties/direction` |  | `enum` `["normal", "alternate"]` |
 | `#/properties/tracks` |  | Required<br>[`trackList`](#definition-tracklist) |
 | `#/properties/reduced` |  | [`reducedLoop`](#definition-reducedloop) |
+| `#/properties/tv` |  | [`tvLoop`](#definition-tvloop) |
+
+### Definition `tvTransition`
+
+| Location | Description | Constraints |
+| --- | --- | --- |
+| `#` | The television transition for normal motion. It uses the same timing and tracks as the base transition. | [`transition`](#definition-transition) |
+| `#/properties/tv` |  | `false` |
+| `#/properties/reduced` |  | `false` |
+
+### Definition `tvLoop`
+
+| Location | Description | Constraints |
+| --- | --- | --- |
+| `#` | The television loop for normal motion. It uses the same timing and tracks as the base loop. | [`loop`](#definition-loop) |
+| `#/properties/tv` |  | `false` |
+| `#/properties/reduced` |  | `false` |
+
+### Definition `bottomTranslationHeight`
+
+| Location | Description | Constraints |
+| --- | --- | --- |
+| `#` | Use the bottom region's height for vertical translation. Optionally scale that height on desktop and add a fixed length after scaling. | `type` `"object"`<br>`additionalProperties` `false` |
+| `#/properties/desktop_scale` |  | `type` `"number"`<br>`minimum` `0.01`<br>`maximum` `4` |
+| `#/properties/extra_px` |  | `type` `"number"`<br>`minimum` `0`<br>`maximum` `1000` |
 
 ### Definition `reducedTransition`
 
@@ -344,6 +373,7 @@ at the location where they appear.
 | --- | --- | --- |
 | `#` | One property of one target through 2 to 16 keyframes. Offsets rise from 0 to 1, which the validator checks. In path and clip keyframes the names from and to stand for the outgoing and incoming icon. | `type` `"object"`<br>`required` `["target", "property", "keyframes"]`<br>`unevaluatedProperties` `false` |
 | `#/properties/target` |  | Required<br>[`target`](#definition-target) |
+| `#/properties/bottom_height` |  | [`bottomTranslationHeight`](#definition-bottomtranslationheight) |
 | `#/properties/property` |  | Required<br>`enum` `["opacity", "translate", "scale", "rotate", "path", "trim", "dash_offset", "clip", "fill", "stroke", "stop_color", "stop_offset"]` |
 | `#/properties/origin` | Centre of scale and rotate, as fractions of the target's box. The default is the centre. | [`pair`](#definition-pair) |
 | `#/properties/origin/items` |  | `type` `"number"`<br>`minimum` `0`<br>`maximum` `1` |
@@ -1070,6 +1100,13 @@ Each group lists the identifiers, values and limits declared in `contract.json`.
 | --- | --- |
 | `/cardStyles` | `"error"`, `"notice"` |
 
+### Contract entry `reconnecting`
+
+| Entry | Value |
+| --- | --- |
+| `/reconnecting/styles` | `"plain"`, `"settingsMenu"` |
+| `/reconnecting/default` | `"plain"` |
+
 ### Contract entry `statistics`
 
 | Entry | Value |
@@ -1081,6 +1118,7 @@ Each group lists the identifiers, values and limits declared in `contract.json`.
 
 | Entry | Value |
 | --- | --- |
+| `/animations/tvContract` | `3` |
 | `/animations/limits/transitionMs` | `2000` |
 | `/animations/limits/delayMs` | `1000` |
 | `/animations/limits/loopMinMs` | `250` |
@@ -1136,21 +1174,25 @@ Each group lists the identifiers, values and limits declared in `contract.json`.
 | `/animations/slots/menu.open/kind` | `"transition"` |
 | `/animations/slots/menu.open/direction` | `"forwards"` |
 | `/animations/slots/menu.open/reduced` | `false` |
+| `/animations/slots/menu.open/tv` | `false` |
 | `/animations/slots/menu.open/icons` | `[]` |
 | `/animations/slots/menu.open/targets` | `"menu"`, `"menu.header"`, `"menu.categories"`, `"menu.page"`, `"menu.rows"` |
 | `/animations/slots/menu.page/kind` | `"transition"` |
 | `/animations/slots/menu.page/direction` | `"forwards"` |
 | `/animations/slots/menu.page/reduced` | `false` |
+| `/animations/slots/menu.page/tv` | `false` |
 | `/animations/slots/menu.page/icons` | `[]` |
 | `/animations/slots/menu.page/targets` | `"menu"`, `"menu.header"`, `"menu.categories"`, `"menu.page"`, `"menu.rows"` |
 | `/animations/slots/menu.choice/kind` | `"transition"` |
 | `/animations/slots/menu.choice/direction` | `"forwards"` |
 | `/animations/slots/menu.choice/reduced` | `false` |
+| `/animations/slots/menu.choice/tv` | `false` |
 | `/animations/slots/menu.choice/icons` | `[]` |
 | `/animations/slots/menu.choice/targets` | `"menu.selection"` |
 | `/animations/slots/menu.close/kind` | `"transition"` |
 | `/animations/slots/menu.close/direction` | `"forwards"` |
 | `/animations/slots/menu.close/reduced` | `false` |
+| `/animations/slots/menu.close/tv` | `false` |
 | `/animations/slots/menu.close/icons` | `[]` |
 | `/animations/slots/menu.close/targets` | `"menu"`, `"menu.header"`, `"menu.categories"`, `"menu.page"`, `"menu.rows"` |
 | `/animations/slots/error/kind` | `"transition"` |
@@ -1272,7 +1314,7 @@ for when each rule applies.
 | Missing icons | An omitted replaceable icon uses the embedded glyph. It reports a warning if the icon was part of the declared contract version. Official themes must supply the replaceable icons in their declared version. |
 | Contrast | Check the resolved pairs in every output palette. A ratio below AA rejects the selection. A ratio between AA and AAA produces a warning where the role defines an AAA threshold. The diagnostic names the token pair, backdrop, ratios, palette, options, and contexts. |
 | Settings menus | Use a supported style, or omit the style for the panel. The menu transition slots accept role targets and play no reduced-motion variant. |
-| Animation | Targets must belong to their slots. Morphs require matching topology, keyframes must rise from zero to one, transitions must finish at rest where required, and timing, flashing, contrast and reduced-motion rules apply. |
+| Animation | Contract 3 adds optional television variants to playback slots. Reduced motion takes precedence. Targets must belong to their slots. Morphs require matching topology, keyframes must rise from zero to one, transitions must finish at rest where required, and timing, flashing, contrast and reduced-motion rules apply. |
 | Fonts | Bundled faces must meet the count, asset, and sanitiser limits. Font family tokens must end with `system`. |
 
 The design checker checks the schema, layout defaults, and ambient filter settings. The runtime

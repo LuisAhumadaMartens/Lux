@@ -77,6 +77,7 @@ struct Style {
   std::string error_style;
   std::string notice_style;
   bool detailed = false;
+  bool themed_reconnecting = false;
   umbra::theme::ThemeStatistics statistics;
 
   [[nodiscard]] std::string_view ErrorCardStyle() const {

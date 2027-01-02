@@ -1,3 +1,4 @@
+import { elementRect } from "./fullscreen_geometry.mjs";
 const fontFamilies = Object.freeze({
   monospace_serif: "\"Courier New\", Courier, monospace",
   proportional_serif: "Georgia, \"Times New Roman\", serif",
@@ -262,8 +263,8 @@ function nearestOffset(home, area, obstacles, lane = { x: 0, width: area.width }
   return distance === Infinity ? leastCoveringOffset(home, bottom, obstacles) : best;
 }
 
-function middleOf(node) {
-  const { left, top, width, height } = node.getBoundingClientRect();
+function middleOf(box) {
+  const { left, top, width, height } = box;
   return { x: left + width / 2, y: top + height / 2 };
 }
 
@@ -360,6 +361,7 @@ export class CaptionLayer {
     this.container = container;
     this.document = options.document ?? container.ownerDocument;
     this.measure = options.measure ?? defaultMeasure;
+    this.rect = options.rect ?? elementRect;
     this.size = options.size ?? (() => ({
       width: container.clientWidth,
       height: container.clientHeight,
@@ -496,10 +498,10 @@ export class CaptionLayer {
     this.aside = aside;
     const moves = !this.reduceMotion() && this.painted?.avoid_controls === true;
     const before = new Map();
-    for (const { node } of moves ? this.cues.values() : []) before.set(node, middleOf(node));
+    for (const { node } of moves ? this.cues.values() : []) before.set(node, middleOf(this.rect(node)));
     this.relayout();
     for (const [node, from] of before) {
-      const to = middleOf(node);
+      const to = middleOf(this.rect(node));
       const x = from.x - to.x;
       const y = from.y - to.y;
       if (Math.abs(x) + Math.abs(y) > 1) node.animate?.([{ translate: `${x}px ${y}px` }, { translate: "0px 0px" }], asideMotion);

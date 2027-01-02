@@ -178,6 +178,29 @@ class AcceptanceTest(unittest.TestCase):
                 self.assertTrue(problems("slate", edit))
                 self.assertFalse(problems("slate", edit, ("set", "/requires/contract", 2)))
 
+    def test_strict_schema_rejects_bad_contract_two_slots_by_path(self):
+        cases = {
+            **{f"/icons/{name}": False for name in CONTRACT["icons"]["introduced"]},
+            "/settings/ui.controls.skip_feedback": "seconds",
+            "/statistics/surface": "glassless",
+            "/detailed": 0,
+            "/reconnecting": "drawer",
+        }
+        for path, value in cases.items():
+            with self.subTest(path=path):
+                edits = [("set", "/requires/contract", 2)]
+                if path.startswith("/statistics/"):
+                    edits.append(("set", "/statistics", {}))
+                self.assertTrue(any(message.startswith(f"{path}:")
+                                    for message in problems("slate", *edits, ("set", path, value))))
+
+    def test_reconnecting_uses_contract_two(self):
+        for style in CONTRACT["reconnecting"]["styles"]:
+            with self.subTest(style=style):
+                edit = ("set", "/reconnecting", style)
+                self.assertTrue(problems("slate", edit))
+                self.assertFalse(problems("slate", edit, ("set", "/requires/contract", 2)))
+
     def test_identity_members(self):
         self.assertTrue(problems("thread", ("remove", "/id")))
         self.assertTrue(problems("thread", ("set", "/version", "1.0")))
@@ -244,6 +267,23 @@ class AcceptanceTest(unittest.TestCase):
                         "thread", version_three, ("set", "/cardStyles", {card: value})))
         self.assertTrue(problems(
             "thread", version_three, ("set", "/cardStyles", {"unknown": "panel"})))
+
+    def test_television_variants_need_contract_three_and_cannot_nest(self):
+        tv = {"duration_ms": 360, "tracks": [{
+            "target": "region.bottom", "property": "translate",
+            "bottom_height": {"extra_px": 45},
+            "keyframes": [{"at": 0, "value": [0, 1]}, {"at": 1, "value": [0, 0]}],
+        }]}
+        edit = ("set", "/animations", {"controls.show": {
+            "duration_ms": 250, "tracks": tv["tracks"], "tv": tv,
+        }})
+        contract = ("set", "/requires/contract", 3)
+        self.assertTrue(problems("thread", edit))
+        self.assertFalse(problems("thread", edit, contract))
+        self.assertTrue(problems("thread", edit, contract,
+                                 ("set", "/animations/controls.show/tv/tv", tv)))
+        self.assertTrue(problems("thread", edit, contract,
+                                 ("set", "/animations/controls.show/tv/tracks/0/target", "items")))
 
     def test_a_newer_contract_is_refused(self):
         self.assertTrue(problems("thread", ("set", "/requires/contract", 4)))

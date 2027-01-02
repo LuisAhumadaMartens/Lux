@@ -55,6 +55,12 @@ CARD = {
     "enter-ms": 160, "arrive-ms": 220, "arrival-scale": 0.96, "list-arrival": 24,
     "list-scrim-strips": 96, "list-scrim-near-stop": 0.3, "list-scrim-middle-stop": 0.62,
 }
+TELEVISION = {
+    "retry-opacity": 0.26, "pill-scale": 1.07, "icon-scale": 1.1,
+    "back-spread": 5, "exit-spread": 8, "focus-shadow-offset": 4,
+    "focus-shadow-sigma": 8, "exit-shadow-sigma": 9,
+    "focus-shadow-opacity": 0.35,
+}
 COLOURS = {
     "text": (255, 255, 255, 1),
     "retry-text": (12, 16, 32, 1),
@@ -116,6 +122,10 @@ def cpp_name(name):
     return "kError" + "".join(word.title() for word in name.split("-"))
 
 
+def cpp_television_name(name):
+    return "kTvError" + "".join(word.title() for word in name.split("-"))
+
+
 def cpp_channel(channel):
     return str(channel // 255) if channel in (0, 255) else f"{channel} / 255.0F"
 
@@ -155,6 +165,11 @@ def render_header():
         else:
             leading, trailing = channels.rsplit(", ", 1)
             lines.extend([f"{prefix}{leading},", indent + f"{trailing}, {cpp_number(alpha)}}};"])
+        if name == "retry-text":
+            for television_name, size in TELEVISION.items():
+                lines.append(
+                    f"inline constexpr float {cpp_television_name(television_name)} = "
+                    f"{cpp_number(size)};")
     lines.extend(["", "[[nodiscard]] inline ErrorMetrics DefaultErrorMetrics(float width) {"])
     for limit, prefix in ((240, "tiny-"), (340, "short-"), ("kErrorCompactWidth", "compact-")):
         lines.extend([f"  if (width < {limit}) {{", cpp_metrics(SIZES[prefix], "    "), "  }"])
