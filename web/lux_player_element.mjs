@@ -431,6 +431,16 @@ const STYLE = `
   aspect-ratio: auto;
   height: calc(var(--lux-target-minimum) * 4);
 }
+.frame[data-sized]:not([data-fullscreen]):has(> .root[data-layout="tv"][data-width-small]:not([data-ad], [data-width-minimal])) {
+  height: 100%;
+}
+.root[data-layout="tv"][data-width-small][data-presentation="inline"]:not([data-ad], [data-turned], [data-width-minimal]) {
+  min-height: 0;
+}
+.root[data-layout="tv"][data-width-small][data-presentation="inline"]:not([data-ad], [data-turned], [data-width-minimal])::before {
+  height: auto;
+  aspect-ratio: 16 / 9;
+}
 .root {
   background: var(--lux-video-fill, var(--lux-player-video-backdrop));
 }
@@ -2341,12 +2351,24 @@ ${AD_BAR_STYLE}
   background: currentColor;
   mask: var(--lux-icon) center / contain no-repeat;
 }
-.root[data-focus-style="fill"][data-keyboard-focus]:not([data-layout="tv"]) :is(.menu button, .menu [role^="menuitem"], .stats button, .error button, .up-next-actions button, .time[role="button"], button[data-control="live"], .minimal-play button, .replay-overlay button):focus {
+.root[data-focus-style="fill"][data-keyboard-focus]:not([data-layout="tv"]) :is(.menu button, .menu [role^="menuitem"], .stats button, .error button, .up-next-actions button, .time[role="button"], .minimal-play button, .replay-overlay button):focus {
   outline: none;
   background: var(--control-focus-fill);
   color: var(--control-focus-ink);
   opacity: 1;
   text-shadow: none;
+}
+.root[data-focus-style="fill"][data-keyboard-focus]:not([data-layout="tv"]) button[data-control="live"]:focus {
+  outline: none;
+}
+.root[data-focus-style="fill"][data-keyboard-focus]:not([data-layout="tv"]) button[data-control="live"]:focus > .label {
+  background: var(--control-focus-fill);
+  border-color: var(--control-focus-fill);
+  color: var(--control-focus-ink);
+  transition: none;
+}
+.root[data-focus-style="fill"][data-keyboard-focus]:not([data-layout="tv"]) button[data-control="live"]:focus > .label::before {
+  background: currentColor;
 }
 .root[data-focus-style="fill"][data-keyboard-focus]:not([data-layout="tv"]) :is(.menu[data-menu-style="list"] [role^="menuitem"], [data-theme-style="list"] .up-next-actions button, [data-theme-style="list"] .error-actions button):focus {
   border-radius: var(--control-focus-list-corner);

@@ -3792,6 +3792,14 @@ test("a live stream behind the edge shows the distance and a go-to-live badge th
     const badge = page.getByRole("button", { name: "Go to live" });
     assert.equal(await badge.getAttribute("data-live-edge"), "false");
     assert.equal(await badge.textContent(), "LIVE");
+    await page.keyboard.press("Tab");
+    await badge.focus();
+    const colours = await badge.locator(".label").evaluate((label) => {
+      const style = getComputedStyle(label);
+      return [style.backgroundColor, style.color, getComputedStyle(label, "::before").backgroundColor];
+    });
+    assert.deepEqual(colours, ["rgb(255, 255, 255)", "rgb(12, 16, 32)", "rgb(12, 16, 32)"]);
+    await clearCalls(page);
     await badge.click();
     assert.deepEqual(await intents(page), [["ACTIVATE", { argument: 8 }]]);
   });
@@ -8645,6 +8653,28 @@ test("play-pause taps undo the first toggle on a side double tap", async () => {
     await clearCalls(page);
     await page.mouse.click(x, y);
     assert.deepEqual(await intents(page), [["TOGGLE_PLAY", {}]]);
+  });
+});
+
+test("a CSS-scaled player measures the double-tap distance in player coordinates", async () => {
+  await withPlayer({ hasTouch: true }, {
+    settings: { ...defaults, "ui.touch.picture_tap": "play_pause" },
+    state: playing,
+    sections: { phase: "playing" },
+  }, async (page) => {
+    const scale = .64;
+    await scalePlayer(page, scale);
+    const picture = await page.locator("lux-player .surface").boundingBox();
+    const x = picture.x + picture.width * .75;
+    const y = picture.y + 24;
+    await page.touchscreen.tap(x, y);
+    await page.touchscreen.tap(x + 52 * scale, y);
+    assert.deepEqual(await intents(page), [["TOGGLE_PLAY", {}], ["TOGGLE_PLAY", {}]]);
+    await clearCalls(page);
+    await page.touchscreen.tap(x + 52 * scale, y);
+    assert.deepEqual(await intents(page), [
+      ["TOGGLE_PLAY", {}], ["SEEK_STEPS", { argument: 1, value: 1 }],
+    ]);
   });
 });
 

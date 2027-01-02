@@ -8945,7 +8945,27 @@ TEST_F(LayoutTest, LastInputPlacesOnePauseControlAtEveryWidth) {
       const bool centre = kind == InputKind::kTouch && width >= 340;
       EXPECT_EQ(play == nullptr, centre);
       ASSERT_EQ(layout.centre_play && layout.centre_play->pressable, centre);
+      for (auto control = layout.controls.begin();
+           control != layout.controls.end(); ++control) {
+        for (auto other = std::next(control); other != layout.controls.end();
+             ++other) {
+          EXPECT_TRUE(control->icon.Intersected(other->icon).Empty())
+              << static_cast<int>(control->id) << " and "
+              << static_cast<int>(other->id);
+        }
+      }
+      const AccessibilityTree tree =
+          BuildAccessibilityTree({.view_model = snapshot_.get(),
+                                  .layout = &layout,
+                                  .catalogue = &catalogue_});
+      const auto is_pause = [](const AccessibleNode& node) {
+        return node.name == "Pause" && !node.offscreen;
+      };
+      ASSERT_EQ(std::ranges::count_if(tree.nodes, is_pause), 1);
+      const auto pause = std::ranges::find_if(tree.nodes, is_pause);
+      EXPECT_TRUE(pause->Supports(AccessibleAction::kPress));
       if (centre) {
+        EXPECT_EQ(pause->bounds, layout.centre_play->box);
         for (const auto& control : layout.controls) {
           EXPECT_TRUE(layout.centre_play->box.Intersected(control.icon).Empty())
               << static_cast<int>(control.id);
@@ -8960,6 +8980,7 @@ TEST_F(LayoutTest, LastInputPlacesOnePauseControlAtEveryWidth) {
         EXPECT_TRUE(layout.centre_play->loading);
       } else {
         ASSERT_NE(play, nullptr);
+        EXPECT_EQ(pause->bounds, play->hit);
         EXPECT_EQ(layout.HitTest(play->icon.Centre()), ControlId::kPlayPause);
       }
       harness_->Send(UseInput{.kind = InputKind::kPointer});
@@ -8968,6 +8989,30 @@ TEST_F(LayoutTest, LastInputPlacesOnePauseControlAtEveryWidth) {
       layout = Relayout(size);
       ASSERT_TRUE(snapshot_->focus.target);
       EXPECT_NE(layout.Find(*snapshot_->focus.target), nullptr);
+      harness_->Send(FocusControl{.id = ControlId::kPlayPause});
+      snapshot_ = harness_->Snapshot();
+      layout = Relayout(size);
+      const auto* focused = layout.Find(ControlId::kPlayPause);
+      ASSERT_NE(focused, nullptr);
+      FrameInput input;
+      input.view_model = snapshot_.get();
+      input.layout = &layout;
+      input.style = &style_;
+      input.shaper = &Shaper();
+      input.catalogue = &catalogue_;
+      input.chrome_alpha = 1;
+      input.viewport = size;
+      input.reduced_motion = true;
+      const DrawList frame = Compose(input);
+      EXPECT_TRUE(std::ranges::any_of(
+          frame.Commands(), [&](const DrawCommand& command) {
+            const auto* box = std::get_if<RoundedRectCommand>(&command);
+            return box != nullptr && box->radius > 0 &&
+                   box->rect.Contains(focused->icon.Centre()) &&
+                   (box->fill == style_.focus_ring ||
+                    (box->border_width > 0 &&
+                     box->border == style_.focus_ring));
+          }));
     }
   }
 }

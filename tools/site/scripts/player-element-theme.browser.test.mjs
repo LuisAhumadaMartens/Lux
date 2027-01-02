@@ -2095,6 +2095,45 @@ test("touch, mouse, keyboard and the remote each have one accessible Pause at ev
       const surface = player.locator(".surface");
       const bar = player.locator('button[data-control="play_pause"]');
       const centre = player.locator(".centre-play");
+      const activatePause = async (input, width, centreButton, activate) => {
+        await tab.evaluate(() => { globalThis.fixture.ui.calls.length = 0; });
+        await activate();
+        const call = centreButton ? "TOGGLE_PLAY" : "ACTIVATE";
+        const actions = await tab.evaluate((kind) => globalThis.fixture.ui.intents(kind), call);
+        assert.deepEqual(actions, [call], `${input} Pause at ${width}`);
+      };
+      const checkGeometry = async (input, width) => {
+        const { overlaps, covered, clipped } = await root.evaluate((node) => {
+          const shadow = node.getRootNode();
+          const playerBox = shadow.host.getBoundingClientRect();
+          const buttons = [...node.querySelectorAll(".controls button[data-control], .region-host button[data-control], .centre-play")]
+            .map((button) => ({ button, box: button.getBoundingClientRect(), name: button.dataset.control ?? "centre" }))
+            .filter(({ button, box }) => box.width > 0 && !button.disabled && getComputedStyle(button).visibility === "visible");
+          const overlaps = [];
+          const covered = [];
+          const clipped = [];
+          for (const [index, { button, box, name }] of buttons.entries()) {
+            const hit = shadow.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+            if (!button.contains(hit)) covered.push({ name, hit: hit?.className, y: box.top + box.height / 2 });
+            const face = name === "centre" ? box : button.querySelector(".icon").getBoundingClientRect();
+            if (face.left < playerBox.left - .5 || face.right > playerBox.right + .5
+              || face.top < playerBox.top - .5 || face.bottom > playerBox.bottom + .5) {
+              clipped.push({ name, face: face.toJSON(), player: playerBox.toJSON() });
+            }
+            for (const other of buttons.slice(index + 1)) {
+              const mark = other.name === "centre" ? other.box : other.button.querySelector(".icon").getBoundingClientRect();
+              if (Math.min(face.right, mark.right) - Math.max(face.left, mark.left) > .5
+                && Math.min(face.bottom, mark.bottom) - Math.max(face.top, mark.top) > .5) {
+                overlaps.push([name, other.name]);
+              }
+            }
+          }
+          return { overlaps, covered, clipped };
+        });
+        assert.deepEqual(overlaps, [], `${input} overlap at ${width}`);
+        assert.deepEqual(clipped, [], `${input} clipped controls at ${width}`);
+        assert.deepEqual(covered, [], `${input} covered controls at ${width}`);
+      };
       for (const width of [240, 300, 340, 400, 560, 960]) {
         await player.evaluate((element, size) => {
           element.style.width = `${size}px`;
@@ -2107,23 +2146,17 @@ test("touch, mouse, keyboard and the remote each have one accessible Pause at ev
           assert.equal(await pause.count(), 1, `touch at ${width}`);
           assert.equal(await centre.isVisible(), width >= 340, `centre at ${width}`);
           assert.equal(await bar.isVisible(), width < 340, `bar at ${width}`);
-          const overlaps = await centre.evaluate((button) => {
-            if (button.hidden) return [];
-            const box = button.getBoundingClientRect();
-            const chrome = button.getRootNode().querySelectorAll(".controls button .icon, .region-host button .icon");
-            return [...chrome].filter((icon) => {
-              const other = icon.getBoundingClientRect();
-              return box.left < other.right && box.right > other.left
-                && box.top < other.bottom && box.bottom > other.top && other.width > 0;
-            }).map((icon) => icon.parentElement.getAttribute("data-control"));
-          });
-          assert.deepEqual(overlaps, [], `touch at ${width}`);
-          await pause.tap();
+          await checkGeometry("touch", width);
+          await activatePause("touch", width, width >= 340, () => pause.tap());
           await tab.mouse.move(picture.x + 20, picture.y + 24);
           await tab.mouse.click(picture.x + 20, picture.y + 24);
+          await checkGeometry("mouse", width);
+          await activatePause("mouse", width, false, () => pause.click());
         }
-        assert.equal(await pause.count(), 1, `${television ? "TV" : "mouse"} at ${width}`);
+        const input = television ? "TV" : "keyboard";
+        assert.equal(await pause.count(), 1, `${input} at ${width}`);
         assert.equal(await bar.isVisible(), true);
+        await checkGeometry(input, width);
         await tab.keyboard.press("Tab");
         await pause.focus();
         assert.equal(await root.getAttribute("data-keyboard-focus"), "");
@@ -2132,7 +2165,8 @@ test("touch, mouse, keyboard and the remote each have one accessible Pause at ev
           return face.backgroundColor === "rgb(255, 255, 255)" || face.outlineStyle === "solid"
             || getComputedStyle(button).outlineStyle === "solid";
         });
-        assert.ok(focus, `keyboard at ${width}`);
+        assert.ok(focus, `${input} focus at ${width}`);
+        await activatePause(input, width, false, () => tab.keyboard.press("Enter"));
       }
     });
   }
