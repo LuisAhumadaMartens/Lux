@@ -17,7 +17,7 @@ LENGTHS = {
 }
 NUMBERS = {"leading": 1.35, "close-opacity": 0.7, "sheet-saturation": 1.65, "code-opacity": 0.62}
 RECONNECT_LENGTHS = {
-    "inset": 16, "offset": 38, "font-size": 14, "detail-font-size": 12,
+    "inset": 16, "offset": 38, "font-size": 14, "detail-font-size": 12, "inline-gap": 7,
     "compact-offset": 14, "compact-font-size": 12.5, "short-offset": 24, "tiny-font-size": 11,
     "tiny-spinner-size": 28, "shadow-offset": 1, "shadow-blur": 4, "statistics-width": 620,
 }
