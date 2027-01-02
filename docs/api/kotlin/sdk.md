@@ -1652,6 +1652,10 @@ Messages for a screen reader.
 
 Phase, visibility, error, advertising, presentation and layout state.
 
+## `core.LuxUi.themeTokens`
+
+The resolved theme colours and numbers, or `null` until the engine publishes them.
+
 ## `core.LuxUi.effects`
 
 Requests that the host must carry out, in order. It does not replay.
@@ -2047,6 +2051,46 @@ Key of the message in the string catalogue.
 ## `core.LuxUiText.args`
 
 Values that the message takes.
+
+## `core.LuxUiThemeColor`
+
+A resolved theme colour with its colour space and opacity.
+
+## `core.LuxUiThemeColor.space`
+
+The colour space of the red, green, and blue components.
+
+## `core.LuxUiThemeColor.red`
+
+The red component.
+
+## `core.LuxUiThemeColor.green`
+
+The green component.
+
+## `core.LuxUiThemeColor.blue`
+
+The blue component.
+
+## `core.LuxUiThemeColor.alpha`
+
+Opacity, from transparent at zero to opaque at one.
+
+## `core.LuxUiThemeTokens`
+
+The colour and number values of the resolved theme for the current player.
+
+## `core.LuxUiThemeTokens.version`
+
+The version of the theme tokens section in the UI projection.
+
+## `core.LuxUiThemeTokens.colors`
+
+The resolved colours keyed by token name.
+
+## `core.LuxUiThemeTokens.numbers`
+
+The resolved measurements, weights, durations and other numbers keyed by token name.
 
 ## `core.LuxUiRange`
 

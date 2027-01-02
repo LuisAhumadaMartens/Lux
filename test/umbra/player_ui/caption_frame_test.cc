@@ -486,6 +486,7 @@ TEST_F(CaptionFrameTest, ActiveBitmapCuesAreListedWithGeometryOnly) {
   EXPECT_TRUE(Contains(Json(), R"("width":3,"height":2,"region":null)"));
   EXPECT_TRUE(Contains(Json(), R"("track":0)"));
   EXPECT_FALSE(Contains(Json(), "rgba"));
+  EXPECT_FALSE(Contains(Json(), "root_aspect_ratio"));
 }
 
 TEST_F(CaptionFrameTest, BitmapRegionsAreProjectedAsPercentages) {
@@ -501,10 +502,13 @@ TEST_F(CaptionFrameTest, BitmapRegionsAreProjectedAsPercentages) {
   bitmap.region_y_percent = 75;
   bitmap.region_width_percent = 50;
   bitmap.region_height_percent = 20;
+  bitmap.root_aspect_ratio = 16.0 / 9.0;
   ASSERT_TRUE(track->AddBitmapCue(bitmap));
   Take();
   EXPECT_TRUE(
       Contains(Json(), R"("region":{"x":25,"y":75,"width":50,"height":20})"))
+      << Json();
+  EXPECT_TRUE(Contains(Json(), R"("root_aspect_ratio":1.7777777777777777)"))
       << Json();
   const player::SharedBitmapCue held = projector_->Bitmap(0, 7);
   ASSERT_NE(held, nullptr);

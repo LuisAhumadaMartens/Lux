@@ -561,7 +561,7 @@ async function openSettings(page) {
   await page.getByRole("menu").waitFor();
 }
 
-test(`${browserName} draws an IMSC image cue in its region of the video picture`, { skip: skipDesktop }, async () => {
+test(`${browserName} stretches an IMSC image cue to its region in a 4:3 root`, { skip: skipDesktop }, async () => {
   const { page, failures, close } = await openEngine({}, "/mse/hls-fmp4.m3u8");
   try {
     await ready(page);
@@ -602,18 +602,13 @@ test(`${browserName} draws an IMSC image cue in its region of the video picture`
     assert.deepEqual(painted.size, [8, 2]);
     assert.deepEqual(painted.pixels, [[255, 0, 0, 255], [0, 0, 255, 255]]);
     const { picture, rect } = painted;
-    const region = {
-      left: picture.left + picture.width * 0.25,
-      top: picture.top + picture.height * 0.5,
-      width: picture.width * 0.5,
-      height: picture.height * 0.2,
-    };
-    const width = Math.min(region.width, region.height * 4);
+    const rootWidth = picture.height * 4 / 3;
+    assert.ok(rootWidth < picture.width);
     const expected = {
-      left: region.left + (region.width - width) / 2,
-      top: region.top + (region.height - width / 4) / 2,
-      width,
-      height: width / 4,
+      left: picture.left + (picture.width - rootWidth) / 2 + rootWidth * 0.25,
+      top: picture.top + picture.height * 0.5,
+      width: rootWidth * 0.5,
+      height: picture.height * 0.2,
     };
     for (const side of ["left", "top", "width", "height"]) {
       assert.ok(Math.abs(rect[side] - expected[side]) <= 1.5,

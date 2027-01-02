@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <map>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -146,14 +147,19 @@ base::JsonValue FamilyList(const base::JsonValue& value) {
   return Array(std::move(items));
 }
 
-base::JsonValue TokenValue(const ResolvedToken& token, Palette palette) {
+std::optional<base::JsonValue> TokenValue(const ResolvedToken& token,
+                                          Palette palette) {
   const std::string& type = token.type;
   if (type == "color") {
     return token.colours.empty() ? Null()
                                  : ColourValue(token.colours.front(), palette);
   }
   if (type == "dimension") {
-    return Number(PixelsOf(&token.value));
+    const double pixels = PixelsOf(&token.value);
+    if (!std::isfinite(pixels)) {
+      return std::nullopt;
+    }
+    return Number(pixels);
   }
   if (type == "duration") {
     return Number(MillisecondsOf(&token.value));
@@ -176,12 +182,16 @@ base::JsonValue TokenValue(const ResolvedToken& token, Palette palette) {
 base::JsonValue TokensBody(const ResolvedTheme& theme) {
   base::JsonValue::Object tokens;
   for (const auto& [name, token] : theme.tokens) {
-    tokens.push_back(base::JsonMember{
-        .key = name,
-        .value = ObjectBuilder()
-                     .Add("type", Text(token.type))
-                     .Add("value", TokenValue(token, theme.palette))
-                     .Build()});
+    auto value = TokenValue(token, theme.palette);
+    if (!value.has_value()) {
+      continue;
+    }
+    tokens.push_back(
+        base::JsonMember{.key = name,
+                         .value = ObjectBuilder()
+                                      .Add("type", Text(token.type))
+                                      .Add("value", std::move(*value))
+                                      .Build()});
   }
   return ObjectBuilder()
       .Add("palette", Text(PaletteIdentifier(theme.palette)))

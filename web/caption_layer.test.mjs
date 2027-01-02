@@ -1320,11 +1320,11 @@ function canvasRects(layer) {
     .map((name) => [name, Number.parseFloat(node.style.getPropertyValue(name))])));
 }
 
-test("a bitmap cue is drawn once, fitted and centred in its region of the picture", () => {
+test("a bitmap cue is drawn once and stretched to its region", () => {
   const { layer, reads, painted } = bitmapHarness();
   const document = documentOf([], { bitmap_cues: [bitmapCue()] });
   layer.paint(document);
-  assert.deepEqual(canvasRects(layer), [{ left: 350, top: 300, width: 300, height: 150 }]);
+  assert.deepEqual(canvasRects(layer), [{ left: 100, top: 300, width: 800, height: 150 }]);
   assert.equal(painted[0].canvas.width, 100);
   assert.equal(painted[0].canvas.height, 50);
   assert.equal(painted[0].canvas.style.getPropertyValue("visibility"), "inherit");
@@ -1334,11 +1334,19 @@ test("a bitmap cue is drawn once, fitted and centred in its region of the pictur
   assert.deepEqual(layer.bitmapLayer.children, []);
 });
 
-test("a region is measured against the video picture, not the player box", () => {
-  const { layer } = bitmapHarness({ pictureRect: () => ({ x: 100, y: 0, width: 800, height: 500 }) });
-  layer.paint(documentOf([], { bitmap_cues: [bitmapCue({ region: { x: 0, y: 0, width: 50, height: 100 } })] }));
-  assert.deepEqual(canvasRects(layer), [{ left: 100, top: 150, width: 400, height: 200 }]);
-});
+for (const { name, aspect, rect } of [
+  { name: "4:3", aspect: 4 / 3, rect: { left: 340, top: 130, width: 320, height: 240 } },
+  { name: "16:9", aspect: 16 / 9, rect: { left: 300, top: 137.5, width: 400, height: 225 } },
+  { name: "unspecified", aspect: undefined, rect: { left: 300, top: 130, width: 400, height: 240 } },
+]) {
+  test(`a bitmap region is measured against the ${name} root inside the video picture`, () => {
+    const { layer } = bitmapHarness({ pictureRect: () => ({ x: 100, y: 10, width: 800, height: 480 }) });
+    const cue = bitmapCue({ region: { x: 25, y: 25, width: 50, height: 50 } });
+    if (aspect !== undefined) cue.root_aspect_ratio = aspect;
+    layer.paint(documentOf([], { bitmap_cues: [cue] }));
+    assert.deepEqual(canvasRects(layer), [rect]);
+  });
+}
 
 test("a bitmap without a region keeps its natural size at the bottom of the safe area", () => {
   const { layer } = bitmapHarness();
@@ -1358,10 +1366,10 @@ test("bitmaps follow a change of the picture between document versions", () => {
   const document = documentOf([], { bitmap_cues: [bitmapCue()] });
   layer.setSource({ ...layer.source, take: () => ({ version: 1 }), read: () => document });
   layer.refresh();
-  assert.equal(canvasRects(layer)[0].width, 300);
+  assert.equal(canvasRects(layer)[0].width, 800);
   picture = { x: 0, y: 0, width: 500, height: 250 };
   layer.refresh();
-  assert.deepEqual(canvasRects(layer), [{ left: 175, top: 150, width: 150, height: 75 }]);
+  assert.deepEqual(canvasRects(layer), [{ left: 50, top: 150, width: 400, height: 75 }]);
 });
 
 test("a bitmap clears the controls when caption avoidance is on", () => {

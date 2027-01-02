@@ -241,6 +241,11 @@ class ClassifyChangesTest(unittest.TestCase):
                 self.compare(self.commit())
                 self.assertEqual(self.decisions()["wasm"], "true")
 
+    def test_wasm_classifier_selects_the_installed_sdk_browser_test(self):
+        path = "tools/site/scripts/web-sdk-package.browser.test.mjs"
+        with mock.patch.object(classify_changes, "changed_files", return_value=[path]):
+            self.assertEqual(self.decisions()["wasm"], "true")
+
     def test_wasm_classifier_selects_shared_api_trace_inputs(self):
         for path in ("test/api_conformance/traces/example.trace",
                      "test/conformance_driver/driver.cc",
