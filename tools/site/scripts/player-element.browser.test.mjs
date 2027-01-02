@@ -187,6 +187,10 @@ const update = (page, patch) => page.evaluate(async (value) => {
   globalThis.fixture.ui.update(resolved);
 }, patch);
 const text = (page, selector) => page.locator(`lux-player ${selector}`).textContent();
+const scalePlayer = (page, scale) => fixture(page, ({ element }, factor) => {
+  element.style.transformOrigin = "top left";
+  element.style.transform = `scale(${factor})`;
+}, scale);
 
 test("a themed Replay disc keeps its smaller glyph across the responsive widths", async () => {
   const colour = { red: 16 / 255, green: 18 / 255, blue: 30 / 255, alpha: .62 };
@@ -321,12 +325,17 @@ test("the skip circle stays around its number while it turns", async () => {
       for (const side of ["forward", "back"]) {
         await update(page, { layout: { ...layout, centre_play: kind }, modes: { skip: { side, seconds: 5, sequence: sequence += 1 } } });
         await update(page, { modes: { skip: { side, seconds: 10, sequence: sequence += 1 } } });
-        const middles = await player.locator(".skip-feedback").evaluate((feedback) => {
+        const middles = await player.locator(".skip-feedback").evaluate(async (feedback) => {
           const face = feedback.querySelector(".skip-face");
           const ring = face.querySelector("svg");
-          const turn = ring.getAnimations().find((animation) => animation.effect.getKeyframes().some(({ rotate }) => rotate !== undefined));
+          const turn = face.querySelector(".skip-ring").getAnimations()
+            .find((animation) => animation.effect.getKeyframes().some(({ rotate }) => rotate !== undefined));
+          face.style.animation = "none";
+          face.style.transition = "none";
+          face.getBoundingClientRect();
           for (const animation of face.getAnimations()) animation.finish();
           turn.pause();
+          await turn.ready;
           const around = (selector) => {
             const box = selector.getBoundingClientRect();
             return [box.left + box.width / 2, box.top + box.height / 2];
@@ -694,6 +703,24 @@ test("during an ad break the container stops above the band and the controls, an
   });
 });
 
+test("a CSS-scaled player reserves the same layout space for ads", async () => {
+  const sizes = [];
+  for (const scale of [1, .78, .5]) {
+    await withPlayer({ reducedMotion: "reduce" }, { settings: defaults, state: playing, sections: { phase: "playing" } }, async (page) => {
+      await scalePlayer(page, scale);
+      await startAdBreak(page);
+      const box = await rects(page);
+      const gap = (box.controls.top - box.band.bottom) / scale;
+      assert.ok(gap >= -.01 && gap < 1.01, `${scale}: ${gap}`);
+      assert.ok(Math.abs(box.container.bottom - box.band.top) < .01, JSON.stringify(box));
+      const size = await fixture(page, ({ element }) => [element.adContainer.clientWidth, element.adContainer.clientHeight]);
+      assert.ok(size.every((value) => value > 0));
+      sizes.push(size);
+    });
+  }
+  assert.deepEqual(sizes, [sizes[0], sizes[0], sizes[0]]);
+});
+
 test("the probe reports Lux chrome that overlaps the ad container", async () => {
   await withPlayer({}, {
     settings: defaults,
@@ -947,6 +974,30 @@ for (const sideways of [false, true]) {
       await update(page, { layout: upwards });
     }
   };
+
+  test(`a CSS-scaled player keeps the ${orientation} volume level under the pointer`, async () => {
+    for (const scale of [.5, .78, 1]) {
+      await withPlayer({ reducedMotion: "reduce" }, { settings: defaults, sections }, async (page) => {
+        await arranged(page);
+        await scalePlayer(page, scale);
+        const mute = page.getByRole("button", { name: "Mute" });
+        await mute.hover();
+        await expanded(mute, true);
+        const track = page.locator("lux-player .volume-track");
+        const line = await track.boundingBox();
+        const along = (fraction) => sideways
+          ? [line.x + line.width * fraction, line.y + line.height / 2]
+          : [line.x + line.width / 2, line.y + line.height * (1 - fraction)];
+        await page.mouse.move(...along(.25));
+        await page.mouse.down();
+        await page.mouse.move(...along(.75), { steps: 3 });
+        await page.mouse.up();
+        const levels = (await intents(page)).filter(([kind]) => kind === "SET_VOLUME").map(([, { value }]) => value);
+        assert.ok(Math.abs(levels[0] - .25) < .02, `${scale}: ${levels}`);
+        assert.ok(Math.abs(levels.at(-1) - .75) < .02, `${scale}: ${levels}`);
+      });
+    }
+  });
 
   test(`the ${orientation} volume animates pointing and successive level changes`, async () => {
     await withPlayer({}, { settings: defaults, sections: { volume: 0.5 } }, async (page) => {
@@ -2916,6 +2967,51 @@ test("pointing at the seek bar shows the time there 14 px above the line, kept 6
     await label.waitFor({ state: "hidden", timeout: 1000 });
   });
 });
+
+for (const rtl of [false, true]) {
+  test(`a CSS-scaled player places the seek preview in ${rtl ? "right-to-left" : "left-to-right"} layout`, async () => {
+    const scales = rtl ? [.78] : [.5, .78, 1];
+    for (const scale of scales) {
+      await withPlayer({ reducedMotion: "reduce" }, { settings: defaults, state: playing }, async (page) => {
+        if (rtl) {
+          await fixture(page, ({ element }, factor) => {
+            const host = document.createElement("div");
+            host.style.transformOrigin = "top left";
+            host.style.transform = `scale(${factor})`;
+            element.before(host);
+            host.append(element);
+          }, scale);
+          await update(page, { modes: { control_bar_rtl: true } });
+        } else {
+          await scalePlayer(page, scale);
+        }
+        await fixture(page, async ({ ui }) => {
+          const { LuxUiViewSection } = await import("/web/lux_ui.mjs");
+          ui.sections.progress = { rest_height_px: 4, awake_height_px: 8, wake: "hover", rest: "line", knob: "awake" };
+          ui.dispatchEvent(new CustomEvent("frame", { detail: { changed: 1 << LuxUiViewSection.PROGRESS } }));
+        });
+        const seekbar = page.locator("lux-player [part=seekbar]");
+        const track = page.locator("lux-player [part=seekbar-track]");
+        const label = page.locator("lux-player .scrub-time");
+        const bar = await seekbar.boundingBox();
+        assert.ok(bar.width / scale > 600);
+        for (const fraction of [.1, .5, .9, .01, .99]) {
+          await restCursorOnSeekBar(page, fraction);
+          const preview = await label.boundingBox();
+          const line = await track.boundingBox();
+          const expected = Math.min(bar.width - 60 * scale, Math.max(60 * scale, bar.width * fraction));
+          assert.ok(preview !== null, `${scale} at ${fraction}`);
+          const centre = preview.x + preview.width / 2;
+          const gap = (line.y - preview.y - preview.height) / scale;
+          assert.ok(Math.abs(centre - bar.x - expected) < 1, `${scale} at ${fraction}: ${centre - bar.x}`);
+          assert.ok(Math.abs(gap - 14) < .1, `${scale} at ${fraction}: ${gap}`);
+          const seconds = Math.round(100 * (rtl ? 1 - fraction : fraction));
+          assert.equal(await label.textContent(), `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`);
+        }
+      });
+    }
+  });
+}
 
 test("a single chapter spanning the film names the seek preview without a cut", async () => {
   await withSeekBar(async (page) => {
@@ -5820,6 +5916,14 @@ const recordResizes = (page) => fixture(page, ({ element }) => {
 });
 const viewportSize = (page) => page.evaluate(() => ({ width: window.innerWidth, height: window.innerHeight }));
 const fullscreenDialog = (page) => page.locator("lux-player .frame dialog");
+const setSafeInsets = (page, insets) => fixture(page, ({ element }, values) => {
+  for (const shadow of [element.shadowRoot, element.shadowRoot.querySelector(".frame").shadowRoot]) {
+    for (const sheet of shadow.adoptedStyleSheets) {
+      sheet.replaceSync([...sheet.cssRules].map((rule) => rule.cssText).join("\n")
+        .replace(/env\(safe-area-inset-(top|right|bottom|left)\)/g, (_, side) => `${values[side]}px`));
+    }
+  }
+}, insets);
 
 test("element fullscreen is the automatic mode in a browser that has the API and raises one resize per transition", async () => {
   await withPlayer({ viewport: { width: 800, height: 600 } }, { settings: defaults, state: playing }, async (page) => {
@@ -5992,7 +6096,8 @@ test("the playing video keeps its state while the player enters and leaves pseud
 });
 
 test("an upright iPhone turns a wide player sideways in page fullscreen until the phone turns", async () => {
-  await withPlayer({ ...iphone, reducedMotion: "reduce" }, { settings: defaults, state: playing, init: iphoneSafari }, async (page) => {
+  const settings = { ...defaults, "ui.fullscreen.mode": "pseudo" };
+  await withPlayer({ ...iphone, reducedMotion: "reduce" }, { settings, state: playing, init: iphoneSafari }, async (page) => {
     await setVideoDimensions(page, 1280, 720);
     assert.equal(await fixture(page, ({ element }) => element.fullscreenMode), "pseudo");
     await emitPresentation(page, 1, 1);
@@ -6035,7 +6140,8 @@ test("the rotate hint text can be replaced when the player stays upright", async
 });
 
 test("the page fullscreen player grows and turns for 280 ms in both directions", async () => {
-  await withPlayer(iphone, { settings: defaults, state: playing, init: iphoneSafari }, async (page) => {
+  const settings = { ...defaults, "ui.fullscreen.mode": "pseudo" };
+  await withPlayer(iphone, { settings, state: playing, init: iphoneSafari }, async (page) => {
     await setVideoDimensions(page, 1280, 720);
     const animations = await fixture(page, async ({ element }) => {
       const root = element.shadowRoot.querySelector(".root");
@@ -6056,8 +6162,65 @@ test("the page fullscreen player grows and turns for 280 ms in both directions",
   });
 });
 
+test("a CSS-scaled player keeps seek coordinates through the fullscreen turn", async () => {
+  const settings = { ...defaults, "ui.fullscreen.mode": "pseudo" };
+  await withPlayer(iphone, { settings, state: playing, init: iphoneSafari, sections: { phase: "playing" } }, async (page) => {
+    await scalePlayer(page, .78);
+    await setVideoDimensions(page, 1280, 720);
+    const samples = await fixture(page, async ({ element, ui }) => {
+      const root = element.shadowRoot.querySelector(".root");
+      const dialog = element.shadowRoot.querySelector(".frame").shadowRoot.querySelector("dialog");
+      dialog.style.transformOrigin = "top left";
+      dialog.style.transform = "scale(.78)";
+      await element.requestFullscreen();
+      const turn = root.getAnimations().find(({ effect }) => effect.getKeyframes().some(({ rotate }) => rotate));
+      turn.pause();
+      await turn.ready;
+      const line = root.querySelector("[part=seekbar]");
+      const seek = (fraction) => {
+        const box = line.getBoundingClientRect();
+        const style = getComputedStyle(root);
+        const angle = parseFloat(style.rotate) * Math.PI / 180;
+        const offset = (fraction - .5) * line.offsetWidth * .78 * (parseFloat(style.scale) || 1);
+        const point = {
+          clientX: box.left + box.width / 2 + Math.cos(angle) * offset,
+          clientY: box.top + box.height / 2 + Math.sin(angle) * offset,
+        };
+        for (const type of ["pointerdown", "pointerup"]) {
+          line.dispatchEvent(new PointerEvent(type, {
+            ...point, bubbles: true, composed: true, pointerType: "touch", pointerId: 7, isPrimary: true, button: 0,
+          }));
+        }
+        return ui.calls.findLast(([, kind]) => kind === "SCRUB_BEGIN")?.[2].value;
+      };
+      turn.currentTime = 55;
+      const duringTurn = seek(.2);
+      turn.finish();
+      const afterTurn = seek(.8);
+      const before = root.getBoundingClientRect();
+      await element.exitFullscreen();
+      const back = root.getAnimations().find(({ effect }) => effect.getKeyframes().some(({ rotate }) => rotate));
+      back.pause();
+      await back.ready;
+      back.currentTime = 0;
+      const start = root.getBoundingClientRect();
+      return {
+        duringTurn, afterTurn,
+        centreShift: Math.hypot(start.left + start.width / 2 - before.left - before.width / 2,
+          start.top + start.height / 2 - before.top - before.height / 2),
+        longEdgeShift: start.height - before.height,
+      };
+    });
+    assert.ok(Math.abs(samples.duringTurn - .2) < .01, JSON.stringify(samples));
+    assert.ok(Math.abs(samples.afterTurn - .8) < .01, JSON.stringify(samples));
+    assert.ok(samples.centreShift < .1, JSON.stringify(samples));
+    assert.ok(Math.abs(samples.longEdgeShift) < .1, JSON.stringify(samples));
+  });
+});
+
 test("sideways fullscreen keeps an ad container upright and its own button reachable", async () => {
-  await withPlayer({ ...iphone, reducedMotion: "reduce" }, { settings: defaults, state: playing, init: iphoneSafari }, async (page) => {
+  const settings = { ...defaults, "ui.fullscreen.mode": "pseudo" };
+  await withPlayer({ ...iphone, reducedMotion: "reduce" }, { settings, state: playing, init: iphoneSafari }, async (page) => {
     await setVideoDimensions(page, 1280, 720);
     await emitPresentation(page, 1, 1);
     const turned = page.locator("lux-player .root[data-turned]");
@@ -6152,6 +6315,24 @@ const fullscreenState = (page) => fixture(page, ({ element }) => ({
   dialog: element.shadowRoot.querySelector(".frame").shadowRoot.querySelector("dialog").matches(":modal"),
   requests: globalThis.nativeRequests,
 }));
+
+test("iPhone auto enters native video fullscreen synchronously from the fullscreen button", async () => {
+  await withPlayer(iphone, { settings: defaults, state: playing, init: iphoneSafari }, async (page) => {
+    await recordNativeRequests(page);
+    const button = page.getByRole("button", { name: "Full screen" });
+    await button.evaluate((node) => {
+      node.addEventListener("click", () => globalThis.fixture.ui.emitEffect({
+        kind: 0, sequence: 1, presentation: 1, enabled: false, text: "",
+      }), { once: true });
+    });
+    await button.click();
+    assert.deepEqual(await fixture(page, () => globalThis.nativeRequests), ["enter"]);
+    await confirmNativeFullscreen(page, true);
+    assert.deepEqual(await fullscreenState(page), { mode: "native-video", dialog: false, requests: ["enter"] });
+    await confirmNativeFullscreen(page, false);
+    await page.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector(".root").dataset.presentation === "inline");
+  });
+});
 
 test("iPhone auto hands native fullscreen to the client-side ad dialog and waits for native restoration", async () => {
   await withPlayer(iphone, { settings: defaults, state: playing, init: iphoneSafari }, async (page) => {
@@ -6496,6 +6677,7 @@ test("changing the slide setting while playing immediately attaches and removes 
 
 test("fullscreen slide animates the pseudo-fullscreen transition in both directions", async () => {
   await withPlayer(iphone, { settings: fullscreenSlides, state: playing }, async (page) => {
+    await setSafeInsets(page, { top: 47, right: 13, bottom: 34, left: 21 });
     await fixture(page, ({ ui }) => {
       const dispatch = ui.dispatch.bind(ui);
       let sequence = 0;
@@ -6524,6 +6706,9 @@ test("fullscreen slide animates the pseudo-fullscreen transition in both directi
     assert.equal(enter?.duration, 280);
     assert.equal(enter.easing, "cubic-bezier(0.25, 0.9, 0.3, 1)");
     assert.ok(enter.initial.height < enter.final.height);
+    for (const [key, value] of Object.entries({ x: 21, y: 47, width: 356, height: 763 })) {
+      assert.ok(Math.abs(enter.final[key] - value) < 1, `safe ${key}`);
+    }
     assert.equal(await fullscreenDialog(page).evaluate((dialog) => dialog.open), true);
     await slideOnPicture(page, { start: [140, 300], moves: [[0, 20], [0, 100]] });
     const leave = await transition(page);
@@ -6557,6 +6742,109 @@ const followFullscreenIntents = (page) => fixture(page, ({ ui }) => {
       ui.emitEffect({ kind: 0, sequence, presentation: sequence % 2, enabled: false, text: "" });
     }
   };
+});
+
+for (const reducedMotion of ["no-preference", "reduce"]) {
+  test(`page fullscreen keeps unequal safe areas through turning and ads (${reducedMotion})`, async () => {
+    const settings = { ...defaults, "ui.fullscreen.mode": "pseudo" };
+    await withPlayer({ ...iphone, reducedMotion }, { settings, state: playing, init: iphoneSafari }, async (page) => {
+      const insets = { top: 47, right: 13, bottom: 34, left: 21 };
+      await setSafeInsets(page, insets);
+      await page.locator("lux-player").evaluate((element) => { element.dir = "rtl"; });
+      await setVideoDimensions(page, 1280, 720);
+      const root = page.locator("lux-player .root");
+      const safe = (width, height) => ({
+        x: insets.left, y: insets.top,
+        width: width - insets.left - insets.right, height: height - insets.top - insets.bottom,
+      });
+      const settle = () => root.evaluate((node) => {
+        for (const animation of node.getAnimations()) animation.finish();
+      });
+      const check = async (width, height, turned) => {
+        await settle();
+        assert.equal(await root.getAttribute("data-turned") !== null, turned);
+        assert.deepEqual(await root.boundingBox(), safe(width, height));
+        if (turned) {
+          assert.deepEqual(await root.evaluate((node) => [".controls", ".captions", ".menu", ".stats"].map((selector) => {
+            const style = getComputedStyle(node.querySelector(selector));
+            return [style.marginLeft, style.marginRight, style.marginBottom];
+          })), Array.from({ length: 4 }, () => ["0px", "0px", "0px"]));
+        }
+      };
+      await emitPresentation(page, 1, 1);
+      await check(390, 844, true);
+      await startAdBreak(page);
+      await check(390, 844, false);
+      await fixture(page, ({ element }) => {
+        element.adContainer.removeAttribute("data-active");
+        element.reportAdEvent({ type: "adbreakend" });
+      });
+      await update(page, { modes: { ad: { ...adMode, active: false } } });
+      await check(390, 844, true);
+      await page.setViewportSize({ width: 844, height: 390 });
+      await page.locator("lux-player .root[data-turned]").waitFor({ state: "detached" });
+      await check(844, 390, false);
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.locator("lux-player .root[data-turned]").waitFor();
+      await check(390, 844, true);
+      await emitPresentation(page, 0, 2);
+      await settle();
+    });
+  });
+}
+
+for (const method of ["button", "slide"]) {
+  test(`a turned page fullscreen ${method} starts and ends at the safe and inline boxes`, async () => {
+    const settings = { ...fullscreenSlides, "ui.fullscreen.lock_orientation": "landscape" };
+    await withPlayer(iphone, { settings, state: playing, init: iphoneSafari, sections: { phase: "playing" } }, async (page) => {
+      await setSafeInsets(page, { top: 47, right: 13, bottom: 34, left: 21 });
+      await setVideoDimensions(page, 1280, 720);
+      if (method === "slide") await followFullscreenIntents(page);
+      const root = page.locator("lux-player .root");
+      const inline = await root.boundingBox();
+      const safe = { x: 21, y: 47, width: 356, height: 763 };
+      const capture = () => root.evaluate((node) => {
+        const animation = node.getAnimations().find(({ effect }) => effect.getKeyframes().some(({ rotate }) => rotate));
+        animation.pause();
+        animation.currentTime = 0;
+        const start = node.getBoundingClientRect().toJSON();
+        animation.finish();
+        return { start, end: node.getBoundingClientRect().toJSON() };
+      });
+      const compare = (actual, expected) => {
+        for (const key of ["x", "y", "width", "height"]) {
+          assert.ok(Math.abs(actual[key] - expected[key]) < 1, `${method} ${key}: ${actual[key]} versus ${expected[key]}`);
+        }
+      };
+      if (method === "slide") await slideOnPicture(page);
+      else await fixture(page, ({ element }) => element.requestFullscreen());
+      const enter = await capture();
+      compare(enter.start, inline);
+      compare(enter.end, safe);
+      if (method === "slide") await slideOnPicture(page, { start: [180, 300], moves: [[-20, 0], [-100, 0]] });
+      else await fixture(page, ({ element }) => element.exitFullscreen());
+      const leave = await capture();
+      compare(leave.start, safe);
+      compare(leave.end, inline);
+    });
+  });
+}
+
+test("a reduced-motion fullscreen slide goes directly between the inline and turned safe boxes", async () => {
+  const settings = { ...fullscreenSlides, "ui.fullscreen.lock_orientation": "landscape" };
+  await withPlayer({ ...iphone, reducedMotion: "reduce" }, { settings, state: playing, init: iphoneSafari, sections: { phase: "playing" } }, async (page) => {
+    await setSafeInsets(page, { top: 47, right: 13, bottom: 34, left: 21 });
+    await setVideoDimensions(page, 1280, 720);
+    await followFullscreenIntents(page);
+    const root = page.locator("lux-player .root");
+    const inline = await root.boundingBox();
+    await slideOnPicture(page);
+    assert.deepEqual(await root.boundingBox(), { x: 21, y: 47, width: 356, height: 763 });
+    assert.equal(await root.evaluate((node) => node.getAnimations().length), 0);
+    await slideOnPicture(page, { start: [180, 300], moves: [[-20, 0], [-100, 0]] });
+    assert.deepEqual(await root.boundingBox(), inline);
+    assert.equal(await root.evaluate((node) => node.getAnimations().length), 0);
+  });
 });
 
 for (const reducedMotion of ["no-preference", "reduce"]) {
@@ -8134,6 +8422,42 @@ test("a lost connection dims the picture and says it is reconnecting under the s
       await update(page, { modes: { phase: "playing", spinner: false, reconnecting: undefined } });
       assert.equal(await status.isVisible(), false);
       assert.equal(await page.locator("lux-player .picture").evaluate((node) => getComputedStyle(node).filter), "none");
+    });
+  }
+});
+
+test("only compact landscape glass bars place the reconnect attempt 7 px after the status", async () => {
+  for (const [width, height, glass, expected] of [
+    [339, 191, "inset", "none"], [340, 191, "inset", "inline"],
+    [400, 225, "awake", "inline"], [600, 338, "inset", "inline"],
+    [619, 348, "inset", "inline"], [620, 349, "inset", "block"],
+    [390, 693, "inset", "block"], [400, 225, undefined, "block"],
+  ]) {
+    await reconnectingPlayer(true, [width, height], async (page) => {
+      const spacing = { side_px: 18, bottom_px: 14, gap_px: 14, button_gap_px: 16, row_gap_px: 18 };
+      const detail = page.locator("lux-player .reconnecting-attempt");
+      for (const centrePlay of [undefined, "glass"]) {
+        const layout = { active: true, name: "inline", regions: [], spacing, glass, centre_play: centrePlay };
+        await update(page, { layout, modes: rejoining });
+        const found = await detail.evaluate((node) => {
+          const style = getComputedStyle(node);
+          const text = node.previousElementSibling.getBoundingClientRect();
+          const attempt = node.getBoundingClientRect();
+          return {
+            display: style.display,
+            gap: attempt.left - text.right,
+            sameLine: attempt.top < text.bottom && text.top < attempt.bottom,
+            themedRing: node.closest(".root").hasAttribute("data-loading-ring"),
+          };
+        });
+        const label = `${width}x${height} ${glass ?? "plain"}, ${centrePlay ?? "fallback"} ring`;
+        assert.equal(found.themedRing, centrePlay !== undefined, label);
+        assert.equal(found.display, expected, label);
+        assert.equal(found.sameLine, expected === "inline", label);
+        if (expected === "inline") assert.equal(found.gap, 7, label);
+      }
+      await update(page, { theme_animations: themeAnimations("panel") });
+      assert.equal(await detail.isVisible(), false);
     });
   }
 });

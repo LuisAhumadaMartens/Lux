@@ -41,6 +41,7 @@ running. The element never creates or disposes a player.
 | `statsExtras` | Extra lines for the copied statistics, such as the WASM variant. The overlay does not show them. |
 | `labels` | Overrides the shared menu labels for captions, captions off and speed, as well as the statistics panel, the picture-in-picture control and the rotate hint. |
 | `fullscreenMode`, `requestFullscreen()`, `exitFullscreen()` | The fullscreen mode in use or about to be used, and the calls that enter and leave it. See Fullscreen and picture-in-picture below. |
+| `presentation` | Read-only. Where the player is shown now, with the same values as `presentationresize`. `presentationchange` announces a new value. |
 | `videoElement`, `canvasElement` | The media surfaces for an output path to attach to. |
 | `adContainer` | The element an ad SDK draws in, above the controls. It takes pointer events only while it has the `data-active` attribute, and while an ad break is active it ends above the ad band and the control bar. See [IMA client-side ads on the web](../guides/ima-ads-web.md). |
 | `uiFactory` | The function that creates the UI from the player and `{ layout, rtl, drawsThemeLayout }`. It defaults to `LuxUi.create`. Tests replace it with a fake that serves recorded sections. |
@@ -50,6 +51,10 @@ The player events listed in `FORWARDED_EVENTS` are re-dispatched from the elemen
 `detail`. Two further events come from the renderer: `uierror` carries `{ error }` when the UI cannot be created or a
 call into it fails, and the element keeps working without controls; `uieffect` carries each host effect that the
 machine queued, after the element has handled the ones it owns. `presentationresize` follows each fullscreen transition.
+
+`presentationchange` follows each change of `presentation`. `beforeuifocus` comes before the interface moves the
+keyboard focus by itself, for example when a menu opens or closes. A page with several players can cancel it to keep
+the focus where the visitor left it. Focus that the visitor moves never raises it.
 
 ## The layout
 
@@ -247,7 +252,8 @@ a glass bar or three rows.
 - The ring turns once a second, and once every 3 seconds with reduced motion. Only the ring turns; its shadow stays
   still.
 - "Reconnecting…" stands 10 px below the ring, or below its disc in a theme with one, and the ring does not move for
-  it. In glass players under 480 px the attempt number is on the same line. With statistics open, the ring still moves to the free side.
+  it. At widths of at least 340 px and less than 620 px, landscape players with a glass control bar place the attempt
+  number on the same line with a 7 px gap. With statistics open, the ring still moves to the free side.
 - The wait before the ring appears, `ui.spinner.delay_ms`, is unchanged.
 
 `web/loading_ring.mjs` places the ring and its shadow, and `web/centre_play.mjs` keeps the disc while the ring turns.
@@ -742,14 +748,16 @@ the browser cannot honour falls back to `auto`.
 
 | Mode (`fullscreenMode`) | Used when | How |
 |-------------------------|-----------|-----|
-| `element` | `auto` and the document enables the matching standard or prefixed element method; `element` | `requestFullscreen()` on the `<lux-player>` element, so the controls, captions and ad container stay in the fullscreen subtree |
-| `pseudo` | With a dialog and no element fullscreen, `auto` uses this mode on phones for wide videos when orientation locking is requested, canvas output, unavailable native entry, ads that need page controls, or a picture that the page turns upright. Other devices use it when the video exposes native fullscreen. The explicit preference is `pseudo`. | The frame displays the player through a slot in a native `<dialog>`. Calling `showModal()` brings the dialog into the top layer. |
-| `native-video` | Visible video on a phone without element fullscreen, or `native_video`, outside a client-side break and while the video element carries no [remaining turn](web-mse-player.md#remaining-turn) | `webkitEnterFullscreen()` on the video. The page's own controls and captions are not visible in this mode |
+| `element` | `auto` when no phone-native video mode applies and the document enables the matching standard or prefixed element method; `element` | `requestFullscreen()` on the `<lux-player>` element, so the controls, captions and ad container stay in the fullscreen subtree |
+| `pseudo` | With a dialog and no usable element or native video mode, `auto` uses this mode on phones for canvas output, unavailable native entry, ads that need page controls, or a picture that the page turns upright. Other devices use it when the video exposes native fullscreen. The explicit preference is `pseudo`. | The frame displays the player through a slot in a native `<dialog>`. Calling `showModal()` brings the dialog into the top layer. |
+| `native-video` | `auto` on a phone when the visible, unturned video exposes `webkitEnterFullscreen()`, even if element fullscreen is available or `webkitSupportsFullscreen` is still false before media is ready; or `native_video`, outside a client-side break and while the video element carries no [remaining turn](web-mse-player.md#remaining-turn) | `webkitEnterFullscreen()` on the video. Apple's controls replace the page controls; captions are mirrored to a native text track when enabled |
 | `null` | No mode is possible, as on a TV browser with no fullscreen | The fullscreen control is hidden and `requestFullscreen()` rejects with `NotSupportedError` |
 
 `fullscreenMode` reports the active mode while the player is fullscreen, and otherwise the mode the next request
 would use. `requestFullscreen(options)` and `exitFullscreen()` apply the same selection. A `fullscreenchange` event
 bubbles from the element in every mode, including `pseudo` and `native-video`.
+Native entry is called synchronously in the requesting gesture. A thrown, rejected or refused request is reported
+as `uierror` and falls back to pseudo-fullscreen when the dialog is available.
 The element reports whether `fullscreenMode` is available through `reportPresentationAvailable("FULLSCREEN", available)`.
 The shared UI uses the report to exclude an unavailable fullscreen control from the controls and focus order.
 
@@ -776,16 +784,18 @@ Under `content` the controller uses the displayed picture's dimensions. It check
 video or WebCodecs canvas reports a change in picture size while fullscreen. If the size is unknown at entry,
 it waits for the dimensions before requesting a lock. `unlock()` runs on exit.
 
-When a phone cannot lock the orientation, a wide video in page fullscreen turns the entire player 90 degrees
-clockwise while the phone is upright. Turning the phone to landscape removes the CSS turn. The player stays
-upright for portrait videos, ads and the `none` setting. Page fullscreen grows and turns in 280 ms in each
-direction, or switches immediately with reduced motion.
+When a phone cannot lock the orientation, a wide video in page-owned pseudo-fullscreen turns the entire player
+90 degrees clockwise while the phone is upright. Turning the phone to landscape removes the CSS turn. The player
+stays upright for portrait videos, ads and the `none` setting. `auto` on an iPhone uses native video for a
+presentable video, even when element fullscreen is available; its system controls replace the page controls.
+Page fullscreen grows and turns in 280 ms in each direction, or switches immediately with reduced motion.
 
 The `rotate-hint` can still appear for wide or square video in upright pseudo-fullscreen when the CSS turn is
 unused and orientation locking is requested. It clears after 3.5 seconds, when the device turns, or when an
 error appears. Native video fullscreen uses system controls.
 
-On Chrome for Android, the orientation lock follows entry into element fullscreen and is dropped on exit.
+Only Apple's video presentation mode counts as native phone fullscreen. Other phones keep element fullscreen with the
+Lux controls. On Chrome for Android, the orientation lock follows entry into element fullscreen and is dropped on exit.
 The Apple SDK's full screen controller declares its supported orientations and requests a geometry update
 from the same setting (ADR-0069). tvOS does not rotate.
 
@@ -806,8 +816,10 @@ over 280 milliseconds. With reduced motion the picture stays still during the dr
 immediately. System-owned native video fullscreen uses the platform's own gestures.
 
 Some browsers refuse fullscreen after a slide because it does not count as a tap. iPad Safari is one of them.
-The player then fills the page and reports no error; the browser's own bars stay. The fullscreen button still opens
-real fullscreen. If the browser closes that fullscreen before the finger lifts, the slide ends without another request.
+The player then fills the page and reports no error; the browser's own bars stay. On iPhone, `auto` requests
+native video fullscreen directly during the release gesture when the video is presentable. The fullscreen
+button still opens real fullscreen. If the browser closes that fullscreen before the finger lifts, the slide
+ends without another request.
 See [ADR-0107](../adr/0107-slide-the-picture-to-change-fullscreen.md).
 
 On a touch-screen Mac, a finger slide can arrive as scroll events. It uses the same thresholds and ends at the
@@ -823,6 +835,7 @@ session subscribes to it to call `adsManager.resize` with the matching view mode
 ### Short and narrow players
 
 The settings menu is never taller than the player. A list that continues below scrolls and fades at its lower end.
+For the panel style, the fade appears when more than 6 CSS pixels of content remain below the visible area.
 The live badge keeps the width of its label. In an unthemed live player below 340 CSS px, a label too long to fit
 beside the other controls gives way to the badge dot; the button keeps its accessible name.
 
@@ -1111,8 +1124,8 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
   other devices, the rotate hint, picture-in-picture and automatic entry, and the one resize event per transition.
 - The Web MSE conformance workflow runs `tools/site/scripts/mse-playback.safari.test.mjs` in Safari on macOS and
   on the iPad and iPhone simulators. Trusted input opens and closes element fullscreen with the Lux controls and
-  a caption on macOS and iPad. On iPhone the tests check the automatic surface and verify that the explicit
-  pseudo-fullscreen dialog covers the viewport and restores the page's scroll position and styles.
+  a caption on macOS and iPad. On iPhone `auto` enters native video fullscreen; the tests also verify that the
+  explicit pseudo-fullscreen dialog covers the viewport and restores the page's scroll position and styles.
   A refused transition fails the test with Safari's error when available and the job collects the screenshot
   and element state.
 - `web/theme_values.test.mjs` (CTest `web_theme_values_test`) covers the colour and token values, the context and
@@ -1145,7 +1158,8 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
   and the ad countdown and skippable states. Every axe violation fails the audit. Every control and settings
   entry has a name, stays inside the player and is not covered. The buttons of the bar must have the exact size that the
   spacing of the theme gives, the live badge that height and at least that width, the rows and headers of a panel the exact height of its style, and everything else is at
-  least `target.minimum` wide and high for the density. Nothing may be smaller than 24 pixels. `Tab` reaches every enabled control and
+  least `target.minimum` wide and high for the density. The only exception to the 24-pixel minimum is the 21-pixel
+  pointer seek target in Laser and Beam. `Tab` reaches every enabled control and
   shows a focus outline, and on TV the arrow keys reach every control in the standard playback state. The audit
   also checks the hit target and accessible name of the live badge and the enabled Skip ad button.
 - `web/theme_fonts.test.mjs` (CTest `web_theme_fonts_test`) covers the registration, release and rejection of bundled
@@ -1212,10 +1226,12 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
   return on exit. A separate case checks that entering PiP with an active WebVTT cue populates one native track and
   hides the inline caption. On exit Lux turns off the native track and restores one inline caption. The case
   checks the track and page overlay. Issue #354 tracks visual verification of the floating window.
-- The WebKit engine suite taps the fullscreen control in an iPhone emulation profile and checks the modal frame
-  against the viewport. The fixture supplies non-zero values for the four safe-area inputs because the emulator
-  reports zero. It then checks the player and control geometry, and verifies that exit restores the inline
-  presentation, scroll position, and scroll declarations.
+- The WebKit engine suite taps the fullscreen control in an iPhone emulation profile and checks that automatic
+  selection prefers native video even when element fullscreen is available. It also checks the modal frame against
+  the viewport for explicit pseudo-fullscreen. The fixture
+  supplies non-zero values for the four safe-area inputs because the emulator reports zero. It then checks the
+  player and control geometry, and verifies that exit restores the inline presentation, scroll position, and
+  scroll declarations.
 - In 140 px phone embeds, Chromium and WebKit tests tap to turn a sidecar WebVTT track on and off, and check that
   the caption appears and disappears. A Chromium test taps to enter native picture-in-picture, checks that playback
   continues there, and uses the restored inline Pause button after exit.

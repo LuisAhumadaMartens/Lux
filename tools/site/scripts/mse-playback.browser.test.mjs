@@ -60,6 +60,202 @@ test("reports Umbra's network timeout when an origin never sends headers", {
   assert.equal(result.requestCount, 1);
 });
 
+test("plays DASH and HLS with the certain AV1 variant ahead of unknown HEVC", {
+  skip, timeout: 60000,
+}, async () => {
+  const { server, origin } = await createFixtureServer({
+    async addFiles(files) {
+      const directory = await mkdtemp(join(tmpdir(), "lux-codec-selection-"));
+      try {
+        for (const [name, fixture] of [
+          ["av1", "test/fixtures/web/stamped/stamped_av1.mp4"],
+          ["hevc", "test/fixtures/decode/hevc_main_bframes.mp4"],
+        ]) {
+          const remux = spawnSync("ffmpeg", [
+            "-v", "error", "-i", resolve(repositoryRoot, fixture), "-map", "0:v:0",
+            "-c", "copy", "-f", "dash", "-seg_duration", "2",
+            "-init_seg_name", `${name}-init.mp4`, "-media_seg_name", `${name}-$Number$.m4s`,
+            join(directory, `${name}.mpd`),
+          ], { encoding: "utf8" });
+          assert.equal(remux.status, 0, remux.error?.message ?? remux.stderr);
+          for (const suffix of ["init.mp4", "1.m4s"]) {
+            const fileName = `${name}-${suffix}`;
+            files.set(`/codec-selection/${fileName}`, {
+              body: await readFile(join(directory, fileName)),
+              type: "video/mp4",
+            });
+          }
+        }
+      } finally {
+        await rm(directory, { recursive: true, force: true });
+      }
+      const manifest = `<?xml version="1.0"?>
+<MPD xmlns="urn:mpeg:dash:schema:mpd:2011" type="static"
+     mediaPresentationDuration="PT2S" minBufferTime="PT1S">
+  <Period id="0" start="PT0S">
+    <AdaptationSet id="hevc" contentType="video" startWithSAP="1"
+                   segmentAlignment="true" frameRate="25/1">
+      <Representation id="0" mimeType="video/mp4"
+                      codecs="hvc1.1.6.L30.90" bandwidth="80000"
+                      width="160" height="96">
+        <SegmentTemplate timescale="12288"
+                         initialization="hevc-init.mp4"
+                         media="hevc-$Number$.m4s"
+                         startNumber="1">
+          <SegmentTimeline><S t="0" d="24576"/></SegmentTimeline>
+        </SegmentTemplate>
+      </Representation>
+    </AdaptationSet>
+    <AdaptationSet id="av1" contentType="video" startWithSAP="1"
+                   segmentAlignment="true" frameRate="25/1">
+      <Representation id="1" mimeType="video/mp4"
+                      codecs="av01.0.00M.08" bandwidth="296216"
+                      width="192" height="128">
+        <SegmentTemplate timescale="12800"
+                         initialization="av1-init.mp4"
+                         media="av1-$Number$.m4s"
+                         startNumber="1">
+          <SegmentTimeline><S t="0" d="25600"/></SegmentTimeline>
+        </SegmentTemplate>
+      </Representation>
+    </AdaptationSet>
+  </Period>
+</MPD>`;
+      files.set("/codec-selection/dash.mpd", {
+        body: Buffer.from(manifest),
+        type: "application/dash+xml",
+      });
+      files.set("/codec-selection/hevc-only.mpd", {
+        body: Buffer.from(manifest.replace(/<AdaptationSet id="av1"[\s\S]*?<\/AdaptationSet>/, "")),
+        type: "application/dash+xml",
+      });
+      files.set("/codec-selection/master.m3u8", {
+        body: Buffer.from(`#EXTM3U
+#EXT-X-VERSION:7
+#EXT-X-STREAM-INF:BANDWIDTH=80000,RESOLUTION=160x96,CODECS="hvc1.1.6.L30.90"
+hevc.m3u8
+#EXT-X-STREAM-INF:BANDWIDTH=296216,RESOLUTION=192x128,CODECS="av01.0.00M.08"
+av1.m3u8
+`),
+        type: "application/vnd.apple.mpegurl",
+      });
+      for (const [name, init, segment] of [
+        ["hevc", "hevc-init.mp4", "hevc-1.m4s"],
+        ["av1", "av1-init.mp4", "av1-1.m4s"],
+      ]) {
+        files.set(`/codec-selection/${name}.m3u8`, {
+          body: Buffer.from(`#EXTM3U
+#EXT-X-VERSION:7
+#EXT-X-TARGETDURATION:2
+#EXT-X-MAP:URI="${init}"
+#EXTINF:2,
+${segment}
+#EXT-X-ENDLIST
+`),
+          type: "application/vnd.apple.mpegurl",
+        });
+      }
+    },
+  });
+  let browser;
+  try {
+    browser = await chromium.launch({ headless: true });
+    const page = await browser.newPage();
+    const failures = [];
+    page.on("pageerror", (error) => failures.push(error.message));
+    await page.addInitScript(() => {
+      const isTypeSupported = MediaSource.isTypeSupported.bind(MediaSource);
+      MediaSource.isTypeSupported = (type) =>
+        !type.includes("hvc1") && isTypeSupported(type);
+      if (typeof VideoDecoder === "function") {
+        const isConfigSupported = VideoDecoder.isConfigSupported.bind(VideoDecoder);
+        VideoDecoder.isConfigSupported = async (configuration) => {
+          if (configuration.codec.startsWith("hvc1")) {
+            await new Promise((resolve) => setTimeout(resolve, 300));
+            return { supported: false, config: configuration };
+          }
+          return isConfigSupported(configuration);
+        };
+      }
+    });
+    await page.goto(origin);
+    const results = await page.evaluate(async (sources) => {
+      const { LuxPlayer } = await import("/lux.mjs");
+      const { default: createModule } = await import("/lux_web_bindings.mjs");
+      const module = await createModule();
+      const results = [];
+      for (const source of sources) {
+        const video = document.createElement("video");
+        video.muted = true;
+        video.playsInline = true;
+        document.body.append(video);
+        const player = LuxPlayer.create(module, { video });
+        try {
+          const metadata = new Promise((resolve, reject) => {
+            const timeout = setTimeout(() => reject(new Error("metadata timeout")), 15000);
+            player.addEventListener("loadedmetadata", () => {
+              clearTimeout(timeout);
+              resolve();
+            }, { once: true });
+            player.addEventListener("error", () => {
+              clearTimeout(timeout);
+              reject(new Error(player.error?.message ?? "media load failed"));
+            }, { once: true });
+          });
+          player.src = new URL(source, location.href).href;
+          player.load();
+          await metadata;
+          await player.play();
+          const deadline = performance.now() + 10000;
+          while (video.currentTime <= 0.25 && performance.now() < deadline) {
+            await new Promise(requestAnimationFrame);
+            if (player.error) {
+              throw new Error(player.error.message);
+            }
+          }
+          results.push({
+            source,
+            committedOutput: player.committedOutput,
+            currentTime: video.currentTime,
+            tracks: player.videoTracks.map(({ codec, playable, selected }) =>
+              ({ codec, playable, selected })),
+          });
+        } catch (error) {
+          results.push({ source, error: player.error?.message ?? error.message });
+        } finally {
+          player.dispose();
+          video.remove();
+        }
+      }
+      return results;
+    }, ["/codec-selection/dash.mpd", "/codec-selection/master.m3u8", "/codec-selection/hevc-only.mpd"]);
+    assert.deepEqual(failures, []);
+    assert.equal(results.length, 3, JSON.stringify(results));
+    const [dash, hls, hevcOnly] = results;
+    assert.match(hevcOnly.error ?? "", /\bLUX-4001\b/, JSON.stringify(hevcOnly));
+    for (const result of [dash, hls]) {
+      const diagnostic = JSON.stringify(result);
+      assert.equal(result.committedOutput, "mse", diagnostic);
+      assert.ok(result.currentTime > 0.25, diagnostic);
+      assert.equal(
+        result.tracks.find(({ codec }) => codec.startsWith("hvc1"))?.playable,
+        false,
+        diagnostic,
+      );
+      assert.equal(
+        result.tracks.find(({ codec }) => codec.startsWith("av01"))?.selected,
+        true,
+        diagnostic,
+      );
+    }
+  } finally {
+    await browser?.close();
+    server.closeAllConnections();
+    await new Promise((resolveClose, reject) =>
+      server.close((error) => error ? reject(error) : resolveClose()));
+  }
+});
+
 async function loadTimedFixture(timing) {
   const path = "/timed.mp4";
   const { server, origin, requests } = await createFixtureServer({

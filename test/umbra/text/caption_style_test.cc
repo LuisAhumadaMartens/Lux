@@ -118,7 +118,7 @@ TEST(CaptionStyleFormatTest, TheBundledStyleIsCompleteAndKeepsTodaysLook) {
   ASSERT_TRUE(style.edge.has_value());
   ASSERT_TRUE(style.edge->outline.has_value());
   EXPECT_EQ(style.edge->outline->width, 0.0);
-  EXPECT_FALSE(style.edge->shadow.has_value());
+  EXPECT_TRUE(style.edge->shadows.empty());
   ASSERT_TRUE(style.background.has_value());
   EXPECT_EQ(style.background->colour, kBundledBackground);
   EXPECT_EQ(style.background->padding, kBundledPadding);
@@ -173,11 +173,12 @@ TEST(CaptionStyleFormatTest, EveryGroupIsRead) {
             (CaptionOutline{
                 .colour = {.red = 1, .green = 2, .blue = 3, .alpha = 0x80},
                 .width = 0.06}));
-  EXPECT_EQ(
-      style.edge->shadow,
-      (CaptionShadow{.colour = {.red = 4, .green = 5, .blue = 6, .alpha = 255},
-                     .x = -0.1,
-                     .y = 0.2}));
+  EXPECT_EQ(style.edge->shadows,
+            (std::vector<CaptionShadow>{CaptionShadow{
+                .colour = {.red = 4, .green = 5, .blue = 6, .alpha = 255},
+                .x = -0.1,
+                .y = 0.2,
+                .blur = 0.0}}));
   ASSERT_TRUE(style.background.has_value());
   EXPECT_EQ(style.background->colour,
             (CaptionRgba{.red = 7, .green = 8, .blue = 9, .alpha = 0}));
@@ -354,8 +355,9 @@ TEST(CaptionStyleStoreTest, HoldsTheBundledStyleFromTheStart) {
   const CaptionStyleStore store;
   EXPECT_EQ(store.Bundled().id, kBundledCaptionStyleId);
   const std::vector<const CaptionStyle*> styles = store.List();
-  ASSERT_EQ(styles.size(), 1U);
+  ASSERT_EQ(styles.size(), 2U);
   EXPECT_EQ(styles.front(), &store.Bundled());
+  EXPECT_EQ(styles.back()->id, kSoftCaptionStyleId);
   const CaptionStyleSelection bundled = store.Select(kBundledCaptionStyleId);
   EXPECT_EQ(bundled.style, &store.Bundled());
   EXPECT_FALSE(bundled.unknown);
@@ -391,7 +393,7 @@ TEST(CaptionStyleStoreTest, RegistersAStyleAndReplacesItByIdentifier) {
       store.Select("com.example.captions.one");
   ASSERT_NE(replaced.style, nullptr);
   EXPECT_EQ(replaced.style->text->green, 255);
-  EXPECT_EQ(store.List().size(), 2U);
+  EXPECT_EQ(store.List().size(), 3U);
 }
 
 TEST(CaptionStyleStoreTest, ARefusedDocumentChangesNothing) {
@@ -430,6 +432,28 @@ TEST(CaptionStyleStoreTest, TheBundledIdentifierCannotBeRegistered) {
   EXPECT_EQ(store.Bundled().text, kBundledText);
 }
 
+TEST(CaptionStyleStoreTest, TheBuiltInSoftDocumentIsRefusedButStaysSelectable) {
+  CaptionStyleStore store;
+  const CaptionStyleParse parsed = ParseCaptionStyle(SoftCaptionStyleJson());
+  ASSERT_TRUE(parsed.style.has_value());
+  EXPECT_EQ(parsed.style->id, kSoftCaptionStyleId);
+  const auto initial = store.Select(kSoftCaptionStyleId);
+  ASSERT_NE(initial.style, nullptr);
+  EXPECT_EQ(*initial.style, *parsed.style);
+
+  const CaptionStyleReport report = store.Register(SoftCaptionStyleJson());
+  EXPECT_FALSE(report.registered);
+  EXPECT_EQ(report.id, kSoftCaptionStyleId);
+  ASSERT_EQ(report.diagnostics.size(), 1U);
+  EXPECT_EQ(report.diagnostics.front().severity, CaptionStyleSeverity::kError);
+  EXPECT_TRUE(
+      Reports(report.diagnostics, "caption_style.registry.bundled", "/id"));
+  const auto selected = store.Select(kSoftCaptionStyleId);
+  EXPECT_FALSE(selected.unknown);
+  ASSERT_EQ(selected.style, initial.style);
+  EXPECT_EQ(*selected.style, *parsed.style);
+}
+
 TEST(CaptionStyleStoreTest, HoldsALimitedNumberOfRegisteredStyles) {
   CaptionStyleStore store;
   for (std::size_t index = 0; index < kCaptionStyleMaxRegistered; ++index) {
@@ -447,7 +471,7 @@ TEST(CaptionStyleStoreTest, HoldsALimitedNumberOfRegisteredStyles) {
                   .Register(Style("com.example.captions.s0",
                                   R"("text":{"colour":"#ff0000"})"))
                   .registered);
-  EXPECT_EQ(store.List().size(), kCaptionStyleMaxRegistered + 1);
+  EXPECT_EQ(store.List().size(), kCaptionStyleMaxRegistered + 2);
 }
 
 class CaptionAppearanceTest : public testing::Test {
@@ -488,7 +512,7 @@ TEST_F(CaptionAppearanceTest,
   EXPECT_EQ(appearance.text, kBundledText);
   EXPECT_FALSE(appearance.edge_style.has_value());
   EXPECT_FALSE(appearance.outline.has_value());
-  EXPECT_FALSE(appearance.shadow.has_value());
+  EXPECT_TRUE(appearance.shadows.empty());
   EXPECT_EQ(appearance.background, kBundledBackground);
   EXPECT_EQ(appearance.background_padding, kBundledPadding);
   EXPECT_EQ(appearance.background_radius, kBundledRadius);
@@ -579,16 +603,17 @@ TEST_F(CaptionAppearanceTest, AnAttachedEdgeReplacesTheWholeDeviceEdge) {
   const CaptionAppearance shadow = Resolve(DeviceDefaults());
   EXPECT_FALSE(shadow.edge_style.has_value());
   EXPECT_FALSE(shadow.outline.has_value());
-  EXPECT_EQ(
-      shadow.shadow,
-      (CaptionShadow{.colour = {.red = 0, .green = 0, .blue = 0, .alpha = 255},
-                     .x = 0.1,
-                     .y = 0.1}));
+  EXPECT_EQ(shadow.shadows,
+            (std::vector<CaptionShadow>{CaptionShadow{
+                .colour = {.red = 0, .green = 0, .blue = 0, .alpha = 255},
+                .x = 0.1,
+                .y = 0.1,
+                .blur = 0.0}}));
   Attach("com.example.captions.plain");
   const CaptionAppearance plain = Resolve(DeviceDefaults());
   EXPECT_FALSE(plain.edge_style.has_value());
   EXPECT_FALSE(plain.outline.has_value());
-  EXPECT_FALSE(plain.shadow.has_value());
+  EXPECT_TRUE(plain.shadows.empty());
 }
 
 TEST_F(CaptionAppearanceTest, AnAttachedBackgroundKeepsTheBundledBoxItOmits) {

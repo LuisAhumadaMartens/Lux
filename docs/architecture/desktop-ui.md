@@ -314,7 +314,8 @@ a glass bar or three rows.
 - The ring turns once a second, and once every 3 seconds with reduced motion. Only the ring turns; its shadow stays
   still.
 - "Reconnecting…" stands 10 px below the ring, or below its disc in a theme with one, and the ring does not move for
-  it. In glass players under 480 px the attempt number is on the same line. With statistics open, the ring still moves to the free side.
+  it. At widths of at least 340 px and less than 620 px, landscape players with a glass control bar place the attempt
+  number on the same line with a 7 px gap. With statistics open, the ring still moves to the free side.
 - The wait before the ring appears, `ui.spinner.delay_ms`, is unchanged.
 
 `loading_ring.cc` places the ring (`PlaceLoadingRing`), `reconnect_layout.cc` puts the status below it, and
@@ -410,6 +411,7 @@ A theme whose `settingsMenu` is `panel` gets the panel of the design from the `S
   the window. In an upright window it spans the width, and the controls and the captions are hidden while it is open.
 - A submenu row shows its value and a chevron icon, a page has a back icon, and a check marks the choice. The icons are
   those of the theme.
+- The panel shows its lower fade when more than 6 pixels of content remain below the visible area.
 - The driver lists Quality, Audio, Subtitles and Speed in that order (`UiConfig::themed_menu`). In an upright window
   Mute follows them, because the bar has no volume button there.
 - An official theme has the bar of `ViewportControls::kUpright` in a window that is higher than wide, from 240 pixels.
@@ -1024,7 +1026,9 @@ tokens:
 
 - the colour of text that carries none of its own, the colour of the box behind it and the colour of the window;
 - the padding of the box and the radius of its corners, in em of the caption font size;
-- the outline and the shadow, in em, drawn under the text; a style with neither keeps the device's edge style;
+- the outline and up to three shadows, in em, under the text with the first shadow on top. If the style has no outline
+  or shadows, the device's edge style applies. `GlyphAtlas` uses a Gaussian of half the blur radius and caches the
+  blurred glyph beside the sharp one. If the atlas fills, the renderer retries with sharp glyphs so captions stay legible.
 - the font family and size scale of the device, when the viewer set none.
 
 The rule of [ADR-0093](../adr/0093-attach-caption-styles-apart-from-themes-and-resolve-them-beneath-author-styling.md)
@@ -1037,7 +1041,10 @@ default density that is the padding and radius the spacing and radius tokens gav
 unchanged. At other densities, and in themes whose caption font, text colour or scrim differ from the default theme,
 the box now follows the caption font size and the bundled colours instead of the theme's tokens, as
 [ADR-0093](../adr/0093-attach-caption-styles-apart-from-themes-and-resolve-them-beneath-author-styling.md#consequences)
-expects. The golden frames `caption_style_attached_*` draw a style with an outline, a shadow and
+expects. The caption font size is the theme's `player.captions.font_size`, as on the web, limited by the caption
+placement's size in small players. The golden frames `official_captions_*` draw the soft style of the official themes
+in Dawn at 960, 600, 400 and 300 pixels wide and upright, with the controls shown and hidden, over a white picture, and
+with each required preference. The golden frames `caption_style_attached_*` draw a style with an outline, a shadow and
 a transparent box over plain WebVTT, styled WebVTT and IMSC, and with a text, box and edge preference on top.
 
 ## Cue placement

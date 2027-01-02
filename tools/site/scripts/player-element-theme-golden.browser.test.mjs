@@ -26,10 +26,23 @@ const meanLimit = 0.5;
 const captionAvoidanceSettlingMs = 160;
 
 const state = JSON.parse(readFileSync(resolve(repositoryRoot, "test/fixtures/themes/golden_state.json"), "utf8"));
-const themes = JSON.parse(readFileSync(resolve(repositoryRoot, "themes/index.json"), "utf8")).themes.map((theme) => ({
-  ...theme,
-  schemes: JSON.parse(readFileSync(resolve(repositoryRoot, "themes", theme.path, "theme.json"), "utf8")).schemes,
-}));
+const frameColour = (colour) => (colour.length === 7 ? `${colour}ff` : colour).toLowerCase();
+const frameStyle = (path) => {
+  const style = JSON.parse(readFileSync(resolve(repositoryRoot, path), "utf8"));
+  const shadows = [style.shadow].flat().map(({ colour, x, y, blur = 0 }) => ({ colour: frameColour(colour), x, y, blur }));
+  return {
+    id: style.id, text: frameColour(style.text.colour), edge_style: null, outline: null,
+    shadow: shadows.length === 0 ? null : { colour: shadows[0].colour, x: shadows[0].x, y: shadows[0].y },
+    shadows,
+    background: { ...style.background, colour: frameColour(style.background.colour) },
+    window: "#00000000", font_family: "default", font_size_scale: 1,
+  };
+};
+const buildStyles = { "cat.lux.captions.soft": frameStyle("captions/soft.json") };
+const themes = JSON.parse(readFileSync(resolve(repositoryRoot, "themes/index.json"), "utf8")).themes.map((theme) => {
+  const manifest = JSON.parse(readFileSync(resolve(repositoryRoot, "themes", theme.path, "theme.json"), "utf8"));
+  return { ...theme, schemes: manifest.schemes, captionStyle: buildStyles[manifest.captionStyle] ?? null };
+});
 const frames = Object.entries(state.frames).map(([name, frame]) => ({ name, ...frame }));
 const matrix = themes.flatMap((theme) => frames.flatMap((frame) => theme.schemes.map((scheme) => ({
   theme,
@@ -246,7 +259,7 @@ async function renderFrame({ theme, frame, scheme, progressState, content, menu,
       await tab.addStyleTag({ content: volumeTokens });
     }
     await tab.clock.install();
-    await tab.evaluate(async ({ themeId, shared, size, density, layout, wantedScheme, changedTheme, progressState, content, menu, volume }) => {
+    await tab.evaluate(async ({ themeId, shared, size, density, layout, wantedScheme, changedTheme, progressState, content, menu, volume, captionStyle }) => {
       const { defineLuxPlayer } = await import("/web/lux_player_element.mjs");
       const { LuxPlayer } = await import("/web/lux.mjs");
       const { LuxUi, LuxUiViewSection } = await import("/web/lux_ui.mjs");
@@ -381,6 +394,7 @@ async function renderFrame({ theme, frame, scheme, progressState, content, menu,
           background_color: null, background_opacity: null, window_color: null, window_opacity: null,
           edge_style: null, position_offset_percent: null,
         },
+        ...(captionStyle === null ? {} : { style: captionStyle }),
         cues: [{
           id: "1", start_us: 0, end_us: microseconds(shared.duration_seconds), region: null,
           writing_mode: "horizontal", direction: "ltr", text_align: "centre", placement: "flow",
@@ -446,6 +460,7 @@ async function renderFrame({ theme, frame, scheme, progressState, content, menu,
       content,
       menu,
       volume,
+      captionStyle: theme.captionStyle,
     });
     await tab.waitForFunction(() => {
       const shadow = globalThis.fixture.element.shadowRoot;

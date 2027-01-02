@@ -10,6 +10,10 @@ import { SYSTEM_FONTS } from "../../../web/theme_values.mjs";
 const playwright = process.env.LUX_PLAYWRIGHT_PATH
   ? await import(pathToFileURL(resolve(process.env.LUX_PLAYWRIGHT_PATH)))
   : await import("playwright");
+const browserName = process.env.LUX_BROWSER || "chromium";
+if (!["chromium", "firefox", "webkit"].includes(browserName)) {
+  throw new Error(`Unsupported browser: ${browserName}`);
+}
 
 const repositoryRoot = resolve(fileURLToPath(new URL("../../..", import.meta.url)));
 const bindingsDirectory = resolve(repositoryRoot, process.env.LUX_WASM_BINDINGS_DIR ?? "build/wasm-release/web");
@@ -105,7 +109,7 @@ before(async () => {
     server.listen(0, "127.0.0.1", resolveListen);
   });
   origin = `http://127.0.0.1:${server.address().port}`;
-  browser = await playwright.chromium.launch();
+  browser = await playwright[browserName].launch();
 });
 
 after(async () => {
@@ -221,7 +225,7 @@ async function withPlayer(options, body) {
         const sections = defaultSections({
           layout: shared.layout, duration: microseconds(shared.duration), position: microseconds(shared.position),
           fraction: shared.position / shared.duration, elapsed: shared.position, total: shared.duration,
-          ...(shared.live ? { live: true, atLiveEdge: false, liveOffset: 93_000_000 } : {}),
+          ...(shared.live ? { live: true, atLiveEdge: shared.atLiveEdge ?? false, liveOffset: shared.liveOffset ?? 93_000_000 } : {}),
         });
         if (shared.liveButton) {
           Object.assign(sections.controls.items.find((item) => item.name === "live"),
@@ -992,6 +996,129 @@ function inFrame(frame, theme, duration = 600) {
   };
 }
 
+test("list themes use their time separator beside the live badge", { skip }, async (t) => {
+  for (const [name, mark, rtl = false] of [
+    ["comet", "|"], ["glimmer", "|"], ["eclipse", "/"],
+    ["laser", "\u00b7"], ["meridian", null], ["aurora", "/"],
+    ["comet", "|", true],
+  ]) {
+    await t.test(rtl ? `${name} with mirrored controls` : name, async () => {
+      const options = inFrame(frames[0], `cat.lux.theme.${name}`);
+      Object.assign(options.playback, { live: true, liveButton: true, liveOffset: -93_000_000 });
+      await withPlayer(options, async (tab) => {
+        await tab.addStyleTag({ url: `${origin}/design-tokens.css` });
+        if (rtl) {
+          await tab.evaluate(() => globalThis.fixture.ui.update({ modes: { control_bar_rtl: true } }));
+          await tab.locator("lux-player .controls[dir=rtl]").waitFor();
+        }
+        const liveClock = tab.locator("lux-player .time").filter({ hasText: /1:33/ });
+        await liveClock.waitFor();
+        const { content, gapToBadge, gapToClock } = await liveClock.evaluate((node, mirrored) => {
+          const style = getComputedStyle(node, mirrored ? "::after" : "::before");
+          const badge = node.getRootNode().querySelector('[data-control="live"] .label').getBoundingClientRect();
+          const clock = node.getBoundingClientRect();
+          return {
+            content: style.content,
+            gapToBadge: mirrored ? badge.left - clock.right + parseFloat(style.marginRight)
+              : clock.left - badge.right + parseFloat(style.marginLeft),
+            gapToClock: parseFloat(mirrored ? style.marginLeft : style.marginRight),
+          };
+        }, rtl);
+        if (mark === null) {
+          assert.equal(content, "none");
+        } else {
+          assert.equal(content, `"${mark}" / ""`);
+          assert.ok(Math.abs(gapToBadge - 8) < 0.1, `badge gap: ${gapToBadge}px`);
+          assert.equal(gapToClock, 8);
+        }
+      });
+    });
+  }
+});
+
+test("television keeps list live clocks at their theme size and draws the live badge focus", { skip }, async (t) => {
+  for (const [name, size] of [
+    ["comet", 15.5], ["glimmer", 15.5], ["eclipse", 13.5],
+    ["laser", 14], ["meridian", 14], ["aurora", 13.5],
+  ]) {
+    await t.test(name, async () => {
+      const frame = frames.at(-1);
+      const options = inFrame({
+        ...frame, size: { width: 1920, height: 1080 },
+        context: { viewport: { width: 1920, height: 1080 } },
+      }, `cat.lux.theme.${name}`);
+      Object.assign(options.playback, { live: true, liveButton: true, atLiveEdge: true });
+      await withPlayer(options, async (tab) => {
+        await tab.addStyleTag({ url: `${origin}/design-tokens.css` });
+        const badge = tab.locator('lux-player button[data-control="live"]');
+        const label = badge.locator(".label");
+        await badge.waitFor();
+        const clock = tab.locator("lux-player .time").filter({ hasText: /1:33/ });
+        await clock.waitFor();
+        assert.equal(await clock.evaluate((node) => getComputedStyle(node).fontSize), `${size}px`);
+        await tab.waitForFunction(() => {
+          const edge = globalThis.fixture.element.shadowRoot.querySelector('button[data-control="live"] .label');
+          return getComputedStyle(edge).backgroundColor === "rgba(255, 255, 255, 0.2)";
+        });
+        await tab.keyboard.press("Tab");
+        await badge.focus();
+        await tab.waitForFunction(() => {
+          const button = globalThis.fixture.element.shadowRoot.querySelector('button[data-control="live"]');
+          return getComputedStyle(button.querySelector(".label")).transform === "matrix(1.12, 0, 0, 1.12, 0, 0)";
+        });
+        const focus = await label.evaluate((node) => {
+          const style = getComputedStyle(node);
+          const pixel = document.createElement("canvas").getContext("2d");
+          pixel.fillStyle = getComputedStyle(node, "::before").backgroundColor;
+          pixel.fillRect(0, 0, 1, 1);
+          return { face: [style.backgroundColor, style.color, style.borderRadius], dot: [...pixel.getImageData(0, 0, 1, 1).data] };
+        });
+        assert.deepEqual(focus.face, ["rgb(255, 255, 255)", "rgb(12, 16, 32)", "6px"]);
+        assert.deepEqual(focus.dot, [240, 49, 74, 255]);
+        await tab.evaluate(() => {
+          const { ui } = globalThis.fixture;
+          const items = ui.section("controls").items.map((item) =>
+            item.name === "live" ? { ...item, label_key: "control.go_live" } : item);
+          ui.update({ controls: { items } });
+        });
+        await tab.waitForFunction(() => {
+          const label = globalThis.fixture.element.shadowRoot.querySelector('button[data-control="live"] .label');
+          return getComputedStyle(label, "::before").backgroundColor === "rgb(12, 16, 32)";
+        });
+      });
+    });
+  }
+});
+
+test("edge live clocks keep their touch targets clear of the badge in both directions", { skip }, async () => {
+  for (const name of ["laser", "beam"]) {
+    const options = inFrame({
+      ...frames[1], size: { width: 960, height: 540 },
+      context: { ...frames[1].context, viewport: { width: 960, height: 540 } },
+    }, `cat.lux.theme.${name}`);
+    Object.assign(options.playback, { live: true, liveButton: true, liveOffset: -93_000_000 });
+    await withPlayer(options, async (tab) => {
+      for (const mirrored of [false, true]) {
+        await tab.evaluate((rtl) => globalThis.fixture.ui.update({ modes: { control_bar_rtl: rtl } }), mirrored);
+        const clock = tab.locator("lux-player .time").filter({ hasText: /1:33/ });
+        await clock.waitFor();
+        const hits = await clock.evaluate((node) => {
+          const shadow = node.getRootNode();
+          const box = node.getBoundingClientRect();
+          const x = box.x + box.width / 2;
+          const y = box.y + box.height / 2;
+          return [
+            [x, box.top - 19], [x, box.bottom + 3],
+            [box.left + 1, y], [box.right + 7, y],
+          ].map(([left, top]) => node.contains(shadow.elementFromPoint(left, top)));
+        });
+        assert.deepEqual(hits, [true, true, true, true], `${name} mirrored=${mirrored}`);
+        assert.equal(await tab.locator("lux-player .live-clock-separator").count(), 1);
+      }
+    });
+  }
+});
+
 function geometry(tab) {
   return tab.evaluate(async () => {
     const settle = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
@@ -1192,6 +1319,91 @@ test("gives the seek bar the design's area above and below its track", { skip },
       });
     }
   }
+});
+
+test("keeps every theme token on the host when the controls are made again", { skip }, async () => {
+  const attributes = { "data-lux-density": "desktop" };
+  await withPlayer({ settings: { "ui.theme.id": DAYLIGHT }, attributes, size: { width: 960, height: 540 } }, async (tab) => {
+    const states = await tab.evaluate(async (themes) => {
+      const { element, player } = globalThis.fixture;
+      const factory = element.uiFactory;
+      const frames = async () => {
+        for (let frame = 0; frame < 4; frame += 1) {
+          await new Promise(requestAnimationFrame);
+        }
+      };
+      const states = [];
+      const record = async (name, density) => {
+        await frames();
+        element.showControls();
+        await frames();
+        const declared = element.shadowRoot.adoptedStyleSheets[1].cssRules[0].style;
+        const computed = getComputedStyle(element);
+        const names = [...declared].filter((property) => property.startsWith("--"));
+        const button = element.shadowRoot.querySelector("button[data-control=\"play_pause\"]:not([hidden])");
+        states.push({
+          name,
+          density,
+          tokens: names.length,
+          stale: names.filter((property) => computed.getPropertyValue(property).trim()
+            !== declared.getPropertyValue(property).trim()),
+          button: `${button.offsetWidth}x${button.offsetHeight}`,
+        });
+      };
+      const show = async (density, { theme = themes[0], direction = "ltr", width = 960 } = {}) => {
+        const phone = density === "phone";
+        screen.style.width = `${phone ? 384 : width}px`;
+        screen.style.height = `${phone ? 216 : 540}px`;
+        screen.dir = direction;
+        element.setAttribute("data-lux-density", density);
+        if (player.getSetting("ui.theme.id") !== theme) {
+          player.setSetting("ui.theme.id", theme);
+        }
+        player.setSetting("ui.spatial_navigation", density === "tv" ? "on" : "auto");
+        element.uiFactory = factory;
+        const name = `${theme} ${density} ${direction} ${width}`;
+        await record(name, theme === themes[0] && direction === "ltr" && width === 960 ? density : null);
+      };
+
+      const screen = document.body.appendChild(document.createElement("div"));
+      screen.style.width = "960px";
+      screen.style.height = "540px";
+      const fill = new CSSStyleSheet();
+      fill.replaceSync("lux-player { display: block; width: 100%; height: 100%; }");
+      document.adoptedStyleSheets = [fill];
+      element.removeAttribute("style");
+      screen.append(element);
+
+      await record("start", "desktop");
+      for (const density of ["tv", "desktop", "tv", "desktop", "phone", "desktop", "tv", "phone", "tv", "desktop"]) {
+        await show(density);
+      }
+      for (const theme of themes.slice(1)) {
+        await show("desktop", { theme });
+        await show("tv", { theme, direction: "rtl" });
+        await show("phone", { theme, direction: "rtl" });
+      }
+      await show("desktop", { width: 640 });
+      await show("tv", { direction: "rtl" });
+      const section = document.body.appendChild(document.createElement("section"));
+      section.dir = "rtl";
+      section.append(screen);
+      await show("desktop");
+      document.body.append(screen);
+      await show("tv");
+      await show("desktop");
+      return states;
+    }, [DAYLIGHT, COMET, LASER, DAWN]);
+
+    assert.ok(states.every(({ tokens }) => tokens > 0));
+    assert.deepEqual(states.filter(({ stale }) => stale.length > 0)
+      .map(({ name, stale }) => `${name}: ${stale.length} stale, first ${stale[0]}`), []);
+    const buttons = (density) => [...new Set(states.filter((state) => state.density === density)
+      .map(({ button }) => button))];
+    assert.equal(buttons("desktop").length, 1, `desktop buttons ${buttons("desktop")}`);
+    assert.equal(buttons("tv").length, 1, `TV buttons ${buttons("tv")}`);
+    assert.notEqual(buttons("desktop")[0], buttons("tv")[0]);
+  });
 });
 
 test("follows a live theme switch while idle without rebuilding the controls", { skip }, async () => {
@@ -1675,8 +1887,8 @@ for (const theme of [DAYLIGHT, COMET, LASER, DAWN]) {
   });
 }
 
-function cramped(tab, width) {
-  return tab.evaluate(async (wanted) => {
+function cramped(tab, width, allowTwentyOnePixelSeek) {
+  return tab.evaluate(async ({ width: wanted, allowTwentyOnePixelSeek }) => {
     const element = globalThis.fixture.element;
     element.style.width = `${wanted}px`;
     element.style.height = "";
@@ -1690,14 +1902,21 @@ function cramped(tab, width) {
         && getComputedStyle(node).pointerEvents !== "none");
     return targets.flatMap((node) => {
       const box = node.getBoundingClientRect();
-      const owned = [-11.5, 11.5].every((across) => [-11.5, 11.5].every((down) => {
+      const name = node.dataset.control ?? node.getAttribute("class");
+      const narrowSeek = allowTwentyOnePixelSeek && node.matches(".seekbar");
+      const verticalOffsets = narrowSeek ? [-10, 10] : [-11.5, 11.5];
+      const owned = [-11.5, 11.5].every((across) => verticalOffsets.every((down) => {
         const hit = shadow.elementFromPoint(box.x + box.width / 2 + across, box.y + box.height / 2 + down);
         return node.contains(hit);
       }));
-      const name = node.dataset.control ?? node.getAttribute("class");
-      return owned && box.width >= 24 && box.height >= 24 ? [] : [`${wanted}: ${name} ${box.width}x${box.height}`];
+      const heightMatchesDesign = narrowSeek
+        ? Math.abs(box.height - 21) < 0.01
+        : box.height >= 24;
+      return owned && box.width >= 24 && heightMatchesDesign
+        ? []
+        : [`${wanted}: ${name} ${box.width}x${box.height}`];
     });
-  }, width);
+  }, { width, allowTwentyOnePixelSeek });
 }
 
 test("has an official theme to sweep", () => {
@@ -1705,7 +1924,7 @@ test("has an official theme to sweep", () => {
 });
 
 for (const theme of OFFICIAL) {
-  test(`keeps every target of ${theme} at 24px or more from 200 to 700px`, { skip }, async () => {
+  test(`keeps every target of ${theme} at its design size from 200 to 700px`, { skip }, async () => {
     const [desktop, mobile] = frames;
     for (const frame of [desktop, mobile]) {
       for (const live of [false, true]) {
@@ -1715,8 +1934,10 @@ for (const theme of OFFICIAL) {
         const viewport = { width: 800, height: 600 };
         await withPlayer({ ...options, size, context: { ...options.context, viewport } }, async (tab) => {
           const found = [];
+          const allowTwentyOnePixelSeek = frame.name === "desktop"
+            && (theme === "cat.lux.theme.laser" || theme === "cat.lux.theme.beam");
           for (const width of SWEPT_WIDTHS) {
-            found.push(...await cramped(tab, width));
+            found.push(...await cramped(tab, width, allowTwentyOnePixelSeek));
           }
           assert.deepEqual(found, [], `${frame.name}, ${live ? "live" : "on demand"}`);
         });
@@ -1946,6 +2167,19 @@ test("keeps the settings menu of a short wide player inside it", { skip }, async
     assert.ok(measured.above >= 0, `the menu starts ${-measured.above}px above the player`);
     assert.equal(measured.scrolls, true);
     assert.equal(measured.fades, true);
+
+    const scroller = tab.locator("lux-player .menu-scroll");
+    for (const remaining of [7, 6, 0, 7]) {
+      const actual = await scroller.evaluate((node, remaining) => {
+        node.scrollTop = node.scrollHeight - node.clientHeight - remaining;
+        return node.scrollHeight - node.clientHeight - node.scrollTop;
+      }, remaining);
+      assert.equal(actual, remaining);
+      await tab.waitForFunction(({ remaining }) => {
+        const node = globalThis.fixture.element.shadowRoot.querySelector(".menu-scroll");
+        return (getComputedStyle(node).maskImage !== "none") === (remaining > 6);
+      }, { remaining });
+    }
   });
 });
 

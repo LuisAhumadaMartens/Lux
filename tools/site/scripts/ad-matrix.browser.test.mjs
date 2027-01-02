@@ -649,12 +649,12 @@ const bodies = {
     await press(run, control(run.page, "play_pause"));
     await waitForAdEvent(run.page, "adresume");
     const toggleMute = async () => {
-      const slider = run.page.locator("lux-player [data-volume-open]");
-      if (run.profile.touch && await slider.count() === 0) {
-        await press(run, control(run.page, "mute"));
-        await slider.waitFor({ state: "attached", timeout: AD_TIMEOUT });
+      const mute = control(run.page, "mute");
+      if (run.profile.touch && await mute.getAttribute("aria-expanded") === "false") {
+        await press(run, mute);
+        await run.page.locator("lux-player [data-volume-open]").waitFor({ state: "attached", timeout: AD_TIMEOUT });
       }
-      await press(run, control(run.page, "mute"));
+      await press(run, mute);
     };
     await toggleMute();
     await run.page.waitForFunction(() => globalThis.matrix.session.ads.adsManager.getVolume() === 0, undefined,

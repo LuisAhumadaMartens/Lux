@@ -1,5 +1,7 @@
 import copy
 import pathlib
+import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -16,6 +18,10 @@ def entry(identifier):
 class ManifestTest(unittest.TestCase):
     def setUp(self):
         self.document = copy.deepcopy(DOCUMENT)
+
+    def test_dash_parser_fixtures_match_the_generator(self):
+        generator = manifest.ROOT / "test/conformance/generators/dash_parser.py"
+        subprocess.run([sys.executable, str(generator), "--check"], check=True)
 
     def check(self, message, mutate):
         document = copy.deepcopy(self.document)
@@ -170,7 +176,7 @@ class ManifestTest(unittest.TestCase):
     def test_hls_master_fixtures_must_match_a_manifest_entry(self):
         with tempfile.TemporaryDirectory() as directory:
             published = self.hls_master_goldens(directory)
-            (published / "dashif-livesim2-testpic-2s-vod.mpd").write_text(
+            (published / "lux-dash-number-vod.mpd").write_text(
                 "model\n", encoding="utf-8")
             (published / "orphan.m3u8").write_text("model\n", encoding="utf-8")
             with self.assertRaisesRegex(

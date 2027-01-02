@@ -35,6 +35,7 @@
 #include "lux/desktop_ui/ad_motion.h"
 #include "lux/desktop_ui/animation.h"
 #include "lux/desktop_ui/caption_fonts.h"
+#include "lux/desktop_ui/caption_look.h"
 #include "lux/desktop_ui/caption_motion.h"
 #include "lux/desktop_ui/compose.h"
 #include "lux/desktop_ui/cursor_visibility.h"
@@ -448,6 +449,21 @@ TEST(GlyphAtlasTest, ReportsFullnessAndRecoversAfterReset) {
   atlas.Reset();
   EXPECT_EQ(atlas.GlyphCount(), 0U);
   EXPECT_TRUE(atlas.Lookup(*face, shaped.glyphs.at(1).glyph, 20.0F).ok());
+}
+
+TEST(GlyphAtlasTest, ABlurBelowTheCacheQuantumKeepsTheSharpGlyph) {
+  const std::unique_ptr<FontFace> face = *FontFace::Create(EmbeddedFontData());
+  const std::uint32_t glyph =
+      Shaper().Shape("H", TextDirection::kLeftToRight).glyphs.front().glyph;
+  const auto sharp = face->Rasterise(glyph, 16.0F);
+  ASSERT_TRUE(sharp.has_value());
+  GlyphAtlas atlas(32);
+  ASSERT_TRUE(atlas.Lookup(*face, glyph, 16.0F, 0, {}, 1e-30F).ok());
+  const auto entry = atlas.Lookup(*face, glyph, 16.0F);
+  ASSERT_TRUE(entry.ok());
+  EXPECT_EQ(entry->width, sharp->width);
+  EXPECT_EQ(entry->height, sharp->height);
+  EXPECT_EQ(atlas.GlyphCount(), 1U);
 }
 
 TEST(GlyphAtlasTest, RejectsInvalidSizesBeforeQuantisingOrRasterising) {
@@ -1276,6 +1292,9 @@ TEST(InputTranslatorTest, EitherClockLabelCanCycleOnRelease) {
   layout.controls = {seek};
   button.button.which = SDL_TOUCH_MOUSEID;
   EXPECT_TRUE(Contains<umbra::ui::CycleTimeMode>(click(73.0F, 73.0F)));
+  layout.secondary_time_touch = Rect{535.0F, 305.0F, 65.0F, 40.0F};
+  EXPECT_TRUE(Contains<umbra::ui::CycleTimeMode>(click(35.0F, 35.0F)));
+  EXPECT_TRUE(Contains<umbra::ui::CycleTimeMode>(click(598.0F, 598.0F)));
   layout.clock_cycle = false;
   EXPECT_FALSE(Contains<umbra::ui::CycleTimeMode>(click(35.0F, 35.0F)));
 }
@@ -2470,17 +2489,43 @@ TEST_F(LayoutTest, KeepsTheLiveBadgeAndRemovesTheClockAndTrackForShortDvr) {
 }
 
 TEST_F(LayoutTest, AClockBesideTheLiveBadgeKeepsTheSeparatorSpacing) {
-  const Layout layout = Compute(testing::LiveBehind, Size{480, 300});
-  const auto* live = layout.Find(umbra::ui::ControlId::kLive);
-  ASSERT_NE(live, nullptr);
-  ASSERT_TRUE(layout.live_clock_separator.has_value());
-  ASSERT_TRUE(layout.time_box.has_value());
-  const TextBlock& separator = *layout.live_clock_separator;
-  EXPECT_EQ(separator.text, "/");
-  EXPECT_NEAR(separator.origin.x - live->hit.Right(), 8, 0.001);
-  EXPECT_NEAR(layout.time_box->x - separator.origin.x -
-                  (separator.shaped.advance * separator.font_size),
-              8, 0.001);
+  using umbra::ui::TimeSeparator;
+  for (const auto& [setting, mark] :
+       {std::pair{TimeSeparator::kSlash, "/"},
+        std::pair{TimeSeparator::kBar, "|"},
+        std::pair{TimeSeparator::kDot, "\u00b7"}}) {
+    SCOPED_TRACE(mark);
+    configure_ = [setting](umbra::ui::UiConfig& config) {
+      config.time_separator = setting;
+    };
+    const Layout layout = Compute(testing::LiveBehind, Size{480, 300});
+    const auto* live = layout.Find(umbra::ui::ControlId::kLive);
+    ASSERT_NE(live, nullptr);
+    ASSERT_TRUE(layout.live_clock_separator.has_value());
+    ASSERT_TRUE(layout.time_box.has_value());
+    const TextBlock& separator = *layout.live_clock_separator;
+    EXPECT_EQ(separator.text, mark);
+    EXPECT_NEAR(separator.origin.x - live->hit.Right(), 8, 0.001);
+    EXPECT_NEAR(layout.time_box->x - separator.origin.x -
+                    (separator.shaped.advance * separator.font_size),
+                8, 0.001);
+  }
+}
+
+TEST_F(LayoutTest, TelevisionPreservesLiveClockSizeAcrossWidths) {
+  configure_ = [](umbra::ui::UiConfig& config) {
+    config.layout = umbra::ui::Layout::kTv;
+    config.control_spacing = umbra::ui::ControlSpacing{};
+  };
+  restyle_ = [](Style& style, const umbra::theme::Selection&) {
+    style.font_body = 21;
+  };
+  const Layout wide = Compute(testing::LiveBehind, Size{1920, 1080});
+  ASSERT_TRUE(wide.time_box.has_value());
+  EXPECT_FLOAT_EQ(wide.time_font_size, 14);
+  EXPECT_FLOAT_EQ(Relayout(Size{650, 365}).time_font_size, 14);
+  EXPECT_FLOAT_EQ(Relayout(Size{600, 338}).time_font_size, 13);
+  EXPECT_FLOAT_EQ(Relayout(Size{400, 225}).time_font_size, 12);
 }
 
 TEST_F(LayoutTest, AdControlsDoNotIntersectTheProviderReservedRegion) {
@@ -3516,8 +3561,8 @@ TEST_F(LayoutTest, EdgeTouchTargetsFollowTheirGlyphsAndWinOverTheSeekLine) {
         const Rect clock = *touch.time_box;
         const Rect hit = *touch.time_touch;
         const float height = touch.time_font_size * kTimeLineHeight;
-        EXPECT_NEAR(clock.Centre().y - height / 2 - hit.y, 20, 0.001);
-        EXPECT_NEAR(hit.Bottom() - (clock.Centre().y + height / 2), 4, 0.001);
+        EXPECT_NEAR(clock.Centre().y - (height / 2) - hit.y, 20, 0.001);
+        EXPECT_NEAR(hit.Bottom() - (clock.Centre().y + (height / 2)), 4, 0.001);
         EXPECT_NEAR(clock.x - hit.x, 8, 0.001);
         EXPECT_NEAR(hit.Right() - clock.Right(), 8, 0.001);
         EXPECT_FALSE(touch.HitTest({clock.Centre().x, hit.Bottom() - 1}));
@@ -3532,6 +3577,23 @@ TEST_F(LayoutTest, EdgeTouchTargetsFollowTheirGlyphsAndWinOverTheSeekLine) {
       EXPECT_EQ(
           live.HitTest({badge->badge.Centre().x, badge->hit.Bottom() - 1}),
           ControlId::kLive);
+      ASSERT_TRUE(live.time_box.has_value());
+      ASSERT_TRUE(live.time_touch.has_value());
+      ASSERT_TRUE(live.live_clock_separator.has_value());
+      const Rect clock = *live.time_box;
+      const Rect hit = *live.time_touch;
+      const float text_height = live.time_font_size * kTimeLineHeight;
+      for (const Point point :
+           {Point{clock.Centre().x, clock.Centre().y - text_height / 2 - 19},
+            Point{clock.Centre().x, clock.Centre().y + text_height / 2 + 3},
+            Point{clock.x + 1, clock.Centre().y},
+            Point{clock.Right() + 7, clock.Centre().y}}) {
+        EXPECT_EQ(live.TouchClockAt(point), TimeSide::kPrimary);
+        EXPECT_FALSE(live.HitTest(point));
+      }
+      EXPECT_LT(badge->hit.Right(), clock.x);
+      EXPECT_NEAR(clock.x - hit.x, 8, 0.001);
+      EXPECT_NEAR(hit.Right() - clock.Right(), 8, 0.001);
     }
   }
 }
@@ -4670,6 +4732,11 @@ TEST(SurfaceStyleTest, ReadsTheGlassBarOfAnOfficialTheme) {
   EXPECT_EQ(bar->second.filter.operations.at(0).kind,
             penumbra::VideoFilterKind::kSaturate);
   EXPECT_GT(bar->second.fallback.alpha, 0.0F);
+}
+
+float CaptionPaddingPx(const Style& style) {
+  return std::round(CaptionLookFor(std::nullopt, {}).padding_em *
+                    style.font_caption);
 }
 
 umbra::player::TextCue CaptionCue(std::string text) {
@@ -6111,6 +6178,7 @@ TEST_F(ComposeTest, PlacesSnappedWebVttLinesFromTheTopAndBottom) {
 }
 
 TEST_F(ComposeTest, WrapsWideWebVttCuesWithoutMovingTheirAnchors) {
+  restyle_ = UseBaseTokenMetrics;
   const auto webvtt = umbra::player::WebVttParser::Parse(
       "WEBVTT\n\n"
       "00:00.000 --> 00:02.000 line:0 position:80%,line-left size:90%\n"
@@ -6127,7 +6195,7 @@ TEST_F(ComposeTest, WrapsWideWebVttCuesWithoutMovingTheirAnchors) {
   constexpr float kWidth = 480.0F;
   constexpr float kMaximumWidth = kWidth * 0.2F;
   const Style style = style_;
-  const float step = style.font_caption + (2 * style.small);
+  const float step = style.font_caption + (2 * CaptionPaddingPx(style));
   EXPECT_NEAR(boxes[0].Centre().x, kWidth * 0.9F, kTolerance);
   EXPECT_NEAR(boxes[1].Centre().x, kWidth * 0.1F, kTolerance);
   EXPECT_NEAR(boxes[2].Centre().x, kWidth * 0.1F, kTolerance);
@@ -6149,11 +6217,14 @@ TEST_F(ComposeTest, KeepsA608CaptionInTheLastColumnVisible) {
   constexpr float kViewportWidth = 480.0F;
   const Style style = style_;
   EXPECT_FLOAT_EQ(boxes[0].Right(), kViewportWidth);
-  EXPECT_NEAR(boxes[0].width,
-              (Advance("W") * style.font_caption) + (2 * style.small), 1.0F);
+  EXPECT_NEAR(
+      boxes[0].width,
+      (Advance("W") * style.font_caption) + (2 * CaptionPaddingPx(style)),
+      1.0F);
 }
 
 TEST_F(ComposeTest, MovesOverlappingWebVttBoxesInTheirSnapDirection) {
+  restyle_ = UseBaseTokenMetrics;
   const auto webvtt = umbra::player::WebVttParser::Parse(
       "WEBVTT\n\n"
       "00:00.000 --> 00:02.000 line:2 position:50%,center\nTop A\n\n"
@@ -6165,7 +6236,7 @@ TEST_F(ComposeTest, MovesOverlappingWebVttBoxesInTheirSnapDirection) {
   const auto boxes = CaptionBoxes(Captions(webvtt.cues, 1000000));
   ASSERT_EQ(boxes.size(), 5U);
   const Style style = style_;
-  const float step = style.font_caption + (2 * style.small);
+  const float step = style.font_caption + (2 * CaptionPaddingPx(style));
   constexpr float kTolerance = 1.0F;
   EXPECT_NEAR(boxes[0].y, 2 * step, kTolerance);
   EXPECT_NEAR(boxes[1].y, 3 * step, kTolerance);
@@ -6186,7 +6257,7 @@ TEST_F(ComposeTest, SnapsTheFirstLineOfMultilineWebVttCues) {
   const auto boxes = CaptionBoxes(Captions(webvtt.cues, 1000000));
   ASSERT_EQ(boxes.size(), 2U);
   const Style style = style_;
-  const float step = style.font_caption + (2 * style.small);
+  const float step = style.font_caption + (2 * CaptionPaddingPx(style));
   constexpr float kTolerance = 1.0F;
   EXPECT_NEAR(boxes[0].y, 270.0F - (3 * step), kTolerance);
   EXPECT_NEAR(boxes[1].y, 270.0F - (2 * step), kTolerance);
@@ -6355,7 +6426,7 @@ TEST_F(ComposeTest, WebVttCueLinesFollowTheSpecificationMatrix) {
   ASSERT_EQ(probe.cues.size(), 1U);
   ASSERT_EQ(CaptionBoxes(Captions(probe.cues, 1000000)).size(), 1U);
   const Style style = style_;
-  const float step = style.font_caption + (2 * style.small);
+  const float step = style.font_caption + (2 * CaptionPaddingPx(style));
   const std::vector<int> snap_lines = {0, 1, 3, 5, -1, -2, -4, -5};
   const std::vector<double> percents = {0.0, 25.0, 50.0, 75.0, 90.0};
   const std::vector<std::string> line_aligns = {"", "center", "end"};
@@ -6425,7 +6496,7 @@ TEST_F(ComposeTest, WebVttOverlapFollowsTheCueBoxesAndNotTheTextWidth) {
       "WEBVTT\n\n00:00.000 --> 00:02.000\nProbe\n");
   ASSERT_EQ(CaptionBoxes(Captions(probe.cues, 1000000)).size(), 1U);
   const Style style = style_;
-  const float step = style.font_caption + (2 * style.small);
+  const float step = style.font_caption + (2 * CaptionPaddingPx(style));
   for (std::size_t index = 0; index < pairs.size(); ++index) {
     const auto webvtt = umbra::player::WebVttParser::Parse(
         "WEBVTT\n\n00:00.000 --> 00:02.000 " + pairs[index].first +
@@ -6446,7 +6517,7 @@ TEST_F(ComposeTest, ShowsAnOverflowingWebVttCueOnceARowOpens) {
       "00:00.200 --> 00:02.000 line:-1\nC\n");
   ASSERT_EQ(webvtt.cues.size(), 3U);
   const Style style = testing::ThemeStyle();
-  const float step = style.font_caption + (2 * style.small);
+  const float step = style.font_caption + (2 * CaptionPaddingPx(style));
   const Size viewport{480, 2 * step};
   const auto drawn_glyphs = [&](std::int64_t media_time_us) {
     const auto draw = RunCaptions(webvtt.cues, media_time_us, viewport);
@@ -6472,7 +6543,7 @@ TEST_F(ComposeTest, FitsALowPositiveWebVttLineOnItsGrid) {
   const auto boxes = CaptionBoxes(Captions(webvtt.cues, 1000000));
   ASSERT_EQ(boxes.size(), 1U);
   const Style style = style_;
-  const float step = style.font_caption + (2 * style.small);
+  const float step = style.font_caption + (2 * CaptionPaddingPx(style));
   constexpr float kViewportHeight = 270.0F;
   constexpr float kTolerance = 1.0F;
   const float last_row = std::floor((kViewportHeight - boxes[0].height) / step);
@@ -7180,7 +7251,8 @@ TEST_F(ComposeTest, AvoidsActiveCaptionOverlapsAndKeepsCueIdentity) {
   EXPECT_FLOAT_EQ(boxes[0].x, (480.0F - boxes[0].width) / 2.0F);
   EXPECT_FLOAT_EQ(boxes[0].Bottom(), 270.0F);
   EXPECT_FLOAT_EQ(boxes[1].Bottom(), boxes[0].y);
-  EXPECT_FLOAT_EQ(boxes[0].height, style.font_caption + (2 * style.small));
+  EXPECT_FLOAT_EQ(boxes[0].height,
+                  style.font_caption + (2 * CaptionPaddingPx(style)));
 
   std::vector<std::uint32_t> glyphs;
   for (const DrawCommand& command : list.Commands()) {
@@ -7226,7 +7298,7 @@ TEST_F(ComposeTest, ShowsATallSnappedWebVttCueAfterTheViewportGrows) {
       "WEBVTT\n\n00:00.000 --> 00:02.000 line:-1\nA\nB\n");
   ASSERT_EQ(webvtt.cues.size(), 1U);
   const Style style = testing::ThemeStyle();
-  const float step = style.font_caption + (2 * style.small);
+  const float step = style.font_caption + (2 * CaptionPaddingPx(style));
   constexpr float kWidth = 480.0F;
   EXPECT_TRUE(RunCaptions(webvtt.cues, 500000, Size{kWidth, step}).Empty());
   const auto boxes =
@@ -7234,7 +7306,7 @@ TEST_F(ComposeTest, ShowsATallSnappedWebVttCueAfterTheViewportGrows) {
   ASSERT_EQ(boxes.size(), 1U);
   EXPECT_NEAR(boxes[0].y, step, 1.0F);
   EXPECT_FLOAT_EQ(boxes[0].height,
-                  (2 * style.font_caption) + (2 * style.small));
+                  (2 * style.font_caption) + (2 * CaptionPaddingPx(style)));
 }
 
 TEST_F(ComposeTest, ResolvedPreferencesRestyleAndHideCaptions) {
@@ -7632,7 +7704,8 @@ TEST_F(ComposeTest, WrapsLongTextWithinTheCueSize) {
   const Style style = style_;
   EXPECT_GT(boxes[0].height, 2 * style.font_caption);
   EXPECT_LE(boxes[0].Bottom(), 270.0F);
-  EXPECT_LT(270.0F - boxes[0].Bottom(), style.font_caption + (2 * style.small));
+  EXPECT_LT(270.0F - boxes[0].Bottom(),
+            style.font_caption + (2 * CaptionPaddingPx(style)));
   std::set<float> baselines;
   for (const DrawCommand& command : list.Commands()) {
     if (const auto* glyph = std::get_if<GlyphCommand>(&command)) {
@@ -7688,12 +7761,31 @@ TEST_F(ComposeTest, PositionsAdvanceAtDisplayRatesWithoutNewSnapshots) {
   Compute(testing::Playing, Size{480, 270});
   const std::int64_t base = snapshot_->seek_bar.playhead.anchor_us;
   std::int64_t previous = ExtrapolatedPosition(snapshot_->seek_bar, base);
+  double previous_fraction = PlayheadFraction(snapshot_->seek_bar, previous);
   const std::int64_t frame_us = 1'000'000 / 144;
   for (int frame = 1; frame <= 144; ++frame) {
     const std::int64_t position =
         ExtrapolatedPosition(snapshot_->seek_bar, base + (frame * frame_us));
     EXPECT_GT(position, previous);
+    const double fraction = PlayheadFraction(snapshot_->seek_bar, position);
+    EXPECT_GT(fraction, previous_fraction);
     previous = position;
+    previous_fraction = fraction;
+  }
+}
+
+TEST_F(ComposeTest, APausedPlayheadStaysPutAcrossDisplayFrames) {
+  Compute(testing::Paused, Size{480, 270});
+  const std::int64_t base = snapshot_->seek_bar.playhead.anchor_us;
+  const std::int64_t position = ExtrapolatedPosition(snapshot_->seek_bar, base);
+  const double fraction = PlayheadFraction(snapshot_->seek_bar, position);
+  const std::int64_t frame_us = 1'000'000 / 144;
+  for (int frame = 1; frame <= 144; ++frame) {
+    const std::int64_t time = base + (frame * frame_us);
+    const std::int64_t current =
+        ExtrapolatedPosition(snapshot_->seek_bar, time);
+    EXPECT_EQ(current, position);
+    EXPECT_DOUBLE_EQ(PlayheadFraction(snapshot_->seek_bar, current), fraction);
   }
 }
 
@@ -9020,6 +9112,7 @@ TEST_F(CaptionsBesideMenuTest, ACaptionSlidesToTheMiddleOfTheFreeRoom) {
 }
 
 TEST_F(CaptionsBesideMenuTest, ALongCaptionWrapsInTheFreeRoom) {
+  restyle_ = UseBaseTokenMetrics;
   const std::vector cues = {BottomCue(
       "The light goes behind the ridge, and the valley waits for the "
       "first cold wind of the evening to come down from the snow above "
@@ -9958,6 +10051,52 @@ TEST_F(LayoutTest, AShortSettingsPanelEndsWithItsLastRow) {
     EXPECT_LT(menu.rows[1].hit.height, 29);
     EXPECT_FLOAT_EQ(menu.rows[2].hit.y, menu.rows[1].hit.Bottom());
     EXPECT_FLOAT_EQ(menu.look->list_top, menu.rows[0].hit.Bottom());
+  }
+}
+
+TEST_F(LayoutTest, SettingsPanelFadesOnlyWithMoreThanSixPixelsBelow) {
+  settings_menu_ = "panel";
+  const Layout tall = Compute(MenuInQuality, Size{400, 225});
+  ASSERT_TRUE(tall.menu.has_value());
+  ASSERT_FALSE(tall.menu->more_below);
+  ASSERT_FALSE(tall.menu->rows.empty());
+  const float content_height = tall.menu->rows.back().hit.Bottom() + 6;
+  for (const float remaining : {7.0F, 6.0F, 0.0F}) {
+    SCOPED_TRACE(remaining);
+    const Layout layout =
+        Compute(MenuInQuality, Size{400, content_height - remaining});
+    ASSERT_TRUE(layout.menu.has_value());
+    EXPECT_EQ(layout.menu->more_below, remaining > 6);
+    ASSERT_EQ(layout.menu->rows.size(), tall.menu->rows.size());
+    EXPECT_EQ(layout.menu->rows.back().label.text,
+              tall.menu->rows.back().label.text);
+  }
+}
+
+TEST_F(LayoutTest, GroupedSettingsPanelUsesTheSameFadeThreshold) {
+  settings_menu_ = "panel";
+  const auto open = [](umbra::ui::Harness& harness) {
+    testing::Playing(harness);
+    harness.Send(umbra::ui::SetMenu{
+        .root = umbra::ui::BuildPlayerMenu(
+            VideoTracks(), "", {}, false, true, true,
+            {.detailed = true, .panel = true, .quality_bars = true})});
+    harness.Send(umbra::ui::Activate{.id = umbra::ui::ControlId::kSettings});
+    harness.Send(umbra::ui::MenuPick{.index = 0});
+  };
+  const Layout tall = Compute(open, Size{640, 360});
+  ASSERT_TRUE(tall.menu.has_value());
+  ASSERT_TRUE(
+      std::ranges::any_of(tall.menu->rows, [](const MenuRowLayout& row) {
+        return row.shape == MenuRowShape::kBar;
+      }));
+  constexpr float top_inset = 12;
+  const float fitting_height = 360 - tall.menu->panel.y + top_inset;
+  for (const float remaining : {7.0F, 6.0F, 0.0F}) {
+    SCOPED_TRACE(remaining);
+    const Layout layout = Compute(open, Size{640, fitting_height - remaining});
+    ASSERT_TRUE(layout.menu.has_value());
+    EXPECT_EQ(layout.menu->more_below, remaining > 6);
   }
 }
 

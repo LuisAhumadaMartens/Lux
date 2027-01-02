@@ -2565,7 +2565,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
   }
 
   const std::optional<abr::RenditionCapability>& RenditionCapabilityOf(
-      const std::shared_ptr<const manifest::Track>& candidate) {
+      const std::shared_ptr<const manifest::Track>& candidate) const {
     auto cached = rendition_capabilities_.find(candidate->id.Value());
     if (cached == rendition_capabilities_.end() ||
         (cached->second.track != candidate &&
@@ -2763,8 +2763,9 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     if (PlaysInOutputMode(kind, track)) {
       return absl::OkStatus();
     }
-    return absl::FailedPreconditionError(
-        "rendition does not play on the output of this load");
+    return base::MakeError(
+        base::ErrorCode::kCodecUnsupported, base::UrlRedactor{},
+        {{"reason", "rendition does not play on the output of this load"}});
   }
 
   std::vector<std::shared_ptr<const manifest::Track>> StartupVideoCandidates() {
@@ -5747,6 +5748,97 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     return nullptr;
   }
 
+  enum class VideoCapabilityRank { kCertain, kUnknown, kUnsupported };
+
+  VideoCapabilityRank RankVideo(
+      const std::shared_ptr<const manifest::Track>& track) const {
+    const auto& capability = RenditionCapabilityOf(track);
+    if (!capability.has_value()) {
+      return VideoCapabilityRank::kUnknown;
+    }
+    if (!capability->supported ||
+        !abr::PlaysInOutputMode(*capability, output_mode_)) {
+      return VideoCapabilityRank::kUnsupported;
+    }
+    if (!capability->output_modes.has_value()) {
+      return VideoCapabilityRank::kUnknown;
+    }
+    const auto modes = *capability->output_modes;
+    if (!modes.punch_out && !modes.texture) {
+      return VideoCapabilityRank::kUnsupported;
+    }
+    const bool can_punch_out =
+        modes.punch_out && output_mode_ != penumbra::OutputMode::kTexture;
+    const bool smooth_texture = modes.texture && capability->smooth &&
+                                output_mode_ != penumbra::OutputMode::kPunchOut;
+    return can_punch_out || smooth_texture ? VideoCapabilityRank::kCertain
+                                           : VideoCapabilityRank::kUnknown;
+  }
+
+  std::shared_ptr<const manifest::Track> PreferredVideoTrack(
+      const manifest::SwitchingSet& set,
+      std::shared_ptr<const manifest::Track> preferred) const {
+    auto best_rank = RankVideo(preferred);
+    for (const auto& track : set.tracks) {
+      if (best_rank == VideoCapabilityRank::kCertain) {
+        break;
+      }
+      const auto rank = RankVideo(track);
+      if (rank < best_rank) {
+        preferred = track;
+        best_rank = rank;
+      }
+    }
+    return preferred;
+  }
+
+  const manifest::SwitchingSet* PreferredVideoSet(
+      const manifest::Period& period,
+      const manifest::SwitchingSet* preferred) const {
+    if (config_.capabilities == nullptr) {
+      return preferred == nullptr
+                 ? FirstPlayableSet(period, penumbra::StreamType::kVideo)
+                 : preferred;
+    }
+    const manifest::SwitchingSet* first = nullptr;
+    bool multiple = false;
+    for (const auto& set : period.switching_sets) {
+      if (set->type != penumbra::StreamType::kVideo || set->tracks.empty()) {
+        continue;
+      }
+      if (first != nullptr) {
+        multiple = true;
+        break;
+      }
+      first = set.get();
+    }
+    if (preferred == nullptr) {
+      preferred = first;
+    }
+    if (!multiple) {
+      return preferred;
+    }
+    const auto rank_set = [this](const manifest::SwitchingSet& set) {
+      return RankVideo(PreferredVideoTrack(set, set.tracks.front()));
+    };
+    auto best_rank = rank_set(*preferred);
+    for (const auto& set : period.switching_sets) {
+      if (best_rank == VideoCapabilityRank::kCertain) {
+        break;
+      }
+      if (set.get() == preferred || set->type != penumbra::StreamType::kVideo ||
+          set->tracks.empty()) {
+        continue;
+      }
+      const auto rank = rank_set(*set);
+      if (rank < best_rank) {
+        preferred = set.get();
+        best_rank = rank;
+      }
+    }
+    return preferred;
+  }
+
   std::shared_ptr<const manifest::Track> TrackForPeriod(
       const manifest::Period& period,
       const std::shared_ptr<const manifest::Track>& current,
@@ -5775,6 +5867,13 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
             : MatchingIdentitySet(period, current, current_set, type);
     if (selected_set == nullptr) {
       selected_set = FirstPlayableSet(period, type);
+    }
+    if (type == penumbra::StreamType::kVideo) {
+      const auto* preferred_set = PreferredVideoSet(period, selected_set);
+      if (preferred_set != nullptr && preferred_set != selected_set) {
+        return PreferredVideoTrack(*preferred_set,
+                                   preferred_set->tracks.front());
+      }
     }
     if (selected_set == nullptr) {
       return nullptr;
@@ -6838,11 +6937,12 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
   std::array<std::optional<ListedSelection>, 2> listed_selection_;
   std::shared_ptr<abr::BandwidthEstimator> bandwidth_estimator_;
   std::shared_ptr<const abr::AbrPolicy> abr_policy_;
-  std::map<std::string, CachedRenditionCapability> rendition_capabilities_;
+  mutable std::map<std::string, CachedRenditionCapability>
+      rendition_capabilities_;
   std::optional<penumbra::OutputMode> output_mode_;
   bool output_mode_committed_ = false;
   std::shared_ptr<const manifest::Presentation> capability_presentation_;
-  bool capability_failure_logged_ = false;
+  mutable bool capability_failure_logged_ = false;
   bool hls_live_timeline_ = false;
   bool manual_video_selection_ = false;
   bool hls_failed_ = false;

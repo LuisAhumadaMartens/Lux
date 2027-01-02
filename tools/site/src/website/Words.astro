@@ -1,0 +1,9 @@
+---
+const { name, label, options, chosen = options[0][0], bare = false } = Astro.props;
+---
+<div class:list={["choice", { bare }]} role="group" aria-label={label}>
+  {!bare && <span>{label}</span>}
+  <div class="words">
+    {options.map(([value, text]) => <label><input type="radio" name={name} value={value} checked={value === chosen}/>{text}</label>)}
+  </div>
+</div>

@@ -80,27 +80,27 @@ function verification(script) {
     + "</Verification></AdVerifications>";
 }
 
-const beaconFor = (id) => (name) => `<![CDATA[${AD_HOST}/beacon/${id}/${name}]]>`;
+const beaconFor = (id, origin = AD_HOST) => (name) => `<![CDATA[${origin}/beacon/${id}/${name}]]>`;
 
 const trackingFor = (beacon) => ["start", "complete", "skip"]
   .map((name) => `<Tracking event="${name}">${beacon(name)}</Tracking>`).join("");
 
-function inlineAd({ id, media, type, duration, skipAfter, sequence, verificationScript }) {
+function inlineAd({ id, media, type, duration, skipAfter, sequence, verificationScript }, origin = AD_HOST) {
   const skip = skipAfter === undefined ? "" : ` skipoffset="${clock(skipAfter)}"`;
-  const beacon = beaconFor(id);
+  const beacon = beaconFor(id, origin);
   const position = sequence === undefined ? "" : ` sequence="${sequence}"`;
   return `<Ad id="${id}"${position}><InLine><AdSystem>Lux</AdSystem><AdTitle>Lux ad matrix</AdTitle>`
     + `<Impression>${beacon("impression")}</Impression>${verification(verificationScript)}<Creatives><Creative><Linear${skip}>`
     + `<Duration>${clock(duration)}</Duration><TrackingEvents>${trackingFor(beacon)}</TrackingEvents>`
-    + `<VideoClicks><ClickThrough><![CDATA[${AD_HOST}/landing]]></ClickThrough><ClickTracking>${beacon("click")}</ClickTracking></VideoClicks>`
+    + `<VideoClicks><ClickThrough><![CDATA[${origin}/landing]]></ClickThrough><ClickTracking>${beacon("click")}</ClickTracking></VideoClicks>`
     + `<MediaFiles><MediaFile delivery="progressive" type="${type}" width="640" height="360"><![CDATA[${media}]]></MediaFile></MediaFiles>`
     + "</Linear></Creative></Creatives></InLine></Ad>";
 }
 
 const vastDocument = (version, ads) => `<?xml version="1.0" encoding="UTF-8"?><VAST version="${version}">${ads}</VAST>`;
 
-export function vast(ad) {
-  return vastDocument(ad.verificationScript === undefined ? "3.0" : "4.1", inlineAd(ad));
+export function vast(ad, origin) {
+  return vastDocument(ad.verificationScript === undefined ? "3.0" : "4.1", inlineAd(ad, origin));
 }
 
 export function vastPod(ads) {
