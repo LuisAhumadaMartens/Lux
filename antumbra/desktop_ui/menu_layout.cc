@@ -450,10 +450,7 @@ class SettingsPanel {
                        DividerSpace(items, first, last);
     const bool scrolls = last - first < items.size();
     const float wanted = scrolls ? std::max(used, frame.available) : used;
-    menu_.panel = full_player_
-                      ? Rect{0, 0, width, height}
-                      : Rect{frame.x, std::max(0.0F, frame.bottom - wanted),
-                             frame.width, wanted};
+    menu_.panel = PanelRect(frame, wanted);
     PlaceHeading(header);
     top_ = PlacePluginSummary(*metrics_, menu_, *level_->node, summary_lines,
                               menu_.panel.x + padding, top_, summary_width, row,
@@ -487,6 +484,14 @@ class SettingsPanel {
     float corner = 0;
   };
 
+  [[nodiscard]] Rect PanelRect(const Frame& frame, float wanted) const {
+    if (full_player_) {
+      return {0, 0, frame.width, frame.available};
+    }
+    return {frame.x, std::max(0.0F, frame.bottom - wanted), frame.width,
+            wanted};
+  }
+
   [[nodiscard]] MenuPanelLook LookOf(const Frame& frame) const {
     return MenuPanelLook{
         .scale = scale_,
@@ -512,7 +517,6 @@ class SettingsPanel {
   }
 
   MenuLayout PlaceGroups(float header, float row) {
-    const auto [width, height] = metrics_->input->viewport;
     const Frame frame = PlaceFrame();
     const MenuGroupMetrics groups{.input = metrics_->input,
                                   .font = metrics_->font,
@@ -542,10 +546,7 @@ class SettingsPanel {
     menu_.full_player = full_player_;
     menu_.more_below = total - scroll > visible + kFitTolerance;
     menu_.look = LookOf(frame);
-    menu_.panel = full_player_
-                      ? Rect{0, 0, width, height}
-                      : Rect{frame.x, std::max(0.0F, frame.bottom - wanted),
-                             frame.width, wanted};
+    menu_.panel = PanelRect(frame, wanted);
     PlaceHeading(header);
     const float list_top = top_;
     const float list_bottom = menu_.panel.Bottom();
@@ -603,7 +604,17 @@ class SettingsPanel {
   [[nodiscard]] Frame PlaceFrame() const {
     const auto [width, height] = metrics_->input->viewport;
     if (full_player_) {
-      return {.x = 0, .width = width, .bottom = height, .available = height};
+      const bool touch = metrics_->input->volume_touch;
+      const float gap = touch ? 2.0F * kCompactMenuInset : 0.0F;
+      const float available = std::max(0.0F, height - gap);
+      const auto touch_corner = static_cast<float>(
+          width < kNarrowPlayerWidth ? kNarrowTouchPanelCorner
+                                     : kSmallTouchPanelCorner);
+      return {.x = 0,
+              .width = width,
+              .bottom = available,
+              .available = available,
+              .corner = touch ? touch_corner : 0.0F};
     }
     if (portrait_) {
       const float inset = kPanelPortraitInset * scale_;

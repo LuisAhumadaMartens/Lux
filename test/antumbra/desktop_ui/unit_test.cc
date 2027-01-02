@@ -10212,6 +10212,29 @@ TEST_F(LayoutTest, TheSettingsPanelFollowsTheSizeOfThePlayer) {
   EXPECT_TRUE(small.MenuCoversChrome());
 }
 
+TEST_F(LayoutTest, ACompactTouchPanelLeavesTwentyPixelsOfPicture) {
+  settings_menu_ = "panel";
+  volume_touch_ = true;
+  for (const float width : {339.0F, 400.0F, 479.0F}) {
+    for (const auto open : {MenuOpen, MenuInQuality}) {
+      const Layout layout = Compute(open, Size{width, 225});
+      ASSERT_TRUE(layout.menu.has_value());
+      ASSERT_TRUE(layout.menu->look.has_value());
+      EXPECT_TRUE(layout.MenuCoversChrome());
+      EXPECT_EQ(layout.menu->panel, (Rect{0, 0, width, 205}));
+      EXPECT_FLOAT_EQ(layout.menu->look->corner, width < 340 ? 10 : 12);
+      ASSERT_FALSE(layout.menu->rows.empty());
+      EXPECT_LE(layout.menu->rows.back().hit.Bottom(), 205);
+    }
+  }
+  const Layout inset = Compute(MenuInQuality, Size{480, 270});
+  ASSERT_TRUE(inset.menu.has_value());
+  EXPECT_FALSE(inset.menu->full_player);
+  EXPECT_FLOAT_EQ(inset.menu->panel.x, 178);
+  EXPECT_FLOAT_EQ(inset.menu->panel.width, 286);
+  EXPECT_FLOAT_EQ(inset.menu->panel.Bottom(), 260);
+}
+
 TEST_F(LayoutTest, ATouchSettingsPanelCoversChromeAtTabletWidths) {
   settings_menu_ = "panel";
   for (const float width : {620.0F, 799.0F}) {

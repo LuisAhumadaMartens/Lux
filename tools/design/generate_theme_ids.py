@@ -31,6 +31,8 @@ PLAYER_WIDTH_METRICS = {
     "smallMenuCloseIconSize": 22,
     "smallMenuCloseTop": 8,
     "smallMenuCloseEnd": 10,
+    "smallTouchPanelCorner": 12,
+    "narrowTouchPanelCorner": 10,
     "compactMenuInset": 10,
     "compactMenuWidth": 286,
     "compactMenuEndInset": 16,

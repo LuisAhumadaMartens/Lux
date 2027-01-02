@@ -407,7 +407,9 @@ A theme whose `settingsMenu` is `panel` gets the panel of the design from the `S
 
 - It has the sizes of the [web player](web-player-element.md): rows of 29 pixels and headers of 32, both 42 with touch and
   1.5 times as high on a television, 286 pixels wide and 16 pixels from the side of the window. Below 480 pixels it fills
-  the window. In an upright window it spans the width, and the controls and the captions are hidden while it is open.
+  the window with mouse input. In a landscape window below 480 pixels, a tap opens a full-width panel from the top
+  and leaves 20 pixels of picture below. The panel has 12-pixel corners, or 10 below 340 pixels. In an upright window,
+  the panel spans the width and hides the controls and captions while open.
   A tap also opens the panel over the controls and captions if the landscape window is at least 620 pixels wide and
   narrower than 800 pixels. The panel leaves a 10-pixel bottom gap and a top gap of at least 10 pixels.
 - A submenu row shows its value and a chevron icon, a page has a back icon, and a check marks the choice. The icons are
