@@ -1,5 +1,6 @@
 export const playerWidthThresholds = Object.freeze({
   compact: 620,
+  touchPanelMenuMax: 800,
   small: 480,
   narrow: 340,
   minimal: 240,

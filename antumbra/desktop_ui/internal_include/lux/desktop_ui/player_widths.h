@@ -4,6 +4,7 @@
 namespace lux::desktop_ui {
 
 inline constexpr int kCompactPlayerWidth = 620;
+inline constexpr int kTouchPanelMenuMaxPlayerWidth = 800;
 inline constexpr int kSmallPlayerWidth = 480;
 inline constexpr int kNarrowPlayerWidth = 340;
 inline constexpr int kMinimalPlayerWidth = 240;

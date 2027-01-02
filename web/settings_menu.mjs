@@ -1,3 +1,4 @@
+import { playerWidthThresholds } from "./generated/player_widths.mjs";
 import { GROUP_COLOURS, GROUP_SIZES, GROUP_TOUCH_SIZES, MENU_GROUPS_STYLE, megabitsText } from "./menu_groups.mjs";
 
 export const MENU_TV_SCALE = 1.5;
@@ -62,6 +63,16 @@ export const SETTINGS_MENU_STYLE = `.menu[data-menu-style="panel"] {
   max-width: none;
   max-height: var(--menu-portrait-height);
   border-radius: var(--menu-corner-radius);
+}
+@container (${playerWidthThresholds.compact}px <= width < ${playerWidthThresholds.touchPanelMenuMax}px) {
+  .root[data-touch-input]:not([data-ad]):has(.menu[data-menu-style="panel"]:not([hidden], [inert], [data-portrait])) :is(.controls, .region-host, .captions, .minimal-chrome) {
+    visibility: hidden;
+  }
+  .root[data-touch-input]:not([data-ad]) .menu[data-menu-style="panel"]:not([data-portrait]) {
+    bottom: var(--lux-width-compact-menu-inset);
+    max-height: calc(100% - var(--lux-width-compact-menu-inset) * 2);
+    z-index: calc(var(--lux-layer-controls) + 1);
+  }
 }
 .menu[data-menu-style="panel"] :is([role^="menuitem"], .menu-back) {
   gap: var(--menu-gap);

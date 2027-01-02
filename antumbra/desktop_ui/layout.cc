@@ -1098,6 +1098,7 @@ class Packer {
         view_model_(input.view_model),
         metrics_(input.shaper->Metrics()),
         rtl_(input.view_model->modes.control_bar_rtl) {
+    layout_.touch_input = input.volume_touch;
     const auto& spacing = view_model_->layout.spacing;
     if (view_model_->layout.active && spacing.has_value() &&
         !view_model_->modes.ad_active) {
@@ -3084,9 +3085,16 @@ std::optional<ControlId> Layout::HitUpNext(Point point) const {
 }
 
 bool Layout::MenuCoversChrome() const {
-  return menu.has_value() &&
-         (viewport_controls != ViewportControls::kWide ||
-          (menu->look.has_value() && menu->look->kind == MenuLookKind::kList));
+  if (!menu.has_value()) {
+    return false;
+  }
+  const bool touch_panel = touch_input && viewport.height <= viewport.width &&
+                           viewport.width >= kCompactPlayerWidth &&
+                           viewport.width < kTouchPanelMenuMaxPlayerWidth &&
+                           menu->look.has_value() &&
+                           menu->look->kind == MenuLookKind::kPanel;
+  return viewport_controls != ViewportControls::kWide || touch_panel ||
+         (menu->look.has_value() && menu->look->kind == MenuLookKind::kList);
 }
 
 std::optional<TimeSide> Layout::HitClock(Point point) const {

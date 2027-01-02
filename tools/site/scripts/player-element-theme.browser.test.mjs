@@ -54,6 +54,8 @@ const DECORATION = {
     { element: "path", parent: 0, attributes: {}, commands: [["M", 0, 0], ["L", 160, 0], ["L", 160, 1], ["L", 0, 1], ["Z"]] },
   ],
 };
+const PANEL_THEMES = ["dawn", "lumen", "daylight", "spectrum", "twilight", "horizon"]
+  .map((name) => `cat.lux.theme.${name}`);
 
 let browser;
 let server;
@@ -2153,6 +2155,60 @@ test("keeps the settings menu of a short wide player inside it", { skip }, async
     assert.equal(measured.scrolls, true);
     assert.equal(measured.fades, true);
   });
+});
+
+test("a landscape panel covers chrome below 800 px on touch", { skip }, async () => {
+  const cases = [
+    { width: 620, themes: [PANEL_THEMES[0]], expected: "hidden" },
+    { width: 700, themes: PANEL_THEMES, expected: "hidden" },
+    { width: 799, themes: [PANEL_THEMES[0]], expected: "hidden" },
+    { width: 800, themes: [PANEL_THEMES[0]], expected: "visible" },
+    { width: 700, themes: [PANEL_THEMES[0]], expected: "visible", touch: false },
+  ];
+  for (const { width, themes, expected, touch = true } of cases) {
+    const size = { width, height: Math.round(width * 9 / 16) };
+    for (const theme of themes) {
+      await withPlayer({
+        settings: { "ui.theme.id": theme },
+        context: { hasTouch: touch, isMobile: touch, viewport: size, reducedMotion: "reduce" },
+        size,
+      }, async (tab) => {
+        const gear = tab.locator("lux-player [data-control=settings]");
+        if (touch) {
+          await gear.tap();
+        } else {
+          await gear.click();
+        }
+        await tab.waitForFunction(({ expected, touch }) => {
+          const shadow = globalThis.fixture.element.shadowRoot;
+          const menu = shadow.querySelector(".menu");
+          const root = shadow.querySelector(".root");
+          return menu !== null && !menu.hidden && root.hasAttribute("data-touch-input") === touch
+            && getComputedStyle(shadow.querySelector(".controls")).visibility === expected
+            && getComputedStyle(shadow.querySelector(".captions")).visibility === expected;
+        }, { expected, touch });
+        const menu = tab.locator("lux-player .menu");
+        const frame = await menu.boundingBox();
+        const player = await tab.locator("lux-player .root").boundingBox();
+        assert.ok(frame && player, `${theme} at ${width}px`);
+        const bottom = player.y + player.height - frame.y - frame.height;
+        if (expected === "hidden") {
+          assert.equal(bottom, 10);
+          assert.ok(frame.y >= player.y + 10);
+          assert.equal(await menu.evaluate((node) => getComputedStyle(node).maxHeight), "calc(100% - 20px)");
+        } else {
+          assert.equal(bottom, 72);
+        }
+        if (touch) {
+          await tab.touchscreen.tap(20, 20);
+        } else {
+          await tab.keyboard.press("Escape");
+        }
+        await menu.waitFor({ state: "hidden" });
+        assert.equal(await tab.locator("lux-player .controls").evaluate((node) => getComputedStyle(node).visibility), "visible");
+      });
+    }
+  }
 });
 
 for (const [name, surface, listed] of [["daylight", "box", true], ["dawn", "bare", false]]) {

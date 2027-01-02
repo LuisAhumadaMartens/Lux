@@ -614,10 +614,13 @@ class SettingsPanel {
               .corner = kPanelPortraitCorner * scale_};
     }
     const float end = kPanelEnd * scale_;
-    const float rest = compact_ ? static_cast<float>(kCompactMenuInset)
-                                : RestingHeight() * scale_;
-    const float top =
-        compact_ ? static_cast<float>(kCompactMenuInset) : kPanelTop * scale_;
+    const bool inset_panel =
+        compact_ || (metrics_->input->volume_touch &&
+                     width < kTouchPanelMenuMaxPlayerWidth);
+    const float rest = inset_panel ? static_cast<float>(kCompactMenuInset)
+                                   : RestingHeight() * scale_;
+    const float top = inset_panel ? static_cast<float>(kCompactMenuInset)
+                                  : kPanelTop * scale_;
     const float panel = std::min(kPanelWidth * scale_, width - (2 * end));
     return {.x = metrics_->mirrored ? end : width - end - panel,
             .width = panel,

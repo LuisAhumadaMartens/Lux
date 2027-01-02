@@ -115,6 +115,8 @@ track, not in it, and cuts the gaps out of the track with a mask, so that the pi
 shows its current value and a chevron, a page has a header with a back arrow, and a check marks the choice. The panel
 rests above the controls, fills the player below 480 pixels and spans the width of an upright player. A row is 29
 pixels high and a page header 32, both 42 on `mobile` and 1.5 times as high on `tv`, whatever `target.minimum` says.
+A tap opens the panel over the controls and captions if the landscape player is at least 620 pixels wide and narrower
+than 800 pixels. The panel leaves a 10-pixel bottom gap and a top gap of at least 10 pixels.
 The panel starts with Quality, then lists Audio, Subtitles and Speed. Picture-in-picture and Mute follow them in a
 small player, and Mute alone in an upright one. `menuRowText` gives each row its text: Quality shows "Auto, 1080p" with an HDR
 tag, Picture shows "Auto, HDR", and the quality page tags 2160p and 1080p with 4K and HD and shows the resolution that
