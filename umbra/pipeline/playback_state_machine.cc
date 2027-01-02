@@ -23,6 +23,7 @@
 #include "absl/strings/str_cat.h"
 #include "absl/time/time.h"
 #include "penumbra/interface/callback_dispatcher.h"
+#include "penumbra/interface/codec_rejection.h"
 #include "penumbra/interface/decoder_types.h"
 #include "penumbra/interface/encoded_sample.h"
 #include "penumbra/interface/evidence.h"
@@ -1295,6 +1296,8 @@ void PlaybackStateMachine::AbortAndReset() {
   failed_before_metadata_ = false;
   ready_ = ReadyState::kHaveNothing;
   opened_ = false;
+  video_decoded_ = false;
+  startup_retry_position_.reset();
   prerolled_ = false;
   rebuffering_ = false;
   loaded_data_fired_ = false;
@@ -1599,6 +1602,7 @@ void PlaybackStateMachine::RunSeek(penumbra::MediaTime target, SeekMode mode,
   live_join_unstarted_ = false;
   const bool was_seeking = seeking_;
   seeking_ = true;
+  seek_mode_ = mode;
   playback_ended_ = false;
   position_ = target;
   if (Control() == nullptr) {
@@ -1916,6 +1920,7 @@ void PlaybackStateMachine::RefreshPosition() {
   }
   AccountDroppedFrames(*snapshot);
   AccountAudioUnderruns(*snapshot);
+  video_decoded_ = video_decoded_ || snapshot->frames.decoded != 0;
   if (std::exchange(traced_frames_decoded_, snapshot->frames.decoded) !=
       snapshot->frames.decoded) {
     LUX_TRACE_COUNTER(kDecode, "frames_decoded", snapshot->frames.decoded);
@@ -3014,6 +3019,48 @@ void PlaybackStateMachine::RebuildPort() {
   Reevaluate();
 }
 
+bool PlaybackStateMachine::RetryStartupVideo(
+    const absl::Status& status,
+    std::optional<penumbra::MediaTime> source_start) {
+  if (source_ == nullptr || output_released_ || video_decoded_ ||
+      !status.GetPayload(penumbra::kStartupVideoRejectionPayload).has_value()) {
+    return false;
+  }
+  if (player_ != nullptr) {
+    const auto snapshot = player_->GetSnapshot();
+    if (!snapshot.ok() || snapshot->frames.decoded != 0) {
+      return false;
+    }
+  }
+  const auto retry_position =
+      source_start.has_value() && source_start->is_finite()
+          ? *source_start
+          : startup_retry_position_.value_or(position_);
+  if (!source_->RetryStartupVideo(retry_position)) {
+    return false;
+  }
+  ResetTimers();
+  ++port_generation_;
+  StopPort();
+  tracks_.clear();
+  store_.SetTracks({});
+  ClearPendingPictures();
+  pending_periods_.clear();
+  source_ticket_ = 0;
+  startup_retry_position_ = retry_position;
+  resolving_seek_ = false;
+  opened_ = false;
+  fetch_complete_ = false;
+  rebuffering_ = false;
+  prerolled_ = false;
+  port_state_ = PortState::kNone;
+  network_ = NetworkState::kLoading;
+  SetReadyState(std::min(ready_, ReadyState::kHaveMetadata));
+  UpdateState();
+  AcquireOutput(stopping_output_);
+  return true;
+}
+
 std::unique_ptr<PlaybackStateMachine> PlaybackStateMachine::CreateAdPipeline()
     const {
   Config config = config_;
@@ -3198,6 +3245,30 @@ bool PlaybackStateMachine::NotifyOutputSelection(bool selected,
          anchor->machine->source_generation_ == generation;
 }
 
+absl::Status PlaybackStateMachine::SeekToSourceStart(
+    std::optional<penumbra::MediaTime> start_position) {
+  const auto retry_position =
+      std::exchange(startup_retry_position_, std::nullopt);
+  if (default_start_position_.has_value() || seeking_) {
+    return absl::OkStatus();
+  }
+  if (live_.has_value() && start_position.has_value() &&
+      start_position->is_finite()) {
+    const penumbra::TimeRange range = LiveSeekableRange(*live_, live_policy_);
+    position_ = std::clamp(*start_position, range.start, range.end);
+    live_join_unstarted_ =
+        live_join_unstarted_ || ready_ == ReadyState::kHaveNothing;
+    return SeekPortToJoin(position_);
+  }
+  if (retry_position.has_value()) {
+    position_ = *retry_position;
+    if (position_ > penumbra::MediaTime::Zero()) {
+      return SeekPortToJoin(position_);
+    }
+  }
+  return absl::OkStatus();
+}
+
 void PlaybackStateMachine::OnSourceOpened(SourceDescription description) {
   assert(sequence_.CalledOnValidSequence());
   if (opened_ || error_.has_value() || network_ != NetworkState::kLoading) {
@@ -3229,12 +3300,16 @@ void PlaybackStateMachine::OnSourceOpened(SourceDescription description) {
   description_.duration = description.duration;
   description_.seekable_range = description.seekable_range;
   description_.seekable_on_resume = description.seekable_on_resume;
+  const auto previous_duration = duration_;
   duration_ = description.duration;
   live_ = description.live;
   ReportLiveBounds(live_);
   absl::Status status = CreatePort();
   if (!status.ok()) {
-    FailFatal(WithCodecs(DetailForCreateFailure(status), description_.streams));
+    if (!RetryStartupVideo(status, description.start_position)) {
+      FailFatal(
+          WithCodecs(DetailForCreateFailure(status), description_.streams));
+    }
     return;
   }
   source_ticket_ = ticket_;
@@ -3242,20 +3317,14 @@ void PlaybackStateMachine::OnSourceOpened(SourceDescription description) {
     return;
   }
   live_catchup_.following =
-      live_.has_value() && !default_start_position_.has_value();
+      live_.has_value() && !default_start_position_.has_value() && !seeking_ &&
+      (ready_ == ReadyState::kHaveNothing || live_catchup_.following);
   live_catchup_.origin_seen_at =
       config_.clock != nullptr ? config_.clock->NowTicks() : base::TimeTicks();
-  if (live_.has_value() && description.start_position.has_value() &&
-      description.start_position->is_finite() &&
-      !default_start_position_.has_value()) {
-    const penumbra::TimeRange range = LiveSeekableRange(*live_, live_policy_);
-    position_ = std::clamp(*description.start_position, range.start, range.end);
-    live_join_unstarted_ = true;
-    status = SeekPortToJoin(position_);
-    if (!status.ok()) {
-      FailFatal(DetailForCreateFailure(status));
-      return;
-    }
+  status = SeekToSourceStart(description.start_position);
+  if (!status.ok()) {
+    FailFatal(DetailForCreateFailure(status));
+    return;
   }
   store_.SetTracks(description_.streams);
   for (const auto& stream : description_.streams) {
@@ -3274,7 +3343,8 @@ void PlaybackStateMachine::OnSourceOpened(SourceDescription description) {
   }
   opened_ = true;
   InitPicture();
-  if (duration_ != penumbra::MediaTime::Unknown()) {
+  if (duration_ != penumbra::MediaTime::Unknown() &&
+      (ready_ == ReadyState::kHaveNothing || previous_duration != duration_)) {
     Fire(MediaEventType::kDurationChange);
   }
   if (std::ranges::any_of(
@@ -3292,6 +3362,10 @@ void PlaybackStateMachine::OnSourceOpened(SourceDescription description) {
     default_start_position_seconds_.reset();
     default_start_mode_ = SeekMode::kAccurate;
     RunSeek(start, mode);
+    return;
+  }
+  if (seeking_) {
+    RunSeek(position_, seek_mode_);
     return;
   }
   Reevaluate();
@@ -4351,6 +4425,10 @@ void PlaybackStateMachine::HandlePortFailure(const penumbra::PortError& error,
       RecreatePort();
       return;
     case penumbra::RecoveryHint::kFatal:
+      if (error.category == penumbra::PortErrorCategory::kCapability &&
+          RetryStartupVideo(error.status)) {
+        return;
+      }
       FailFatal(DetailForStatus(
           error.status, CodeForCategory(error.category, error.status.code())));
       return;

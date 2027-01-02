@@ -5520,6 +5520,54 @@ TEST(AdaptiveSourceStartupTest, UnknownOnlyChoiceKeepsTheFirstVideoSet) {
       "hevc");
 }
 
+TEST(AdaptiveSourceStartupTest,
+     DashRetrySkipsRejectedSetsAndStopsWhenExhausted) {
+  base::TestTaskEnvironment environment;
+  auto config = MakeCodecSelectionConfig(environment, manifest::Protocol::kDash,
+                                         true, false);
+  const auto transport = std::make_shared<penumbra::test::FakeHttpTransport>();
+  const auto media = ReadFixture("fragmented_sidx.mp4");
+  ASSERT_FALSE(media.empty());
+  penumbra::test::HttpScript script;
+  script.response_start = absl::Milliseconds(1);
+  script.completion = absl::Milliseconds(2);
+  script.chunks.push_back({.data = penumbra::SharedBytes::Adopt(media),
+                           .arrival_time = absl::Milliseconds(2)});
+  ASSERT_TRUE(transport->SetScript(std::move(script)).ok());
+  config.transport = transport;
+  const auto runner = config.runner;
+  auto created = AdaptiveSource::Create(std::move(config));
+  ASSERT_TRUE(created.ok()) << created.status();
+  auto source = std::move(*created);
+  const auto sink = std::make_shared<RecordingSink>();
+  ASSERT_TRUE(runner->PostTask([&] { source->Open(sink); }));
+  environment.RunUntilIdle();
+  transport->Pump();
+  environment.RunUntilIdle();
+
+  ASSERT_EQ(sink->opened_count, 1U);
+  ASSERT_EQ(source->SelectedVideoTrackId(), "hevc");
+  ASSERT_TRUE(runner->PostTask([&] {
+    EXPECT_TRUE(source->RetryStartupVideo(penumbra::MediaTime::Zero()));
+    EXPECT_EQ(sink->opened_count, 1U);
+  }));
+  environment.RunUntilIdle();
+  transport->Pump();
+  environment.RunUntilIdle();
+
+  EXPECT_EQ(sink->opened_count, 2U);
+  EXPECT_FALSE(sink->error.has_value());
+  EXPECT_EQ(source->SelectedVideoTrackId(), "av1");
+  ASSERT_EQ(sink->description.video_tracks.size(), 2U);
+  EXPECT_FALSE(sink->description.video_tracks.front().playable);
+  EXPECT_TRUE(sink->description.video_tracks.back().playable);
+  ASSERT_TRUE(runner->PostTask([&] {
+    EXPECT_FALSE(source->RetryStartupVideo(penumbra::MediaTime::Zero()));
+    source->Close();
+  }));
+  environment.RunUntilIdle();
+}
+
 std::string DashPeriodVideo(bool hevc_confirmed) {
   base::TestTaskEnvironment environment;
   AdaptiveSourceConfig config = MakeConfig(environment);
