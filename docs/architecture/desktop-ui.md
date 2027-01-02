@@ -286,6 +286,10 @@ every theme layout:
   `layout.cc` place them, and the numbers come from `tools/design/error_defaults.py` and `notice_defaults.py`,
   which the web player reads too. A themed error fades in for 160 ms while its card arrives for 220 ms; reduced
   motion shows it at once.
+- A list notice in a landscape player under 480 px has 14 px side insets and a 10 px top inset. Under 340 px
+  the landscape layout hides the diagnostic code and Dismiss button. Themed portrait notices keep the icon,
+  diagnostic code and Dismiss button according to the theme and input mode. List notices use 18 px portrait
+  insets and omit the icon. Sheet and drawer notices use 12 px portrait insets.
 - The spinner is eight dots on a circle at the centre of the window. A theme can set its size. A theme with a
   centre play button draws [the loading ring](#the-loading-ring) instead.
 

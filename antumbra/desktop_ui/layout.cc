@@ -651,12 +651,21 @@ NoticeBox ThemedNoticeBox(float width, bool portrait, bool themed,
                           CardStyle style, bool full) {
   NoticeBox box = NoticeBoxFor(width, portrait, themed);
   box.inset_y = box.inset;
-  if (full && style == CardStyle::kList) {
-    box.font = kNoticeListFontSize;
+  if (style == CardStyle::kList) {
     box.padding_x = 0;
-    box.padding_y = kNoticeListPaddingBlock;
-    box.inset = portrait ? kNoticeListPortraitInset : kNoticeListInsetInline;
-    box.inset_y = portrait ? kNoticeListPortraitInset : kNoticeListInsetBlock;
+    if (full) {
+      box.font = kNoticeListFontSize;
+      box.padding_y = kNoticeListPaddingBlock;
+      box.inset = portrait ? kNoticeListPortraitInset : kNoticeListInsetInline;
+      box.inset_y = portrait ? kNoticeListPortraitInset : kNoticeListInsetBlock;
+    } else {
+      if (width >= kNoticeShortWidth) {
+        box.font = kNoticeListCompactFontSize;
+      }
+      box.padding_y = 0;
+      box.inset = kNoticeListCompactInsetInline;
+      box.inset_y = kNoticeListCompactInsetBlock;
+    }
   }
   if (style == CardStyle::kSheet) {
     box.padding_x += kNoticeSheetBorderWidth;
@@ -691,7 +700,7 @@ Rect NoticeSurfaceOf(const NoticeLayout& notice, bool rtl) {
 
 void PlaceNoticeContent(NoticeLayout& notice, const FontMetrics& metrics,
                         const NoticeBox& box, float icon, float close, bool rtl,
-                        bool touch) {
+                        bool touch, float row_width) {
   const float middle = notice.card.y + (notice.card.height / 2);
   const float leading = icon > 0 ? icon + kNoticeGap : 0.0F;
   if (icon > 0) {
@@ -712,21 +721,41 @@ void PlaceNoticeContent(NoticeLayout& notice, const FontMetrics& metrics,
     const float code_width =
         notice.code->shaped.advance * notice.code->font_size;
     const float after = close > 0 ? close + kNoticeGap : 0.0F;
-    notice.code->origin =
-        Point{notice.card.FromStart(
-                  notice.card.width - box.padding_x - after - code_width,
-                  code_width, rtl),
-              BaselineIn(metrics, notice.code->font_size,
-                         middle - (line_height / 2), line_height)};
+    notice.code->origin = Point{
+        notice.card.FromStart(row_width - box.padding_x - after - code_width,
+                              code_width, rtl),
+        BaselineIn(metrics, notice.code->font_size, middle - (line_height / 2),
+                   line_height)};
   }
   if (close > 0) {
-    notice.close =
-        Rect{notice.card.FromStart(notice.card.width - box.padding_x - close,
-                                   close, rtl),
-             middle - (close / 2), close, close};
+    notice.close = Rect{
+        notice.card.FromStart(row_width - box.padding_x - close, close, rtl),
+        middle - (close / 2), close, close};
     notice.close_hit =
         touch ? notice.close.Inflated(kNoticeCloseHitInset) : notice.close;
   }
+}
+
+Size MeasureNotice(NoticeLayout& notice, const LayoutInput& input,
+                   const NoticeBox& box, float limit, float icon, float close) {
+  const float code_space =
+      notice.code
+          ? notice.code->shaped.advance * notice.code->font_size + kNoticeGap
+          : 0.0F;
+  const float around = (2 * box.padding_x) +
+                       (icon > 0 ? icon + kNoticeGap : 0.0F) + code_space +
+                       (close > 0 ? close + kNoticeGap : 0.0F);
+  notice.lines =
+      MakeWrappedBlocks(*input.shaper, *input.catalogue, notice.message,
+                        box.font, std::max(0.0F, limit - around));
+  float advance = 0;
+  for (const TextBlock& line : notice.lines) {
+    advance = std::max(advance, line.shaped.advance * line.font_size);
+  }
+  const float text_height =
+      box.font * kNoticeLeading * static_cast<float>(notice.lines.size());
+  const float inner = std::max({text_height, icon, close});
+  return {std::min(limit, around + advance), inner + (2 * box.padding_y)};
 }
 
 std::optional<NoticeLayout> PlaceNotice(const LayoutInput& input) {
@@ -750,49 +779,37 @@ std::optional<NoticeLayout> PlaceNotice(const LayoutInput& input) {
   const NoticeBox box =
       ThemedNoticeBox(width, portrait, themed, notice.style, notice.full);
   notice.radius = box.radius;
-  const bool iconless =
-      width < kNoticeTinyWidth || notice.style == CardStyle::kList;
+  const bool themed_portrait = themed && portrait;
+  const bool iconless = (!themed_portrait && width < kNoticeTinyWidth) ||
+                        notice.style == CardStyle::kList;
   const float icon = iconless ? 0.0F : kNoticeIconSize;
+  const bool room_for_details = themed_portrait || width >= kNoticeShortWidth;
   const bool closable =
-      width >= kNoticeShortWidth && modes.layout != umbra::ui::Layout::kTv;
+      room_for_details && modes.layout != umbra::ui::Layout::kTv;
   const float close = closable ? kNoticeCloseSize : 0.0F;
-  const bool docked = wide && notice.style == CardStyle::kDrawer;
-  const bool stretched = portrait || (compact && !docked);
+  const bool stretched = portrait || compact;
   const float available = std::max(0.0F, width - (2 * box.inset));
   const float limit =
       stretched ? available : std::min(kNoticeMaxWidth, available);
-  if (input.style->detailed &&
-      modes.notice->kind == umbra::ui::NoticeKind::kWarning &&
-      width >= kNoticeShortWidth) {
+  if (input.style->detailed && room_for_details &&
+      modes.notice->kind == umbra::ui::NoticeKind::kWarning) {
     notice.code = MakeBlock(
         *input.shaper, *input.catalogue,
         absl::StrCat("LUX-", static_cast<std::int64_t>(modes.notice->code)),
         kNoticeCodeFontSize);
   }
-  const float code_width =
-      notice.code ? notice.code->shaped.advance * notice.code->font_size : 0.0F;
-  const float around = (2 * box.padding_x) +
-                       (icon > 0 ? icon + kNoticeGap : 0.0F) +
-                       (notice.code ? code_width + kNoticeGap : 0.0F) +
-                       (closable ? close + kNoticeGap : 0.0F);
-  notice.lines =
-      MakeWrappedBlocks(*input.shaper, *input.catalogue, notice.message,
-                        box.font, std::max(0.0F, limit - around));
-  float advance = 0;
-  for (const TextBlock& line : notice.lines) {
-    advance = std::max(advance, line.shaped.advance * line.font_size);
-  }
-  const float text_height =
-      box.font * kNoticeLeading * static_cast<float>(notice.lines.size());
-  const float inner = std::max({text_height, icon, close});
-  const float card_width =
-      stretched ? limit : std::min(limit, around + advance);
+  const Size content = MeasureNotice(notice, input, box, limit, icon, close);
+  const float card_width = stretched ? limit : content.width;
   notice.card = Rect{
       NoticeLeft(notice.style, wide, modes.rtl, width, card_width, box.inset),
-      box.inset_y, card_width, inner + (2 * box.padding_y)};
+      box.inset_y, card_width, content.height};
   notice.surface = NoticeSurfaceOf(notice, modes.rtl);
+  const float row_width =
+      notice.style == CardStyle::kList && notice.lines.size() == 1
+          ? content.width
+          : card_width;
   PlaceNoticeContent(notice, input.shaper->Metrics(), box, icon, close,
-                     modes.rtl, input.volume_touch);
+                     modes.rtl, input.volume_touch, row_width);
   return notice;
 }
 

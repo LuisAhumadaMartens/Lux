@@ -2398,6 +2398,114 @@ TEST_F(LayoutTest, AThemeMenuStylePlacesTheNotice) {
   EXPECT_EQ(upright.notice->card.width, 354.0F);
 }
 
+TEST_F(LayoutTest, ListNoticesKeepTheDesignInsetsAndTypeAtSmallSizes) {
+  struct Case {
+    Size viewport;
+    Point inset;
+    float font_size;
+    bool shows_details;
+  };
+  constexpr std::array<Case, 6> kCases{{
+      {.viewport = {600, 338},
+       .inset = {36, 24},
+       .font_size = 15,
+       .shows_details = true},
+      {.viewport = {400, 225},
+       .inset = {14, 10},
+       .font_size = 13,
+       .shows_details = true},
+      {.viewport = {300, 169},
+       .inset = {14, 10},
+       .font_size = 11.5F,
+       .shows_details = false},
+      {.viewport = {200, 113},
+       .inset = {14, 10},
+       .font_size = 10.5F,
+       .shows_details = false},
+      {.viewport = {390, 693},
+       .inset = {18, 18},
+       .font_size = 15,
+       .shows_details = true},
+      {.viewport = {330, 587},
+       .inset = {18, 18},
+       .font_size = 15,
+       .shows_details = true},
+  }};
+  settings_menu_ = "list";
+  restyle_ = [](Style& style, const umbra::theme::Selection&) {
+    style.detailed = true;
+  };
+  for (const Case& item : kCases) {
+    SCOPED_TRACE(item.viewport.width);
+    const Layout layout = Compute(testing::Noticed, item.viewport);
+    ASSERT_TRUE(layout.notice.has_value());
+    const NoticeLayout& notice = *layout.notice;
+    EXPECT_EQ(notice.card.x, item.inset.x);
+    EXPECT_EQ(notice.card.y, item.inset.y);
+    EXPECT_TRUE(notice.icon.Empty());
+    ASSERT_FALSE(notice.lines.empty());
+    EXPECT_EQ(notice.lines.front().font_size, item.font_size);
+    EXPECT_EQ(notice.lines.front().origin.x, item.inset.x);
+    EXPECT_EQ(notice.code.has_value(), item.shows_details);
+    EXPECT_EQ(notice.close.Empty(), !item.shows_details);
+    if (notice.code.has_value()) {
+      const TextBlock& line = notice.lines.front();
+      if (notice.lines.size() == 1) {
+        const float text_end =
+            line.origin.x + (line.shaped.advance * line.font_size);
+        EXPECT_FLOAT_EQ(notice.code->origin.x, text_end + 9);
+      } else {
+        EXPECT_FLOAT_EQ(notice.close.Right(), notice.card.Right());
+      }
+      const float code_end =
+          notice.code->origin.x +
+          (notice.code->shaped.advance * notice.code->font_size);
+      EXPECT_FLOAT_EQ(notice.close.x, code_end + 9);
+    }
+    if (item.viewport.width < 480) {
+      EXPECT_EQ(notice.card.Right(), item.viewport.width - item.inset.x);
+    }
+  }
+  const Layout rtl =
+      Compute(testing::Noticed, Size{330, 587}, {}, Locale::kPseudoMirrored);
+  ASSERT_TRUE(rtl.notice.has_value());
+  ASSERT_GT(rtl.notice->lines.size(), 1U);
+  ASSERT_TRUE(rtl.notice->code.has_value());
+  EXPECT_FLOAT_EQ(rtl.notice->close.x, rtl.notice->card.x);
+  EXPECT_FLOAT_EQ(rtl.notice->code->origin.x, rtl.notice->close.Right() + 9);
+}
+
+TEST_F(LayoutTest, NarrowPortraitNoticesKeepTheIconAndActions) {
+  restyle_ = [](Style& style, const umbra::theme::Selection&) {
+    style.detailed = true;
+  };
+  for (const std::string_view kind : {"panel", "sheet", "drawer"}) {
+    SCOPED_TRACE(kind);
+    settings_menu_ = kind;
+    for (const float width : {330.0F, 239.0F}) {
+      SCOPED_TRACE(width);
+      const Layout portrait = Compute(testing::Noticed, Size{width, 587});
+      ASSERT_TRUE(portrait.notice.has_value());
+      const NoticeLayout& notice = *portrait.notice;
+      EXPECT_EQ(notice.card.x, 12);
+      EXPECT_EQ(notice.card.y, 12);
+      EXPECT_EQ(notice.card.Right(), width - 12);
+      EXPECT_EQ(notice.icon.width, 19);
+      EXPECT_EQ(notice.close.width, 18);
+      ASSERT_TRUE(notice.code.has_value());
+      EXPECT_EQ(notice.code->font_size, 11.5F);
+      ASSERT_FALSE(notice.lines.empty());
+      EXPECT_EQ(notice.lines.front().font_size, 13);
+
+      const Layout landscape = Relayout(Size{width, 135});
+      ASSERT_TRUE(landscape.notice.has_value());
+      EXPECT_FALSE(landscape.notice->code.has_value());
+      EXPECT_TRUE(landscape.notice->close.Empty());
+      EXPECT_EQ(landscape.notice->icon.Empty(), width == 239);
+    }
+  }
+}
+
 TEST_F(LayoutTest, ANoticeTakesItsOwnPressesAndItsButtonDismissesIt) {
   const Layout layout = Compute(testing::Noticed, Size{960.0F, 540.0F});
   ASSERT_TRUE(layout.notice.has_value());

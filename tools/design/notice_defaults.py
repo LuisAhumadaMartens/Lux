@@ -10,6 +10,7 @@ LENGTHS = {
     "sheet-radius": 16, "sheet-blur": 22, "sheet-border-width": 1,
     "drawer-inset": 20, "drawer-enter-offset": 40,
     "list-padding-block": 4, "list-font-size": 15, "list-inset-inline": 36, "list-inset-block": 24,
+    "list-compact-inset-inline": 14, "list-compact-inset-block": 10, "list-compact-font-size": 13,
     "list-portrait-inset": 18, "list-halo-start": 36, "list-halo-end": 120,
     "list-halo-top": 24, "list-halo-bottom": 50,
     "list-shadow-offset": 1, "list-shadow-blur": 3, "list-glow-blur": 16,

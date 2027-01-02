@@ -180,6 +180,9 @@
   --lux-notice-list-font-size: 15px;
   --lux-notice-list-inset-inline: 36px;
   --lux-notice-list-inset-block: 24px;
+  --lux-notice-list-compact-inset-inline: 14px;
+  --lux-notice-list-compact-inset-block: 10px;
+  --lux-notice-list-compact-font-size: 13px;
   --lux-notice-list-portrait-inset: 18px;
   --lux-notice-list-halo-start: 36px;
   --lux-notice-list-halo-end: 120px;

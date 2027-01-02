@@ -13,6 +13,8 @@ const KIND_KEYS = Object.freeze({
 const ENTER = { duration: 200, easing: "cubic-bezier(.2, .9, .25, 1)", fill: "backwards" };
 const LEAVE = { duration: 120, easing: "cubic-bezier(.4, 0, .9, .6)", fill: "forwards" };
 
+const NOTICE_LANDSCAPE = ":where(.root:not([data-theme-portrait]))";
+
 export const NOTICE_STYLE = `
 .notice {
   position: absolute;
@@ -83,7 +85,7 @@ export const NOTICE_STYLE = `
   right: var(--lux-notice-inset);
 }
 @container (width < 480px) {
-  .notice {
+  ${NOTICE_LANDSCAPE} .notice {
     inset-block-start: var(--lux-notice-compact-inset);
     left: var(--lux-notice-compact-inset);
     right: var(--lux-notice-compact-inset);
@@ -94,22 +96,22 @@ export const NOTICE_STYLE = `
   }
 }
 @container (width < 340px) {
-  .notice {
+  ${NOTICE_LANDSCAPE} .notice {
     font-size: var(--lux-notice-short-font-size);
   }
-  .notice button, .notice code {
+  ${NOTICE_LANDSCAPE} .notice :is(button, code) {
     display: none;
   }
 }
 @container (width < 240px) {
-  .notice {
+  ${NOTICE_LANDSCAPE} .notice {
     padding: var(--lux-notice-tiny-padding-block) var(--lux-notice-tiny-padding-inline);
     font-size: var(--lux-notice-tiny-font-size);
   }
-  .notice > .icon, .notice > svg {
+  ${NOTICE_LANDSCAPE} .notice > :is(.icon, svg) {
     display: none;
   }
-  .root:has(.notice:not([hidden])) .centre-play {
+  .root:not([data-theme-portrait]):has(.notice:not([hidden])) .centre-play {
     opacity: 0;
   }
 }

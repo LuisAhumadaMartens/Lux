@@ -8523,6 +8523,76 @@ test("a theme's menu style places the notice", async () => {
   });
 });
 
+test("list notices keep compact landscape insets and preserve portrait actions", async () => {
+  const noticed = { notice: { code: 4004, sequence: 1 } };
+  const cases = [
+    { size: [600, 338], left: 36, top: 24, font: "15px", padding: "4px 0px", actions: true },
+    { size: [480, 270], left: 36, top: 24, font: "15px", padding: "4px 0px", actions: true },
+    { size: [479, 270], left: 14, right: 14, top: 10, font: "13px", padding: "0px", actions: true },
+    { size: [400, 225], left: 14, right: 14, top: 10, font: "13px", padding: "0px", actions: true },
+    { size: [340, 191], left: 14, right: 14, top: 10, font: "13px", padding: "0px", actions: true },
+    { size: [339, 191], left: 14, right: 14, top: 10, font: "11.5px", padding: "0px", actions: false },
+    { size: [239, 134], left: 14, right: 14, top: 10, font: "10.5px", padding: "0px", actions: false },
+    { size: [330, 587], left: 18, right: 18, top: 18, font: "15px", padding: "4px 0px", actions: true },
+  ];
+  for (const { size, left, right, top, font, padding, actions } of cases) {
+    await themedPlayer("list", size, noticed, async (page) => {
+      await update(page, { theme_animations: { ...themeAnimations("list"), detailed: true }, modes: noticed });
+      const player = page.locator("lux-player");
+      const notice = player.locator(".notice");
+      await notice.waitFor();
+      const [card, root] = await Promise.all([notice.boundingBox(), player.boundingBox()]);
+      assert.equal(card.x - root.x, left, `${size}: left`);
+      assert.equal(card.y - root.y, top, `${size}: top`);
+      if (right !== undefined) assert.equal(root.width - (card.x - root.x + card.width), right, `${size}: right`);
+      assert.deepEqual(await notice.evaluate((node) => {
+        const style = getComputedStyle(node);
+        return [style.fontSize, style.padding, style.backgroundColor];
+      }), [font, padding, "rgba(0, 0, 0, 0)"], `${size}: style`);
+      assert.equal(await notice.locator("code").isVisible(), actions, `${size}: code`);
+      const dismiss = notice.getByRole("button", { name: "Dismiss" });
+      assert.equal(await dismiss.isVisible(), actions, `${size}: dismiss`);
+      if (size[1] > size[0]) {
+        await clearCalls(page);
+        await dismiss.click();
+        assert.deepEqual(await intents(page), [["DISMISS_NOTICE", {}]]);
+      }
+    });
+  }
+});
+
+test("narrow themed portrait notices retain their icon, code and Dismiss", async () => {
+  const noticed = { notice: { code: 6001, sequence: 1 } };
+  for (const [style, radius] of [["panel", "12px"], ["sheet", "16px"], ["drawer", "12px 0px 0px 12px"]]) {
+    for (const width of [330, 239]) {
+      await themedPlayer(style, [width, 587], noticed, async (page) => {
+        await update(page, { theme_animations: { ...themeAnimations(style), detailed: true }, modes: noticed });
+        const player = page.locator("lux-player");
+        const notice = player.locator(".notice");
+        const [card, root] = await Promise.all([notice.boundingBox(), player.boundingBox()]);
+        assert.deepEqual([card.x - root.x, card.y - root.y, card.width], [12, 12, width - 24]);
+        assert.deepEqual(await notice.evaluate((node) => {
+          const css = getComputedStyle(node);
+          return [css.fontSize, css.padding, css.borderRadius];
+        }), ["13px", "9px 12px", radius]);
+        const icon = notice.locator(":scope > .icon, :scope > svg").first();
+        assert.equal((await icon.boundingBox()).width, 19);
+        assert.equal(await notice.locator("code:visible").innerText(), "LUX-6001");
+        const dismiss = notice.getByRole("button", { name: "Dismiss" });
+        assert.equal((await dismiss.boundingBox()).width, 18);
+        await clearCalls(page);
+        await dismiss.click();
+        assert.deepEqual(await intents(page), [["DISMISS_NOTICE", {}]]);
+        await player.evaluate((node) => { node.style.height = "135px"; });
+        await page.locator("lux-player .root:not([data-theme-portrait])").waitFor();
+        assert.equal(await notice.locator("code").isVisible(), false);
+        assert.equal(await dismiss.isVisible(), false);
+        assert.equal(await icon.isVisible(), width >= 240);
+      });
+    }
+  }
+});
+
 const counting = { countdown_seconds: 5, label_key: "notice.up_next_in" };
 
 async function themedEnding(style, [width, height], options, body) {
