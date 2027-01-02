@@ -20,6 +20,15 @@ test("a pre-roll response carries the skip offset, the click-through and its bea
   assert.ok(response.includes(`${AD_HOST}/beacon/preroll/skip`));
 });
 
+test("a pre-roll can serve click-through and tracking from the local fixture server", () => {
+  const origin = "http://127.0.0.1:8080";
+  const response = vast(ad, origin);
+  assert.ok(response.includes(`${origin}/landing`));
+  for (const event of ["impression", "start", "complete", "skip", "click"]) {
+    assert.ok(response.includes(`${origin}/beacon/preroll/${event}`));
+  }
+});
+
 test("a pod numbers its ads in order", () => {
   const response = vastPod([{ ...ad, id: "first" }, { ...ad, id: "second" }]);
   assert.deepEqual([...response.matchAll(/<Ad id="(\w+)" sequence="(\d+)">/g)].map(([, id, position]) => [id, position]),

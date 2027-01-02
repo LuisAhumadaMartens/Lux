@@ -64,12 +64,19 @@ export function playerSpace(bounds, width, height, angle = 0, scale = 1) {
 }
 
 export function fullscreenTurnFrames(before, after, wasTurned, turned, { x = 1, y = 1 } = {}) {
-  const dx = (before.left + before.width / 2 - after.left - after.width / 2) / x;
-  const dy = (before.top + before.height / 2 - after.top - after.height / 2) / y;
-  const scale = (wasTurned ? before.height / y : before.width / x) / (turned ? after.height / y : after.width / x);
+  const width = wasTurned ? before.height / y : before.width / x;
+  const height = wasTurned ? before.width / x : before.height / y;
+  const finalWidth = turned ? after.height / y : after.width / x;
+  const finalHeight = turned ? after.width / x : after.height / y;
+  const dx = (before.left + before.width / 2 - after.left - after.width / 2) / x
+    - (turned ? 0 : (width - finalWidth) / 2);
+  const dy = (before.top + before.height / 2 - after.top - after.height / 2) / y
+    - (turned ? 0 : (height - finalHeight) / 2);
   const translate = turned ? "calc(-50% + " : "calc(0px + ";
   return [
-    { translate: `${translate}${dx}px) ${translate}${dy}px)`, rotate: wasTurned ? "90deg" : "0deg", scale: String(scale) },
-    { translate: turned ? "-50% -50%" : "0px 0px", rotate: turned ? "90deg" : "0deg", scale: "1" },
+    { width: `${width}px`, height: `${height}px`,
+      translate: `${translate}${dx}px) ${translate}${dy}px)`, rotate: wasTurned ? "90deg" : "0deg" },
+    { width: `${finalWidth}px`, height: `${finalHeight}px`,
+      translate: turned ? "-50% -50%" : "0px 0px", rotate: turned ? "90deg" : "0deg" },
   ];
 }

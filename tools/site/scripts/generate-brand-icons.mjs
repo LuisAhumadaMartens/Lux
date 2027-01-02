@@ -11,13 +11,14 @@ const { chromium } = process.env.LUX_PLAYWRIGHT_PATH
 const brand = new URL('../../../brand/', import.meta.url);
 const background = '#10131A';
 const mark = await readFile(new URL('lux-mark.svg', brand), 'utf8');
+const filledMark = await readFile(new URL('lux-mark-light-fill.svg', brand), 'utf8');
 const outlinedMark = await readFile(new URL('lux-mark-light-outline.svg', brand), 'utf8');
 const mono = await readFile(new URL('lux-mark-mono.svg', brand), 'utf8');
 
-function icon(svg, width = 690, height = width, plate = 'square', scale = 1) {
+function icon(svg, width = 690, height = width, plate = background, scale = 1) {
   const artwork = svg ? svg.slice(svg.indexOf('>') + 1, svg.lastIndexOf('</svg>')) : '';
   const markPosition = `translate(${width / 2} ${height / 2}) scale(${height * scale / 690}) translate(-483.5 -498)`;
-  const rectangle = `<rect width="${width}" height="${height}" fill="${background}"/>`;
+  const rectangle = `<rect width="${width}" height="${height}" fill="${plate}"/>`;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}">${plate === 'none' ? '' : rectangle}<g transform="${markPosition}">${artwork}</g></svg>`;
 }
 
@@ -57,9 +58,13 @@ async function webIcons(page, root) {
   for (const { src, sizes, purpose } of icons) {
     const size = Number(sizes.split('x')[0]);
     const scale = purpose === 'maskable' ? 0.85 : 1;
-    await output(root, src, await png(page, icon(mark, 690, 690, 'square', scale), size, size, true));
+    await output(root, src, await png(page, icon(mark, 690, 690, background, scale), size, size, true));
   }
-  await output(root, 'apple-touch-icon.png', await png(page, icon(mark), 180, 180, true));
+  await output(root, 'apple-touch-icon.png', await png(page, icon(filledMark, 690, 690, '#FFFFFF', 0.94), 180, 180, true));
+  const sizes = [16, 32, 48];
+  const small = [];
+  for (const size of sizes) small.push({ size, data: await png(page, outlinedMark, size) });
+  await output(root, 'favicon.ico', ico(small));
   await json(root, 'manifest.webmanifest', {
     name: 'Lux', short_name: 'Lux', start_url: './', scope: './',
     display: 'standalone', background_color: background, theme_color: background, icons,

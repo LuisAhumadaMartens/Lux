@@ -84,6 +84,7 @@ struct GlyphCommand {
   Rgba color;
   std::size_t face_id = 0;
   GlyphStyle style;
+  float blur = 0;
   friend bool operator==(const GlyphCommand&, const GlyphCommand&) = default;
 };
 
@@ -197,6 +198,9 @@ class DrawList {
   void DrawGlyph(std::uint32_t glyph, Point origin, float font_size,
                  const Rgba& color, std::size_t face_id = 0,
                  GlyphStyle style = {});
+  void DrawBlurredGlyph(std::uint32_t glyph, Point origin, float font_size,
+                        const Rgba& color, std::size_t face_id, float sigma,
+                        GlyphStyle style = {});
   void DrawGlyphShadow(std::uint32_t glyph, Point origin, float font_size,
                        const Rgba& color, std::size_t face_id, float sigma);
   void DrawImage(const Rect& rect,

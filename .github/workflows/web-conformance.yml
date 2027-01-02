@@ -16,6 +16,7 @@ on:
       - test/fixtures/decode/av1_main.mp4
       - test/fixtures/web/**
       - test/umbra/demux/fixtures/progressive_faststart.mp4
+      - test/umbra/demux/fixtures/abr_high_320x180.mp4
       - test/umbra/demux/fixtures/webm_vp8_vorbis.webm
       - test/wasm/CMakeLists.txt
       - test/wasm/api-conformance*.mjs
@@ -27,6 +28,8 @@ on:
       - tools/site/package.json
       - tools/site/pnpm-lock.yaml
       - tools/site/pnpm-workspace.yaml
+      - tools/site/scripts/ad-matrix.mjs
+      - tools/site/scripts/ad-matrix-safari.mjs
       - tools/site/scripts/browser-evidence.mjs
       - tools/site/scripts/mse-conformance.mjs
       - tools/site/scripts/mse-playback.safari.test.mjs
@@ -57,6 +60,7 @@ on:
       - test/fixtures/decode/av1_main.mp4
       - test/fixtures/web/**
       - test/umbra/demux/fixtures/progressive_faststart.mp4
+      - test/umbra/demux/fixtures/abr_high_320x180.mp4
       - test/umbra/demux/fixtures/webm_vp8_vorbis.webm
       - test/wasm/CMakeLists.txt
       - test/wasm/api-conformance*.mjs
@@ -68,6 +72,8 @@ on:
       - tools/site/package.json
       - tools/site/pnpm-lock.yaml
       - tools/site/pnpm-workspace.yaml
+      - tools/site/scripts/ad-matrix.mjs
+      - tools/site/scripts/ad-matrix-safari.mjs
       - tools/site/scripts/browser-evidence.mjs
       - tools/site/scripts/mse-conformance.mjs
       - tools/site/scripts/mse-playback.safari.test.mjs

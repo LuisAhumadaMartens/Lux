@@ -503,6 +503,32 @@ test("clickCentre refuses a missing or empty element", async () => {
   assert.ok(!requests.some(({ path }) => path === "/session/abc/actions"));
 });
 
+test("clickFrameCentre sends the click from the outer viewport", async () => {
+  const { page } = await open();
+  const frameReference = "element-6066-11e4-a52e-4f735466cecf";
+  const frame = {
+    [frameReference]: "bridge",
+    clientLeft: 2,
+    clientTop: 3,
+    getBoundingClientRect: () => ({ left: 100, top: 200 }),
+  };
+  const button = { getBoundingClientRect: () => ({ left: 5, top: 6, width: 30, height: 20 }) };
+  globalThis.document = {
+    querySelector: (selector) => selector === "iframe" ? frame : selector === "button" ? button : null,
+  };
+  try {
+    await page.clickFrameCentre(["iframe"], "button");
+  } finally {
+    delete globalThis.document;
+  }
+  const pointer = requests.filter(({ path }) => /\/(frame|actions)$/.test(path));
+  assert.deepEqual(pointer.map(({ path }) => path), ["/session/abc/frame", "/session/abc/frame", "/session/abc/actions"]);
+  assert.deepEqual(pointer[0].body, { id: { [frameReference]: "bridge" } });
+  assert.deepEqual(pointer[1].body, { id: null });
+  assert.deepEqual(pointer[2].body.actions[0].actions[0],
+    { type: "pointerMove", duration: 0, origin: "viewport", x: 122, y: 219 });
+});
+
 test("pressEnter sends the WebDriver Enter key to a shadow element", async () => {
   const { page } = await open();
   globalThis.document = fakeDocument();
@@ -514,6 +540,20 @@ test("pressEnter sends the WebDriver Enter key to a shadow element", async () =>
   }
   assert.deepEqual(requests.filter(({ path }) => path.endsWith("/value")), [{
     method: "POST", path: "/session/abc/element/play%2Fbutton/value", body: { text: "\uE007" },
+  }]);
+});
+
+test("clickElement leaves geometry to WebDriver when the shadow button can move", async () => {
+  const { page } = await open();
+  globalThis.document = fakeDocument();
+  try {
+    await page.clickElement(["lux-player", "[data-control=play_pause]"]);
+    await assert.rejects(page.clickElement(["lux-player", "[data-control=missing]"]), /No element/);
+  } finally {
+    delete globalThis.document;
+  }
+  assert.deepEqual(requests.filter(({ path }) => path.endsWith("/click") || path.endsWith("/actions")), [{
+    method: "POST", path: "/session/abc/element/play%2Fbutton/click", body: {},
   }]);
 });
 
