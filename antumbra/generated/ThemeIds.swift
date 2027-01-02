@@ -61,6 +61,10 @@ public enum ThemeTokenId: String, CaseIterable, Sendable {
   case playerCaptionsText = "player.captions.text"
   case playerCaptionsWindow = "player.captions.window"
   case playerFocusRing = "player.focus.ring"
+  case playerMenuPluginChoiceCorrectForeground = "player.menu.plugin.choice.correct.foreground"
+  case playerMenuPluginChoiceDisabledForeground = "player.menu.plugin.choice.disabled.foreground"
+  case playerMenuPluginChoiceWrongForeground = "player.menu.plugin.choice.wrong.foreground"
+  case playerMenuPluginResultForeground = "player.menu.plugin.result.foreground"
   case playerSeekbarPlayed = "player.seekbar.played"
   case playerSeekbarTrack = "player.seekbar.track"
   case playerVideoBackdrop = "player.video.backdrop"
@@ -139,6 +143,10 @@ public enum ThemeTokenId: String, CaseIterable, Sendable {
     case .playerCaptionsText: .color
     case .playerCaptionsWindow: .color
     case .playerFocusRing: .color
+    case .playerMenuPluginChoiceCorrectForeground: .color
+    case .playerMenuPluginChoiceDisabledForeground: .color
+    case .playerMenuPluginChoiceWrongForeground: .color
+    case .playerMenuPluginResultForeground: .color
     case .playerSeekbarPlayed: .color
     case .playerSeekbarTrack: .color
     case .playerVideoBackdrop: .color

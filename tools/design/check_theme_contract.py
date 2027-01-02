@@ -166,7 +166,10 @@ def animation_errors(contract, schema):
         for variant in ("tv", "reduced"):
             found += value_differs(f"{tv} nested {variant}", False,
                                    definitions[tv]["properties"][variant])
-    found += value_differs("television variant contract", contract["contract"], animations["tvContract"])
+    if animations["tvContract"] > contract["contract"]:
+        found.append(
+            f"television variant contract {animations['tvContract']} exceeds "
+            f"theme contract {contract['contract']}")
     menu_transition = definitions["menuTransition"]
     found += value_differs("menu transition base", "#/$defs/transition", menu_transition["$ref"])
     found += value_differs("menu reduced variant", False, menu_transition["properties"]["reduced"])

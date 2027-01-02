@@ -260,6 +260,10 @@ public enum DesignTokens {
     public var lux_token_player_scaptions_stext: Color?
     public var lux_token_player_scaptions_swindow: Color?
     public var lux_token_player_sfocus_sring: Color?
+    public var lux_token_player_smenu_splugin_schoice_scorrect_sforeground: Color?
+    public var lux_token_player_smenu_splugin_schoice_sdisabled_sforeground: Color?
+    public var lux_token_player_smenu_splugin_schoice_swrong_sforeground: Color?
+    public var lux_token_player_smenu_splugin_sresult_sforeground: Color?
     public var lux_token_player_sseekbar_splayed: Color?
     public var lux_token_player_sseekbar_strack: Color?
     public var lux_token_player_svideo_sbackdrop: Color?
@@ -340,6 +344,10 @@ public enum DesignTokens {
     public let lux_token_player_scaptions_stext: Color
     public let lux_token_player_scaptions_swindow: Color
     public let lux_token_player_sfocus_sring: Color
+    public let lux_token_player_smenu_splugin_schoice_scorrect_sforeground: Color
+    public let lux_token_player_smenu_splugin_schoice_sdisabled_sforeground: Color
+    public let lux_token_player_smenu_splugin_schoice_swrong_sforeground: Color
+    public let lux_token_player_smenu_splugin_sresult_sforeground: Color
     public let lux_token_player_sseekbar_splayed: Color
     public let lux_token_player_sseekbar_strack: Color
     public let lux_token_player_svideo_sbackdrop: Color
@@ -561,6 +569,18 @@ public enum DesignTokens {
       lux_token_player_sfocus_sring =
         overrides.lux_token_player_sfocus_sring
         ?? lux_token_color_sfocus_sring
+      lux_token_player_smenu_splugin_schoice_scorrect_sforeground =
+        overrides.lux_token_player_smenu_splugin_schoice_scorrect_sforeground
+        ?? lux_token_color_saccent_splayed
+      lux_token_player_smenu_splugin_schoice_sdisabled_sforeground =
+        overrides.lux_token_player_smenu_splugin_schoice_sdisabled_sforeground
+        ?? lux_token_color_stext_sdisabled
+      lux_token_player_smenu_splugin_schoice_swrong_sforeground =
+        overrides.lux_token_player_smenu_splugin_schoice_swrong_sforeground
+        ?? lux_token_color_stext_sprimary
+      lux_token_player_smenu_splugin_sresult_sforeground =
+        overrides.lux_token_player_smenu_splugin_sresult_sforeground
+        ?? lux_token_color_saccent_splayed
       lux_token_player_sseekbar_splayed =
         overrides.lux_token_player_sseekbar_splayed
         ?? lux_token_color_saccent_splayed
@@ -646,6 +666,10 @@ public enum DesignTokens {
         ("player.captions.text", .color(lux_token_player_scaptions_stext)),
         ("player.captions.window", .color(lux_token_player_scaptions_swindow)),
         ("player.focus.ring", .color(lux_token_player_sfocus_sring)),
+        ("player.menu.plugin.choice.correct.foreground", .color(lux_token_player_smenu_splugin_schoice_scorrect_sforeground)),
+        ("player.menu.plugin.choice.disabled.foreground", .color(lux_token_player_smenu_splugin_schoice_sdisabled_sforeground)),
+        ("player.menu.plugin.choice.wrong.foreground", .color(lux_token_player_smenu_splugin_schoice_swrong_sforeground)),
+        ("player.menu.plugin.result.foreground", .color(lux_token_player_smenu_splugin_sresult_sforeground)),
         ("player.seekbar.played", .color(lux_token_player_sseekbar_splayed)),
         ("player.seekbar.track", .color(lux_token_player_sseekbar_strack)),
         ("player.video.backdrop", .color(lux_token_player_svideo_sbackdrop)),

@@ -24,6 +24,26 @@ def designated(indent, field, value):
     line = f"{pad}.{field} = {value},"
     if fits(line):
         return [line]
+    if field in {"token", "value"} and value.startswith(("&Tokens::", "&Overrides::")):
+        owner, member = value[1:].split("::", 1)
+        reference = f"&{owner}::"
+        if field == "token" and len(line) <= COLUMNS + 4:
+            return [f"{pad}.{field} =", f"{pad}    {value},"]
+        if field == "value" and len(line) <= COLUMNS + 7:
+            prefix = f"{pad}.{field} = {reference}"
+            continuation = len(f"{pad}.{field} = ") + 4
+            return [prefix, f"{' ' * continuation}{member},"]
+        if field == "value":
+            return [
+                f"{pad}.{field} =",
+                f"{pad}    {reference}",
+                f"{pad}        {member},",
+            ]
+        return [
+            f"{pad}.{field} =",
+            f"{pad}    {reference}",
+            f"{pad}        {member},",
+        ]
     return [f"{pad}.{field} =", f"{pad}    {value},"]
 
 

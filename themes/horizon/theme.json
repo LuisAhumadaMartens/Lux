@@ -7,7 +7,7 @@
   "description": "The times above a thin bar and the controls below it, with a compact settings panel.",
   "licence": "Apache-2.0",
   "requires": {
-    "contract": 3
+    "contract": 4
   },
   "schemes": [
     "dark"

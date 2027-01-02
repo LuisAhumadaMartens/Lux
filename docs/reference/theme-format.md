@@ -19,7 +19,7 @@ at the location where they appear.
 
 | Location | Description | Constraints |
 | --- | --- | --- |
-| `#` | The `theme.json` manifest at the root of a Lux theme folder follows format 1 and contracts up to version 3. ADR-0069 and ADR-0070 define the format. The `contract.json` file lists the vocabulary this schema repeats. | `$schema` `"https://json-schema.org/draft/2020-12/schema"`<br>`$id` `"https://lux.cat/schemas/theme/1/theme.schema.json"`<br>`title` `"Lux theme manifest"`<br>`type` `"object"`<br>`additionalProperties` `false`<br>`required` `["format", "id", "name", "version", "requires", "schemes", "tokens", "layouts", "layoutDefaults", "settings"]` |
+| `#` | The `theme.json` manifest at the root of a Lux theme folder follows format 1 and contracts up to version 4. ADR-0069 and ADR-0070 define the format. The `contract.json` file lists the vocabulary this schema repeats. | `$schema` `"https://json-schema.org/draft/2020-12/schema"`<br>`$id` `"https://lux.cat/schemas/theme/1/theme.schema.json"`<br>`title` `"Lux theme manifest"`<br>`type` `"object"`<br>`additionalProperties` `false`<br>`required` `["format", "id", "name", "version", "requires", "schemes", "tokens", "layouts", "layoutDefaults", "settings"]` |
 | `#/allOf/0` |  |  |
 | `#/allOf/0/anyOf/0` |  | `required` `["clock"]` |
 | `#/allOf/0/anyOf/1` |  | [`legacyClockSettings`](#definition-legacyclocksettings) |
@@ -33,7 +33,7 @@ at the location where they appear.
 | `#/properties/authors/items` |  | `type` `"string"`<br>`minLength` `1`<br>`maxLength` `128` |
 | `#/properties/licence` | SPDX licence expression for the folder's contents. | `type` `"string"`<br>`maxLength` `128` |
 | `#/properties/requires` |  | Required<br>`type` `"object"`<br>`additionalProperties` `false`<br>`required` `["contract"]` |
-| `#/properties/requires/properties/contract` | Version of the theme contract (token names, icon names, control identifiers and themeable settings) the theme was written against. | Required<br>`type` `"integer"`<br>`minimum` `1`<br>`maximum` `3` |
+| `#/properties/requires/properties/contract` | Version of the theme contract (token names, icon names, control identifiers and themeable settings) the theme was written against. | Required<br>`type` `"integer"`<br>`minimum` `1`<br>`maximum` `4` |
 | `#/properties/schemes` | Colour schemes the theme provides. The first is its default. | Required<br>`type` `"array"`<br>`minItems` `1`<br>`maxItems` `2`<br>`uniqueItems` `true` |
 | `#/properties/schemes/items` |  | `enum` `["dark", "light"]` |
 | `#/properties/fit` | How the picture sits in the player box. The theme layer's value of ui.video.fit. | `enum` `["contain", "cover", "stretch"]`<br>`default` `"contain"` |
@@ -733,7 +733,7 @@ Each group lists the identifiers, values and limits declared in `contract.json`.
 
 | Entry | Value |
 | --- | --- |
-| `/contract` | `3` |
+| `/contract` | `4` |
 
 ### Contract entry `format`
 
@@ -833,6 +833,10 @@ Each group lists the identifiers, values and limits declared in `contract.json`.
 | `/tokens/component/player.captions.text` | `"color"` |
 | `/tokens/component/player.captions.window` | `"color"` |
 | `/tokens/component/player.focus.ring` | `"color"` |
+| `/tokens/component/player.menu.plugin.choice.correct.foreground` | `"color"` |
+| `/tokens/component/player.menu.plugin.choice.disabled.foreground` | `"color"` |
+| `/tokens/component/player.menu.plugin.choice.wrong.foreground` | `"color"` |
+| `/tokens/component/player.menu.plugin.result.foreground` | `"color"` |
 | `/tokens/component/player.seekbar.played` | `"color"` |
 | `/tokens/component/player.seekbar.track` | `"color"` |
 | `/tokens/component/player.video.backdrop` | `"color"` |
@@ -961,6 +965,18 @@ Each group lists the identifiers, values and limits declared in `contract.json`.
 | `/tokenMetadata/player.focus.ring/description` | `"Visible keyboard and D-pad focus ring."` |
 | `/tokenMetadata/player.focus.ring/stability` | `"stable"` |
 | `/tokenMetadata/player.focus.ring/defaultAlias` | `"color.focus.ring"` |
+| `/tokenMetadata/player.menu.plugin.choice.correct.foreground/description` | `"Foreground of a correct answer in a plug-in panel."` |
+| `/tokenMetadata/player.menu.plugin.choice.correct.foreground/stability` | `"stable"` |
+| `/tokenMetadata/player.menu.plugin.choice.correct.foreground/defaultAlias` | `"color.accent.played"` |
+| `/tokenMetadata/player.menu.plugin.choice.disabled.foreground/description` | `"Foreground of a disabled choice in a plug-in panel."` |
+| `/tokenMetadata/player.menu.plugin.choice.disabled.foreground/stability` | `"stable"` |
+| `/tokenMetadata/player.menu.plugin.choice.disabled.foreground/defaultAlias` | `"color.text.disabled"` |
+| `/tokenMetadata/player.menu.plugin.choice.wrong.foreground/description` | `"Foreground of an incorrect answer in a plug-in panel."` |
+| `/tokenMetadata/player.menu.plugin.choice.wrong.foreground/stability` | `"stable"` |
+| `/tokenMetadata/player.menu.plugin.choice.wrong.foreground/defaultAlias` | `"color.text.primary"` |
+| `/tokenMetadata/player.menu.plugin.result.foreground/description` | `"Foreground of a result such as a percentage in a plug-in panel."` |
+| `/tokenMetadata/player.menu.plugin.result.foreground/stability` | `"stable"` |
+| `/tokenMetadata/player.menu.plugin.result.foreground/defaultAlias` | `"color.accent.played"` |
 | `/tokenMetadata/player.seekbar.played/description` | `"Played seekbar track color."` |
 | `/tokenMetadata/player.seekbar.played/stability` | `"experimental"` |
 | `/tokenMetadata/player.seekbar.played/defaultAlias` | `"color.accent.played"` |

@@ -497,44 +497,106 @@ struct RowPaint {
   Rgba accent;
   float alpha = 1;
   bool focus = false;
+  bool hovered = false;
   float dot_travel = 0;
+  const Style* style = nullptr;
 };
 
-void PaintRow(DrawList& list, const MenuRowLayout& row, const RowPaint& paint) {
-  const auto& [look, focus_ring, accent, alpha, focus, dot_travel] = paint;
-  const float corner = kRadius * look.scale;
-  const float row_alpha = alpha * (row.disabled ? 0.45F : 1.0F);
-  Rgba ink = kInk;
-  float opacity = row.category ? kCategoryOpacity : kChoiceOpacity;
-  if (row.selected) {
-    opacity = 1;
+const ButtonColours& RowButton(const Style& style, bool disabled, bool focus,
+                               bool hovered) {
+  if (disabled) {
+    return style.disabled;
   }
-  if (look.television && focus) {
+  if (focus) {
+    return style.focus;
+  }
+  if (hovered) {
+    return style.hover;
+  }
+  return style.idle;
+}
+
+Rgba ChoiceAnswerColour(const MenuRowLayout& row, const Style& style,
+                        const Rgba& fallback) {
+  if (row.disabled) {
+    return style.plugin_choice_disabled;
+  }
+  if (row.target) {
+    if (row.target->answer == umbra::ui::MenuAnswerState::kCorrect) {
+      return style.plugin_choice_correct;
+    }
+    if (row.target->answer == umbra::ui::MenuAnswerState::kWrong) {
+      return style.plugin_choice_wrong;
+    }
+  }
+  return fallback;
+}
+
+struct RowTextStyle {
+  Rgba ink;
+  float opacity = 1;
+};
+
+RowTextStyle PaintRowSurface(DrawList& list, const MenuRowLayout& row,
+                             const RowPaint& paint, float corner,
+                             float row_alpha) {
+  const bool focus = paint.focus;
+  const bool hovered = paint.hovered;
+  const Style& style = *paint.style;
+  const float alpha = paint.alpha;
+  RowTextStyle text{
+      .ink = kInk, .opacity = row.category ? kCategoryOpacity : kChoiceOpacity};
+  if (row.selected) {
+    text.opacity = 1;
+  }
+  if (paint.look.television && focus) {
     list.FillRoundedRect(row.hit, corner, Scaled(kFocusFill, alpha));
-    ink = kFocusInk;
-    opacity = 1;
-  } else if (look.television && row.category && row.selected) {
+    text.ink = kFocusInk;
+    text.opacity = 1;
+  } else if (paint.look.television && row.category && row.selected) {
     list.FillRoundedRect(row.hit, corner, Scaled(kInk, alpha * kShownFill));
   } else if (focus) {
-    list.StrokeRoundedRect(row.hit, corner, kRing, Scaled(focus_ring, alpha));
+    list.StrokeRoundedRect(row.hit, corner, kRing,
+                           Scaled(paint.focus_ring, alpha));
   }
   if (row.action) {
-    list.FillRoundedRect(row.hit, corner, Scaled(accent, row_alpha * 0.16F));
-    list.StrokeRoundedRect(row.hit, corner, 1, Scaled(accent, row_alpha));
-    ink = accent;
-    opacity = 1;
+    const ButtonColours& button =
+        RowButton(style, row.disabled, focus, hovered);
+    list.FillRoundedRect(row.hit, corner, Scaled(button.background, row_alpha));
+    list.StrokeRoundedRect(row.hit, corner, 1,
+                           Scaled(button.foreground, row_alpha));
+    text.ink = button.foreground;
+    text.opacity = 1;
+  } else if (row.disabled) {
+    text.ink = style.plugin_choice_disabled;
   }
+  return text;
+}
+
+void PaintRow(DrawList& list, const MenuRowLayout& row, const RowPaint& paint) {
+  const MenuPanelLook& look = paint.look;
+  const Rgba& accent = paint.accent;
+  const float alpha = paint.alpha;
+  const bool focus = paint.focus;
+  const float dot_travel = paint.dot_travel;
+  const Style& style = *paint.style;
+  const float corner = kRadius * look.scale;
+  const float row_alpha =
+      alpha * (row.disabled ? style.disabled_opacity : 1.0F);
+  const RowTextStyle text =
+      PaintRowSurface(list, row, paint, corner, row_alpha);
   if (row.check.has_value() && row.selected) {
     Rect dot = *row.check;
     dot.y += dot_travel;
     list.FillRoundedRect(
         dot, dot.width / 2,
-        Scaled(look.television && focus ? ink : accent, row_alpha));
+        Scaled(look.television && focus ? text.ink : accent, row_alpha));
   }
-  PaintBlock(list, row.label, Scaled(ink, row_alpha * opacity),
+  PaintBlock(list, row.label, Scaled(text.ink, row_alpha * text.opacity),
              row.selected || (look.television && focus));
   if (row.value.has_value()) {
-    PaintBlock(list, *row.value, Scaled(kInk, row_alpha * kChoiceOpacity));
+    const Rgba answer = ChoiceAnswerColour(row, style, kInk);
+    PaintBlock(list, *row.value, Scaled(answer, row_alpha * kChoiceOpacity));
   }
 }
 
@@ -545,6 +607,7 @@ struct ColumnPaint {
   Rgba accent;
   const Interaction* interaction = nullptr;
   float alpha = 1;
+  const Style* style = nullptr;
 };
 
 bool Focused(const ColumnPaint& paint, std::size_t index) {
@@ -571,16 +634,18 @@ void PaintCategories(DrawList& list, const ColumnPaint& paint) {
                         .focus_ring = paint.focus_ring,
                         .accent = paint.accent,
                         .alpha = paint.alpha,
-                        .focus = Focused(paint, index)});
+                        .focus = Focused(paint, index),
+                        .hovered = paint.interaction->menu_row == index,
+                        .style = paint.style});
     }
   }
   if (menu.title) {
     PaintBlock(list, *menu.title, Scaled(kInk, paint.alpha));
   }
   for (const MenuText& text : menu.texts) {
-    PaintBlock(
-        list, text.text,
-        Scaled(text.emphasis ? paint.accent : kInk, paint.alpha * text.alpha));
+    PaintBlock(list, text.text,
+               Scaled(text.emphasis ? paint.style->plugin_result : kInk,
+                      paint.alpha * text.alpha));
   }
 }
 
@@ -622,7 +687,9 @@ void PaintChoices(DrawList& list, const ColumnPaint& paint,
                  .accent = paint.accent,
                  .alpha = paint.alpha * BelowFade(menu, paint.look.scale, row),
                  .focus = Focused(paint, index),
-                 .dot_travel = motion.dot_travel});
+                 .hovered = paint.interaction->menu_row == index,
+                 .dot_travel = motion.dot_travel,
+                 .style = paint.style});
     list.PopMotion();
   }
 }
@@ -694,7 +761,8 @@ void PaintListMenu(DrawList& list, const MenuLayout& menu, const Style& style,
                           .focus_ring = style.focus_ring,
                           .accent = style.accent,
                           .interaction = &interaction,
-                          .alpha = alpha};
+                          .alpha = alpha,
+                          .style = &style};
   list.PushMotion(Affine::Translation(motion.categories_shift, 0),
                   motion.categories_opacity);
   PaintCategories(list, paint);
@@ -710,7 +778,8 @@ void PaintListMenu(DrawList& list, const MenuLayout& menu, const Style& style,
                              .focus_ring = style.focus_ring,
                              .accent = style.accent,
                              .interaction = &calm,
-                             .alpha = alpha},
+                             .alpha = alpha,
+                             .style = &style},
                  MenuPageMotion{});
     list.PopMotion();
   }

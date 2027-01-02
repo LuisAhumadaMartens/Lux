@@ -188,6 +188,18 @@ Caption background window; reserved for the M3 caption-style milestone.
 \var lux::design_tokens::TokenId::kPlayerFocusRing
 Visible keyboard and D-pad focus ring.
 
+\var lux::design_tokens::TokenId::kPlayerMenuPluginChoiceCorrectForeground
+Foreground of a correct answer in a plug-in panel.
+
+\var lux::design_tokens::TokenId::kPlayerMenuPluginChoiceDisabledForeground
+Foreground of a disabled choice in a plug-in panel.
+
+\var lux::design_tokens::TokenId::kPlayerMenuPluginChoiceWrongForeground
+Foreground of an incorrect answer in a plug-in panel.
+
+\var lux::design_tokens::TokenId::kPlayerMenuPluginResultForeground
+Foreground of a result such as a percentage in a plug-in panel.
+
 \var lux::design_tokens::TokenId::kPlayerSeekbarPlayed
 Played seekbar track color.
 

@@ -7,7 +7,7 @@
   "description": "One row with a bar that always shows what is loaded, and a compact settings panel.",
   "licence": "Apache-2.0",
   "requires": {
-    "contract": 3
+    "contract": 4
   },
   "schemes": [
     "dark"
