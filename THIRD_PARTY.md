@@ -351,6 +351,7 @@ None of them is copied into the AAR.
 | Kotlin standard library | The newest version any dependency asks for | Apache-2.0 | Runtime of the Kotlin SDK. [Source and licence](https://github.com/JetBrains/kotlin). |
 | `androidx.startup:startup-runtime` | 1.2.0 | Apache-2.0 | OkHttp's process start-up hook. [Source and licence](https://android.googlesource.com/platform/frameworks/support/). |
 | `androidx.annotation:annotation` | 1.10.0 | Apache-2.0 | Annotations used by OkHttp. [Source and licence](https://android.googlesource.com/platform/frameworks/support/). |
+| `androidx.compose.ui:ui-test-junit4-accessibility` | Compose BOM 2026.06.01 | Apache-2.0 | Accessibility checks for the Compose instrumentation tests. [Source and licence](https://android.googlesource.com/platform/frameworks/support/). |
 
 ## CI-only tools
 

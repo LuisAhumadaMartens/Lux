@@ -15,9 +15,13 @@ val syncGeneratedKotlin = tasks.register<Sync>("syncGeneratedKotlin") {
     into(generatedKotlin)
 }
 
-val syncRotatedClip = tasks.register<Sync>("syncRotatedClip") {
+val syncTestAssets = tasks.register<Sync>("syncTestAssets") {
     from(repositoryRoot.resolve("test/umbra/demux/fixtures")) {
         include("rotated_270.mp4")
+    }
+    from(repositoryRoot.resolve("test/umbra/ui/golden")) {
+        include("*.json")
+        into("ui-vectors")
     }
     into(layout.buildDirectory.dir("generated/lux/testAssets"))
 }
@@ -66,8 +70,8 @@ composeCompiler {
 }
 
 tasks.configureEach {
-    if (name != syncGeneratedKotlin.name && name != syncRotatedClip.name && !name.startsWith("clean")) {
-        dependsOn(syncGeneratedKotlin, syncRotatedClip)
+    if (name != syncGeneratedKotlin.name && name != syncTestAssets.name && !name.startsWith("clean")) {
+        dependsOn(syncGeneratedKotlin, syncTestAssets)
     }
 }
 
@@ -82,6 +86,7 @@ dependencies {
     testImplementation(libs.junit)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
+    androidTestImplementation(libs.androidx.compose.ui.test.junit4.accessibility)
     androidTestImplementation(libs.androidx.test.espresso.core)
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.ext.junit)

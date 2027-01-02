@@ -153,6 +153,23 @@ renderer waits for while it cannot yet be pressed. A direction or select key foc
 HTTP to check playback and seeking with the directional pad, and play, pause, fast-forward and rewind keys when
 the overlay starts hidden. The state machine's traversal tests cover live and ad controls.
 
+## Accessibility
+
+Every button and slider carries a label and is at least 48 dp in the phone and TV layouts. A button that opens a menu,
+such as settings, also says whether the menu is expanded or collapsed. During an ad break the pod position and the
+countdown wrap onto further lines before they can squeeze the ad controls.
+
+## Tests
+
+`LuxPlayerVectorTest` renders every [shared state-machine vector](ui.md) of `test/umbra/ui/golden` as authored and in
+the phone and TV layouts. It decodes each one with the decoder of `:core` and compares what is drawn with the view
+model: which controls exist, their labels and states, the menu, the ad band, the time and the announcement. It also
+checks that every action in those layouts has a label and a full-size target.
+
+`LuxPlayerAccessibilityTest` runs the
+[Compose accessibility checks](https://developer.android.com/develop/ui/compose/accessibility/testing) over the same
+vectors in the layout of the device. The checks need Android 14 (API 34), so the test does not run on older images.
+
 ## Redraws
 
 The position moves on every frame and is read only while drawing the seek bar and while deriving the time text, which
