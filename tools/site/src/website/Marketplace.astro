@@ -2,22 +2,22 @@
 import Shell from "./Shell.astro";
 import Wall from "./Wall.astro";
 import Words from "./Words.astro";
-import { localeRoot, translator } from "./languages.mjs";
-import { moments } from "./moments.mjs";
+import { localeContent, localeRoot, translator } from "./languages.mjs";
+import { inspector } from "./content.mjs";
 import { websiteThemes } from "./themes.mjs";
 import { sitePath } from "../site.mjs";
 const { lang } = Astro.props;
 const t = translator(lang);
 const root = localeRoot(lang);
-const themes = websiteThemes().map(theme => ({ ...theme, about: t(theme.description) }));
+const themes = websiteThemes().map(theme => ({ ...theme, about: localeContent(lang).themeDescriptions[theme.id] }));
 ---
-<Shell title={t("Marketplace")} description={t("Every theme made for Lux, in one place.")} page="marketplace" lang={lang} path="marketplace/">
+<Shell title={t("marketplace")} description={t("marketplaceDescription")} page="marketplace" lang={lang} path="marketplace/">
   <main id="main" class="wrap market">
     <div class="opening">
-      <h1>{t("Marketplace")}</h1>
-      <p>{t("Every theme here comes with Lux and is free. You cannot publish your own here yet, but you can already make one.")} <a href={root+"guides/designing-a-theme/"}>{t("Design your own")}</a></p>
+      <h1>{t("marketplace")}</h1>
+      <p>{t("marketplaceIntroduction")} <a href={root+"guides/designing-a-theme/"}>{t("designYourOwn")}</a></p>
     </div>
-    <Words name="moment" label={t("Moment")} options={Object.entries(moments).map(([value, text]) => [value, t(text)])} bare/>
+    <Words name="moment" label={t("moment")} options={Object.entries(inspector.moments).map(([value, text]) => [value, t(text)])} bare/>
     <Wall themes={themes} href={root+"inspect/"}/>
   </main>
   <script type="module" src={sitePath+"demo/marketplace.mjs"} is:inline></script>

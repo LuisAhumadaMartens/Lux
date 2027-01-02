@@ -1,0 +1,15 @@
+---
+import ToggleField from "./ToggleField.astro";
+const { t } = Astro.props;
+---
+<section id="sample-ad" aria-labelledby="ad-title">
+  <h2 id="ad-title">{t("Ad")}</h2>
+  <p>{t("sampleAdIntroduction")}</p>
+  <div class="fields">
+    <ToggleField id="ad-muted" label={t("startsMuted")} checked/>
+    <div class="theme-field"><label for="ad-count">{t("adsInTheBreak")}</label><span class="select"><select id="ad-count"><option value="1">1</option><option value="2">2</option></select></span></div>
+    <ToggleField id="ad-skip" label={t("canBeSkippedAfter5Seconds")}/>
+    <ToggleField id="ad-link" label={t("hasALink")}/>
+  </div>
+  <button type="button" id="ad-play" class="strong" disabled>{t("playASampleAd")}</button>
+</section>

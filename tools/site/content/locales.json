@@ -1,0 +1,23 @@
+[
+  {
+    "id": "en",
+    "tag": "en-GB",
+    "territory": "en_GB",
+    "label": "English",
+    "dir": ""
+  },
+  {
+    "id": "es",
+    "tag": "es-CL",
+    "territory": "es_CL",
+    "label": "Español",
+    "dir": "es/"
+  },
+  {
+    "id": "ca",
+    "tag": "ca",
+    "territory": "ca_ES",
+    "label": "Català",
+    "dir": "ca/"
+  }
+]

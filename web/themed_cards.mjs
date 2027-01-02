@@ -92,14 +92,16 @@ ${PLAIN_RETRY} {
   ${PLAIN_RETRY} { font-size: var(--lux-error-list-tiny-retry-size); }
 }
 .root[data-theme-style="sheet"]${MOVING} { animation: error-scrim 160ms linear; }
-.root[data-theme-style="sheet"]${MOVING} .error-body { animation: error-appear 160ms linear, error-arrive 220ms ${EASE}; }
+.root[data-theme-style="sheet"]:not([data-theme-full])${MOVING} .error-body { animation: error-appear 160ms linear, error-arrive 220ms ${EASE}; }
+${FULL_SHEET}${MOVING} .error-body > * { animation: error-appear 160ms linear; }
 ${WIDE_DRAWER}${MOVING} .error-body { animation: error-slide 220ms ${EASE}; }
 ${WIDE_DRAWER}[dir="rtl"]${MOVING} .error-body { animation-name: error-slide-rtl; }
 ${LIST}${MOVING} .error-body { animation: error-nudge 220ms ${EASE}; }
 ${LIST}[dir="rtl"]${MOVING} .error-body { animation-name: error-nudge-rtl; }
 @media (prefers-reduced-motion: reduce) {
   .root[data-theme-style]:not([data-motion]) .error:not([hidden]),
-  .root[data-theme-style]:not([data-motion]) .error:not([hidden]) .error-body { animation: none !important; }
+  .root[data-theme-style]:not([data-motion]) .error:not([hidden]) .error-body,
+  ${FULL_SHEET}:not([data-motion]) .error:not([hidden]) .error-body > * { animation: none !important; }
 }
 @keyframes error-scrim { from { background-color: transparent; } }
 @keyframes error-slide { from { translate: 100% 0; } }

@@ -8,6 +8,7 @@
 #include "absl/strings/str_cat.h"
 #include "lux/desktop_ui/layout.h"
 #include "lux/desktop_ui/notice_style.h"
+#include "lux/desktop_ui/player_widths.h"
 #include "lux/desktop_ui/strings.h"
 #include "lux/desktop_ui/style.h"
 #include "lux/desktop_ui/text_blocks.h"
@@ -54,7 +55,7 @@ std::string AttemptText(const LayoutInput& input, std::int64_t attempt,
        umbra::ui::TextArg{.name = "attempts", .value = attempt_limit}});
 }
 
-bool PlaceReconnectBelowRing(const SpinnerLayout& ring,
+void PlaceReconnectBelowRing(const SpinnerLayout& ring,
                              const LayoutInput& input, float& top, float& font,
                              bool& detail) {
   const float width = input.viewport.width;
@@ -62,7 +63,7 @@ bool PlaceReconnectBelowRing(const SpinnerLayout& ring,
   top = ring.centre.y + (std::max(ring.ring_height, ring.disc) / 2) +
         ring.ring_gap;
   if (upright) {
-    return false;
+    return;
   }
   if (width < kNoticeCompactWidth) {
     font = kReconnectCompactFontSize;
@@ -73,8 +74,52 @@ bool PlaceReconnectBelowRing(const SpinnerLayout& ring,
   if (width < kNoticeTinyWidth) {
     font = kReconnectTinyFontSize;
   }
-  return width < kNoticeCompactWidth &&
-         input.view_model->layout.glass != umbra::ui::ControlGlass::kFull;
+}
+
+bool AppendInlineAttempt(ReconnectLayout& status, const LayoutInput& input,
+                         const ReconnectBox& box, const std::string& attempt,
+                         float& top) {
+  TextBlock title =
+      MakeBlock(*input.shaper, *input.catalogue, status.message, box.font);
+  TextBlock detail =
+      MakeBlock(*input.shaper, *input.catalogue, attempt, box.detail_font);
+  const float title_width = title.shaped.advance * title.font_size;
+  const float detail_width = detail.shaped.advance * detail.font_size;
+  const float total_width = title_width + kReconnectInlineGap + detail_width;
+  const float room = box.right - box.left;
+  if (total_width > room) {
+    return false;
+  }
+  const float line = box.font * kReconnectLeading;
+  const float baseline =
+      BaselineIn(input.shaper->Metrics(), box.font, top, line);
+  const float start = box.left + ((room - total_width) / 2);
+  if (input.catalogue->Direction() == TextDirection::kRightToLeft) {
+    detail.origin = Point{start, baseline};
+    title.origin = Point{start + detail_width + kReconnectInlineGap, baseline};
+  } else {
+    title.origin = Point{start, baseline};
+    detail.origin = Point{start + title_width + kReconnectInlineGap, baseline};
+  }
+  status.text.push_back(std::move(title));
+  status.detail.push_back(std::move(detail));
+  top += line;
+  return true;
+}
+
+Rect ReconnectSurface(const ReconnectLayout& status) {
+  float left = status.bounds.Right();
+  float right = status.bounds.x;
+  for (const auto* lines : {&status.text, &status.detail}) {
+    for (const TextBlock& line : *lines) {
+      left = std::min(left, line.origin.x);
+      right = std::max(right,
+                       line.origin.x + (line.shaped.advance * line.font_size));
+    }
+  }
+  return {left - kNoticePaddingInline, status.bounds.y - kNoticePaddingBlock,
+          std::max(0.0F, right - left) + (2 * kNoticePaddingInline),
+          status.bounds.height + (2 * kNoticePaddingBlock)};
 }
 
 }
@@ -98,10 +143,8 @@ void PlaceReconnect(Layout& layout, const LayoutInput& input) {
                    .font = kReconnectFontSize * scale,
                    .detail_font = kReconnectDetailFontSize * scale,
                    .detail = input.style->detailed};
-  bool same_line = false;
   if (spinner.ring) {
-    same_line =
-        PlaceReconnectBelowRing(spinner, input, box.top, box.font, box.detail);
+    PlaceReconnectBelowRing(spinner, input, box.top, box.font, box.detail);
   } else if (!upright && width < kNoticeCompactWidth) {
     spinner.centre.y = (height / 2) - kReconnectCompactOffset;
     box.top = (height / 2) + kReconnectCompactOffset;
@@ -135,34 +178,28 @@ void PlaceReconnect(Layout& layout, const LayoutInput& input) {
   }
   status.message = input.catalogue->Resolve("notice.reconnecting", {});
   float top = box.top;
-  if (same_line && box.detail) {
-    status.message = absl::StrCat(
-        status.message, " ",
-        AttemptText(input, reconnecting.attempt, reconnecting.attempt_limit));
+  std::string attempt;
+  if (box.detail) {
+    attempt =
+        AttemptText(input, reconnecting.attempt, reconnecting.attempt_limit);
+  }
+  const bool compact_glass =
+      !upright && width < kCompactPlayerWidth &&
+      input.view_model->layout.glass != umbra::ui::ControlGlass::kFull;
+  if (!box.detail || !compact_glass ||
+      !AppendInlineAttempt(status, input, box, attempt, top)) {
     Append(status, input, status.message, box.font, top, box, false);
-    box.detail = false;
-  } else {
-    Append(status, input, status.message, box.font, top, box, false);
+    if (box.detail) {
+      Append(status, input, attempt, box.detail_font, top, box, true);
+    }
   }
   if (box.detail) {
-    const std::string attempt =
-        AttemptText(input, reconnecting.attempt, reconnecting.attempt_limit);
-    Append(status, input, attempt, box.detail_font, top, box, true);
     status.message = absl::StrCat(status.message, " ", attempt);
   }
   status.bounds = Rect{box.left, box.top, std::max(0.0F, box.right - box.left),
                        top - box.top};
   if (status.style.has_value()) {
-    float text_width = 0;
-    for (const auto* lines : {&status.text, &status.detail}) {
-      for (const TextBlock& line : *lines) {
-        text_width = std::max(text_width, line.shaped.advance * line.font_size);
-      }
-    }
-    status.surface = {
-        status.bounds.Centre().x - (text_width / 2) - kNoticePaddingInline,
-        box.top - kNoticePaddingBlock, text_width + (2 * kNoticePaddingInline),
-        status.bounds.height + (2 * kNoticePaddingBlock)};
+    status.surface = ReconnectSurface(status);
     status.bounds = status.surface;
   }
   layout.reconnecting = std::move(status);

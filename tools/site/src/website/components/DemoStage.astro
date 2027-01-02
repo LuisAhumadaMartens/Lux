@@ -1,0 +1,15 @@
+---
+import { sitePath as assets } from "../../site.mjs";
+import PlayerFrame from "./PlayerFrame.astro";
+const { t, tag } = Astro.props;
+---
+<section class="view" aria-label={t("demo")}>
+  <img class="perch" src={assets+"perch.svg"} alt=""/>
+  <PlayerFrame tag={tag}>
+    <div id="poster"><img src={assets+"films/golden-gate.webp"} width="1280" height="720" alt=""/><canvas hidden></canvas></div>
+  </PlayerFrame>
+  <div class="readout">
+    <span id="engine-status" data-live role="status" data-state="loading">{t("loadingThePlaybackEngine")}</span>
+  </div>
+  <p id="message" role="alert" hidden></p>
+</section>

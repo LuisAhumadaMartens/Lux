@@ -140,6 +140,14 @@ if(LUX_CONFORMANCE_ASSETS AND TARGET lux-cli AND LUX_PORT STREQUAL "desktop"
       PROPERTIES FIXTURES_REQUIRED "conformance.asset.${_id}" TIMEOUT 90)
   endforeach()
 
+  lux_add_test(NAME conformance.dash_playback.lux-dash-audio-segment-base
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/dash_playback.py"
+      "${_assets}" "$<TARGET_FILE:lux-cli>" lux-dash-audio-segment-base
+      --duration 656 --audio-only
+      --output "${CMAKE_CURRENT_BINARY_DIR}/evidence-runs/dash.lux-dash-audio-segment-base"
+    LABELS conformance
+    PROPERTIES FIXTURES_REQUIRED "conformance.asset.lux-dash-audio-segment-base" TIMEOUT 750)
+
   function(lux_add_remote_dash_test id duration)
     lux_add_test(NAME "conformance.dash_playback.${id}"
       COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/dash_playback.py"
@@ -150,7 +158,6 @@ if(LUX_CONFORMANCE_ASSETS AND TARGET lux-cli AND LUX_PORT STREQUAL "desktop"
       PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 750)
   endfunction()
 
-  lux_add_remote_dash_test(dashif-testvector-segmentbase 653.781333 --audio-only)
   lux_add_remote_dash_test(dashif-testvector-segmenttemplate-number 594)
   lux_add_remote_dash_test(dashif-testvector-segmenttimeline 594)
   lux_add_remote_dash_test(dashif-testvector-multi-period 594 --boundary-us 250000000)

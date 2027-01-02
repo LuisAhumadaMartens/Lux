@@ -8426,6 +8426,42 @@ test("a lost connection dims the picture and says it is reconnecting under the s
   }
 });
 
+test("only compact landscape glass bars place the reconnect attempt 7 px after the status", async () => {
+  for (const [width, height, glass, expected] of [
+    [339, 191, "inset", "none"], [340, 191, "inset", "inline"],
+    [400, 225, "awake", "inline"], [600, 338, "inset", "inline"],
+    [619, 348, "inset", "inline"], [620, 349, "inset", "block"],
+    [390, 693, "inset", "block"], [400, 225, undefined, "block"],
+  ]) {
+    await reconnectingPlayer(true, [width, height], async (page) => {
+      const spacing = { side_px: 18, bottom_px: 14, gap_px: 14, button_gap_px: 16, row_gap_px: 18 };
+      const detail = page.locator("lux-player .reconnecting-attempt");
+      for (const centrePlay of [undefined, "glass"]) {
+        const layout = { active: true, name: "inline", regions: [], spacing, glass, centre_play: centrePlay };
+        await update(page, { layout, modes: rejoining });
+        const found = await detail.evaluate((node) => {
+          const style = getComputedStyle(node);
+          const text = node.previousElementSibling.getBoundingClientRect();
+          const attempt = node.getBoundingClientRect();
+          return {
+            display: style.display,
+            gap: attempt.left - text.right,
+            sameLine: attempt.top < text.bottom && text.top < attempt.bottom,
+            themedRing: node.closest(".root").hasAttribute("data-loading-ring"),
+          };
+        });
+        const label = `${width}x${height} ${glass ?? "plain"}, ${centrePlay ?? "fallback"} ring`;
+        assert.equal(found.themedRing, centrePlay !== undefined, label);
+        assert.equal(found.display, expected, label);
+        assert.equal(found.sameLine, expected === "inline", label);
+        if (expected === "inline") assert.equal(found.gap, 7, label);
+      }
+      await update(page, { theme_animations: themeAnimations("panel") });
+      assert.equal(await detail.isVisible(), false);
+    });
+  }
+});
+
 test("only a detailed theme shows the attempt and the code of a notice", async () => {
   for (const detailed of [false, true]) {
     await reconnectingPlayer(detailed, [960, 540], async (page) => {
@@ -8507,6 +8543,66 @@ const busy = (open) => ({
       ],
     },
   },
+});
+
+test("the sheet error keeps its glass visible while opening and growing for details", async () => {
+  await withPlayer({ reducedMotion: "no-preference", viewport: { width: 1000, height: 600 } }, {
+    settings: defaults, state: playing, sections: { themeAnimations: themeAnimations("sheet") },
+  }, async (page) => {
+    const card = page.locator("lux-player .error-body");
+    await fixture(page, ({ element }) => {
+      element.style.width = "960px";
+      element.style.height = "540px";
+      const picture = element.shadowRoot.querySelector(".picture");
+      picture.style.background = "repeating-linear-gradient(black 0 4px, white 4px 8px)";
+    });
+    const sampleGlass = async (time, expectedMotions) => {
+      const { opacity, blur, motions, x, y } = await card.evaluate((node, currentTime) => {
+        const motions = {};
+        for (const motion of node.closest(".error").getAnimations({ subtree: true })) {
+          motion.pause();
+          motion.currentTime = currentTime;
+          const { target } = motion.effect;
+          if (target === node || target.classList.contains("error-summary")) {
+            motions[target.className] = motion.effect.getTiming().duration;
+          }
+        }
+        const style = getComputedStyle(node);
+        const box = node.getBoundingClientRect();
+        return {
+          opacity: Number(style.opacity), blur: style.backdropFilter || style.webkitBackdropFilter, motions,
+          x: Math.round(box.left + 12), y: Math.round(box.top + (box.height - 16) / 2),
+        };
+      }, time);
+      assert.equal(opacity, 1);
+      assert.equal(blur, "blur(22px)");
+      assert.deepEqual(motions, expectedMotions);
+      if (browserName !== "chromium") return;
+      const spread = async () => {
+        const picture = decodePng(await page.screenshot({ scale: "css" }));
+        const values = Array.from({ length: 16 }, (_, index) => picture.pixel(x, y + index)[0]);
+        return Math.max(...values) - Math.min(...values);
+      };
+      const blurred = await spread();
+      await card.evaluate((node) => {
+        node.style.setProperty("backdrop-filter", "none");
+        node.style.setProperty("-webkit-backdrop-filter", "none");
+      });
+      const sharp = await spread();
+      await card.evaluate((node) => {
+        node.style.removeProperty("backdrop-filter");
+        node.style.removeProperty("-webkit-backdrop-filter");
+      });
+      assert.ok(sharp >= 20 && blurred < sharp / 4, `backdrop at ${time} ms: ${blurred} blurred, ${sharp} unfiltered`);
+    };
+    await update(page, { modes: busy(false) });
+    await sampleGlass(80, { "error-body": 220, "error-summary": 160 });
+    await card.evaluate((node) => {
+      for (const motion of node.closest(".error").getAnimations({ subtree: true })) motion.finish();
+    });
+    await update(page, { modes: busy(true) });
+    await sampleGlass(100, { "error-body": 200 });
+  });
 });
 
 const detailBoxes = (page) => fixture(page, ({ element }) => {

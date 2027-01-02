@@ -1,0 +1,9 @@
+.market{padding-block:44px 120px}
+.market h1{font-size:clamp(30px,3vw,44px);letter-spacing:-.042em}
+.market .opening p{margin:10px 0 24px;color:var(--muted);line-height:1.6;max-width:68ch}
+.opening a{color:var(--link);white-space:nowrap}.opening a:hover{text-decoration:underline}
+.wall{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:34px 26px;padding:0;margin-top:30px}
+.wall a{display:block;font-size:14px;line-height:1.5;margin-top:12px}
+.wall .look{align-self:start}.wall .preview{border-radius:12px}
+
+.wall a strong{font-size:16px;font-weight:600}.wall a span{display:block;color:var(--muted)}

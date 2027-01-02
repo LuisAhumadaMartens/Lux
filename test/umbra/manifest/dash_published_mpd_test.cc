@@ -204,25 +204,17 @@ TEST_P(PublishedDashMpdTest, MatchesTheExpectedPresentationModel) {
 }
 
 INSTANTIATE_TEST_SUITE_P(
-    Livesim2, PublishedDashMpdTest,
-    ::testing::Values(
-        PublishedMpd{
-            .entry = "dashif-livesim2-testpic-2s-vod",
-            .url = "https://livesim.dashif.org/vod/testpic_2s/Manifest.mpd"},
-        PublishedMpd{
-            .entry = "dashif-livesim2-segtimeline-1-testpic-2s-live",
-            .url = "https://livesim2.dashif.org/livesim2/segtimeline_1/"
-                   "testpic_2s/Manifest.mpd"},
-        PublishedMpd{
-            .entry = "dashif-livesim2-testpic-2s-multi-period-live",
-            .url = "https://livesim.dashif.org/livesim2/periods_60/testpic_2s/"
-                   "Manifest.mpd"}));
-
-INSTANTIATE_TEST_SUITE_P(
     LuxAuthored, PublishedDashMpdTest,
-    ::testing::Values(PublishedMpd{
-        .entry = "dashif-testvector-segmentbase-stand-in",
-        .url = "https://media.example/segmentbase/manifest.mpd"}));
+    ::testing::Values(
+        PublishedMpd{.entry = "dashif-testvector-segmentbase-stand-in",
+                     .url = "https://media.example/segmentbase/manifest.mpd"},
+        PublishedMpd{.entry = "lux-dash-number-vod",
+                     .url = "https://media.example/number-vod/manifest.mpd"},
+        PublishedMpd{.entry = "lux-dash-timeline-live",
+                     .url = "https://media.example/timeline-live/manifest.mpd"},
+        PublishedMpd{
+            .entry = "lux-dash-multi-period-live",
+            .url = "https://media.example/multi-period-live/manifest.mpd"}));
 
 }
 }
