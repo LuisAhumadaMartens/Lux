@@ -365,6 +365,17 @@ struct LuxUISlider: View {
         .frame(minWidth: target)
         .frame(height: target)
         .disabled(!control.enabled)
+        .accessibilityElement()
+        .accessibilityLabel(label)
+        .accessibilityValue(accessibilityValue)
+        .accessibilityAddTraits(adjustingVolume ? .isSelected : [])
+        .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment: step(1)
+            case .decrement: step(-1)
+            @unknown default: break
+            }
+        }
         .modifier(
             LuxUISliderRemote(
                 remote: remote, model: model, focusable: control.isFocusTarget, seeks: control.takesRemoteSeek,
@@ -377,17 +388,6 @@ struct LuxUISlider: View {
         .modifier(
             LuxUIFocusIndicator(
                 isFocused: LuxUIPlatform.isTelevision && focus.wrappedValue == control.name, theme: theme))
-        .accessibilityElement()
-        .accessibilityLabel(label)
-        .accessibilityValue(accessibilityValue)
-        .accessibilityAddTraits(adjustingVolume ? .isSelected : [])
-        .accessibilityAdjustableAction { direction in
-            switch direction {
-            case .increment: step(1)
-            case .decrement: step(-1)
-            @unknown default: break
-            }
-        }
         .accessibilityIdentifier("lux.control.\(control.name)")
     }
 
