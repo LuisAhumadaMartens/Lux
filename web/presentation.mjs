@@ -37,7 +37,7 @@ export function orientationLockFor(preference, videoWidth, videoHeight) {
 
 export function resolveFullscreenMode({
   preference = "auto", element, pseudo, nativeVideo, videoPresentable = true, phone = false, adActive = false,
-  preferPage = false,
+  preferNativeVideo = phone,
 }) {
   const wanted = PREFERENCES[preference] ?? "auto";
   const canPresentVideo = nativeVideo && videoPresentable && !adActive;
@@ -50,14 +50,11 @@ export function resolveFullscreenMode({
   if (wanted === FullscreenMode.ELEMENT && element) {
     return FullscreenMode.ELEMENT;
   }
+  if (phone && canPresentVideo && (preferNativeVideo || !element)) {
+    return FullscreenMode.NATIVE_VIDEO;
+  }
   if (element) {
     return FullscreenMode.ELEMENT;
-  }
-  if (pseudo && preferPage) {
-    return FullscreenMode.PSEUDO;
-  }
-  if (phone && canPresentVideo) {
-    return FullscreenMode.NATIVE_VIDEO;
   }
   if (pseudo && (phone || nativeVideo)) {
     return FullscreenMode.PSEUDO;
@@ -83,6 +80,8 @@ export class PresentationController {
   #videoVisible;
   #requestElement;
   #report;
+  #reportError;
+  #prepareNativeVideo;
   #emit;
   #intent;
   #hint;
@@ -90,6 +89,8 @@ export class PresentationController {
   #presentation = "inline";
   #pseudo = false;
   #nativeVideo = false;
+  #nativeEntryPending = false;
+  #nativeEntryTransition = null;
   #overlayBreak = false;
   #adHandoff = null;
   #adExitTimer = null;
@@ -109,7 +110,8 @@ export class PresentationController {
   #listeners = [];
 
   constructor({
-    host, dialog, setPseudoLayout, video, canvas = null, setting, adActive, videoVisible, requestElement, report, emit, intent,
+    host, dialog, setPseudoLayout, video, canvas = null, setting, adActive, videoVisible, requestElement, report,
+    reportError = () => {}, prepareNativeVideo = () => {}, emit, intent,
     hint, phone = () => false, setTurned = () => {},
     document: doc = globalThis.document, window: win = globalThis.window,
   }) {
@@ -126,6 +128,8 @@ export class PresentationController {
     this.#videoVisible = videoVisible;
     this.#requestElement = requestElement;
     this.#report = report;
+    this.#reportError = reportError;
+    this.#prepareNativeVideo = prepareNativeVideo;
     this.#emit = emit;
     this.#intent = intent;
     this.#hint = hint;
@@ -149,6 +153,8 @@ export class PresentationController {
     this.#listen(video, "leavepictureinpicture", () => this.#onPictureInPicture(false));
     this.#listen(video, "webkitbeginfullscreen", () => this.#onNativeVideo(true));
     this.#listen(video, "webkitendfullscreen", () => this.#onNativeVideo(false));
+    this.#listen(video, "webkitfullscreenerror", (event) => this.#onNativeEntryError(event.error
+      ?? new DOMException("Native video fullscreen was refused", "NotAllowedError")));
     const onPictureResize = () => this.#onPictureResize();
     this.#listen(video, "lux-mse-rotation", onPictureResize);
     this.#listen(video, "resize", onPictureResize);
@@ -175,6 +181,8 @@ export class PresentationController {
     this.#setTurned(false);
     this.#closeDocumentWindow();
     this.#nativeVideo = false;
+    this.#nativeEntryPending = false;
+    this.#nativeEntryTransition = null;
     this.#overlayBreak = false;
     this.#clearAdExitTimer();
     this.#adHandoff = null;
@@ -242,9 +250,7 @@ export class PresentationController {
     if (mode === null) {
       throw unsupported("Fullscreen is not available");
     }
-    if (this.#pictureInPicture) {
-      await this.exitPictureInPicture();
-    }
+    const pictureInPictureExit = this.#pictureInPicture ? this.exitPictureInPicture() : null;
     const token = this.#begin();
     if (mode === FullscreenMode.ELEMENT) {
       try {
@@ -253,8 +259,7 @@ export class PresentationController {
         if (!pageFallback || token !== this.#transition) {
           throw error;
         }
-        mode = this.#phone() ? this.#resolve(false)
-          : typeof this.#dialog.showModal === "function" ? FullscreenMode.PSEUDO : null;
+        mode = typeof this.#dialog.showModal === "function" ? FullscreenMode.PSEUDO : null;
         if (mode === null) {
           throw error;
         }
@@ -264,10 +269,23 @@ export class PresentationController {
       this.#lockOrientation();
     } else if (mode === FullscreenMode.NATIVE_VIDEO) {
       this.#adHandoff = null;
+      this.#nativeEntryPending = true;
+      this.#nativeEntryTransition = transition;
       try {
-        this.#video.webkitEnterFullscreen();
+        this.#prepareNativeVideo();
       } catch (error) {
-        if (!pageFallback || typeof this.#dialog.showModal !== "function") {
+        this.#reportError(error);
+      }
+      try {
+        const request = this.#video.webkitEnterFullscreen();
+        if (request !== null && request !== undefined && typeof request.then === "function") {
+          Promise.resolve(request).catch((error) => this.#onNativeEntryError(error));
+        }
+      } catch (error) {
+        this.#nativeEntryPending = false;
+        this.#nativeEntryTransition = null;
+        this.#reportError(error);
+        if (typeof this.#dialog.showModal !== "function") {
           throw error;
         }
         mode = FullscreenMode.PSEUDO;
@@ -278,6 +296,13 @@ export class PresentationController {
         this.#enterPseudo();
         this.#notifyHostFullscreenChange();
       });
+    }
+    if (pictureInPictureExit !== null) {
+      try {
+        await pictureInPictureExit;
+      } catch (error) {
+        this.#reportError(error);
+      }
     }
     this.#settle(token);
   }
@@ -348,17 +373,16 @@ export class PresentationController {
     const element = (doc.fullscreenEnabled === true && typeof prototype?.requestFullscreen === "function")
       || (doc.webkitFullscreenEnabled === true && typeof prototype?.webkitRequestFullscreen === "function");
     const phone = this.#phone();
-    const { width, height } = this.#pictureGeometry();
-    const preferPage = phone && width > height && height > 0
-      && orientationLockFor(this.#setting("ui.fullscreen.lock_orientation"), width, height) === "landscape";
+    const preference = this.#setting("ui.fullscreen.mode") ?? "auto";
+    const automatic = PREFERENCES[preference] === undefined || PREFERENCES[preference] === "auto";
     return resolveFullscreenMode({
-      preference: this.#setting("ui.fullscreen.mode"),
+      preference,
       element: allowElement && element,
       pseudo: typeof this.#dialog.showModal === "function",
       phone,
-      preferPage,
+      preferNativeVideo: typeof video.webkitSetPresentationMode === "function",
       nativeVideo: typeof video.webkitEnterFullscreen === "function",
-      videoPresentable: this.#videoVisible() && video.webkitSupportsFullscreen !== false
+      videoPresentable: this.#videoVisible() && (video.webkitSupportsFullscreen !== false || (phone && automatic))
         && inlineVideoGeometry(video).rotation === 0,
       adActive: this.#adActive(),
     });
@@ -611,6 +635,8 @@ export class PresentationController {
       return;
     }
     this.#nativeVideo = entered;
+    this.#nativeEntryPending = false;
+    this.#nativeEntryTransition = null;
     if (entered) {
       if (this.#adHandoff === "cancelled-restore"
           || (this.#adHandoff === "restoring-native" && (!this.#dialog.open || this.#pictureInPicture))) {
@@ -640,6 +666,27 @@ export class PresentationController {
     this.#notifyHostFullscreenChange();
     if (!entered && this.#adHandoff === "ad-dialog" && !this.#adActive()) {
       this.#restoreContentFullscreen();
+    }
+  }
+
+  #onNativeEntryError(error) {
+    if (!this.#nativeEntryPending) {
+      return;
+    }
+    this.#nativeEntryPending = false;
+    const transition = this.#nativeEntryTransition ?? ((change) => change());
+    this.#nativeEntryTransition = null;
+    this.#reportError(error);
+    if (!this.#attached || typeof this.#dialog.showModal !== "function") {
+      return;
+    }
+    try {
+      transition(() => {
+        this.#enterPseudo();
+        this.#notifyHostFullscreenChange();
+      });
+    } catch (fallbackError) {
+      this.#reportError(fallbackError);
     }
   }
 
